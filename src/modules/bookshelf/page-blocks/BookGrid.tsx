@@ -51,13 +51,13 @@ export default function BookGrid({ books, firstShown, step }: { books: BookCard[
       <noscript>
         <style>{`[data-book-more][hidden]{display:flex}`}</style>
       </noscript>
-      <ul className="grid grid-cols-2 gap-5 text-left @pair:grid-cols-3 @cards:grid-cols-4" aria-label="Books by our members">
+      <ul className="mx-auto grid max-w-5xl grid-cols-2 gap-5 px-4 text-left @pair:grid-cols-3 @cards:grid-cols-4 @columns:grid-cols-5" aria-label="Books by our members">
         {books.map((book, i) => (
           <Card key={`${i}-${book.title}`} book={book} hidden={i >= shown} />
         ))}
       </ul>
       {more > 0 && (
-        <p className="mt-6 text-center">
+        <p className="mt-6 px-4 text-center">
           <button
             type="button"
             data-track="bookshelf-block-show-more"
