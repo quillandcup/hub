@@ -17,6 +17,7 @@ export type NewWatchSegment = Insert<"video_watch_segments">;
 
 const ID_CHUNK = 200;
 const WRITE_CHUNK = 500;
+const UPDATE_PARALLEL = 20;
 
 /**
  * What members have done in courses and what they may open: `lesson_progress`, `video_watch_segments`
@@ -44,6 +45,13 @@ export interface CourseProgressRepository {
   progressOfLessons(lessonIds: string[]): Promise<LessonProgressRecord[]>;
   /** Adds progress rows for (member, lesson) pairs that have none; a row that exists is never changed. */
   insertProgressIfAbsent(rows: NewLessonProgress[]): Promise<void>;
+  /**
+   * Marks lessons completed (at the given time, `imported_from = 'kajabi'`) on rows that exist but are neither completed nor
+   * already imported; the position and every other column are kept. Conditional on `completed_at is null and imported_from is
+   * null` at write time, so a row the member completed, changed or an earlier import touched in the meantime is never
+   * overwritten. Returns how many rows it changed.
+   */
+  completeKajabiProgressIfOpen(rows: { member_id: string; lesson_id: string; completed_at: string }[]): Promise<number>;
   /** Marks a lesson complete (`completedAt`) or not (null) for the member, keeping where they left off; creates the row when there is none. */
   setCompletion(memberId: string, lessonId: string, completedAt: string | null): Promise<void>;
   /** Saves where the member left off in a lesson, keeping whether it is complete; creates the row when there is none. */
@@ -153,6 +161,30 @@ export class SupabaseCourseProgressRepository implements CourseProgressRepositor
       const { error } = await this.db.from("lesson_progress").upsert(part, { onConflict: "member_id,lesson_id", ignoreDuplicates: true });
       if (error) throw new Error(error.message);
     }
+  }
+
+  async completeKajabiProgressIfOpen(rows: { member_id: string; lesson_id: string; completed_at: string }[]) {
+    let changed = 0;
+    // The values differ per row, so each is its own conditional update; a few at a time.
+    for (const part of chunk(rows, UPDATE_PARALLEL)) {
+      const results = await Promise.all(
+        part.map((r) =>
+          this.db
+            .from("lesson_progress")
+            .update({ completed_at: r.completed_at, imported_from: "kajabi" })
+            .eq("member_id", r.member_id)
+            .eq("lesson_id", r.lesson_id)
+            .is("completed_at", null)
+            .is("imported_from", null)
+            .select("lesson_id")
+        )
+      );
+      for (const { data, error } of results) {
+        if (error) throw new Error(error.message);
+        changed += data?.length ?? 0;
+      }
+    }
+    return changed;
   }
 
   async setCompletion(memberId: string, lessonId: string, completedAt: string | null) {
@@ -290,6 +322,19 @@ export class InMemoryCourseProgressRepository implements CourseProgressRepositor
 
   async insertProgressIfAbsent(rows: NewLessonProgress[]) {
     for (const row of rows) if (!this.progressRow(row.member_id, row.lesson_id)) this.data.lessonProgress.push(this.newProgress(row));
+  }
+
+  async completeKajabiProgressIfOpen(rows: { member_id: string; lesson_id: string; completed_at: string }[]) {
+    let changed = 0;
+    for (const r of rows) {
+      const row = this.progressRow(r.member_id, r.lesson_id);
+      if (!row || row.completed_at !== null || row.imported_from !== null) continue;
+      row.completed_at = r.completed_at;
+      row.imported_from = "kajabi";
+      row.updated_at = new Date().toISOString();
+      changed++;
+    }
+    return changed;
   }
 
   async setCompletion(memberId: string, lessonId: string, completedAt: string | null) {

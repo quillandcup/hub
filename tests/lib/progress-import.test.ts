@@ -8,7 +8,7 @@ import { accessRow, courseRow, lessonRow, progressRow } from "../helpers/course-
 /**
  * Kajabi per-lesson progress -> lesson_progress, in memory. What a member completed is theirs after Kajabi and after their
  * access ended, so any existing member matched by email (own or alias) gets the completion, with no course_access needed.
- * Insert-only; a removed person never comes back; an address with no member yet stays in Bronze for a later run.
+ * A union with the Hub (never lowers); a removed person never comes back; an address with no member yet stays in Bronze for a later run.
  */
 
 const COURSE = "crs_AAAAAAAAAAA1";
@@ -80,7 +80,7 @@ describe("importKajabiLessonProgress", () => {
       bronze("eve@example.test", "kl-1"),
     ]);
     const summary = await run(w);
-    expect(summary).toMatchObject({ completedInBronze: 5, inserted: 5, alreadyCompleted: 0, leftAlone: 0, orphanLessons: 0, students: { matched: 5, keptNoMember: 0, ambiguous: 0, removed: 0 } });
+    expect(summary).toMatchObject({ completedInBronze: 5, inserted: 5, completedExisting: 0, alreadyCompleted: 0, keptUncompleted: 0, orphanLessons: 0, students: { matched: 5, keptNoMember: 0, ambiguous: 0, removed: 0 } });
     expect(rowsOf(w, LAPSED)).toEqual([expect.objectContaining({ lesson_id: L1, completed_at: "2026-01-06T10:00:00.000Z", last_position_seconds: 0, imported_from: "kajabi" })]);
     expect(rowsOf(w, ALIASED).map((r) => r.lesson_id)).toEqual([L2]); // through the alias
     for (const m of [CURRENT, CANCELLED, ENDED]) expect(rowsOf(w, m)).toHaveLength(1);
@@ -132,9 +132,45 @@ describe("importKajabiLessonProgress", () => {
         progressRow({ member_id: LAPSED, lesson_id: L2, completed_at: null, last_position_seconds: 30 }),
       ],
     });
-    const before = JSON.stringify(rowsOf(w, LAPSED));
-    expect(await run(w)).toMatchObject({ inserted: 1, alreadyCompleted: 1, leftAlone: 1 });
-    expect(JSON.stringify(rowsOf(w, LAPSED))).toBe(before);
+    const done = JSON.stringify(rowsOf(w, LAPSED)[0]);
+    expect(await run(w)).toMatchObject({ inserted: 1, completedExisting: 1, alreadyCompleted: 1, keptUncompleted: 0 });
+    const [first, second] = rowsOf(w, LAPSED);
+    expect(JSON.stringify(first)).toBe(done); // the member's own date is never moved
+    expect(second).toMatchObject({ completed_at: "2026-01-05T17:00:00.000Z", imported_from: "kajabi", last_position_seconds: 30 });
+  });
+
+  it("a second run changes nothing", async () => {
+    const w = world([bronze("bo@example.test", "kl-1"), bronze("bo@example.test", "kl-2")], {
+      lessonProgress: [progressRow({ member_id: LAPSED, lesson_id: L2, completed_at: null, last_position_seconds: 30 })],
+    });
+    await run(w);
+    const after = JSON.stringify(w.data.lessonProgress);
+    expect(await run(w)).toMatchObject({ inserted: 0, completedExisting: 0, alreadyCompleted: 2, keptUncompleted: 0 });
+    expect(JSON.stringify(w.data.lessonProgress)).toBe(after);
+  });
+
+  it("does not re-apply a lesson the member un-completed after an import", async () => {
+    const w = world([bronze("bo@example.test", "kl-1")], {
+      lessonProgress: [progressRow({ member_id: LAPSED, lesson_id: L1, completed_at: null, imported_from: "kajabi", last_position_seconds: 12 })],
+    });
+    const before = JSON.stringify(w.data.lessonProgress);
+    expect(await run(w)).toMatchObject({ inserted: 0, completedExisting: 0, alreadyCompleted: 0, keptUncompleted: 1 });
+    expect(JSON.stringify(w.data.lessonProgress)).toBe(before);
+  });
+
+  it("the member-side un-complete keeps the marker, so an imported then un-completed lesson stays un-completed", async () => {
+    const w = world([bronze("bo@example.test", "kl-1")]);
+    await run(w);
+    await w.repos.courseProgress.setCompletion(LAPSED, L1, null); // what the member's un-complete does
+    expect(rowsOf(w, LAPSED)[0]).toMatchObject({ completed_at: null, imported_from: "kajabi" });
+    expect(await run(w)).toMatchObject({ inserted: 0, completedExisting: 0, keptUncompleted: 1 });
+    expect(rowsOf(w, LAPSED)[0].completed_at).toBeNull();
+  });
+
+  it("a dry run counts the completions it would make and writes nothing", async () => {
+    const w = world([bronze("bo@example.test", "kl-2")], { lessonProgress: [progressRow({ member_id: LAPSED, lesson_id: L2, completed_at: null })] });
+    expect(await run(w, true)).toMatchObject({ inserted: 0, completedExisting: 1 });
+    expect(rowsOf(w, LAPSED)[0]).toMatchObject({ completed_at: null, imported_from: null });
   });
 
   it("keeps the earlier date when one member has two addresses in Bronze", async () => {

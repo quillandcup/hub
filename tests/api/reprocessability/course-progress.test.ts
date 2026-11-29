@@ -1,15 +1,17 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { getTestSupabaseAdminClient, getTestAuthHeaders, getTestApiBaseUrl } from '../../helpers/supabase'
 import { apiFetch } from '../../helpers/api-fetch'
+import { createRepos } from '../../../src/lib/data/repos'
 import { removalHash } from '../../../src/lib/data/removal-hash'
 
 /**
  * /api/process/course-progress (Bronze Kajabi per-lesson progress -> Silver lesson_progress). Hub progress is
- * member-written and Local, so this is an insert-if-absent merge, not DELETE + INSERT:
+ * member-written and Local, so this is a union merge (insert if absent, complete a started row if still open), not DELETE + INSERT:
  * 1. A dry run counts and writes nothing
  * 2. First run inserts a completed row (marked imported, Kajabi's date, no position) for every matched member, with or
  *    without course access (a lapsed member's progress is still theirs)
- * 3. Running again inserts nothing; a row the member has (completed or not) is never changed
+ * 3. A member's started (not completed) row is completed from Kajabi, keeping its position; a completed row keeps its own
+ *    date; running again changes nothing; a lesson the member un-completed after an import is not re-applied
  * 4. Unmatched ("kept, no member yet") and ambiguous emails and orphan lessons are counted, not written; an address
  *    with no member is applied by a later run once a member has it
  * 5. Members are found by email or alias, never by name; a removed address (tombstone) never comes back
@@ -141,6 +143,8 @@ describe('Kajabi lesson progress -> lesson_progress', () => {
   it('counts a dry run and writes nothing', async () => {
     const summary = await run({ course: SLUG, dryRun: true })
     expect(summary.inserted).toBe(5 + BIG)
+    expect(summary.completedExisting).toBe(1) // gus
+    expect(await progress('gus')).toEqual([expect.objectContaining({ completed_at: null, imported_from: null })])
     expect(await progress('ada')).toHaveLength(0)
     expect(await progress('big')).toHaveLength(0)
   })
@@ -152,7 +156,8 @@ describe('Kajabi lesson progress -> lesson_progress', () => {
       completedInBronze: 10 + BIG, // ada x3 (1, 2, gone), bo, cy, dee, eve, ghost, fay, gus, big
       orphanLessons: 1,
       alreadyCompleted: 1,
-      leftAlone: 1,
+      keptUncompleted: 0,
+      completedExisting: 1,
       inserted: 5 + BIG,
       students: { keptNoMember: 1, ambiguous: 1, removed: 0 },
     })
@@ -178,28 +183,43 @@ describe('Kajabi lesson progress -> lesson_progress', () => {
     expect(await progress('cy')).toHaveLength(0)
   })
 
-  it('never changes a row the member already has', async () => {
+  it('never moves a completed row, and completes a started one from Kajabi keeping its position', async () => {
     expect(await progress('fay')).toEqual([
       expect.objectContaining({ lesson_id: lessonIds['1'], completed_at: '2026-03-01T12:00:00+00:00', last_position_seconds: 55, imported_from: null }),
     ])
     expect(await progress('gus')).toEqual([
-      expect.objectContaining({ lesson_id: lessonIds['1'], completed_at: null, last_position_seconds: 30, imported_from: null }),
+      expect.objectContaining({ lesson_id: lessonIds['1'], completed_at: '2026-01-05T17:00:00+00:00', last_position_seconds: 30, imported_from: 'kajabi' }),
     ])
   })
 
-  it('inserts nothing when run again, and still never lowers or overwrites', async () => {
-    const before = await progress('ada')
+  it('changes nothing when run again, and still never lowers or overwrites', async () => {
+    const before = [await progress('ada'), await progress('gus'), await progress('fay')]
     const again = await run()
     expect(again.inserted).toBe(0)
-    expect(again.alreadyCompleted).toBe(6 + BIG) // fay, ada x2, bo, dee, eve, big
-    expect(await progress('ada')).toEqual(before)
+    expect(again.completedExisting).toBe(0)
+    expect(again.keptUncompleted).toBe(0)
+    expect(again.alreadyCompleted).toBe(7 + BIG) // fay, gus, ada x2, bo, dee, eve, big
+    expect([await progress('ada'), await progress('gus'), await progress('fay')]).toEqual(before)
   })
 
-  it('does not undo a lesson the member un-completed in the Hub', async () => {
+  it('does not undo a lesson the member un-completed in the Hub after an import', async () => {
+    // The member-side un-complete writes only completed_at, so the imported_from marker stays.
     await supabase.from('lesson_progress').update({ completed_at: null }).eq('member_id', ids.ada).eq('lesson_id', lessonIds['2'])
     const summary = await run()
-    expect(summary.inserted).toBe(0)
-    expect((await progress('ada')).find((r) => r.lesson_id === lessonIds['2']).completed_at).toBeNull()
+    expect(summary).toMatchObject({ inserted: 0, completedExisting: 0, keptUncompleted: 1 })
+    expect((await progress('ada')).find((r) => r.lesson_id === lessonIds['2'])).toMatchObject({ completed_at: null, imported_from: 'kajabi' })
+    await run({ course: SLUG, dryRun: true }).then((dry) => expect(dry).toMatchObject({ completedExisting: 0, keptUncompleted: 1 }))
+  })
+
+  it('a conditional update never overwrites a row the member completed or an import already touched', async () => {
+    const repo = createRepos(supabase).courseProgress
+    const mine = { member_id: ids.fay, lesson_id: lessonIds['1'], completed_at: '2026-01-05T17:00:00Z' }
+    expect(await repo.completeKajabiProgressIfOpen([mine])).toBe(0) // completed meanwhile
+    const kept = { member_id: ids.ada, lesson_id: lessonIds['2'], completed_at: '2026-01-06T10:00:00Z' }
+    expect(await repo.completeKajabiProgressIfOpen([kept])).toBe(0) // imported before, un-completed since
+    expect((await progress('fay'))[0]).toMatchObject({ completed_at: '2026-03-01T12:00:00+00:00', imported_from: null })
+    expect((await progress('ada')).find((r) => r.lesson_id === lessonIds['2'])).toMatchObject({ completed_at: null, imported_from: 'kajabi' })
+    expect(await repo.completeKajabiProgressIfOpen([{ member_id: ids.ada, lesson_id: lessonIds['1'], completed_at: '2026-02-02T00:00:00Z' }])).toBe(0) // no such open row
   })
 
   it('does not import a lesson Bronze later stops listing as completed', async () => {
@@ -224,6 +244,25 @@ describe('Kajabi lesson progress -> lesson_progress', () => {
     await bronze.from('kajabi_lesson_progress').insert(bronzeRow('gone', '1')) // the capture trigger drops it
     expect((await run()).inserted).toBe(0)
     expect(await progress('gone')).toHaveLength(0)
+  })
+
+  it('completes a quiz lesson with the service role, and awards or notifies nothing', async () => {
+    const quizKey = KEY('quiz')
+    const lesson = await supabase.from('course_lessons').insert({ course_id: courseId, title: 'Quiz', position: 9999, source: 'kajabi', source_key: quizKey }).select('id').single()
+    expect(lesson.error).toBeNull()
+    expect((await supabase.from('quizzes').insert({ lesson_id: lesson.data!.id }).select('id').single()).error).toBeNull()
+    await supabase.from('lesson_progress').insert({ member_id: ids.ada, lesson_id: lesson.data!.id, completed_at: null, last_position_seconds: 5 })
+    await bronze.from('kajabi_lesson_progress').insert([bronzeRow('ada', 'quiz'), bronzeRow('dee', 'quiz')])
+    const summary = await run()
+    expect(summary).toMatchObject({ inserted: 1, completedExisting: 1 })
+    expect(await supabase.from('lesson_progress').select('member_id, completed_at, imported_from').eq('lesson_id', lesson.data!.id)).toMatchObject({
+      data: expect.arrayContaining([
+        expect.objectContaining({ member_id: ids.ada, imported_from: 'kajabi', completed_at: '2026-01-05T17:00:00+00:00' }),
+        expect.objectContaining({ member_id: ids.dee, imported_from: 'kajabi' }),
+      ]),
+    })
+    const { count } = await supabase.from('member_activities').select('id', { count: 'exact', head: true }).in('member_id', [ids.ada, ids.dee])
+    expect(count).toBe(0)
   })
 
   it('writes no activity-log rows', async () => {

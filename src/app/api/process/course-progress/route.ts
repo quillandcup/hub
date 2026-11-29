@@ -11,9 +11,10 @@ export const maxDuration = 300;
  * progress"). Body: `{ "course": "self-editing-academy", "dryRun": true }`; `course` is the Silver slug (omit it
  * for every Kajabi course); `dryRun` counts without writing.
  *
- * Insert-only: it adds completed rows for any existing member (with or without course access) who has none, marked
- * imported, and never changes or removes Hub progress (see `importKajabiLessonProgress`). The caller is checked as an admin, then the writes use the
- * service role.
+ * Union of Kajabi and the Hub: for any existing member (with or without course access) it adds a completed row where
+ * there is none and completes a started, not-yet-imported row, marked imported; it never lowers or removes Hub
+ * progress and never re-applies a lesson the member un-completed after an import (see `importKajabiLessonProgress`).
+ * The caller is checked as an admin, then the writes use the service role.
  */
 export async function POST(request: NextRequest) {
   const auth = await requireApiPermission(request, "data.pipeline.run");
