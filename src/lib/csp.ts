@@ -93,7 +93,7 @@ export function generateNonce(): string {
  *   ignores `'self'` and every host or scheme source (MDN), so it would do nothing for any browser our members use. A browser
  *   too old for `'strict-dynamic'` reports our chunks as violations instead, which is how it would show up in Sentry
  *   (docs/TODO.md, "CSP for scripts and styles"). Development adds `'unsafe-eval'` (React's debugging needs it; production does not).
- * - `style-src`: our own files and nonced `<style>` tags. Style attributes (`style="..."`, many components set one) cannot carry a
+ * - `style-src`: our own files, nonced `<style>` tags and the few fixed library styles listed by hash (`LIBRARY_STYLE_HASHES`). Style attributes (`style="..."`, many components set one) cannot carry a
  *   nonce, so `style-src-attr` allows them; that is the weaker part, and it cannot run script.
  * - `worker-src`: session replay and Sentry start workers from `blob:` addresses.
  *
@@ -103,15 +103,29 @@ export function generateNonce(): string {
 function scriptStyleDirectives(nonce: string, dev: boolean): string[] {
   return [
     `script-src 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
-    `style-src 'self' 'nonce-${nonce}'`,
+    `style-src 'self' 'nonce-${nonce}' ${LIBRARY_STYLE_HASHES.join(" ")}`,
     "style-src-attr 'unsafe-inline'",
     "worker-src 'self' blob:",
   ];
 }
 
-/** An https origin's WebSocket twin (Supabase Realtime). */
+/**
+ * Fixed `<style>` texts a library renders without any way to give them a nonce: the video skin's spinner and AirPlay icons
+ * (`@videojs/react`, `icons/dist/react/default/{spinner,airplay-exit}.js`) put their keyframes in a `<style>` inside the SVG.
+ * Blocked, the buffering spinner stands still and the console logs a violation. Allowed by hash, the text must match exactly.
+ * `tests/lib/csp.test.ts` recomputes these from the installed package and fails when an upgrade changes them: update the hash
+ * there, or drop it if the library has moved its CSS into a file.
+ */
+export const LIBRARY_STYLE_HASHES: readonly string[] = [
+  "'sha256-20mtW7QL/m+GnGSlicaFajrhxQFmju52t2iGt9eIJ9A='", // video skin spinner
+  "'sha256-HFfXynxXnDuOsxiAlqXPbMJl4eEy7mpDeFM1b+zmGRY='", // video skin AirPlay exit icon
+];
+
+/** An origin's WebSocket twin (Supabase Realtime): `wss://` for https, `ws://` for plain http (the local stack, CI). */
 function websocketOf(origin: string | null): string | null {
-  return origin?.startsWith("https://") ? `wss://${origin.slice("https://".length)}` : null;
+  if (origin?.startsWith("https://")) return `wss://${origin.slice("https://".length)}`;
+  if (origin?.startsWith("http://")) return `ws://${origin.slice("http://".length)}`;
+  return null;
 }
 
 /**
