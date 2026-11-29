@@ -4,7 +4,7 @@
  * deterministic. The events are Bronze calendar items like the rest of the demo's; the app's own calendar and
  * attendance processing turn them into prickles and who came.
  */
-import { hash01, hostOf } from "./attendance";
+import { hostOf, scatter } from "./attendance";
 import type { DemoEvent } from "./personas";
 
 /** How far back the showcase calendar reaches (the base demo has 28 days). */
@@ -64,31 +64,36 @@ export function busyFrom(items: { dayOffset: number; startLocal: string; minutes
 }
 
 export const CLOCK_SLOTS: ClockSlot[] = [
-  { hour: 0, weekdays: [0, 2, 4], type: "Midnight Crew", minutes: 60 },
-  { hour: 1, weekdays: [6], type: "Midnight Crew", minutes: 60 },
+  // Overnight and early: many days, each thin.
+  { hour: 0, weekdays: [0, 2, 4, 5], type: "Midnight Crew", minutes: 60 },
+  { hour: 1, weekdays: [2, 6], type: "Midnight Crew", minutes: 60 },
   { hour: 5, weekdays: [1, 2, 3, 4, 5], type: "Pomodoro", minutes: 45 },
   { hour: 6, weekdays: [1, 2, 3, 4, 5, 6], type: "Heads Down Prickle", minutes: 60 },
-  { hour: 7, weekdays: [1, 2, 3, 4, 5], type: "Sprint Prickle", minutes: 45 },
+  // Mornings.
+  { hour: 7, weekdays: [1, 3, 5], type: "Sprint Prickle", minutes: 45 },
   { hour: 7, weekdays: [0, 6], type: "Daydream Prickle", minutes: 60 },
-  { hour: 8, weekdays: [0, 1, 3, 5, 6], type: "Open Table", minutes: 60 },
-  { hour: 9, weekdays: [2, 4, 5], type: "Plot or Plan Prickle", minutes: 60 },
-  { hour: 9, weekdays: [0, 6], type: "Daydream Prickle", minutes: 60 },
-  { hour: 10, weekdays: [0, 2, 4], type: "Craft & Chat Prickle", minutes: 60 },
+  { hour: 8, weekdays: [2, 4], type: "Open Table", minutes: 60 },
+  { hour: 9, weekdays: [2, 4], type: "Plot or Plan Prickle", minutes: 60 },
+  { hour: 9, weekdays: [0], type: "Daydream Prickle", minutes: 60 },
   { hour: 10, weekdays: [1, 3], type: "Open Table", minutes: 60 },
-  { hour: 11, weekdays: [1, 3, 5], type: "Heads Down Prickle", minutes: 60 },
-  { hour: 11, weekdays: [2, 4, 6], type: "Craft & Chat Prickle", minutes: 60 },
+  { hour: 11, weekdays: [2, 4], type: "Craft & Chat Prickle", minutes: 60 },
   { hour: 11, weekdays: [0], type: "Social Media Sunday Prickle", minutes: 60 },
-  { hour: 12, weekdays: [1, 2, 3, 5, 6], type: "Pomodoro", minutes: 45 },
-  { hour: 13, weekdays: [2, 4, 6], type: "Heads Down Prickle", minutes: 60 },
-  { hour: 14, weekdays: [0, 1, 3, 5], type: "Sprint Prickle", minutes: 45 },
-  { hour: 15, weekdays: [1, 3, 5], type: "Daydream Prickle", minutes: 60 },
-  { hour: 16, weekdays: [0, 2, 4, 6], type: "Open Table", minutes: 60 },
-  { hour: 17, weekdays: [1, 2, 3, 4], type: "Plot or Plan Prickle", minutes: 60 },
+  // Midday and afternoon.
+  { hour: 12, weekdays: [1, 5], type: "Pomodoro", minutes: 45 },
+  { hour: 13, weekdays: [2], type: "Heads Down Prickle", minutes: 60 },
+  { hour: 14, weekdays: [0, 3], type: "Sprint Prickle", minutes: 45 },
+  { hour: 15, weekdays: [4], type: "Daydream Prickle", minutes: 60 },
+  { hour: 16, weekdays: [0, 6], type: "Open Table", minutes: 60 },
+  { hour: 17, weekdays: [1, 4], type: "Plot or Plan Prickle", minutes: 60 },
   { hour: 17, weekdays: [5], type: "Feel Good Friday Prickle", minutes: 60 },
-  { hour: 18, weekdays: [0, 1, 3, 5], type: "Open Table", minutes: 60 },
-  { hour: 19, weekdays: [1, 3, 5, 6], type: "Sprint Prickle", minutes: 45 },
-  { hour: 20, weekdays: [0, 1, 2, 3, 4, 5], type: "Sprint Prickle", minutes: 45 },
-  { hour: 21, weekdays: [0, 1, 2, 3, 4], type: "Plot or Plan Prickle", minutes: 60 },
+  // Educational prickles draw the most: a weekday evening twice a week and a Sunday morning.
+  { hour: 18, weekdays: [2, 4], type: "Educational Prickle", minutes: 60 },
+  { hour: 10, weekdays: [0], type: "Educational Prickle", minutes: 60 },
+  { hour: 18, weekdays: [0, 5], type: "Open Table", minutes: 60 },
+  // Evening and night.
+  { hour: 19, weekdays: [3, 6], type: "Sprint Prickle", minutes: 45 },
+  { hour: 20, weekdays: [0, 4], type: "Sprint Prickle", minutes: 45 },
+  { hour: 21, weekdays: [1, 2, 3, 4], type: "Plot or Plan Prickle", minutes: 60 },
   { hour: 22, weekdays: [0, 1, 3], type: "Heads Down Prickle", minutes: 60 },
   { hour: 23, weekdays: [2, 4, 5, 6], type: "Midnight Crew", minutes: 60 },
 ];
@@ -170,7 +175,7 @@ export function showcaseEvents(
   return [...events.values()].sort((a, b) => a.dayOffset - b.dayOffset || a.startLocal.localeCompare(b.startLocal));
 }
 
-/** Hosts people like to come to (a multiplier on how likely anyone is to turn up). */
+/** Hosts people like to come to (a multiplier on how many come). */
 const HOST_DRAW: Record<string, number> = {
   "Hazel Hosting": 1.25,
   "Julia Sample": 1.0,
@@ -181,41 +186,32 @@ const HOST_DRAW: Record<string, number> = {
   "Thea Mockup": 1.05,
   "Juniper Test": 0.8,
 };
-/** Slots people like (by start time). */
-const SLOT_DRAW: Record<string, number> = { "0900": 1.3, "1000": 0.85, "1900": 1.1, "1230": 0.55 };
-
-/**
- * How much likelier than usual someone is to come to this prickle: the Progress Prickle's slot, its host and a
- * slow climb over the three months. Every other prickle is as it always was (1).
- */
-export function turnoutFactor(key: string, summary: string): number {
-  if (isClockKey(key)) return clockTurnout(key, summary);
-  if (!summary.startsWith(SHOWCASE_TYPE)) return 1;
-  const parsed = /^d(-?\d+)-(\d{4})$/.exec(key);
-  if (!parsed) return 1;
-  const dayOffset = Number(parsed[1]);
-  const slot = SLOT_DRAW[parsed[2]] ?? 1;
-  const host = HOST_DRAW[hostOf(summary) ?? ""] ?? 1;
-  // 0.8 three months ago, 1.15 now, plus a little noise per prickle so no two weeks look the same.
-  const climb = 0.8 + 0.35 * (1 - Math.min(Math.abs(dayOffset), SHOWCASE_DAYS_BACK) / SHOWCASE_DAYS_BACK);
-  const noise = 0.8 + hash01(`${key}|noise`) * 0.4;
-  return slot * host * climb * noise;
-}
 
 /** How busy each hour of the day is (a multiplier): quiet overnight, busy mid-morning and evening. */
 export const HOUR_DRAW: readonly number[] = [0.35, 0.2, 0.1, 0.1, 0.1, 0.45, 0.8, 1.3, 1.7, 2.0, 2.0, 1.5, 1.2, 0.9, 0.9, 0.8, 0.8, 1.0, 1.3, 1.9, 2.0, 1.5, 0.9, 0.5];
-/** The share of members' usual rate that applies to a round-the-clock prickle (there are many more of them than the base ones). */
-export const CLOCK_RATE_SCALE = 0.25;
-/** Nobody comes to more of the round-the-clock prickles than this chance each, however regular they are. */
-export const CLOCK_RATE_CAP = 0.12;
 
-function clockTurnout(key: string, summary: string): number {
-  const parsed = /^dc(-?\d+)-(\d{2})\d{2}$/.exec(key);
-  if (!parsed) return 1;
-  const dayOffset = Number(parsed[1]);
-  const hour = HOUR_DRAW[Number(parsed[2])] ?? 1;
-  const host = HOST_DRAW[hostOf(summary) ?? ""] ?? 1;
-  const climb = 0.85 + 0.25 * (1 - Math.min(Math.abs(dayOffset), SHOWCASE_DAYS_BACK) / SHOWCASE_DAYS_BACK);
-  const noise = 0.7 + hash01(`${key}|noise`) * 0.6;
-  return CLOCK_RATE_SCALE * hour * host * climb * noise;
+/** The host who draws the biggest crowds, and how rarely a Progress Prickle of hers peaks. */
+export const POPULAR_HOST = "Hazel Hosting";
+export const PEAK_SHARE = 0.1;
+
+/** The start hour in a demo calendar key (`d-3-0900`, `dc-3-0900`), or null for any other key (the live prickle). */
+export function hourOfKey(key: string): number | null {
+  const parsed = /^dc?(-?\d+)-(\d{2})\d{2}$/.exec(key);
+  return parsed ? Number(parsed[2]) : null;
+}
+
+/**
+ * How many people a prickle draws, host included. Most draw 3 to 6 (a quiet hour or a less popular host, 1 or 2, a busy hour and a
+ * popular host, 7 to 9), an Educational prickle 10 to 20, and now and then (`PEAK_SHARE`) a Progress Prickle of the most popular host
+ * 12 to 15. Null for a prickle this knows nothing about, which keeps its chance-based crowd.
+ */
+export function targetAttendance(key: string, summary: string): number | null {
+  const hour = hourOfKey(key);
+  if (hour === null) return null;
+  if (summary.startsWith("Educational")) return 10 + Math.floor(scatter(`${key}|edu`) * 11);
+  const host = hostOf(summary) ?? "";
+  if (host === POPULAR_HOST && summary.startsWith(SHOWCASE_TYPE) && scatter(`${key}|peak`) < PEAK_SHARE) return 12 + Math.floor(scatter(`${key}|peak-size`) * 4);
+  const typical = 1.2 + 1.6 * (HOUR_DRAW[hour] ?? 1);
+  const noise = 0.7 + scatter(`${key}|crowd`) * 0.65;
+  return Math.max(1, Math.round(typical * (HOST_DRAW[host] ?? 1) * noise));
 }

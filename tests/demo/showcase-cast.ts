@@ -58,7 +58,7 @@ const LAST = [
 ];
 
 /** How many of each kind; the order of the cast follows it. */
-export const SHOWCASE_COUNTS = { active: 52, hiatus: 4, returned: 2, cancelled: 6, lead: 34 } as const;
+export const SHOWCASE_COUNTS = { active: 110, hiatus: 4, returned: 2, cancelled: 6, lead: 34 } as const;
 /** How many of the leads carry the outreach tag (the rest are plain leads). */
 const TAGGED_LEADS = 28;
 /** The share of active members who have all but stopped coming, and their rate. */
@@ -119,7 +119,7 @@ export function showcaseCast(): ShowcaseMember[] {
       joinedDaysAgo: 0,
       tags: [],
       // Skewed low: a few come to many prickles, most to a handful, and about one in eight has drifted away (the at-risk list).
-      rate: kind === "active" ? (hash01(`${key}|drift`) < DRIFTED_SHARE ? DRIFTED_RATE : Math.round((0.03 + hash01(`${key}|rate`) ** 2 * 0.25) * 1000) / 1000) : kind === "lead" || kind === "cancelled" ? 0 : 0.03,
+      rate: kind === "active" ? (hash01(`${key}|drift`) < DRIFTED_SHARE ? DRIFTED_RATE : Math.round((0.06 + hash01(`${key}|rate`) ** 2 * 0.25) * 1000) / 1000) : kind === "lead" || kind === "cancelled" ? 0 : 0.03,
       bio: pick(BIOS, `${key}|bio`),
     };
 
@@ -163,9 +163,11 @@ export function showcaseCast(): ShowcaseMember[] {
 /** Today's outreach count the page shows (touches today): how many of the first leads were also reached today. */
 export const OUTREACH_TOUCHES_TODAY = 7;
 
-/** The people who host the round-the-clock prickles: the profile's regular hosts, then established members of the cast who come often. */
-export function hostPool(cast: ShowcaseMember[] = showcaseCast(), count = 10): string[] {
-  const regulars = ["Hazel Hosting", "Julia Sample", "Rosa Demo", "Willa Placeholder", "Aria Fictional", "Sadie Sample", "Juniper Test", "Thea Mockup"];
-  const more = cast.filter((m) => m.kind === "active" && m.joinedDaysAgo > 200 && m.rate > 0.08).slice(0, count).map((m) => m.name);
-  return [...regulars, ...more];
+/**
+ * The people who host the round-the-clock prickles: established members of the cast who come often. The profile's regular hosts
+ * are not among them, since each already has weekly prickles of their own to host, and hosting both would make them the busiest
+ * members of the community by far.
+ */
+export function hostPool(cast: ShowcaseMember[] = showcaseCast(), count = 40): string[] {
+  return cast.filter((m) => m.kind === "active" && m.joinedDaysAgo > 200 && m.rate > 0.08).slice(0, count).map((m) => m.name);
 }

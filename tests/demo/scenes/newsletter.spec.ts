@@ -43,11 +43,12 @@ test.afterEach(async () => {
 
 /**
  * A real video for the lesson picture: a Mux playback id in `NEWSLETTER_LESSON_PLAYBACK_ID` (and its length in seconds in
- * `NEWSLETTER_LESSON_SECONDS`). It is never in the repository: the demo app needs a Mux signing key in `tests/demo/.env.demo`
+ * `NEWSLETTER_LESSON_SECONDS`, and where to park it in `NEWSLETTER_LESSON_START_SECONDS`). It is never in the repository: the demo app needs a Mux signing key in `tests/demo/.env.demo`
  * to sign the playback links. Unset, the lesson keeps its "still being prepared" picture.
  */
 const LESSON_PLAYBACK_ID = process.env.NEWSLETTER_LESSON_PLAYBACK_ID;
 const LESSON_SECONDS = Number(process.env.NEWSLETTER_LESSON_SECONDS ?? "60");
+const LESSON_START = Number(process.env.NEWSLETTER_LESSON_START_SECONDS ?? "0");
 
 /** Waits for the page to settle without waiting for polling to stop. */
 async function ready(page: Page) {
@@ -222,7 +223,16 @@ test("pictures of the Hub for the newsletter @newsletter", async ({ page, contex
       // Press play: the poster and a second play button then give way to the player's control bar, the lesson as a member watches it.
       // The skin draws a play button of its own over ours, which would intercept a normal click.
       await page.getByRole("button", { name: "Play video" }).click({ force: true, timeout: 10_000 });
-      await page.waitForTimeout(3000);
+      await page.waitForTimeout(2000);
+      // Park the video on a good frame (`NEWSLETTER_LESSON_START_SECONDS`, default the very start) and pause it there.
+      await page.evaluate(async (start) => {
+        const video = document.querySelector("video");
+        if (!video) return;
+        video.currentTime = start;
+        await new Promise((resolve) => video.addEventListener("seeked", resolve, { once: true }));
+        video.pause();
+      }, LESSON_START);
+      await page.waitForTimeout(1500);
     }
     await shot(page, testInfo, "course-lesson", { ...NO_CHECKS, fullPage: true });
   });
