@@ -429,19 +429,6 @@ export function defineBookContract(name: string, setup: () => BookContractContex
         expect(await ctx.repo().isPublicCover(asset)).toBe(false);
         expect(await ctx.repo().isPublicCover("media_ZZZZZZZZZZZZ")).toBe(false);
       });
-
-      it("counts the live books at the globe for each member, for the one-time note", async () => {
-        const [m1, m2] = await ctx.members();
-        await ctx.repo().add(book(m1.id, ctx.unique("N1")));
-        await ctx.repo().add(book(m1.id, ctx.unique("N2")));
-        await ctx.repo().add(book(m1.id, ctx.unique("N3"), { visibility: "community" }));
-        await ctx.repo().add(book(m2.id, ctx.unique("N4"), { visibility: "private" }));
-        const gone = await ctx.repo().add(book(m1.id, ctx.unique("N5")));
-        await ctx.repo().remove(gone);
-        const counts = await ctx.repo().publicBookCountsByMember();
-        expect(counts.get(m1.id)).toBe(2);
-        expect(counts.has(m2.id)).toBe(false);
-      });
     });
 
     it("finds books whose cover is not a library image yet, and moves one only if its cover is still what was read", async () => {

@@ -164,8 +164,6 @@ export interface BookRepository {
   publicShelf(query: PublicShelfQuery): Promise<PublicBook[]>;
   /** Whether a live book at the globe uses this library image as its cover: only then may a visitor who is not signed in be given it. */
   isPublicCover(assetId: string): Promise<boolean>;
-  /** How many live books at the globe each member has (a member with none is left out). Paginated. For the one-time heads-up that books are public (service role). */
-  publicBookCountsByMember(): Promise<Map<string, number>>;
   /** Books (deleted ones included) whose cover is not a library image yet, by id. Paginated. */
   withoutCoverAsset(): Promise<BookWithLegacyCover[]>;
   /** Points a book at a library image, only if its cover is still `currentUrl` and no image yet. False when it changed meanwhile. */
@@ -311,15 +309,6 @@ export class SupabaseBookRepository implements BookRepository {
       .is("deleted_at", null);
     if (error) throw new Error(error.message);
     return (count ?? 0) > 0;
-  }
-
-  async publicBookCountsByMember() {
-    const rows = await fetchAllRows<{ member_id: string }>((from, to) =>
-      this.db.from("member_books").select("member_id").eq("visibility", "public").is("deleted_at", null).order("id").range(from, to),
-    );
-    const counts = new Map<string, number>();
-    for (const row of rows) counts.set(row.member_id, (counts.get(row.member_id) ?? 0) + 1);
-    return counts;
   }
 
   async withoutCoverAsset() {
@@ -540,12 +529,6 @@ export class InMemoryBookRepository implements BookRepository {
 
   async isPublicCover(assetId: string) {
     return this.live().some((b) => b.cover_asset_id === assetId && b.visibility === "public");
-  }
-
-  async publicBookCountsByMember() {
-    const counts = new Map<string, number>();
-    for (const b of this.live().filter((x) => x.visibility === "public")) counts.set(b.member_id, (counts.get(b.member_id) ?? 0) + 1);
-    return counts;
   }
 
   async withoutCoverAsset() {

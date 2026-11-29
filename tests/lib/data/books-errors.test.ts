@@ -34,7 +34,6 @@ describe("SupabaseBookRepository database errors", () => {
     ["publicShelf", () => repo.publicShelf({ genre: null, limit: 5 })],
     ["publicShelf (a genre)", () => repo.publicShelf({ genre: "fantasy", limit: 5 })],
     ["isPublicCover", () => repo.isPublicCover("media_AAAAAAAAAAA1")],
-    ["publicBookCountsByMember", () => repo.publicBookCountsByMember()],
     ["search", () => repo.search({ viewerId: "mbr_AAAAAAAAAAA1", words: ["a"], authorIds: ["mbr_AAAAAAAAAAA1"], after: "2026-01-01", before: "2027-01-01", limit: 5, offset: 0 })],
     ["withoutCoverAsset", () => repo.withoutCoverAsset()],
     ["adoptCover", () => repo.adoptCover(id, "https://example.com/c.png", { url: "/api/media/x/book_cover_shelf", assetId: "media_AAAAAAAAAAA1" })],

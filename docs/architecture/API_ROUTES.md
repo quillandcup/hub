@@ -56,7 +56,7 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 
 <!-- START api-routes generated: run `pnpm docs:api-routes` to update, don't edit by hand -->
 
-179 routes.
+178 routes.
 
 | Path | Methods | Who may call it |
 |---|---|---|
@@ -157,7 +157,6 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/import/stripe` | POST | `admin` |
 | `/api/import/subscriptions` | POST | `admin` |
 | `/api/import/zoom` | POST | `admin` |
-| `/api/internal/book-visibility-notice` | GET | `admin` |
 | `/api/internal/changelog-digest` | GET | `admin` |
 | `/api/internal/csp-health` | GET | `admin` |
 | `/api/internal/lesson-comment-notifications` | GET | `admin` |
