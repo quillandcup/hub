@@ -130,3 +130,20 @@ export async function upcomingPrickleId(typeName: string): Promise<string> {
   if (error || !data?.[0]) throw new Error(`No upcoming ${typeName}: run \`pnpm demo:seed\` (${error?.message})`);
   return data[0].id as string;
 }
+
+/** A lesson's video as the seed writes it: still being prepared, nothing to play (the lesson picture's usual state). */
+const VIDEO_PREPARING = { status: "preparing", mux_playback_id: null, duration_seconds: 240 } as const;
+
+/**
+ * Makes the lesson's video a ready one with this Mux playback id, for a picture of the real player (the newsletter scene), or
+ * puts it back as being prepared when `playback` is null. The id is a secret in practice (it is a signed video's address), so it
+ * comes from the environment and is written only to the local demo stack, never to a file.
+ */
+export async function setLessonVideo(lessonSourceKey: string, playback: { playbackId: string; seconds: number } | null) {
+  const db = admin();
+  const { data: lesson, error } = await db.from("course_lessons").select("video_id").eq("source_key", lessonSourceKey).single();
+  if (error || !lesson?.video_id) throw new Error(`No lesson ${lessonSourceKey} with a video: run \`pnpm demo:seed\` (${error?.message})`);
+  const change = playback ? { status: "ready", mux_playback_id: playback.playbackId, duration_seconds: playback.seconds } : VIDEO_PREPARING;
+  const { error: updateError } = await db.from("videos").update(change).eq("id", lesson.video_id);
+  if (updateError) throw new Error(`lesson video: ${updateError.message}`);
+}

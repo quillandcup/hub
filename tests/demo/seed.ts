@@ -20,13 +20,13 @@ import { buildDataset } from "@/lib/data/seed-profile";
 import { zonedTimeToUtc } from "@/lib/prickle-schedules";
 import { loadDemoEnv } from "./env";
 import { ATTENDANCE_RATE, DEMO_JOIN, DEMO_PASSWORD, FILLER_MEMBERS, PERSONAS, demoEvents } from "./personas";
-import { SHOWCASE_DAYS_BACK, showcaseEvents, turnoutFactor } from "./showcase-events";
-import { showcaseCast } from "./showcase-cast";
+import { CLOCK_RATE_CAP, SHOWCASE_DAYS_BACK, busyFrom, isClockKey, showcaseEvents, turnoutFactor } from "./showcase-events";
+import { hostPool, showcaseCast } from "./showcase-cast";
 import { announceDemoEvents, clearOutsidePhotos, seedBillingInputs, seedMemberHistory, seedShowcaseBadges, seedShowcaseFlags } from "./showcase-seed";
 import { seedShowcaseWriting } from "./showcase-writing";
 import { seedShowcaseCourse } from "./showcase-courses";
 import { DEMO_TOPIC_PREFIX, attendanceRows } from "./attendance";
-import { eventCalendarRows, seedEventDetails, seedKajabiContact, withFormattedDescription } from "./rest-seed";
+import { DEMO_EVENTS, eventCalendarRows, seedEventDetails, seedKajabiContact, withFormattedDescription } from "./rest-seed";
 import { addLivePrickleToCalendar, liveCalendarEvent, seedLiveRoom, withLapsedStreak } from "./live-seed";
 import { seedChat, seedChatVideoShare } from "./chat-seed";
 import { seedCourses } from "./courses-seed";
@@ -218,7 +218,7 @@ export async function seed(now: Date = new Date()) {
   // The calendar, as the importer would have stored it.
   const weekdayOfToday = new Date(`${orgDate(0, now)}T12:00:00Z`).getUTCDay();
   const cast = showcaseCast();
-  const events = showcaseEvents(weekdayOfToday, demoEvents(weekdayOfToday), COMMUNITY.weeklyPattern).map((e) => {
+  const events = showcaseEvents(weekdayOfToday, demoEvents(weekdayOfToday), COMMUNITY.weeklyPattern, hostPool(cast), busyFrom(DEMO_EVENTS)).map((e) => {
     const start = zonedTimeToUtc(orgDate(e.dayOffset, now), e.startLocal, ORG_TIMEZONE);
     return {
       google_event_id: `demo-${e.key}`,
@@ -271,7 +271,14 @@ export async function seed(now: Date = new Date()) {
   const { error: clearError } = await zoom.delete().like("topic", `${DEMO_TOPIC_PREFIX}%`);
   if (clearError) throw new Error(`zoom_attendees clear: ${clearError.message}`);
   const demoMember = PERSONAS.find((p) => p.key === "member");
-  const generated = attendanceRows(slots, people, now, DEMO_JOIN.meetingId.replace(/\s/g, ""), (slot) => turnoutFactor(slot.key, slot.summary));
+  const meetingId = DEMO_JOIN.meetingId.replace(/\s/g, "");
+  const turnout = (slot: { key: string; summary: string }) => turnoutFactor(slot.key, slot.summary);
+  // The round-the-clock prickles are many, so nobody is as regular at them as at the weekly ones (a cap on each person's chance).
+  const clockPeople = people.map((p) => ({ ...p, rate: Math.min(p.rate, CLOCK_RATE_CAP) }));
+  const generated = [
+    ...attendanceRows(slots.filter((s) => !isClockKey(s.key)), people, now, meetingId, turnout),
+    ...attendanceRows(slots.filter((s) => isClockKey(s.key)), clockPeople, now, meetingId, turnout),
+  ];
   const rows = demoMember ? withLapsedStreak(generated, slots, demoMember, now) : generated;
   for (let i = 0; i < rows.length; i += 500) {
     const { error } = await admin.schema("bronze").from("zoom_attendees").insert(rows.slice(i, i + 500));

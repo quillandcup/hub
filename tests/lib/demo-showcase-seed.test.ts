@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { COMMUNITY } from "@/lib/data/profiles/community";
 import { attendanceRows, type PrickleSlot } from "@/tests/demo/attendance";
 import { demoEvents } from "@/tests/demo/personas";
-import { IDEAL_HEDGIE_TAG, OUTREACH_TOUCHES_TODAY, SHOWCASE_COUNTS, SHOWCASE_TOTAL, kindAt, showcaseCast } from "@/tests/demo/showcase-cast";
-import { SHOWCASE_DAYS_BACK, showcaseEvents, turnoutFactor } from "@/tests/demo/showcase-events";
+import { DRIFTED_RATE, IDEAL_HEDGIE_TAG, OUTREACH_TOUCHES_TODAY, SHOWCASE_COUNTS, SHOWCASE_TOTAL, hostPool, kindAt, showcaseCast } from "@/tests/demo/showcase-cast";
+import { CLOCK_SLOTS, HOUR_DRAW, SHOWCASE_DAYS_BACK, busyFrom, clockHost, clockKey, isClockKey, showcaseEvents, turnoutFactor } from "@/tests/demo/showcase-events";
 import { otherProgress, roundGoal, scatter, showcaseProgress, wordsThrough } from "@/tests/demo/showcase-progress";
 import {
   BILLING_INTERVAL_DAYS,
@@ -50,7 +50,7 @@ describe("the showcase cast", () => {
 
   it("gives every active member a join date and a rate skewed low, newcomers included", () => {
     const active = cast.filter((m) => m.kind === "active");
-    expect(active.every((m) => m.joinedDaysAgo > 0 && m.rate >= 0.02 && m.rate <= 0.32)).toBe(true);
+    expect(active.every((m) => m.joinedDaysAgo > 0 && m.rate >= 0.002 && m.rate <= 0.3)).toBe(true);
     expect(active.filter((m) => m.joinedDaysAgo <= 35).length).toBeGreaterThan(3);
     // Someone who left and came back, with a gap that is real (the first stint ended before the second began).
     const back = active.filter((m) => m.resubscribed);
@@ -252,6 +252,83 @@ describe("the showcase calendar", () => {
     expect(count(0)).toBe(1);
     expect(count(3)).toBeGreaterThan(count(1));
     expect(count(1)).toBe(new Set(attendanceRows([slot], people, NOW, "1").map((r) => r.email)).size);
+  });
+});
+
+describe("the round-the-clock calendar", () => {
+  const weekday = 0;
+  const base = demoEvents(weekday);
+  const pool = hostPool();
+  const events = showcaseEvents(weekday, base, COMMUNITY.weeklyPattern, pool);
+  const clock = events.filter((e) => isClockKey(e.key));
+  const weekdayOf = (offset: number) => (((weekday + offset) % 7) + 7) % 7;
+  const hourOf = (e: { startLocal: string }) => Number(e.startLocal.slice(0, 2));
+
+  it("starts prickles in most hours of the day and leaves a few empty, so the clock tells a true story", () => {
+    const hours = new Set(events.map(hourOf));
+    expect([...hours].sort((a, b) => a - b)).toEqual(Array.from({ length: 24 }, (_, h) => h).filter((h) => ![2, 3, 4].includes(h)));
+    expect(CLOCK_SLOTS.every((s) => s.weekdays.every((d) => d >= 0 && d <= 6))).toBe(true);
+  });
+
+  it("covers every hour on some days and not all: coverage by hour is a spread, not a solid block", () => {
+    const days = new Set(events.map((e) => e.dayOffset));
+    const coverage = (h: number) => new Set(events.filter((e) => hourOf(e) === h).map((e) => e.dayOffset)).size / days.size;
+    expect(coverage(7)).toBeGreaterThan(0.95);
+    expect(coverage(1)).toBeLessThan(0.2);
+    expect(coverage(1)).toBeGreaterThan(0);
+    const spread = new Set(Array.from({ length: 24 }, (_, h) => Math.round(coverage(h) * 5)));
+    expect(spread.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it("never puts two prickles on top of each other, and gives each a host from the pool or the regular schedule", () => {
+    for (const offset of new Set(events.map((e) => e.dayOffset))) {
+      const day = events.filter((e) => e.dayOffset === offset).map((e) => [hourOf(e) * 60 + Number(e.startLocal.slice(3)), e.minutes]);
+      day.sort((a, b) => a[0] - b[0]);
+      for (let i = 1; i < day.length; i++) expect(day[i][0]).toBeGreaterThanOrEqual(day[i - 1][0] + day[i - 1][1]);
+    }
+    expect(new Set(events.map((e) => e.key)).size).toBe(events.length);
+    expect(clock.every((e) => pool.includes(e.summary.split(" w/")[1]))).toBe(true);
+  });
+
+  it("makes each slot's hosts take turns, three at a time, and wraps the pool", () => {
+    expect([0, 1, 2, 3].map((w) => clockHost(["a", "b", "c", "d"], 0, w))).toEqual(["a", "b", "c", "a"]);
+    expect(clockHost(["a", "b", "c", "d"], 1, 0)).toBe("d");
+    expect(clockHost(["a", "b", "c", "d"], 0, -1)).toBe("c");
+    expect(new Set(clock.filter((e) => e.startLocal === "20:00").map((e) => e.summary.split(" w/")[1])).size).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps clear of an Events item: a day it holds whole gets none, an hour it holds gets none", () => {
+    const offset = -10;
+    const day = weekdayOf(offset);
+    const blocked = showcaseEvents(weekday, base, COMMUNITY.weeklyPattern, pool, busyFrom([{ dayOffset: offset, startLocal: "00:00", days: 1 }]));
+    expect(blocked.filter((e) => isClockKey(e.key) && e.dayOffset === offset)).toHaveLength(0);
+    expect(clock.filter((e) => e.dayOffset === offset).length).toBeGreaterThan(0);
+    expect(busyFrom([{ dayOffset: 3, startLocal: "14:00" }, { dayOffset: 5, startLocal: "00:00", days: 2 }])).toEqual([
+      { dayOffset: 3, startLocal: "14:00", minutes: 60 },
+      { dayOffset: 5, startLocal: "00:00", minutes: 1440 },
+      { dayOffset: 6, startLocal: "00:00", minutes: 1440 },
+    ]);
+    expect(day).toBeGreaterThanOrEqual(0);
+  });
+
+  it("draws more people to the busy hours than the small ones, and some to every hour that has a prickle", () => {
+    expect(HOUR_DRAW).toHaveLength(24);
+    const factor = (hour: number) => turnoutFactor(clockKey(-3, `${String(hour).padStart(2, "0")}:00`), "Sprint Prickle w/Nobody");
+    expect(factor(9)).toBeGreaterThan(factor(0) * 3);
+    expect(factor(20)).toBeGreaterThan(factor(1) * 5);
+    for (const e of clock) expect(turnoutFactor(e.key, e.summary)).toBeGreaterThan(0);
+    expect(isClockKey("d-3-0900")).toBe(false);
+    expect(isClockKey(clockKey(-3, "09:00"))).toBe(true);
+    expect(turnoutFactor("dcx-1-0900", "Sprint Prickle")).toBe(1);
+  });
+
+  it("keeps the showcase cast's hosts to people who come often, and a share of members who have drifted away", () => {
+    const cast = showcaseCast();
+    expect(hostPool(cast, 3)).toHaveLength(8 + 3);
+    const drifted = cast.filter((m) => m.kind === "active" && m.rate === DRIFTED_RATE);
+    expect(drifted.length).toBeGreaterThan(2);
+    expect(drifted.length).toBeLessThan(15);
+    expect(hostPool(cast).some((name) => drifted.some((m) => m.name === name))).toBe(false);
   });
 });
 

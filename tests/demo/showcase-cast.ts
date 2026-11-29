@@ -61,6 +61,9 @@ const LAST = [
 export const SHOWCASE_COUNTS = { active: 52, hiatus: 4, returned: 2, cancelled: 6, lead: 34 } as const;
 /** How many of the leads carry the outreach tag (the rest are plain leads). */
 const TAGGED_LEADS = 28;
+/** The share of active members who have all but stopped coming, and their rate. */
+export const DRIFTED_SHARE = 0.12;
+export const DRIFTED_RATE = 0.002;
 
 const BIOS = [
   "Cozy mysteries, strong tea, slow mornings.",
@@ -115,8 +118,8 @@ export function showcaseCast(): ShowcaseMember[] {
       kind,
       joinedDaysAgo: 0,
       tags: [],
-      // Skewed low: a few come to many prickles, most to a handful, some have drifted away (the at-risk list).
-      rate: kind === "active" ? Math.round((0.02 + hash01(`${key}|rate`) ** 2 * 0.3) * 100) / 100 : kind === "lead" || kind === "cancelled" ? 0 : 0.03,
+      // Skewed low: a few come to many prickles, most to a handful, and about one in eight has drifted away (the at-risk list).
+      rate: kind === "active" ? (hash01(`${key}|drift`) < DRIFTED_SHARE ? DRIFTED_RATE : Math.round((0.03 + hash01(`${key}|rate`) ** 2 * 0.25) * 1000) / 1000) : kind === "lead" || kind === "cancelled" ? 0 : 0.03,
       bio: pick(BIOS, `${key}|bio`),
     };
 
@@ -159,3 +162,10 @@ export function showcaseCast(): ShowcaseMember[] {
 
 /** Today's outreach count the page shows (touches today): how many of the first leads were also reached today. */
 export const OUTREACH_TOUCHES_TODAY = 7;
+
+/** The people who host the round-the-clock prickles: the profile's regular hosts, then established members of the cast who come often. */
+export function hostPool(cast: ShowcaseMember[] = showcaseCast(), count = 10): string[] {
+  const regulars = ["Hazel Hosting", "Julia Sample", "Rosa Demo", "Willa Placeholder", "Aria Fictional", "Sadie Sample", "Juniper Test", "Thea Mockup"];
+  const more = cast.filter((m) => m.kind === "active" && m.joinedDaysAgo > 200 && m.rate > 0.08).slice(0, count).map((m) => m.name);
+  return [...regulars, ...more];
+}

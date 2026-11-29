@@ -2,7 +2,8 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import { ORG_TIMEZONE } from "@/lib/config";
-import { demoMemberIdByEmail, removeTwoStep, upcomingPrickleId } from "../db";
+import { demoMemberIdByEmail, removeTwoStep, setLessonVideo, upcomingPrickleId } from "../db";
+import { SHOWCASE_LESSON_KEY } from "../showcase-courses";
 import { DEMO_COURSE_SLUGS } from "../courses-seed";
 import { sessionCookies } from "../auth";
 import { expect, shot, test } from "../fixtures";
@@ -36,7 +37,17 @@ function yesterday(): string {
 
 test.afterEach(async () => {
   await removeTwoStep("admin");
+  // The lesson's video goes back to "still being prepared", as the seed has it.
+  await setLessonVideo(SHOWCASE_LESSON_KEY, null);
 });
+
+/**
+ * A real video for the lesson picture: a Mux playback id in `NEWSLETTER_LESSON_PLAYBACK_ID` (and its length in seconds in
+ * `NEWSLETTER_LESSON_SECONDS`). It is never in the repository: the demo app needs a Mux signing key in `tests/demo/.env.demo`
+ * to sign the playback links. Unset, the lesson keeps its "still being prepared" picture.
+ */
+const LESSON_PLAYBACK_ID = process.env.NEWSLETTER_LESSON_PLAYBACK_ID;
+const LESSON_SECONDS = Number(process.env.NEWSLETTER_LESSON_SECONDS ?? "60");
 
 /** Waits for the page to settle without waiting for polling to stop. */
 async function ready(page: Page) {
@@ -65,6 +76,28 @@ test("pictures of the Hub for the newsletter @newsletter", async ({ page, contex
     await ready(page);
     await shot(page, testInfo, "admin-dashboard", NO_CHECKS);
     await shot(page, testInfo, "admin-dashboard-full", { ...NO_CHECKS, fullPage: true });
+  });
+
+  await step("community stats", async () => {
+    await page.goto("/admin/stats");
+    await expect(page.getByRole("heading", { name: /Writing Throughout the Day/ })).toBeVisible();
+    await ready(page);
+    await shot(page, testInfo, "community-stats-full", { ...NO_CHECKS, fullPage: true });
+    // The clock on its own: the card, 1280 wide so it crops cleanly.
+    const clock = page.getByRole("heading", { name: /Writing Throughout the Day/ }).locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
+    await clock.scrollIntoViewIfNeeded();
+    await shot(page, testInfo, "community-stats-clock", { ...NO_CHECKS, element: clock });
+  });
+
+  await step("calendar", async () => {
+    await page.goto("/admin/calendar");
+    await ready(page);
+    await shot(page, testInfo, "admin-calendar-week", { ...NO_CHECKS, fullPage: true });
+    // Last week, whose prickles all have their attendance (this week's coming days have none yet).
+    await page.getByRole("link", { name: /Previous/ }).click();
+    await expect(page.getByText(/Week of/)).toBeVisible();
+    await ready(page);
+    await shot(page, testInfo, "admin-calendar-last-week", { ...NO_CHECKS, fullPage: true });
   });
 
   await step("work queue", async () => {
@@ -156,7 +189,8 @@ test("pictures of the Hub for the newsletter @newsletter", async ({ page, contex
   await step("prickles", async () => {
     await page.goto("/my-prickles");
     await ready(page);
-    await shot(page, testInfo, "my-prickles", { ...NO_CHECKS, fullPage: true });
+    // The top of the list: with prickles round the clock it runs to dozens of rows.
+    await shot(page, testInfo, "my-prickles", NO_CHECKS);
     await page.goto("/my-prickles/all");
     await ready(page);
     await shot(page, testInfo, "all-prickles", { ...NO_CHECKS, fullPage: true });
@@ -179,8 +213,17 @@ test("pictures of the Hub for the newsletter @newsletter", async ({ page, contex
 
   await step("course lesson", async () => {
     await page.goto(`/courses/${DEMO_COURSE_SLUGS.current}`);
+    if (LESSON_PLAYBACK_ID) await setLessonVideo(SHOWCASE_LESSON_KEY, { playbackId: LESSON_PLAYBACK_ID, seconds: LESSON_SECONDS });
     await page.getByRole("link", { name: /Welcome to the course/ }).first().click();
     await ready(page);
+    if (LESSON_PLAYBACK_ID) {
+      // The player draws its first frame as the poster; give the picture a moment to arrive.
+      await expect(page.getByRole("button", { name: "Play video" })).toBeVisible();
+      // Press play: the poster and a second play button then give way to the player's control bar, the lesson as a member watches it.
+      // The skin draws a play button of its own over ours, which would intercept a normal click.
+      await page.getByRole("button", { name: "Play video" }).click({ force: true, timeout: 10_000 });
+      await page.waitForTimeout(3000);
+    }
     await shot(page, testInfo, "course-lesson", { ...NO_CHECKS, fullPage: true });
   });
 
