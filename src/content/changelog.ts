@@ -411,7 +411,7 @@ Detail: "Phase 4, as built" in \`docs/product/COURSES.md\`.`,
   },
   {
     slug: "choose-who-sees-each-of-your-books",
-    held: true,
+    date: "2026-11-27",
     audience: "product",
     category: "new",
     title: "Choose who can see each of your books",
@@ -422,7 +422,7 @@ Detail: "Phase 4, as built" in \`docs/product/COURSES.md\`.`,
 - **House:** other members, on the Hedgie Bookshelf and on your profile.
 - **Globe:** anyone on the web, on the public Hedgie Bookshelf.
 
-Books already on the Hedgie Bookshelf start at the globe, because that list was already public. You can change any of them whenever you like.
+Books already on the Hedgie Bookshelf start at the globe, because that list was already public, and the Bookshelf can now be seen without signing in. You can change any of them whenever you like.
 
 A book set to the lock is hidden from other members: it is not on the Bookshelf, on your profile or in search, and it does not count toward your Published Author badge for anyone else.
 
