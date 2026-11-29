@@ -3,7 +3,7 @@ import { COMMUNITY } from "@/lib/data/profiles/community";
 import { attendanceRows, type PrickleSlot } from "@/tests/demo/attendance";
 import { demoEvents } from "@/tests/demo/personas";
 import { DRIFTED_RATE, IDEAL_HEDGIE_TAG, OUTREACH_TOUCHES_TODAY, SHOWCASE_COUNTS, SHOWCASE_TOTAL, hostPool, kindAt, showcaseCast } from "@/tests/demo/showcase-cast";
-import { CLOCK_SLOTS, HOUR_DRAW, SHOWCASE_DAYS_BACK, busyFrom, clockHost, clockKey, isClockKey, showcaseEvents, turnoutFactor } from "@/tests/demo/showcase-events";
+import { CLOCK_SLOTS, SHOWCASE_DAYS_BACK, busyFrom, clockHost, clockKey, isClockKey, hourOfKey, showcaseEvents, targetAttendance, POPULAR_HOST, PEAK_SHARE } from "@/tests/demo/showcase-events";
 import { otherProgress, roundGoal, scatter, showcaseProgress, wordsThrough } from "@/tests/demo/showcase-progress";
 import {
   BILLING_INTERVAL_DAYS,
@@ -50,7 +50,7 @@ describe("the showcase cast", () => {
 
   it("gives every active member a join date and a rate skewed low, newcomers included", () => {
     const active = cast.filter((m) => m.kind === "active");
-    expect(active.every((m) => m.joinedDaysAgo > 0 && m.rate >= 0.002 && m.rate <= 0.3)).toBe(true);
+    expect(active.every((m) => m.joinedDaysAgo > 0 && (m.rate === DRIFTED_RATE || (m.rate >= 0.06 && m.rate <= 0.32)))).toBe(true);
     expect(active.filter((m) => m.joinedDaysAgo <= 35).length).toBeGreaterThan(3);
     // Someone who left and came back, with a gap that is real (the first stint ended before the second began).
     const back = active.filter((m) => m.resubscribed);
@@ -232,26 +232,65 @@ describe("the showcase calendar", () => {
     expect(sprint.every((e) => /^Sprint Prickle w\/(Julia Sample|Hazel Hosting)$/.test(e.summary))).toBe(true);
   });
 
-  it("makes some slots, hosts and recent weeks draw more people, and every other prickle the same as ever", () => {
-    expect(turnoutFactor("d-3-0900", "Sprint Prickle w/Julia Sample")).toBe(1);
-    expect(turnoutFactor("demo-live", "Progress Prickle w/Hazel Hosting")).toBe(1);
-    const busy = turnoutFactor("d-3-0900", "Progress Prickle w/Hazel Hosting");
-    const quiet = turnoutFactor("d-3-1230", "Progress Prickle w/Aria Fictional");
-    expect(busy).toBeGreaterThan(quiet);
-    // Averaged over many weeks, the nearer ones are busier than the oldest.
-    const mean = (offsets: number[]) => offsets.reduce((s, o) => s + turnoutFactor(`d${o}-0900`, "Progress Prickle w/Hazel Hosting"), 0) / offsets.length;
-    const recent = Array.from({ length: 28 }, (_, i) => -(i + 1));
-    const old = Array.from({ length: 28 }, (_, i) => -(SHOWCASE_DAYS_BACK - i));
-    expect(mean(recent)).toBeGreaterThan(mean(old));
+  const full = showcaseEvents(weekday, base, COMMUNITY.weeklyPattern, hostPool());
+
+  it("decides how many people each prickle draws, in the bands the calendar's shading shows", () => {
+    const counts = full.map((e) => targetAttendance(e.key, e.summary)).filter((n): n is number => n !== null);
+    expect(counts).toHaveLength(full.length);
+    const share = (test: (n: number) => boolean) => counts.filter(test).length / counts.length;
+    // Light steps (1 to 6) are most blocks, 7 to 10 a few, 11 and over are the Educational ones and a rare peak.
+    expect(share((n) => n <= 6)).toBeGreaterThan(0.75);
+    expect(share((n) => n >= 7 && n <= 10)).toBeGreaterThan(0.01);
+    expect(share((n) => n >= 11)).toBeLessThan(0.15);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(20);
+    expect(Math.min(...counts)).toBeGreaterThanOrEqual(1);
   });
 
-  it("changes who comes to a prickle by the factor, and not who hosts it", () => {
+  it("draws 10 to 20 to an Educational prickle, 1 to 3 overnight, and a Progress Prickle's peak only for the most popular host and rarely", () => {
+    const edu = full.filter((e) => e.summary.startsWith("Educational"));
+    expect(edu.length).toBeGreaterThan(20);
+    for (const e of edu) expect(targetAttendance(e.key, e.summary)).toBeGreaterThanOrEqual(10), expect(targetAttendance(e.key, e.summary)).toBeLessThanOrEqual(20);
+    const night = full.filter((e) => [0, 1, 23].includes(Number(e.startLocal.slice(0, 2))));
+    expect(night.length).toBeGreaterThan(10);
+    expect(night.every((e) => (targetAttendance(e.key, e.summary) ?? 0) <= 4)).toBe(true);
+    const progress = full.filter((e) => e.summary.startsWith("Progress"));
+    const peaks = progress.filter((e) => (targetAttendance(e.key, e.summary) ?? 0) >= 11);
+    expect(peaks.length).toBeGreaterThan(0);
+    expect(peaks.every((e) => e.summary.endsWith(`w/${POPULAR_HOST}`))).toBe(true);
+    expect(peaks.length / progress.filter((e) => e.summary.endsWith(`w/${POPULAR_HOST}`)).length).toBeLessThan(PEAK_SHARE * 2.5);
+    // A day in the middle of the busy hours beats one in the small hours.
+    expect(targetAttendance("dc-3-0900", "Open Table w/Nobody") ?? 0).toBeGreaterThan(targetAttendance("dc-3-0100", "Open Table w/Nobody") ?? 99);
+  });
+
+  it("reads the hour of a calendar key, and knows nothing of any other", () => {
+    expect(hourOfKey("d-3-0930")).toBe(9);
+    expect(hourOfKey("dc12-2300")).toBe(23);
+    expect(hourOfKey("demo-live")).toBeNull();
+    expect(targetAttendance("live-now", "Progress Prickle w/Hazel Hosting")).toBeNull();
+  });
+
+  it("draws exactly as many as it is told to, the host first, by weight, and the same people every time", () => {
     const slot: PrickleSlot = { key: "d-3-0900", summary: "Progress Prickle w/Hazel Hosting", start: new Date("2026-11-01T14:00:00Z"), end: new Date("2026-11-01T15:00:00Z") };
-    const people = [{ name: "Hazel Hosting", email: "h@example.com", joinedAt: new Date("2025-01-01"), rate: 0.1 }, ...Array.from({ length: 40 }, (_, i) => ({ name: `P${i}`, email: `p${i}@example.com`, joinedAt: new Date("2025-01-01"), rate: 0.3 }))];
-    const count = (factor: number) => new Set(attendanceRows([slot], people, NOW, "1", () => factor).map((r) => r.email)).size;
-    expect(count(0)).toBe(1);
-    expect(count(3)).toBeGreaterThan(count(1));
-    expect(count(1)).toBe(new Set(attendanceRows([slot], people, NOW, "1").map((r) => r.email)).size);
+    const joined = new Date("2025-01-01");
+    const people = [
+      { name: "Hazel Hosting", email: "h@example.com", joinedAt: joined, rate: 0.1 },
+      ...Array.from({ length: 40 }, (_, i) => ({ name: `P${i}`, email: `p${i}@example.com`, joinedAt: joined, rate: i < 5 ? 0 : i < 10 ? 1000 : 1 })),
+      { name: "Late Joiner", email: "late@example.com", joinedAt: new Date("2026-12-01"), rate: 50 },
+    ];
+    const who = (n: number) => attendanceRows([slot], people, NOW, "1", undefined, () => n).map((r) => r.email);
+    expect(new Set(who(6)).size).toBe(6);
+    expect(who(6)).toContain("h@example.com");
+    expect(new Set(who(1))).toEqual(new Set(["h@example.com"]));
+    expect(who(6)).toEqual(who(6));
+    // Nobody with no weight, and nobody who had not joined, ever comes; heavy weights come first.
+    const many = new Set(who(35));
+    expect([...many].some((e) => ["p0", "p1", "p2", "p3", "p4"].some((p) => e === `${p}@example.com`))).toBe(false);
+    expect(many.has("late@example.com")).toBe(false);
+    expect(new Set(who(6).filter((e) => e.startsWith("p"))).size).toBe(5);
+    const heavy = who(6).filter((e) => /^p([5-9])@/.test(e)).length;
+    expect(heavy).toBeGreaterThanOrEqual(4);
+    // A prickle with no target keeps the chance-based crowd.
+    expect(new Set(attendanceRows([slot], people, NOW, "1", () => 0).map((r) => r.email))).toEqual(new Set(["h@example.com"]));
   });
 });
 
@@ -273,8 +312,8 @@ describe("the round-the-clock calendar", () => {
   it("covers every hour on some days and not all: coverage by hour is a spread, not a solid block", () => {
     const days = new Set(events.map((e) => e.dayOffset));
     const coverage = (h: number) => new Set(events.filter((e) => hourOf(e) === h).map((e) => e.dayOffset)).size / days.size;
-    expect(coverage(7)).toBeGreaterThan(0.95);
-    expect(coverage(1)).toBeLessThan(0.2);
+    expect(coverage(6)).toBeGreaterThan(0.8);
+    expect(coverage(1)).toBeLessThan(0.35);
     expect(coverage(1)).toBeGreaterThan(0);
     const spread = new Set(Array.from({ length: 24 }, (_, h) => Math.round(coverage(h) * 5)));
     expect(spread.size).toBeGreaterThanOrEqual(4);
@@ -311,23 +350,14 @@ describe("the round-the-clock calendar", () => {
     expect(day).toBeGreaterThanOrEqual(0);
   });
 
-  it("draws more people to the busy hours than the small ones, and some to every hour that has a prickle", () => {
-    expect(HOUR_DRAW).toHaveLength(24);
-    const factor = (hour: number) => turnoutFactor(clockKey(-3, `${String(hour).padStart(2, "0")}:00`), "Sprint Prickle w/Nobody");
-    expect(factor(9)).toBeGreaterThan(factor(0) * 3);
-    expect(factor(20)).toBeGreaterThan(factor(1) * 5);
-    for (const e of clock) expect(turnoutFactor(e.key, e.summary)).toBeGreaterThan(0);
-    expect(isClockKey("d-3-0900")).toBe(false);
-    expect(isClockKey(clockKey(-3, "09:00"))).toBe(true);
-    expect(turnoutFactor("dcx-1-0900", "Sprint Prickle")).toBe(1);
-  });
-
   it("keeps the showcase cast's hosts to people who come often, and a share of members who have drifted away", () => {
     const cast = showcaseCast();
-    expect(hostPool(cast, 3)).toHaveLength(8 + 3);
+    expect(hostPool(cast, 3)).toHaveLength(3);
+    expect(hostPool(cast).every((name) => !COMMUNITY.people.some((p) => p.name === name))).toBe(true);
     const drifted = cast.filter((m) => m.kind === "active" && m.rate === DRIFTED_RATE);
-    expect(drifted.length).toBeGreaterThan(2);
-    expect(drifted.length).toBeLessThan(15);
+    const active = cast.filter((m) => m.kind === "active");
+    expect(drifted.length / active.length).toBeGreaterThan(0.05);
+    expect(drifted.length / active.length).toBeLessThan(0.2);
     expect(hostPool(cast).some((name) => drifted.some((m) => m.name === name))).toBe(false);
   });
 });

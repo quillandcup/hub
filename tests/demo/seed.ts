@@ -20,7 +20,7 @@ import { buildDataset } from "@/lib/data/seed-profile";
 import { zonedTimeToUtc } from "@/lib/prickle-schedules";
 import { loadDemoEnv } from "./env";
 import { ATTENDANCE_RATE, DEMO_JOIN, DEMO_PASSWORD, FILLER_MEMBERS, PERSONAS, demoEvents } from "./personas";
-import { CLOCK_RATE_CAP, SHOWCASE_DAYS_BACK, busyFrom, isClockKey, showcaseEvents, turnoutFactor } from "./showcase-events";
+import { SHOWCASE_DAYS_BACK, busyFrom, showcaseEvents, targetAttendance } from "./showcase-events";
 import { hostPool, showcaseCast } from "./showcase-cast";
 import { announceDemoEvents, clearOutsidePhotos, seedBillingInputs, seedMemberHistory, seedShowcaseBadges, seedShowcaseFlags } from "./showcase-seed";
 import { seedShowcaseWriting } from "./showcase-writing";
@@ -239,8 +239,9 @@ export async function seed(now: Date = new Date()) {
   const keep = new Set([...events, ...eventItems].map((e) => e.google_event_id));
   const { data: stale } = await admin.schema("bronze").from("calendar_events").select("google_event_id").like("google_event_id", "demo-%");
   const gone = (stale ?? []).map((e) => e.google_event_id).filter((id) => !keep.has(id));
-  if (gone.length > 0) {
-    const { error } = await admin.schema("bronze").from("calendar_events").delete().in("google_event_id", gone);
+  // In chunks: a changed pattern can leave a thousand ids, more than a request address holds.
+  for (let i = 0; i < gone.length; i += 100) {
+    const { error } = await admin.schema("bronze").from("calendar_events").delete().in("google_event_id", gone.slice(i, i + 100));
     if (error) throw new Error(`calendar_events cleanup: ${error.message}`);
   }
 
@@ -272,13 +273,11 @@ export async function seed(now: Date = new Date()) {
   if (clearError) throw new Error(`zoom_attendees clear: ${clearError.message}`);
   const demoMember = PERSONAS.find((p) => p.key === "member");
   const meetingId = DEMO_JOIN.meetingId.replace(/\s/g, "");
-  const turnout = (slot: { key: string; summary: string }) => turnoutFactor(slot.key, slot.summary);
-  // The round-the-clock prickles are many, so nobody is as regular at them as at the weekly ones (a cap on each person's chance).
-  const clockPeople = people.map((p) => ({ ...p, rate: Math.min(p.rate, CLOCK_RATE_CAP) }));
-  const generated = [
-    ...attendanceRows(slots.filter((s) => !isClockKey(s.key)), people, now, meetingId, turnout),
-    ...attendanceRows(slots.filter((s) => isClockKey(s.key)), clockPeople, now, meetingId, turnout),
-  ];
+  // How many come to each prickle is decided (`targetAttendance`): most draw 3 to 6, Educational ones 10 to 20, the night ones 1 to 3. Who comes is drawn by
+  // weight, so regulars come more often than the rest, and a member who has hiatus or has drifted away (a tiny rate) comes to none.
+  // The demo member is a regular of her few weeks, so her attendance history and streaks have something in them.
+  const weighted = people.map((p) => ({ ...p, rate: p.rate < 0.05 ? 0 : p.email === demoMember?.email ? 2.5 : 1 + p.rate * 0.3 }));
+  const generated = attendanceRows(slots, weighted, now, meetingId, undefined, (slot) => targetAttendance(slot.key, slot.summary) ?? undefined);
   const rows = demoMember ? withLapsedStreak(generated, slots, demoMember, now) : generated;
   for (let i = 0; i < rows.length; i += 500) {
     const { error } = await admin.schema("bronze").from("zoom_attendees").insert(rows.slice(i, i + 500));

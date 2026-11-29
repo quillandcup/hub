@@ -2,15 +2,9 @@
  * The invented progress the showcase seed logs: a long run of daily words for the showcase member and a few entries for
  * everyone else. Pure and deterministic (no clock, no database), so the numbers are tested and a reseed repeats them.
  */
-import { hash01 } from "./attendance";
+import { scatter } from "./attendance";
 
-/**
- * A number from 0 to 1 for a key. `hash01` alone gives neighbouring keys ("day|27", "day|28") neighbouring numbers, which
- * shows as a smooth curve in a list of daily words; hashing its own result first scatters them.
- */
-export function scatter(key: string): number {
-  return hash01(`${hash01(key).toFixed(12)}|${key}`);
-}
+export { scatter };
 
 /** The showcase member's progress: words per day over the last ten weeks, most days, with rests (deterministic). */
 export function showcaseProgress(days = 70): { daysAgo: number; amount: number }[] {
