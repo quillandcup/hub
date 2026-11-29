@@ -75,15 +75,17 @@ export const hostOf = hostNamed;
  * Attendance rows for every prickle that has ended by `now`. The named host comes a couple of minutes early
  * and stays to the end; everyone else comes with their own probability, joins up to eight minutes in, now and
  * then leaves early or steps out and back (two rows, as the app expects). Nobody attends before they joined.
+ * `turnout` makes a prickle busier or quieter than usual (a multiplier on everyone's chance of coming; the host always comes).
  */
-export function attendanceRows(slots: PrickleSlot[], people: Attendee[], now: Date, meetingId: string): ZoomAttendeeRow[] {
+export function attendanceRows(slots: PrickleSlot[], people: Attendee[], now: Date, meetingId: string, turnout: (slot: PrickleSlot) => number = () => 1): ZoomAttendeeRow[] {
   const rows: ZoomAttendeeRow[] = [];
   for (const slot of slots) {
     if (slot.end.getTime() > now.getTime()) continue;
     const host = hostOf(slot.summary);
+    const factor = turnout(slot);
     for (const person of people) {
       const isHost = host !== null && person.name === host;
-      if (!isHost && (person.joinedAt.getTime() > slot.start.getTime() || hash01(`${slot.key}|${person.email}`) >= person.rate)) continue;
+      if (!isHost && (person.joinedAt.getTime() > slot.start.getTime() || hash01(`${slot.key}|${person.email}`) >= person.rate * factor)) continue;
 
       if (isHost) {
         const early = (1 + Math.floor(hash01(`${slot.key}|${person.email}|early`) * 3)) * MINUTE;

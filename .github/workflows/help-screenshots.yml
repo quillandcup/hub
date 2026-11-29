@@ -211,7 +211,7 @@ jobs:
       # current UI, so it leaves them out.
       - name: Capture the scenes
         if: steps.run.outputs.capture == 'true'
-        run: pnpm demo:capture --project=desktop-light --grep-invert "@published|@changelog"
+        run: pnpm demo:capture --project=desktop-light --grep-invert "@published|@changelog|@newsletter"
         env:
           DEMO_APP_URL: http://localhost:3000
           DEMO_CHECKS: "off"
@@ -395,9 +395,9 @@ jobs:
           DEMO_APP_URL: http://localhost:3000
 
       # The scenes the baseline was made from (not `@published`, which read from the bucket, nor `@changelog`, the
-      # recipes for a changelog entry's screenshots), at this combination only.
+      # recipes for a changelog entry's screenshots, nor `@newsletter`, pictures for a newsletter), at this combination only.
       - name: Open every page the scenes open, and check it
-        run: pnpm demo:capture --project=${{ matrix.project }} --grep-invert "@published|@changelog"
+        run: pnpm demo:capture --project=${{ matrix.project }} --grep-invert "@published|@changelog|@newsletter"
         env:
           DEMO_APP_URL: http://localhost:3000
 
