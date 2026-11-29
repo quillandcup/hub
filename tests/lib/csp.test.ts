@@ -1,6 +1,10 @@
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import appConfig from "../../config/app";
-import { buildCsp, CSP_HEADER, SECURITY_HEADERS, enforcedCsp, generateNonce, sentryReportUri } from "@/lib/csp";
+import { LIBRARY_STYLE_HASHES, buildCsp, CSP_HEADER, SECURITY_HEADERS, enforcedCsp, generateNonce, sentryReportUri } from "@/lib/csp";
 
 const DSN = "https://publickey123@o123456.ingest.de.sentry.io/4510000000";
 
@@ -109,7 +113,7 @@ describe("enforcedCsp", () => {
 
   it("allows scripts and styles only from us or with the nonce", () => {
     expect(policy).toContain(`script-src 'nonce-${nonce}' 'strict-dynamic'`);
-    expect(policy).toContain(`style-src 'self' 'nonce-${nonce}'`);
+    expect(policy).toContain(`style-src 'self' 'nonce-${nonce}' ${LIBRARY_STYLE_HASHES.join(" ")}`);
     expect(policy).not.toMatch(/script-src[^;]*unsafe-inline/);
     expect(policy).not.toContain("unsafe-eval");
   });
@@ -227,5 +231,44 @@ describe("enforcedCsp: connection, frame, media and font sources", () => {
     const bare = enforcedCsp({ imageHosts: [], nonce: generateNonce() });
     expect(bare).toContain("connect-src 'self'");
     expect(bare).not.toContain("report-uri");
+  });
+});
+
+describe("enforcedCsp: a plain-http Supabase (the local stack, CI)", () => {
+  it("allows its ws:// Realtime address, as wss:// is allowed for https", () => {
+    const policy = enforcedCsp({ nonce: "n", supabaseUrl: "http://127.0.0.1:54321", imageHosts: [] });
+    const connect = policy.split("; ").find((d) => d.startsWith("connect-src "))!;
+
+    expect(connect).toContain("http://127.0.0.1:54321");
+    expect(connect).toContain("ws://127.0.0.1:54321");
+    expect(connect).not.toContain("wss://");
+  });
+
+  it("adds no websocket source without a Supabase URL", () => {
+    const connect = enforcedCsp({ nonce: "n", imageHosts: [] }).split("; ").find((d) => d.startsWith("connect-src "))!;
+
+    expect(connect).not.toMatch(/wss?:/);
+  });
+});
+
+describe("LIBRARY_STYLE_HASHES", () => {
+  // The video skin's icons render a fixed <style> in their SVG with no way to add a nonce. Each one the skin can render must be
+  // allowed by hash, or the buffering spinner stands still and the console logs a violation on every lesson with a video.
+  const iconsDir = path.join(path.dirname(createRequire(import.meta.url).resolve("@videojs/react")), "icons/dist/react/default");
+  const styleTexts = readdirSync(iconsDir)
+    .filter((f) => f.endsWith(".js"))
+    .flatMap((f) => [...readFileSync(path.join(iconsDir, f), "utf8").matchAll(/jsx\("style", \{ children: ("(?:[^"\\]|\\.)*") \}\)/g)])
+    .map((m) => JSON.parse(m[1]) as string);
+
+  it("covers every <style> the video skin's icons render", () => {
+    expect(styleTexts.length).toBeGreaterThan(0);
+    for (const css of styleTexts) {
+      expect(LIBRARY_STYLE_HASHES).toContain(`'sha256-${createHash("sha256").update(css).digest("base64")}'`);
+    }
+  });
+
+  it("lists nothing the installed library no longer renders", () => {
+    const current = styleTexts.map((css) => `'sha256-${createHash("sha256").update(css).digest("base64")}'`);
+    for (const hash of LIBRARY_STYLE_HASHES) expect(current).toContain(hash);
   });
 });
