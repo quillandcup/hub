@@ -471,9 +471,9 @@ const COMMENT_LINES = (written: number, failed = 0, verb = "Dry run, nothing wri
   "comment ids: 7 from the page (5 reply link, 1 reply container, 1 data-comment), 0 hashed, 0 repeated within a lesson\n" +
   `lessons: 0 cut off at the Show More limit, 0 with a different total on the page, 2 with no comments (the page has a comment box), 0 quizzes (no comments by design), 0 locked until an earlier lesson is completed (their comments cannot be read from this preview), 0 with none of those (look at these), ${failed} failed, 0 not in Bronze (skipped)`;
 const ok = (output: string) => ({ code: 0, output });
-const PROGRESS_ROUTE = (inserted: number) => ({
+const PROGRESS_ROUTE = (inserted: number, completedExisting = 0) => ({
   success: true,
-  courses: [{ slug: "demo-course", inserted, alreadyCompleted: 4, leftAlone: 1, students: { matched: 3, keptNoMember: 1, ambiguous: 0, removed: 0 } }],
+  courses: [{ slug: "demo-course", inserted, completedExisting, alreadyCompleted: 4, keptUncompleted: 1, students: { matched: 3, keptNoMember: 1, ambiguous: 0, removed: 0 } }],
 });
 
 describe("optional progress and comments steps", () => {
@@ -490,7 +490,7 @@ describe("optional progress and comments steps", () => {
 
   it("the progress capture does a dry run, asks, then applies; processing does a dry run, then the real call", async () => {
     const routes = baseRoutes({
-      "/api/process/course-progress": PROGRESS_ROUTE(6),
+      "/api/process/course-progress": PROGRESS_ROUTE(6, 2),
     });
     const h = harness({
       routes,
@@ -505,7 +505,10 @@ describe("optional progress and comments steps", () => {
     ]);
     expect(h.confirmed).toHaveLength(2);
     expect(h.confirmed[0]).toMatch(/progress/);
-    expect(h.confirmed[1]).toBe("Add 6 completed lessons to the Hub's progress? Insert-only: a member's own progress is never overwritten.");
+    expect(h.confirmed[1]).toBe(
+      "Add 6 completed lessons and mark 2 more completed on lessons members started in the Hub? " +
+        "Nothing a member completed is changed or lowered, and a lesson they un-completed after an earlier import stays un-completed."
+    );
     const progressCalls = h.calls.filter((c) => c.path === "/api/process/course-progress");
     expect(progressCalls.map((c) => c.body)).toEqual([
       { course: "demo-course", dryRun: true },
@@ -515,10 +518,17 @@ describe("optional progress and comments steps", () => {
     const order = h.paths();
     expect(order.indexOf("/api/process/courses")).toBeLessThan(order.indexOf("/api/process/course-progress"));
     expect(result.summary.progress).toMatchObject({ outcome: "applied", counts: { roster: { written: 4 }, lessons: { written: 12 } } });
-    expect(result.summary.progressImport).toMatchObject({ inserted: 6, applied: true });
+    expect(result.summary.progressImport).toMatchObject({
+      inserted: 6,
+      completedExisting: 2,
+      applied: true,
+      dryRun: { inserted: 6, completedExisting: 2, alreadyCompleted: 4, keptUncompleted: 1 },
+    });
     const text = formatSummary(result).join("\n");
-    expect(text).toContain("Progress in the Hub: 6 completed lessons added");
-    expect(text).toContain("Insert-only");
+    expect(text).toContain("Progress in the Hub: 6 completed lessons added, 2 started lessons marked completed");
+    expect(text).toContain("4 already completed, 1 kept as the member left them");
+    expect(text).toContain("Union of Kajabi and the Hub");
+    expect(h.logs.join("\n")).toContain("Dry run: 6 completed lessons would be added, 2 would be marked completed");
     expect(result.ok).toBe(true);
   });
 
@@ -545,6 +555,18 @@ describe("optional progress and comments steps", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("P2 still asks and writes when the only change is completing started lessons", async () => {
+    const h = harness({
+      routes: baseRoutes({ "/api/process/course-progress": PROGRESS_ROUTE(0, 3) }),
+      content: [...bDone, ok(PROGRESS_LINES(0, 0)), ok(COMMENT_LINES(0))],
+      confirms: [true],
+    });
+    const result = await runMigration(withOptional(), ENV, h.io);
+    expect(h.confirmed[0]).toMatch(/^Add 0 completed lessons and mark 3 more completed/);
+    expect(h.calls.filter((c) => c.path === "/api/process/course-progress").map((c) => c.body.dryRun)).toEqual([true, false]);
+    expect(result.summary.progressImport).toMatchObject({ inserted: 0, completedExisting: 3, applied: true });
+  });
+
   it("P2 asks before writing, --yes skips the question, and a no skips only P2 with exit 0", async () => {
     const routes = baseRoutes({ "/api/process/course-progress": PROGRESS_ROUTE(6) });
     const bronze = [...bDone, ok(PROGRESS_LINES(0, 0)), ok(COMMENT_LINES(0))];
@@ -559,7 +581,7 @@ describe("optional progress and comments steps", () => {
     expect(no.confirmed).toHaveLength(1);
     expect(no.calls.filter((c) => c.path === "/api/process/course-progress").map((c) => c.body.dryRun)).toEqual([true]);
     expect(result.summary.progressImport).toMatchObject({ inserted: 0, applied: false, declined: true });
-    expect(formatSummary(result).join("\n")).toContain("(declined; 6 would be added)");
+    expect(formatSummary(result).join("\n")).toContain("(declined; 6 would be added, 0 marked)");
     expect(no.paths()).toContain("/api/process/course-files");
     expect(result.stopped).toBeNull();
     expect(result.ok).toBe(true);

@@ -5,10 +5,20 @@ type ProgressImportRepos = Pick<Repos, "aliases" | "courseProgress" | "courses" 
 
 /**
  * Bronze (bronze.kajabi_lesson_progress) -> Silver lesson_progress (docs/product/COURSES.md, "Importing Kajabi per-lesson
- * progress"). Hub progress is member-written and Local, so this is NOT a rebuild: it only ever inserts a
- * completed row where the member has none, marked `imported_from = 'kajabi'`. It never changes or removes a
- * row that exists, whatever it says, so it can never lower Hub progress, and running it twice inserts nothing
- * the second time. It writes no member_activities rows, notifies nobody and awards nothing.
+ * progress"). Hub progress is member-written and Local, so this is NOT a rebuild: a member's progress is the UNION of
+ * Kajabi and the Hub (a lesson counts when it was completed in either place). For each Kajabi-completed lesson of a matched
+ * member:
+ *  - no Hub row: insert a completed one (`imported_from = 'kajabi'`, position 0);
+ *  - Hub row already completed: left as it is (the member's own `completed_at` is never moved);
+ *  - Hub row not completed and `imported_from` null (started in the Hub, or un-completed before any import): set
+ *    `completed_at` to Kajabi's time and `imported_from = 'kajabi'`, keeping the position and every other column, through a
+ *    conditional update (`completed_at is null and imported_from is null`) so a concurrent member write is never overwritten;
+ *  - Hub row not completed and `imported_from = 'kajabi'`: the import applied it once and the member then un-completed it (the
+ *    member-side un-complete writes only `completed_at`, so the marker survives). NOT re-applied, or an un-complete could never
+ *    stick while Kajabi still says done. Counted as "kept as the member left it".
+ * Nothing is ever lowered or removed and a second run changes nothing. Kajabi gives completion only, never a watch position,
+ * so there is no position to merge. It writes no member_activities rows, notifies nobody and awards nothing (the only trigger
+ * on `completed_at` is the quiz guard, which lets the service role through).
  *
  * What a member completed is theirs even after Kajabi (or their access) is gone, so the match is by email only, to ANY
  * existing member (current, lapsed, cancelled, on hiatus), through their own email or an active alias (never by name; one
@@ -30,10 +40,12 @@ export interface CourseProgressImport {
   orphanLessons: number;
   /** The member already has a completed row: left as it is. */
   alreadyCompleted: number;
-  /** The member has a row that is not completed (started, or un-completed by them): left alone. */
-  leftAlone: number;
+  /** The row is not completed and carries `imported_from = 'kajabi'`: the import applied it before and the member un-completed it, so it stays as they left it. */
+  keptUncompleted: number;
   /** Rows inserted (or, in a dry run, that would be). */
   inserted: number;
+  /** Existing not-completed rows (started in the Hub) that got Kajabi's completion (or, in a dry run, would). */
+  completedExisting: number;
 }
 
 export interface CourseProgressResult {
@@ -72,8 +84,9 @@ export async function importKajabiLessonProgress(
       students: { matched: 0, keptNoMember: 0, ambiguous: 0, removed: 0 },
       orphanLessons: 0,
       alreadyCompleted: 0,
-      leftAlone: 0,
+      keptUncompleted: 0,
       inserted: 0,
+      completedExisting: 0,
     };
     result.courses.push(summary);
 
@@ -121,23 +134,30 @@ export async function importKajabiLessonProgress(
     summary.students.matched = matchedMembers.size;
 
     // What the members already have for these lessons.
-    const existing = new Map<string, string | null>();
+    const existing = new Map<string, { completedAt: string | null; importedFrom: string | null }>();
     const lessonIds = [...new Set([...candidates.values()].map((c) => c.lessonId))];
-    for (const r of await repos.courseProgress.progressOfLessons(lessonIds)) existing.set(`${r.member_id}|${r.lesson_id}`, r.completed_at);
+    for (const r of await repos.courseProgress.progressOfLessons(lessonIds)) existing.set(`${r.member_id}|${r.lesson_id}`, { completedAt: r.completed_at, importedFrom: r.imported_from });
 
     const toInsert: { member_id: string; lesson_id: string; completed_at: string; last_position_seconds: number; imported_from: string }[] = [];
+    const toComplete: { member_id: string; lesson_id: string; completed_at: string }[] = [];
     for (const [key, c] of candidates) {
-      if (existing.has(key)) {
-        if (existing.get(key)) summary.alreadyCompleted++;
-        else summary.leftAlone++;
+      const row = existing.get(key);
+      if (row) {
+        if (row.completedAt) summary.alreadyCompleted++;
+        else if (row.importedFrom !== null) summary.keptUncompleted++;
+        else toComplete.push({ member_id: c.memberId, lesson_id: c.lessonId, completed_at: c.completedAt });
         continue;
       }
       toInsert.push({ member_id: c.memberId, lesson_id: c.lessonId, completed_at: c.completedAt, last_position_seconds: 0, imported_from: "kajabi" });
     }
 
-    // A row the member made since the read above is never overwritten.
-    if (!dryRun) await repos.courseProgress.insertProgressIfAbsent(toInsert);
+    // A row the member made or changed since the read above is never overwritten (insert if absent, update if still open).
+    if (!dryRun) {
+      await repos.courseProgress.insertProgressIfAbsent(toInsert);
+      await repos.courseProgress.completeKajabiProgressIfOpen(toComplete);
+    }
     summary.inserted = toInsert.length;
+    summary.completedExisting = toComplete.length;
   }
   return result;
 }

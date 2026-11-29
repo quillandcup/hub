@@ -36,6 +36,14 @@ export interface RowCounts {
 }
 
 /** Counts from the progress capture's two last lines. */
+/** What the progress import counts per course: new rows, started rows that get Kajabi's completion, already completed, and un-completed-after-import rows kept as the member left them. */
+export interface ProgressImportCounts {
+  inserted: number;
+  completedExisting: number;
+  alreadyCompleted: number;
+  keptUncompleted: number;
+}
+
 export interface ProgressCaptureCounts {
   roster: RowCounts;
   lessons: RowCounts;
@@ -80,8 +88,8 @@ export interface MigrateSummary {
   content?: { applied: boolean; counts: ContentCounts | null };
   course?: { slug: string; published: boolean; justPublished: boolean };
   progress?: { outcome: OptionalOutcome; counts: ProgressCaptureCounts | null };
-  /** The insert-only import of Bronze progress into the Hub's own progress (counts of members' completed lessons). */
-  progressImport?: { dryRun: { inserted: number; alreadyCompleted: number; leftAlone: number }; inserted: number; applied: boolean; declined?: boolean };
+  /** The union import of Bronze progress into the Hub's own progress (counts of members' completed lessons): `inserted` new rows, `completedExisting` started rows that got Kajabi's completion. */
+  progressImport?: { dryRun: ProgressImportCounts; inserted: number; completedExisting: number; applied: boolean; declined?: boolean };
   comments?: { outcome: OptionalOutcome; counts: CommentsCaptureCounts | null };
   /** The import of Bronze comments into the Hub's lesson comments (counts of comments). */
   commentsImport?: { dryRun: CommentsImportCounts; written: number; applied: boolean };
@@ -353,7 +361,7 @@ const stepProgressCapture: MigrateStep = {
 
 const stepProgressImport: MigrateStep = {
   id: "P2",
-  title: "Progress into the Hub (adds only, optional)",
+  title: "Progress into the Hub (union with Kajabi, never lowers, optional)",
   async run(ctx) {
     if (ctx.args.skipProgress) {
       ctx.io.log("Skipped (--skip-progress).");
@@ -367,27 +375,41 @@ const stepProgressImport: MigrateStep = {
       const probe = await callStep(ctx, "Step P2 (progress)", "/api/process/course-progress", { course: ctx.slug, dryRun: true }, "Fix that and re-run.");
       const dry = (probe.courses ?? [])[0];
       if (!dry) throw new Error("the route returned no course");
-      const counts = { inserted: dry.inserted ?? 0, alreadyCompleted: dry.alreadyCompleted ?? 0, leftAlone: dry.leftAlone ?? 0 };
+      const counts: ProgressImportCounts = {
+        inserted: dry.inserted ?? 0,
+        completedExisting: dry.completedExisting ?? 0,
+        alreadyCompleted: dry.alreadyCompleted ?? 0,
+        keptUncompleted: dry.keptUncompleted ?? 0,
+      };
+      const toWrite = counts.inserted + counts.completedExisting;
       ctx.io.log(
-        `Dry run: ${counts.inserted} completed lessons would be added, ${counts.alreadyCompleted} already completed in the Hub, ${counts.leftAlone} left alone ` +
-          `(members' own rows are never changed); students: ${dry.students?.matched ?? 0} matched, ${dry.students?.keptNoMember ?? 0} kept, no member yet, ` +
+        `Dry run: ${counts.inserted} completed lessons would be added, ${counts.completedExisting} would be marked completed on lessons the member started in the Hub, ` +
+          `${counts.alreadyCompleted} already completed in the Hub (kept as they are), ${counts.keptUncompleted} kept as the member left them (completed from Kajabi before, then un-completed in the Hub); ` +
+          `a lesson counts as completed if it is in either place, and nothing is ever lowered; students: ${dry.students?.matched ?? 0} matched, ${dry.students?.keptNoMember ?? 0} kept, no member yet, ` +
           `${dry.students?.ambiguous ?? 0} ambiguous (shared email), ${dry.students?.removed ?? 0} removed, ${dry.orphanLessons ?? 0} lessons the Hub doesn't have. ` +
           "Members who no longer have access are included: what they completed is theirs."
       );
-      if (counts.inserted === 0) {
-        ctx.summary.progressImport = { dryRun: counts, inserted: 0, applied: false };
+      if (toWrite === 0) {
+        ctx.summary.progressImport = { dryRun: counts, inserted: 0, completedExisting: 0, applied: false };
         ctx.io.log("Nothing to add.");
         return;
       }
-      if (!ctx.args.yes && !(await ctx.io.confirm(`Add ${counts.inserted} completed lessons to the Hub's progress? Insert-only: a member's own progress is never overwritten.`))) {
-        ctx.summary.progressImport = { dryRun: counts, inserted: 0, applied: false, declined: true };
+      if (
+        !ctx.args.yes &&
+        !(await ctx.io.confirm(
+          `Add ${counts.inserted} completed lessons and mark ${counts.completedExisting} more completed on lessons members started in the Hub? ` +
+            "Nothing a member completed is changed or lowered, and a lesson they un-completed after an earlier import stays un-completed."
+        ))
+      ) {
+        ctx.summary.progressImport = { dryRun: counts, inserted: 0, completedExisting: 0, applied: false, declined: true };
         ctx.io.log("Skipped adding the progress. Nothing changed; run the command again to add it.");
         return;
       }
       const real = await callStep(ctx, "Step P2 (progress)", "/api/process/course-progress", { course: ctx.slug, dryRun: false }, "Fix that and re-run.");
       const inserted = (real.courses ?? [])[0]?.inserted ?? 0;
-      ctx.summary.progressImport = { dryRun: counts, inserted, applied: true };
-      ctx.io.log(`Added ${inserted} completed lessons. Insert-only: a member's own progress is never overwritten, so this is safe to repeat.`);
+      const completedExisting = (real.courses ?? [])[0]?.completedExisting ?? 0;
+      ctx.summary.progressImport = { dryRun: counts, inserted, completedExisting, applied: true };
+      ctx.io.log(`Added ${inserted} completed lessons and marked ${completedExisting} started lessons completed. Safe to repeat: a second run changes nothing.`);
     } catch (error) {
       ctx.failures.push(`progress import into the Hub failed: ${error instanceof Error ? error.message : String(error)}`);
       ctx.io.log("The progress import failed; carrying on with the next step.");
@@ -707,8 +729,9 @@ export function formatSummary(result: MigrateResult): string[] {
   if (s.progressImport) {
     const p = s.progressImport;
     lines.push(
-      `Progress in the Hub: ${p.inserted} completed lessons added${p.applied ? "" : p.declined ? ` (declined; ${p.dryRun.inserted} would be added)` : " (nothing to add)"}, ${p.dryRun.alreadyCompleted} already completed, ${p.dryRun.leftAlone} left alone. ` +
-        "Insert-only: a member's own progress is never overwritten, and a re-run adds nothing twice."
+      `Progress in the Hub: ${p.inserted} completed lessons added, ${p.completedExisting} started lessons marked completed${p.applied ? "" : p.declined ? ` (declined; ${p.dryRun.inserted} would be added, ${p.dryRun.completedExisting} marked)` : " (nothing to add)"}, ` +
+        `${p.dryRun.alreadyCompleted} already completed, ${p.dryRun.keptUncompleted} kept as the member left them. ` +
+        "Union of Kajabi and the Hub: nothing a member completed is lowered or moved, an un-complete after an earlier import sticks, and a re-run changes nothing."
     );
   }
   if (s.skippedOptional?.includes("comments")) lines.push("Comments: skipped (--skip-comments).");
