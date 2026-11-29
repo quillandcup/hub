@@ -143,9 +143,9 @@ SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-000000
 SELECT throws_ok($$SELECT * FROM public.member_works_dated('mbr_bvPia000001a', ARRAY['private', 'community', 'public'])$$, '42501', NULL, 'a signed-in member cannot call the shared body either');
 RESET ROLE;
 
--- The shared body still pins an empty search path, and the heads-up flag starts off.
+-- The shared body still pins an empty search path, and the retired heads-up flag is gone.
 SELECT is((SELECT count(*)::int FROM pg_proc WHERE proname = 'member_works_dated' AND pronamespace = 'public'::regnamespace AND prosecdef AND proconfig @> ARRAY['search_path=""']), 1, 'the shared body is SECURITY DEFINER with an empty search path');
-SELECT is((SELECT enabled_globally FROM public.feature_flags WHERE feature_key = 'book_visibility_notice'), false, 'the one-time heads-up is off for everyone');
+SELECT is((SELECT count(*)::int FROM public.feature_flags WHERE feature_key = 'book_visibility_notice'), 0, 'the retired heads-up flag row is gone');
 
 SELECT * FROM finish(true);
 ROLLBACK;
