@@ -69,17 +69,17 @@ test("a member finds their courses and opens a lesson, at any size", async ({ pa
   await expect(page.getByRole("button", { name: /complete/i })).toHaveAttribute("aria-pressed", "true");
   await shot(page, testInfo, "lesson-text-and-download", { fullPage: true });
 
-  // A lesson whose video is not playable yet says so, in a status others can hear.
+  // A lesson whose video is not playable yet says so, in a status others can hear (the comments' empty live region is not it).
   await openLesson(page, /Set a daily word goal/);
   await hasOneTitle(page, "Set a daily word goal");
-  await expect(page.getByRole("status")).toContainText("still being prepared");
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText("still being prepared");
   await openSectionList(page);
   await shot(page, testInfo, "lesson-video-preparing", { fullPage: true });
 
   // ... and one whose video could not be prepared at all.
   await openLesson(page, /Protect your writing time/);
   await hasOneTitle(page, "Protect your writing time");
-  await expect(page.getByRole("status")).toContainText("couldn't be prepared");
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText("couldn't be prepared");
   await shot(page, testInfo, "lesson-video-errored");
 
   // The module page, from the breadcrumb.

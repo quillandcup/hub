@@ -120,3 +120,13 @@ export async function removeTwoStep(personaKey: string) {
   const email = persona(personaKey).email.replace(/'/g, "''");
   runSql(`DELETE FROM auth.mfa_factors WHERE user_id = (SELECT id FROM auth.users WHERE email = '${email}')`);
 }
+
+/** The next upcoming prickle of a type (by its title's start), for a scene that opens a prickle's own page. */
+export async function upcomingPrickleId(typeName: string): Promise<string> {
+  const db = admin();
+  const { data: type, error: typeError } = await db.from("prickle_types").select("id").eq("name", typeName).single();
+  if (typeError || !type) throw new Error(`No prickle type ${typeName}: ${typeError?.message}`);
+  const { data, error } = await db.from("prickles").select("id").eq("type_id", type.id).gt("start_time", new Date().toISOString()).order("start_time").limit(1);
+  if (error || !data?.[0]) throw new Error(`No upcoming ${typeName}: run \`pnpm demo:seed\` (${error?.message})`);
+  return data[0].id as string;
+}
