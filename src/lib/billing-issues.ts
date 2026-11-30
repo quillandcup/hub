@@ -2,7 +2,7 @@ import { ROW_STATUS_LABELS, transactionStatus, type PurchaseSchedule, type Purch
 import { ackViewFor, isAcknowledged, type AckRecord, type AckView } from "@/lib/billing-acknowledgements";
 import type { BillingOverview } from "@/lib/billing-reconciliation-loader";
 import { getMemberDisplayName } from "@/lib/member-display-name";
-import { stripeChargeUrl, stripeInvoiceUrl } from "@/lib/member-transactions";
+import { formatCents, stripeChargeUrl, stripeInvoiceUrl } from "@/lib/member-transactions";
 
 /**
  * The billing reconciliation overview as a list of issues: one per schedule row that needs attention, with what is
@@ -300,6 +300,32 @@ export function issueTotals(issues: Issue[]): { rows: number; members: number; b
   const money = new Map<string, number>();
   for (const i of issues) if (i.amountCents) money.set(i.currency, (money.get(i.currency) ?? 0) + i.amountCents);
   return { rows: issues.length, members: new Set(issues.map((i) => i.memberId)).size, byCurrency: [...money].map(([currency, cents]) => ({ currency, cents })) };
+}
+
+/** Money at stake, one figure per currency joined with " + " ("$47.00 + €20.00"); "$0.00" when there is none. */
+export function moneyAtStake(byCurrency: readonly { currency: string; cents: number }[]): string {
+  return byCurrency.map((m) => formatCents(m.cents, m.currency)).join(" + ") || formatCents(0, "usd");
+}
+
+/**
+ * What one member's schedules have at stake, the way the overview counts it: the rows that need a look and that no
+ * acknowledgement settles (`settled(key)`), each worth `issueAmountCents`. For the member's own Transactions tab.
+ */
+export function scheduleTotals(
+  schedules: readonly Pick<PurchaseSchedule, "rows">[],
+  settled: (key: string) => boolean = () => false
+): { rows: number; byCurrency: { currency: string; cents: number }[] } {
+  const money = new Map<string, number>();
+  let rows = 0;
+  for (const schedule of schedules) {
+    for (const row of schedule.rows) {
+      if (!row.needsAttention || settled(row.key)) continue;
+      rows += 1;
+      const cents = issueAmountCents(row);
+      if (cents) money.set(row.currency, (money.get(row.currency) ?? 0) + cents);
+    }
+  }
+  return { rows, byCurrency: [...money].map(([currency, cents]) => ({ currency, cents })) };
 }
 
 // ---------------------------------------------------------------- acknowledgements

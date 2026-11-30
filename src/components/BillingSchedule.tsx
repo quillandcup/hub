@@ -6,6 +6,7 @@ import Link from "next/link";
 import { formatCents, stripeChargeUrl, stripeInvoiceUrl } from "@/lib/member-transactions";
 import BillingAcknowledge from "@/components/BillingAcknowledge";
 import { canAcknowledgePurchaseType, isAcknowledged, type AckView } from "@/lib/billing-acknowledgements";
+import { issueAmountCents, moneyAtStake, scheduleTotals } from "@/lib/billing-issues";
 
 /** The badge colors of a row status, shared with the overview table. */
 export const STATUS_CLASS: Record<RowStatus, string> = {
@@ -66,7 +67,8 @@ interface Props {
 export default function BillingSchedule({ schedules, problemsFirst = true, acknowledgements = {}, canAcknowledge = false, onAcknowledgementChange }: Props) {
   const summary = summarize(schedules);
   const settled = (key: string) => isAcknowledged(acknowledgements[key]);
-  const toLookAt = schedules.reduce((n, s) => n + s.rows.filter((r) => r.needsAttention && !settled(r.key)).length, 0);
+  const totals = scheduleTotals(schedules, settled);
+  const toLookAt = totals.rows;
   const [onlyProblems, setOnlyProblems] = useState(problemsFirst && toLookAt > 0);
 
   if (schedules.length === 0) {
@@ -86,6 +88,14 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
           Only rows that need a look ({toLookAt})
         </label>
       </div>
+      {toLookAt > 0 && (
+        <p className="text-sm" aria-label="At stake">
+          <strong className="text-orange-600 dark:text-orange-400">
+            {toLookAt} {toLookAt === 1 ? "row needs" : "rows need"} a look
+          </strong>
+          , {moneyAtStake(totals.byCurrency)} at stake
+        </p>
+      )}
       {summary.byStatus.hiatus_confirmed + summary.byStatus.hiatus_mismatch + summary.byStatus.unrecorded_gap + summary.byStatus.gap_short > 0 && (
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Billing gaps are inferred from the payments (no payment for a billing period or more between two paid invoices, with no failed payment, cancellation or program
@@ -101,6 +111,7 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
       {schedules.map((schedule) => {
         const rows = schedule.rows.filter((r) => !onlyProblems || (r.needsAttention && !settled(r.key))).slice().reverse();
         const canMark = canAcknowledge && canAcknowledgePurchaseType(schedule.purchaseType);
+        const own = scheduleTotals([schedule], settled);
         return (
           <section key={schedule.key ?? `${schedule.memberId}:${schedule.purchaseType}`} aria-label={schedule.label}>
             <h3 className="text-sm font-semibold">
@@ -121,6 +132,11 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
                 </span>
               )}
             </h3>
+            {own.rows > 0 && schedules.length > 1 && (
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                {own.rows} {own.rows === 1 ? "row needs" : "rows need"} a look, {moneyAtStake(own.byCurrency)} at stake
+              </p>
+            )}
             {schedule.notes.map((note) => (
               <p key={note} className="text-xs text-slate-500 dark:text-slate-400">
                 {note}
@@ -141,13 +157,15 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row) => (
+                    {rows.map((row) => {
+                      const amount = row.needsAttention ? issueAmountCents(row) : row.expectedAmountCents;
+                      return (
                       <tr key={row.key} className="border-t border-slate-200 dark:border-slate-700 align-top">
                         <td className="px-3 py-2 whitespace-nowrap">
                           {row.expectedDate ?? (schedule.purchaseType !== "membership" && row.transactions[0] ? row.transactions[0].day : <span className="text-slate-500">none</span>)}
                         </td>
                         <td className="px-3 py-2 text-right whitespace-nowrap">
-                          {row.expectedAmountCents === null ? "" : formatCents(row.expectedAmountCents, row.currency)}
+                          {amount === null ? "" : formatCents(amount, row.currency)}
                         </td>
                         <td className="px-3 py-2">
                           <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${STATUS_CLASS[row.status]}`}>{ROW_STATUS_LABELS[row.status]}</span>
@@ -180,7 +198,8 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
                           ))}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

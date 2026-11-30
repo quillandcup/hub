@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  moneyAtStake,
+  scheduleTotals,
   ISSUE_GROUPS,
   LEGACY_FILTERS,
   ageInDays,
@@ -375,5 +377,25 @@ describe("acknowledgements in the overview", () => {
     expect(parseShowAcknowledged("1")).toBe(true);
     expect(parseShowAcknowledged(undefined)).toBe(false);
     expect(parseShowAcknowledged("0")).toBe(false);
+  });
+});
+
+describe("scheduleTotals", () => {
+  const r = (key: string, status: ScheduleRow["status"], needsAttention: boolean, expectedAmountCents: number | null, currency = "usd"): ScheduleRow => ({
+    key, expectedDate: "2026-03-09", expectedAmountCents, month: "2026-03", status, reason: "", needsAttention, cause: null, transactions: [], currency,
+  });
+
+  it("adds up the rows that need a look, per currency, leaving out settled rows and rows with no amount", () => {
+    const totals = scheduleTotals(
+      [{ rows: [r("a", "paid", false, 4700), r("b", "missed", true, 4700), r("c", "missed", true, 2000, "eur"), r("d", "missed", true, null)] }, { rows: [r("e", "missed", true, 4700)] }],
+      (key) => key === "e"
+    );
+    expect(totals).toEqual({ rows: 3, byCurrency: [{ currency: "usd", cents: 4700 }, { currency: "eur", cents: 2000 }] });
+    expect(moneyAtStake(totals.byCurrency)).toBe("$47.00 + €20.00");
+  });
+
+  it("is empty with nothing to look at", () => {
+    expect(scheduleTotals([])).toEqual({ rows: 0, byCurrency: [] });
+    expect(moneyAtStake([])).toBe("$0.00");
   });
 });

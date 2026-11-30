@@ -1,14 +1,10 @@
 import { loadAcknowledgements } from "@/lib/billing-acknowledgements-loader";
 import type { AckRecord } from "@/lib/billing-acknowledgements";
-import { buildIssues, issueTotals, splitByAcknowledgement } from "@/lib/billing-issues";
+import { buildIssues, issueTotals, moneyAtStake, splitByAcknowledgement } from "@/lib/billing-issues";
 import { loadBillingOverview, type BillingOverview } from "@/lib/billing-reconciliation-loader";
 import type { Repos } from "@/lib/data/repos";
-import { formatCents } from "@/lib/member-transactions";
 
-/** Money at stake, one figure per currency joined with " + " ("$47.00 + €20.00"); "$0.00" when there is none. */
-export function moneyAtStake(byCurrency: readonly { currency: string; cents: number }[]): string {
-  return byCurrency.map((m) => formatCents(m.cents, m.currency)).join(" + ") || formatCents(0, "usd");
-}
+export { moneyAtStake };
 
 export type OpenBillingIssueTotals = {
   /** Stripe invoices imported; none means there is nothing to line up yet. */

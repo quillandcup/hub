@@ -62,6 +62,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "member-transactions-money-at-stake",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "improved",
+    title: "A member's Transactions tab shows the money at stake",
+    summary: "When you group a member's transactions by product, you now see how many rows need a look and how much money they add up to, counted the same way as on the Reconciliation page.",
+    body: [
+      "- **At the top.** A line such as \"2 rows need a look, $329.00 at stake\". Rows you have marked with a reason are left out, as on the Reconciliation page.",
+      "- **For each product.** When a member has more than one product (membership and a retreat, say), each one shows its own figure.",
+      "- **The Amount column.** On a row that needs a look, it now shows the whole amount at stake. A run of six unpaid invoices shows the total of all six, not one month's price.",
+    ].join("\n\n"),
+  },
+  {
     slug: "billing-reconciliation-overdue-other-products",
     date: "2026-11-30",
     audience: "staff",
