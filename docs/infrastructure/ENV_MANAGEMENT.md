@@ -1,6 +1,6 @@
 # Environment Management Guide
 
-> **Status:** living. **Last reviewed:** 2026-11-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-11-29. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Explains how environment variables are declared, where their values live, how they reach Vercel, GitHub and Supabase Vault, and how they are rotated. Getting a machine or a new environment running is `docs/runbooks/SETUP.md`.
 
@@ -12,7 +12,7 @@ Explains how environment variables are declared, where their values live, how th
 | An env var declared in `config/env-vars.ts` | A secret, or anything not fit to publish (the repo is public). | no (only the declaration) |
 | `.env.example` | A template with no real values, in the same group order as `config/env-vars.ts`. | yes |
 
-`CLAUDE.md` ("No Hardcoded Config") is the rule: never a literal or a `??` fallback in code.
+`AGENTS.md` ("No Hardcoded Config") is the rule: never a literal or a `??` fallback in code.
 
 ## The env files
 

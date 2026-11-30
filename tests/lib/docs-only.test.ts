@@ -3,7 +3,7 @@ import { comparisonRef, isDocsOnly, PRODUCTION_TAG_REF } from "@/scripts/docs-on
 
 describe("isDocsOnly", () => {
   it("accepts markdown anywhere, the docs folder and .mdc rules", () => {
-    expect(isDocsOnly(["CLAUDE.md", "docs/TODO.md", "docs/img/flow.png", ".claude/rules/ship-via-pr.md"])).toBe(true);
+    expect(isDocsOnly(["AGENTS.md", "docs/TODO.md", "docs/img/flow.png", ".claude/rules/ship-via-pr.md"])).toBe(true);
     expect(isDocsOnly(["src/app/api/webhooks/README.md", ".claude/rules/use-realtime.mdc"])).toBe(true);
   });
 

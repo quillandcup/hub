@@ -189,7 +189,7 @@
     },
     "OSPS-QA-06.02": {
       "result": "Needs Review",
-      "reason": "The scanner cannot read prose to confirm that the documents explain when and how tests run; they do (CLAUDE.md, docs/runbooks/SETUP.md, docs/quality/TESTING.md).",
+      "reason": "The scanner cannot read prose to confirm that the documents explain when and how tests run; they do (AGENTS.md, docs/runbooks/SETUP.md, docs/quality/TESTING.md).",
       "expires": "2027-05-24"
     },
     "OSPS-QA-06.03": {
