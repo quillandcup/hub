@@ -1,6 +1,8 @@
 import { clock } from "@/lib/clock";
 import { buildOtherProductSchedules, isOverdue } from "@/lib/billing-other-products";
-import { buildPurchaseSchedules, type ReconOffer, type ReconOverride } from "@/lib/billing-purchases";
+import { buildPurchaseSchedules, type ReconOffer, type ReconOverride, type ReconSponsoredPurchase } from "@/lib/billing-purchases";
+import { getMemberDisplayName } from "@/lib/member-display-name";
+import { sponsorPhrase, type SponsoredAccess } from "@/lib/sponsored-access";
 import { countUnrecognisedKajabiMetadata, kajabiOfferIdOf } from "@/lib/kajabi-charge-metadata";
 import { membersForPurchases } from "@/lib/kajabi-purchase-members";
 import { loadOfferCoverage } from "@/lib/offer-coverage";
@@ -14,6 +16,7 @@ import {
   type ReconCharge,
   type ReconInvoice,
   type ReconMember,
+  type ReconSponsoredWindow,
   type ReconSubscription,
   type ReconWindow,
 } from "@/lib/billing-reconciliation";
@@ -104,6 +107,38 @@ export const monthsAgoStart = (today: string, months: number) => {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01T00:00:00.000Z`;
 };
 
+/** What the reconciliation reads of sponsored access: the membership periods and the purchases, each with who paid in a few words. */
+export interface SponsoredInputs {
+  periods: ReconSponsoredWindow[];
+  purchases: ReconSponsoredPurchase[];
+}
+
+/**
+ * Sponsored access rows as the reconciliation's inputs. `nameOf` gives a giver's display name (getMemberDisplayName), or
+ * null when the giver is unknown (removed: the link was cleared).
+ */
+export function sponsoredInputs(rows: readonly SponsoredAccess[], nameOf: (memberId: string) => string | null): SponsoredInputs {
+  const periods: ReconSponsoredWindow[] = [];
+  const purchases: ReconSponsoredPurchase[] = [];
+  for (const row of rows) {
+    const phrase = sponsorPhrase(row, row.giverMemberId ? nameOf(row.giverMemberId) : null);
+    if (row.covers === "membership") {
+      if (row.startsOn) periods.push({ memberId: row.memberId, startDate: row.startsOn, endDate: row.endsOn, phrase });
+    } else {
+      purchases.push({ memberId: row.memberId, kajabiPurchaseId: row.kajabiPurchaseId, eventId: row.eventId, phrase });
+    }
+  }
+  return { periods, purchases };
+}
+
+/** Sponsored access as inputs, with the givers' names read from the repository (one query, only when there are givers). */
+async function loadSponsoredInputs(repos: Repos, rows: SponsoredAccess[]): Promise<SponsoredInputs> {
+  const giverIds = [...new Set(rows.map((r) => r.giverMemberId).filter((id): id is string => !!id))];
+  const givers = giverIds.length > 0 ? await repos.members.byIds(giverIds) : [];
+  const names = new Map(givers.map((m) => [m.id, getMemberDisplayName({ name: m.name, display_name: m.displayName })]));
+  return sponsoredInputs(rows, (id) => names.get(id) ?? null);
+}
+
 /** The offer ids Kajabi purchases are read for: events, programs and courses. */
 interface PurchaseScope {
   today: string;
@@ -111,6 +146,8 @@ interface PurchaseScope {
   members: ReconMember[];
   /** Every Stripe subscription row (the ones Kajabi made carry its offer id). */
   subscriptionRows: StripeSubscriptionRow[];
+  /** Purchases someone else paid for. */
+  sponsored?: ReconSponsoredPurchase[];
 }
 
 const priceTextOf = (data: unknown): string | null => {
@@ -194,6 +231,7 @@ export async function loadPurchaseSchedules(repos: Repos, scope: PurchaseScope):
     invoices: planInvoices.map(toReconInvoice),
     charges: charges.map(toReconCharge),
     subscriptions: planSubscriptions.map(toReconSubscription).filter((s): s is ReconSubscription => s !== null),
+    sponsored: scope.sponsored,
   });
   return { schedules, purchases: purchases.length };
 }
@@ -238,12 +276,14 @@ export async function loadMemberSchedules(
 ): Promise<PurchaseSchedule[]> {
   if (customerIds.length === 0) return [];
   const today = todayEastern();
-  const [hiatuses, enrollments, products, subscriptionRows] = await Promise.all([
+  const [hiatuses, enrollments, products, subscriptionRows, sponsoredRows] = await Promise.all([
     repos.memberStatus.hiatusesOf(member.id),
     repos.programs.enrollmentsOf(member.id),
     repos.billing.stripeProductsByName([...MEMBERSHIP_PRODUCT_NAMES]),
     repos.billing.stripeSubscriptionRows(),
+    repos.sponsoredAccess.ofMember(member.id),
   ]);
+  const sponsored = await loadSponsoredInputs(repos, sponsoredRows);
   const customers = new Set(customerIds);
   const reconMember: ReconMember = { id: member.id, status: member.status, stripeCustomerIds: customerIds };
   const membershipProductIds = new Set(products.map((p) => p.stripe_product_id));
@@ -259,11 +299,12 @@ export async function loadMemberSchedules(
     subscriptions,
     hiatuses: hiatuses.map((h): ReconWindow => ({ memberId: member.id, startDate: h.start_date, endDate: h.end_date })),
     programWindows: enrollments.filter((e) => e.includesMembership).map((e): ReconWindow => ({ memberId: member.id, startDate: e.startsAt, endDate: e.expiresAt })),
+    sponsoredPeriods: sponsored.periods,
     // The member's own view covers their whole billing history, like the flat list (the caller reads every invoice and charge).
     lookbackMonths: null,
     membershipName: products.find((p) => invoices.some((i) => i.stripe_product_id === p.stripe_product_id))?.name,
   });
-  const { schedules: purchases } = await loadPurchaseSchedules(repos, { today, members: [reconMember], subscriptionRows });
+  const { schedules: purchases } = await loadPurchaseSchedules(repos, { today, members: [reconMember], subscriptionRows, sponsored: sponsored.purchases });
   const others = await loadOtherProductSchedules(repos, { today, members: [reconMember], invoices: reconInvoices, charges: reconCharges, subscriptions, membershipProductIds, shown: purchases });
   return [...membership, ...purchases, ...others];
 }
@@ -277,13 +318,19 @@ export async function loadMemberSchedules(
  */
 export async function loadBillingOverview(repos: Repos): Promise<BillingOverview> {
   const today = todayEastern();
-  const [allMembers, hiatuses, programWindows, products, subscriptionRows] = await Promise.all([
+  const [allMembers, hiatuses, programWindows, products, subscriptionRows, sponsoredRows] = await Promise.all([
     repos.members.list(),
     repos.memberStatus.allHiatuses(),
     repos.programs.membershipEnrollmentWindows(),
     repos.billing.stripeProductsByName([...MEMBERSHIP_PRODUCT_NAMES]),
     repos.billing.stripeSubscriptionRows(),
+    repos.sponsoredAccess.all(),
   ]);
+  const memberById = new Map(allMembers.map((m) => [m.id, m]));
+  const sponsored = sponsoredInputs(sponsoredRows, (id) => {
+    const giver = memberById.get(id);
+    return giver ? getMemberDisplayName({ name: giver.name, display_name: giver.displayName }) : null;
+  });
   const linked = allMembers.filter((m) => m.stripeCustomerId);
   const customerIds = [...new Set(linked.map((m) => m.stripeCustomerId as string))];
   const customerSet = new Set(customerIds);
@@ -307,10 +354,11 @@ export async function loadBillingOverview(repos: Repos): Promise<BillingOverview
     subscriptions,
     hiatuses: hiatuses.map((h) => ({ memberId: h.member_id, startDate: h.start_date, endDate: h.end_date })),
     programWindows: programWindows.map((w) => ({ memberId: w.memberId, startDate: w.startsAt, endDate: w.expiresAt })),
+    sponsoredPeriods: sponsored.periods,
   });
   // Events, programs and courses: every member counts, linked to Stripe or not (the payment is found through Kajabi's offer id).
   const reconMembers = allMembers.map((m): ReconMember => ({ id: m.id, status: m.status, stripeCustomerIds: m.stripeCustomerId ? [m.stripeCustomerId] : [] }));
-  const purchaseResult = await loadPurchaseSchedules(repos, { today, members: reconMembers, subscriptionRows });
+  const purchaseResult = await loadPurchaseSchedules(repos, { today, members: reconMembers, subscriptionRows, sponsored: sponsored.purchases });
   schedules.push(...purchaseResult.schedules);
   // Other products (a payment plan made by hand in Stripe, a one-off invoice): only their overdue invoices.
   schedules.push(...(await loadOtherProductSchedules(repos, { today, members: linkedMembers, invoices: reconInvoices, charges: reconCharges, subscriptions, membershipProductIds, shown: purchaseResult.schedules })));

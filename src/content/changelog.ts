@@ -62,6 +62,36 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "sponsored-access",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "new",
+    title: "Record who paid when a member didn't",
+    summary: "A member's Transactions tab has a new Sponsored access section for when Quill & Cup or another member paid for their membership or a purchase, and billing reconciliation stops asking about those payments.",
+    body: [
+      "Some members don't pay for what they have: a few months free, a staff membership paused as a form of payment, a year in exchange for hosting a retreat, a course given for free. Until now the only place to say so was a mark on a billing row. Now it has its own record.",
+      "- **Who paid.** Complimentary means Quill & Cup paid. A gift means another member paid; pick them from the member list. You can add what it was in exchange for (hosting a retreat, editing someone's book) and a note.",
+      "- **What it covers.** A membership period, from a first day to a last day or with no end yet, or one of the member's retreat, course or program purchases.",
+      "- **Where.** The Sponsored access section at the top of a member's Transactions tab. Add, change, end a period today, or delete one recorded by mistake.",
+      "- **From a billing row.** On the Reconciliation page and in a member's grouped view, a membership row that needs a look has Cover with a sponsored period…, which fills in the member and the first unpaid day. Mark as… is still there.",
+      "- **What billing reconciliation does with it.** Inside a covered period no payment is expected, and unpaid invoices show as Sponsored rather than as money owed. A paused Stripe subscription isn't flagged as a mismatch while a period covers today. A payment taken inside the period is still flagged, since someone else was paying. A covered purchase with no payment shows as Sponsored, not Missing payment.",
+      "Admins only.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "sponsored-access-table",
+    date: "2026-11-30",
+    audience: "engineering",
+    category: "new",
+    title: "Sponsored access: one record of who paid when the member didn't",
+    summary: "A new table records who paid for a member's access (Quill & Cup or another member), for a membership period or one purchase, and the billing reconciliation reads it.",
+    body: `Who paid for a member's access used to be spread over status overrides, reconciliation marks and event ticket fields. \`sponsored_access\` is the one record for it, the way the hiatus history records time away, and the reconciliation treats a covered day or purchase as owing nothing.
+
+- **Rule.** New code that needs to know who paid reads this table through \`SponsoredAccessRepository\`, not the older places. A row is either a membership period (Eastern days, inclusive, open-ended allowed) or one purchase, referenced the way the reconciliation keys purchases (the Kajabi purchase id, or the event for an attendee with no purchase). A period covers every day for what is owed and flags a payment only strictly inside, reusing the hiatus boundary rule.
+- **Hooks.** \`src/lib/sponsored-access.ts\` (rules and wording), \`sponsoredInputs\` in \`src/lib/billing-reconciliation-loader.ts\`, the \`sponsored\` row status, and the permissions \`members.sponsorship.read\` and \`.write\`.
+- **Detail.** \`docs/architecture/BILLING_RECONCILIATION.md\`, "Sponsored access".`,
+  },
+  {
     slug: "course-access-from-held-offers",
     date: "2026-11-30",
     audience: "engineering",

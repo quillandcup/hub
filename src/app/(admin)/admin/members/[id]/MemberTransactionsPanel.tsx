@@ -6,6 +6,8 @@ import { SortableTh } from "@/components/SortableTh";
 import { DataTablePager } from "@/components/DataTablePager";
 import { DataTableSearch } from "@/components/DataTableSearch";
 import BillingSchedule from "@/components/BillingSchedule";
+import SponsoredAccessPanel from "@/components/SponsoredAccessPanel";
+import type { SponsorablePurchase, SponsoredAccessView } from "@/lib/sponsored-access";
 import type { AckView } from "@/lib/billing-acknowledgements";
 import type { PurchaseSchedule } from "@/lib/billing-reconciliation";
 import { formatCents, type TransactionRow, type TransactionTone } from "@/lib/member-transactions";
@@ -33,12 +35,34 @@ interface Props {
   acknowledgements?: Record<string, AckView>;
   /** The person may mark rows and undo it. */
   canAcknowledge?: boolean;
-  /** Read the tab again after a mark or an undo. */
+  /** Read the tab again after a mark or an undo (or a change to sponsored access). */
   onAcknowledgementChange?: () => void;
+  /** The member, for the sponsored access forms. */
+  memberId?: string;
+  memberName?: string;
+  /** Who paid for the member's access when they did not; absent for staff who may not read it. */
+  sponsored?: SponsoredAccessView[];
+  sponsorablePurchases?: SponsorablePurchase[];
+  canEditSponsored?: boolean;
+  /** Today as an Eastern day. */
+  today?: string;
 }
 
 /** A member's Stripe invoices and charges from the Bronze copy, in the standard sortable, searchable, paged table. */
-export default function MemberTransactionsPanel({ rows, customerCount, schedules = [], acknowledgements = {}, canAcknowledge = false, onAcknowledgementChange }: Props) {
+export default function MemberTransactionsPanel({
+  rows,
+  customerCount,
+  schedules = [],
+  acknowledgements = {},
+  canAcknowledge = false,
+  onAcknowledgementChange,
+  memberId,
+  memberName,
+  sponsored,
+  sponsorablePurchases = [],
+  canEditSponsored = false,
+  today,
+}: Props) {
   const table = useDataTable<TransactionRow, Column>({
     rows,
     search: (r) => `${r.description} ${r.reason ?? ""} ${r.statusLabel} ${r.id} ${r.createdLabel}`,
@@ -77,6 +101,17 @@ export default function MemberTransactionsPanel({ rows, customerCount, schedules
 
   return (
     <div className="space-y-6">
+    {sponsored && memberId && today && (
+      <SponsoredAccessPanel
+        memberId={memberId}
+        memberName={memberName}
+        rows={sponsored}
+        purchases={sponsorablePurchases}
+        canEdit={canEditSponsored}
+        today={today}
+        onChanged={onAcknowledgementChange}
+      />
+    )}
     {customerCount > 0 && (
       <div role="group" aria-label="View" className="inline-flex rounded-md border border-slate-300 dark:border-slate-600 overflow-hidden text-sm">
         {([["flat", "Flat list"], ["grouped", "Group by product"]] as const).map(([id, label]) => (
@@ -98,7 +133,13 @@ export default function MemberTransactionsPanel({ rows, customerCount, schedules
         <p className="text-sm text-slate-600 dark:text-slate-400">
           Each product with the billing days the Hub expects (the Stripe subscription, minus hiatuses and programs that include membership) lined up with what Stripe did.
         </p>
-        <BillingSchedule schedules={schedules} acknowledgements={acknowledgements} canAcknowledge={canAcknowledge} onAcknowledgementChange={onAcknowledgementChange} />
+        <BillingSchedule
+          schedules={schedules}
+          acknowledgements={acknowledgements}
+          canAcknowledge={canAcknowledge}
+          onAcknowledgementChange={onAcknowledgementChange}
+          sponsorship={canEditSponsored && memberId ? { memberId, memberName: memberName ?? "", purchases: sponsorablePurchases } : undefined}
+        />
       </section>
     )}
     {(customerCount === 0 || view === "flat") && (

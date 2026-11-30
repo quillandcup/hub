@@ -26,6 +26,8 @@ export const PERMISSIONS = {
   "members.network.read": "The member network graph",
   "members.overrides.manage": "Member overrides (comped access and similar)",
   "members.at_risk.read": "The At-Risk Members list",
+  "members.sponsorship.read": "Who paid for a member's access when they did not (complimentary from Quill & Cup, or a gift from another member)",
+  "members.sponsorship.write": "Record, change, end and delete a member's sponsored access",
   "members.bulk_merge": "Bulk merge from the member list",
   "member.sudo": "Act as a member (sudo)",
   "member.merge": "Merge two member records",

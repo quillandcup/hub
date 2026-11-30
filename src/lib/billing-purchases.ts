@@ -43,6 +43,10 @@ import {
  * A purchase of 0 is a grant. It is often our workaround for a gift, a comp or a payment taken directly in
  * Stripe, so the member's status override says what to expect (`member_status_overrides`: gift and special expect
  * no payment, direct_stripe expects Stripe payments); with none on record it needs a look.
+ *
+ * A sponsored purchase (`sponsored_access`: Quill & Cup or another member paid) expects no payment: with none it is
+ * `sponsored` and needs no look; a payment kept on it is `unexplained_payment`. It is found by the Kajabi purchase id, or,
+ * for an event, by the event (an attendee with no purchase at all).
  */
 
 /** A purchase and a charge or subscription match at most this many days apart. */
@@ -112,6 +116,14 @@ export interface ReconOverride {
   expiresAt: string | null;
 }
 
+/** A purchase someone else paid for (`sponsored_access`), by Kajabi purchase id or event, with who paid in a few words. */
+export interface ReconSponsoredPurchase {
+  memberId: string;
+  kajabiPurchaseId: string | null;
+  eventId: string | null;
+  phrase: string;
+}
+
 export interface PurchaseReconInput {
   today: string;
   members: ReconMember[];
@@ -125,6 +137,8 @@ export interface PurchaseReconInput {
   invoices: ReconInvoice[];
   charges: ReconCharge[];
   subscriptions: ReconSubscription[];
+  /** Purchases someone else paid for. */
+  sponsored?: ReconSponsoredPurchase[];
 }
 
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
@@ -308,6 +322,11 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
     return { expectedDate: day, expectedAmountCents: block.purchase?.amountCents || null, month: (day ?? input.today).slice(0, 7), currency: "usd", status, reason, needsAttention, cause, transactions: [] };
   };
   const attendeeOf = (memberId: string, eventId: string) => input.attendees.find((a) => a.memberId === memberId && a.eventId === eventId);
+  const sponsored = input.sponsored ?? [];
+  /** The sponsorship of a block: by its Kajabi purchase, else (an event) by the event. */
+  const coverOf = (memberId: string, purchase: ReconKajabiPurchase | null, eventId: string | null) =>
+    (purchase ? sponsored.find((s) => s.memberId === memberId && s.kajabiPurchaseId === purchase.purchaseId) : undefined) ??
+    (eventId ? sponsored.find((s) => s.memberId === memberId && s.eventId === eventId) : undefined);
 
   for (const block of blocks) {
     const { purchase, payments } = block;
@@ -317,6 +336,19 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
     const direct = override?.type === "direct_stripe";
     const why = override ? ` Override on record: ${override.type === "direct_stripe" ? "paid directly in Stripe" : override.type}${override.reason ? ` (${override.reason})` : ""}.` : "";
     const cancelled = purchase?.deactivatedAt != null;
+    const cover = purchase ? coverOf(block.memberId, purchase, block.eventId) : undefined;
+
+    if (cover) {
+      if (payments.length === 0) block.rows.push(noPaymentRow(block, "sponsored", `No payment is expected: ${cover.phrase}.`, false, "sponsored"));
+      for (const tx of payments) {
+        block.rows.push(
+          tx.keptCents > 0
+            ? paymentRow(tx, { status: "unexplained_payment", reason: `${txReason(tx, transactionStatus(tx))} Recorded as sponsored (${cover.phrase}), so no payment was expected.`, needsAttention: true, cause: "sponsored" })
+            : paymentRow(tx)
+        );
+      }
+      continue;
+    }
 
     if (granted) {
       if (payments.length === 0) {
@@ -376,7 +408,11 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
         if (!mine[0]) verdictBlocks.push(target);
       };
       const refundedAll = anyPayment && !paid;
-      if (attendee && attendee.source === null) {
+      const eventCover = !paid ? (sponsored.find((s) => s.memberId === memberId && (s.eventId === eventId || mine.some((b) => b.purchase && b.purchase.purchaseId === s.kajabiPurchaseId))) ?? null) : null;
+      if (attendee && attendee.source === null && eventCover && ((!mine.some((b) => b.purchase) && payments.length === 0) || refundedAll)) {
+        // Someone else paid for the ticket: a block for the purchase already says so; an attendee with none gets the row here.
+        if (!mine.some((b) => b.purchase)) verdict("sponsored", `On the attendee list with no payment, and none is expected: ${eventCover.phrase}.`, false);
+      } else if (attendee && attendee.source === null) {
         if (!mine.some((b) => b.purchase) && payments.length === 0) verdict("missing_payment", "On the attendee list as a ticket they bought, but there is no Kajabi purchase or Stripe payment for this event.", true);
         else if (refundedAll) verdict("missing_payment", "Everything paid for this event was refunded, but they are still on the attendee list as a ticket they bought.", true);
       } else if (attendee) {

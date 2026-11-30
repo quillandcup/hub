@@ -92,6 +92,8 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "data.hygiene.manage": [],
   "billing.reconciliation.read": [],
   "billing.reconciliation.acknowledge": [],
+  "members.sponsorship.read": [],
+  "members.sponsorship.write": [],
   "system.users.manage": [],
   "roles.read": [],
   "system.compliance.read": [],
