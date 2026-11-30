@@ -1,6 +1,6 @@
 # Courses in the Hub
 
-> **Status:** living. **Last reviewed:** 2026-11-29. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-11-30. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Quill & Cup's courses live in the Hub, synced from Kajabi until the Hub's course builder is good enough to replace it. Courses are open to every member (changelog entry "Courses in the Hub", `src/content/changelog.ts`, slug `courses-open-to-everyone`): members find the courses they have access to under `/courses`, watch lessons in the Hub's own player, mark them complete, pick up where they stopped (also from "Continue watching" on the dashboard), and download lesson files. Staff import courses from Kajabi, publish them, and can duplicate, take over or delete them and build Hub-owned courses in the course editor. This doc is the plan and the record for moving Quill & Cup's courses from Kajabi into the Hub, starting with **The Ready Writer**, the first course; update it as decisions land.
 
@@ -62,6 +62,7 @@ Quill & Cup's courses live in the Hub, synced from Kajabi until the Hub's course
   - [Tests it will need](#tests-it-will-need)
   - [Decisions (2026-10-28)](#decisions-2026-10-28)
 - [Timeline (the original two-week plan, 2026-10-18; historical)](#timeline-the-original-two-week-plan-2026-10-18-historical)
+  - [Access from held offers](#access-from-held-offers)
 - [Ongoing sync after launch](#ongoing-sync-after-launch)
 - [Open decisions](#open-decisions)
 - [Decided (2026-10-18)](#decided-2026-10-18)
@@ -77,7 +78,7 @@ Quill & Cup's courses live in the Hub, synced from Kajabi until the Hub's course
 - **Access is configured per course.** The Ready Writer is **one year from purchase and includes membership**. Other courses may be lifetime or not include membership.
 - **The Ready Writer's existing `programs` row is linked** to the course (or replaced, if it doesn't fit), so Big Sisters and membership status keep working from one record.
 - **Evergreen courses only, for now.** The data model leaves room for cohort-based courses (Self-Editing Academy, the 180) without building them.
-- **Kajabi stays the checkout.** Buying the offer in Kajabi is what grants access in the Hub.
+- **Kajabi stays the checkout.** Buying the offer in Kajabi is what grants access in the Hub, and so is being given the offer there (staff can grant an offer without a purchase: Kajabi's purchases list does not show those, so the Hub also reads who holds each offer, see "Access from held offers").
 - **Video host: Mux.** Our own themed player on top (Video.js v10 if a half-day test passes, Vidstack otherwise) and our own per-member watch tracking. See "Video" below.
 - **Captions are burned into the existing videos** (Descript), so nothing caption-related blocks launch.
 
@@ -99,7 +100,7 @@ Kajabi's "product" is broad: a course, community, coaching, podcast, newsletter.
 ### Launch (The Ready Writer)
 
 1. **Migration:** Kajabi course → Hub, re-runnable and idempotent. Covers structure, lesson text, PDFs and videos.
-2. **Access:** members with an active Kajabi purchase of the course's offer (plus manual grants) can open it; admins always can.
+2. **Access:** members with an active Kajabi purchase of the course's offer, or who hold the offer in Kajabi (granted by staff), plus manual grants, can open it; admins always can.
 3. **Member pages:** a courses list, a course outline with progress, and a lesson page with video, text, downloads, mark-complete and previous/next.
 4. **Player:** themed, speed menu remembered per member, keyboard shortcuts, resume where you left off, lock-screen/headphone controls, members-only playback links.
 5. **Watch tracking:** one row per continuous stretch watched. This drives resume, completion and admin stats.
@@ -263,6 +264,7 @@ This follows the medallion rules in `.claude/rules/data-architecture.md`: Bronze
 - `bronze.kajabi_lesson_files`: PDFs and other downloads per lesson, by Kajabi file ID.
 - `bronze.kajabi_quizzes`: a quiz lesson's quiz as the quiz editor delivered it (raw documents, by Kajabi's quiz ID); Silver reads it into `quizzes`, `quiz_questions` and `quiz_options` (see "Quizzes").
 - `bronze.kajabi_course_offers`: which offers grant which course.
+- `bronze.kajabi_offer_holders`: who holds each of those offers in Kajabi, bought or granted (see "Access from held offers"). Keyed by Kajabi ids (offer, contact), no email; `first_seen_at`, `fetched_at`, `deleted_at`.
 
 ### Silver (what members see)
 
@@ -277,8 +279,8 @@ This follows the medallion rules in `.claude/rules/data-architecture.md`: Bronze
   - **Convention for Ania:** a planned lesson that should appear as "Coming soon" is set to *Locked* in Kajabi; publishing it in Kajabi opens it in the Hub on the next sync.
 - `course_lessons.body_html`: **sanitized on import** with an allowlist (headings, lists, links, emphasis, images), never rendered raw.
 - `course_access`: who can open which course, with `starts_at` and `ends_at`.
-  - Derived from active Kajabi purchases of the course's offers (`deactivated_at IS NULL`), plus `course_access_grants`.
-  - Rebuilt on every member/purchase reprocess, so a refund removes access.
+  - Derived from active Kajabi purchases of the course's offers (`deactivated_at IS NULL`, `origin = 'purchase'`), from holding one of the offers in Kajabi (`origin = 'offer_holder'`, below), plus `course_access_grants` (`origin = 'grant'`). A member with several keeps the one that lasts longest.
+  - Rebuilt on every member/purchase reprocess, so a refund removes access, and so does an offer taken back in Kajabi.
   - `starts_at` is the purchase date (the same coalesced date cohort matching uses: `created_at_kajabi`, else `effective_start_at`). `ends_at` is `starts_at + courses.access_duration`, or null for lifetime.
   - **When access ends the course stays visible, but nothing inside it opens** (decided 2026-11-02, after a first build that hid the course was undone): it stays in the member's `/courses` list marked as ended, and its overview page shows the outline and their progress. A member can't open a lesson, watch a video, download a file, or read or write a comment. Later: a banner at the top of that page, "Access ended: resubscribe to this course here" with a link (`docs/TODO.md`, "Resubscribe link on an ended course"). A course with no end date (lifetime access) never ends, so nothing is per-course beyond `course_access.ends_at`. Staff acting as themselves are unaffected.
 - **Per-course access settings on `courses`:**
@@ -780,11 +782,25 @@ Under `/admin/courses/<id>/comments`, every page starting with `requirePermissio
 
 **Fallback:** if the member pages aren't solid by about day 10, launch the first run in Kajabi as usual and keep building. The migration and data stay useful either way.
 
+### Access from held offers
+
+Kajabi's purchases list does **not** contain an offer staff granted (a "Granted offer, Free, Granted by admin" purchase in Kajabi's admin never reaches `bronze.kajabi_purchases`), so purchases alone left those students without access (Kajabi showed for example 158 holders of one offer against 37 purchases). `GET /v1/contacts?filter[has_offer_id]=<offer id>` returns every holder, buyer or granted, so the Hub reads that for every live course offer (about 20 requests) into `bronze.kajabi_offer_holders` (`src/lib/courses/offer-holders.ts`).
+
+- **Keyed by Kajabi ids, no email.** One row per (offer, contact), upserted; unchanged rows are not rewritten, so a second run changes nothing. The address is read at match time from `bronze.kajabi_contacts`, which the same sync refreshes (so an email change in Kajabi flows through), and matched to a member by address or active alias, any member status. The response has no totals, so it pages until a page comes back short and fails (changing nothing) instead of returning a partial list.
+- **A holder missing from a fully successful fetch of that offer is soft-deleted** (`deleted_at`: revoked in Kajabi) and loses derived access on the next process run, like a refunded purchase. A fetch that fails (an error, the page cap, no time left) deletes and revokes nothing for that offer, and nothing already derived is removed.
+- **Never guessed.** A holder whose contact is not in `bronze.kajabi_contacts` yet is kept and counted (`contactNotSynced`); one with no member is kept and counted (`keptWithNoMember`) and picked up when a member with that address or alias exists; an address that could be two members (an alias of one that is another's own address) is counted `ambiguous` and gets nothing. Nobody is created.
+- **Access rule.** A holder gets a `course_access` row (`origin = 'offer_holder'`) only when the member has no active purchase of the course (a buyer's purchase already says when their access runs, so a buyer who also holds the offer has one `purchase` row). A staff grant is kept. **Start date: Kajabi does not say when an offer was granted**, so `starts_at` is the day the Hub first saw the holder (`first_seen_at`), or the course's launch if later; `ends_at` is `starts_at` plus the course's access duration, or none for a lifetime course. For a lifetime course the start does not matter; on a timed course it is the best the data allows and can only be later than the real grant (the first run starts everyone's access at that run). Real grant dates: `docs/TODO.md`, "Real grant dates for held offers".
+- **Removal on request.** The table is covered by `remove_member_data` through the contacts that hold the member's addresses, counted in the removal dialog ("Imported Kajabi offers held"). A holder whose contact has a removal fingerprint is never stored (a trigger), a holder stored before its contact was synced is deleted by `purge_removed_member_bronze()`, and the access derivation skips a fingerprinted address.
+- **Two ways to run it.**
+  - As a step of the standard Kajabi sync (the admin "Sync from Kajabi API" button and the nightly member reconciliation): `syncKajabiCourses` stores the holders after the member import (so the contacts are fresh) and before it rebuilds access. A failure is reported as `offerHoldersError` in the `courses` part of the result and never fails the member sync.
+  - On its own: `POST /api/import/kajabi-offer-holders` (permission `data.pipeline.run`; the cron secret or service role Bearer works like the other import routes) with `{ "dryRun": true }` (the default): it fetches from Kajabi and returns **counts only** (per offer and per course: holders, how many hold only by grant, matched, kept with no member, ambiguous, removed on request, contact not synced yet, and which timed courses a grant-only member would be given access to) and stores nothing. `{ "dryRun": false }` stores; it changes who can open a course on the next `/api/process/courses` run (or sync).
+  - **To roll it out:** call the dry run, read the counts per course against Kajabi's own member counts, then call it with `dryRun: false` (or just run the sync) and check `course_access`.
+
 ## Ongoing sync after launch
 
 Ania publishes in Kajabi until the builder replaces it, so the sync is used for months, not once. **It's one command:** when she finishes a batch, run `pnpm courses:migrate --course <id> --env .env.prod` (see "One command"): it captures the new lessons (step B, which needs the Kajabi session), reprocesses, copies files and asks before uploading new videos. Each step skips anything unchanged. The pieces still work alone (`pnpm courses:content`, the admin course page's copy and upload buttons).
 
-Steps A and C also run with the standard Kajabi sync (the admin button and the nightly reconciliation), so structure and access stay current without anyone running them. Lesson text and new videos still need step B, which needs the Kajabi session, so that stays manual.
+Steps A and C also run with the standard Kajabi sync (the admin button and the nightly reconciliation), so structure and access stay current without anyone running them. The holders of each offer are fetched in the same sync, between the two ("Access from held offers"). Lesson text and new videos still need step B, which needs the Kajabi session, so that stays manual.
 
 ## Open decisions
 

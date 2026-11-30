@@ -414,6 +414,30 @@ export type Database = {
         }
         Relationships: []
       }
+      kajabi_offer_holders: {
+        Row: {
+          contact_kajabi_id: string
+          deleted_at: string | null
+          fetched_at: string
+          first_seen_at: string
+          offer_kajabi_id: string
+        }
+        Insert: {
+          contact_kajabi_id: string
+          deleted_at?: string | null
+          fetched_at?: string
+          first_seen_at?: string
+          offer_kajabi_id: string
+        }
+        Update: {
+          contact_kajabi_id?: string
+          deleted_at?: string | null
+          fetched_at?: string
+          first_seen_at?: string
+          offer_kajabi_id?: string
+        }
+        Relationships: []
+      }
       kajabi_offers: {
         Row: {
           data: Json

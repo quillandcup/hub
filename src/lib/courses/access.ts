@@ -4,11 +4,18 @@ import { resolveMatchDate } from "@/lib/kajabi-cohort-matching";
  * Who can open which course (docs/product/COURSES.md, `course_access`). Pure.
  *
  * Derived from active Kajabi purchases of a course's offers (a refunded or cancelled purchase,
- * `deactivated_at` set, grants nothing) plus staff-written grants. `starts_at` is the purchase
- * date (the same coalesced date cohort matching uses), or the course's launch if that's later
- * (pre-orders); `ends_at` is `starts_at` plus the course's access duration, or null for lifetime.
- * A member with several ways in keeps the one that lasts longest, so buying again after access
- * ended gives access again.
+ * `deactivated_at` set, grants nothing), from holding one of its offers in Kajabi (an offer staff
+ * granted is not in the purchases list: `bronze.kajabi_offer_holders`), and from staff-written
+ * grants. `starts_at` is the purchase date (the same coalesced date cohort matching uses), or the
+ * course's launch if that's later (pre-orders); `ends_at` is `starts_at` plus the course's access
+ * duration, or null for lifetime. A member with several ways in keeps the one that lasts longest,
+ * so buying again after access ended gives access again.
+ *
+ * A holder gets access only when the member has no active purchase of the course (the purchase
+ * already says when their access runs). Kajabi does not say when an offer was granted, so a
+ * holder's start is the day the Hub first saw them holding it, or the course's launch if later;
+ * on a lifetime course it does not matter, on a timed one it is the best the data allows
+ * (docs/product/COURSES.md, "Access", and docs/TODO.md, "Real grant dates for held offers").
  */
 
 export interface AccessRow {
@@ -16,7 +23,7 @@ export interface AccessRow {
   course_id: string;
   starts_at: string;
   ends_at: string | null;
-  origin: "purchase" | "grant";
+  origin: "purchase" | "offer_holder" | "grant";
 }
 
 export interface PurchaseIn {
@@ -25,6 +32,14 @@ export interface PurchaseIn {
   created_at_kajabi: string | null;
   effective_start_at: string | null;
   deactivated_at: string | null;
+}
+
+/** A live holder of one of the course's offers, already matched to a member (never guessed: unmatched and ambiguous ones are left out). */
+export interface HolderIn {
+  kajabi_offer_id: string;
+  member_id: string;
+  /** When the Hub first saw this holder. */
+  first_seen_at: string;
 }
 
 export interface GrantIn {
@@ -49,6 +64,8 @@ export interface CourseAccessInput {
   /** Canonical email -> member id. */
   memberIdByEmail: Map<string, string>;
   grants: GrantIn[];
+  /** Live offer holders matched to members; absent = none. */
+  holders?: HolderIn[];
 }
 
 const UNITS: Record<string, (d: Date, n: number) => void> = {
@@ -99,23 +116,41 @@ export function computeCourseAccess(input: CourseAccessInput): AccessRow[] {
     if (!current || lastsLonger(row, current)) best.set(key, row);
   };
 
+  const purchased = new Set<string>(); // member_id|course_id with an active purchase
   for (const course of input.courses) {
     for (const p of input.purchases) {
       if (p.deactivated_at || !course.offerIds.has(p.kajabi_offer_id) || !p.kajabi_customer_id) continue;
       const email = input.emailByCustomerId.get(p.kajabi_customer_id);
       const memberId = email ? input.memberIdByEmail.get(email) : undefined;
+      if (memberId) purchased.add(`${memberId}|${course.id}`);
       const startsAt = resolveMatchDate(p);
       if (!memberId || !startsAt) continue;
       // Early buyers' access (and its length) runs from launch, not from when they pre-ordered.
-      const purchased = new Date(startsAt);
+      const bought = new Date(startsAt);
       const launch = course.launchAt ? new Date(course.launchAt) : null;
-      const start = (launch && launch.getTime() > purchased.getTime() ? launch : purchased).toISOString();
+      const start = (launch && launch.getTime() > bought.getTime() ? launch : bought).toISOString();
       consider({
         member_id: memberId,
         course_id: course.id,
         starts_at: start,
         ends_at: course.accessDuration ? addInterval(start, course.accessDuration) : null,
         origin: "purchase",
+      });
+    }
+  }
+
+  for (const course of input.courses) {
+    for (const h of input.holders ?? []) {
+      if (!course.offerIds.has(h.kajabi_offer_id) || purchased.has(`${h.member_id}|${course.id}`)) continue;
+      const seen = new Date(h.first_seen_at);
+      const launch = course.launchAt ? new Date(course.launchAt) : null;
+      const start = (launch && launch.getTime() > seen.getTime() ? launch : seen).toISOString();
+      consider({
+        member_id: h.member_id,
+        course_id: course.id,
+        starts_at: start,
+        ends_at: course.accessDuration ? addInterval(start, course.accessDuration) : null,
+        origin: "offer_holder",
       });
     }
   }

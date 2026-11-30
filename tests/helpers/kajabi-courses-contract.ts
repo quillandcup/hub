@@ -368,6 +368,42 @@ export function defineKajabiCoursesContract(name: string, setup: () => KajabiCou
       expect((await repo.liveQuizzes(c)).map((q) => q.kajabi_id).sort()).toEqual([q1, q2].sort());
     });
 
+    it("stores who holds an offer by Kajabi ids, keeps when it first saw them, and marks one that left", async () => {
+      const repo = ctx.repo();
+      const offer = ctx.unique("offer");
+      const other = ctx.unique("offer");
+      const [a, b] = [ctx.unique("contact-a"), ctx.unique("contact-b")];
+      await repo.upsertOfferHolders([
+        { offer_kajabi_id: offer, contact_kajabi_id: a, fetched_at: T1, first_seen_at: T1 },
+        { offer_kajabi_id: offer, contact_kajabi_id: b, fetched_at: T1, first_seen_at: T1 },
+        { offer_kajabi_id: other, contact_kajabi_id: a, fetched_at: T1, first_seen_at: T1 },
+      ]);
+      expect((await repo.offerHolders([offer])).map((h) => h.contact_kajabi_id).sort()).toEqual([a, b].sort());
+      expect((await repo.offerHolders([offer, other])).length).toBe(3);
+      expect(await repo.offerHolders([])).toEqual([]);
+
+      await repo.softDeleteOfferHolders(offer, [b], T2);
+      const gone = (await repo.offerHolders([offer])).find((h) => h.contact_kajabi_id === b)!;
+      expect(instant(gone.deleted_at)).toBe(T2);
+      expect((await repo.offerHolders([other]))[0].deleted_at).toBeNull();
+
+      // Back again: restored, with the time it was first seen kept (the new write does not carry one).
+      await repo.upsertOfferHolders([{ offer_kajabi_id: offer, contact_kajabi_id: b, fetched_at: T2, deleted_at: null }]);
+      const back = (await repo.offerHolders([offer])).find((h) => h.contact_kajabi_id === b)!;
+      expect(back.deleted_at).toBeNull();
+      expect(instant(back.first_seen_at)).toBe(T1);
+      expect(instant(back.fetched_at)).toBe(T2);
+    });
+
+    it("reads every holder of an offer past 1,000, and writes the same holder twice as one row", async () => {
+      const repo = ctx.repo();
+      const offer = ctx.unique("big");
+      const rows = Array.from({ length: 1050 }, (_, i) => ({ offer_kajabi_id: offer, contact_kajabi_id: `${offer}-${String(i).padStart(4, "0")}`, fetched_at: T1, first_seen_at: T1 }));
+      await repo.upsertOfferHolders(rows);
+      await repo.upsertOfferHolders(rows.slice(0, 10));
+      expect(await repo.offerHolders([offer])).toHaveLength(1050);
+    });
+
     it("tells which of the given addresses a member removal has fingerprinted, whatever their case, and none when nothing was", async () => {
       const repo = ctx.repo();
       const gone = `${ctx.unique("gone")}@example.test`;

@@ -97,6 +97,8 @@ export interface BillingRepository {
   kajabiContacts(): Promise<KajabiContactRef[]>;
   /** Every contact with its raw record (what member processing reads). */
   kajabiContactRows(): Promise<KajabiContactRow[]>;
+  /** The contacts with these Kajabi ids (those Bronze has; a missing one is not in the result), by id. Chunked. */
+  kajabiContactsByIds(kajabiContactIds: string[]): Promise<KajabiContactRef[]>;
   /** One contact's raw record, or null when there is no such contact. */
   kajabiContactData(kajabiContactId: string): Promise<Json | null>;
   /** When the newest contact was imported, or null when none was. */
@@ -258,6 +260,17 @@ export class SupabaseBillingRepository implements BillingRepository {
   async kajabiContacts() {
     return fetchAllRows<KajabiContactRef>((from, to) =>
       this.contacts.select("kajabi_contact_id, email, name").order("kajabi_contact_id").range(from, to)
+    );
+  }
+
+  async kajabiContactsByIds(kajabiContactIds: string[]) {
+    return sortByKey(
+      await inChunks(kajabiContactIds, async (part) => {
+        const { data, error } = await this.contacts.select("kajabi_contact_id, email, name").in("kajabi_contact_id", part);
+        if (error) throw new Error(error.message);
+        return (data ?? []) as KajabiContactRef[];
+      }),
+      (r) => r.kajabi_contact_id
     );
   }
 
@@ -792,6 +805,11 @@ export class InMemoryBillingRepository implements BillingRepository {
 
   async kajabiContacts() {
     return sortByKey(this.contactRows(), (r) => r.kajabi_contact_id).map(({ kajabi_contact_id, email, name }) => ({ kajabi_contact_id, email, name }));
+  }
+
+  async kajabiContactsByIds(kajabiContactIds: string[]) {
+    const wanted = new Set(kajabiContactIds);
+    return sortByKey(this.contactRows().filter((r) => wanted.has(r.kajabi_contact_id)), (r) => r.kajabi_contact_id).map(({ kajabi_contact_id, email, name }) => ({ kajabi_contact_id, email, name }));
   }
 
   async kajabiContactRows() {

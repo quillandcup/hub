@@ -56,7 +56,7 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 
 <!-- START api-routes generated: run `pnpm docs:api-routes` to update, don't edit by hand -->
 
-180 routes.
+181 routes.
 
 | Path | Methods | Who may call it |
 |---|---|---|
@@ -152,6 +152,7 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/import/calendar` | POST | `admin` |
 | `/api/import/kajabi` | POST | `admin` |
 | `/api/import/kajabi-courses` | POST | `admin` |
+| `/api/import/kajabi-offer-holders` | POST | `admin` |
 | `/api/import/kajabi-product-progress` | POST | `admin` |
 | `/api/import/members` | POST | `admin` |
 | `/api/import/slack` | POST | `admin` |

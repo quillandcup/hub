@@ -21,6 +21,7 @@ const clear = async () => {
     bronze.from("kajabi_lesson_files").delete().like("lesson_kajabi_id", like),
     bronze.from("kajabi_course_offers").delete().like("course_kajabi_id", like),
     bronze.from("kajabi_product_progress").delete().like("course_kajabi_id", like),
+    bronze.from("kajabi_offer_holders").delete().like("offer_kajabi_id", like),
     bronze.from("kajabi_lesson_progress").delete().like("course_kajabi_id", like),
     bronze.from("kajabi_quizzes").delete().like("course_kajabi_id", like),
   ]);

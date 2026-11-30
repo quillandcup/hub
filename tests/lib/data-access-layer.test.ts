@@ -154,6 +154,7 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   kajabi_lesson_files: [],
   kajabi_course_offers: [],
   kajabi_product_progress: [],
+  kajabi_offer_holders: [],
   kajabi_lesson_progress: [],
   kajabi_lesson_comments: [],
   kajabi_quizzes: [],
