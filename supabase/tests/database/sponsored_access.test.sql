@@ -1,4 +1,4 @@
--- pgTAP tests for 20271201100000_sponsored_access.sql (who paid for a member's access):
+-- pgTAP tests for 20271201200001_sponsored_access.sql (who paid for a member's access):
 --   * admins read, add, change and delete; a community manager, a member and a signed-out visitor see and change nothing
 --   * the checks: what a row covers, who paid (scholarship reserved), dates in order, a membership period has a first day and
 --     no purchase, a purchase has a reference, an event id only on an event, the giver is someone else
