@@ -29,6 +29,15 @@ export interface AckRecord {
   revokedAt: string | null;
 }
 
+/**
+ * The purchase types an acknowledgement can be stored for: the `billing_acknowledgements.purchase_type` check allows
+ * these four. Rows of other Stripe products (`other`) cannot be marked yet (docs/TODO.md, "Mark overdue invoices of
+ * other Stripe products").
+ */
+const ACKNOWLEDGEABLE_PURCHASE_TYPES: ReadonlySet<PurchaseType> = new Set(["membership", "event", "program", "course"]);
+
+export const canAcknowledgePurchaseType = (purchaseType: PurchaseType): boolean => ACKNOWLEDGEABLE_PURCHASE_TYPES.has(purchaseType);
+
 /** The part of a row an acknowledgement is bound to. */
 export interface AckSubject {
   key: string;

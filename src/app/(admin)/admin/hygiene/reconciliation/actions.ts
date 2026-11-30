@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireActionPermission } from "@/lib/admin-auth";
 import { withAction } from "@/lib/analytics/server";
-import { ackInputError, ackStillApplies, cleanNote, type AckReason } from "@/lib/billing-acknowledgements";
+import { ackInputError, ackStillApplies, canAcknowledgePurchaseType, cleanNote, type AckReason } from "@/lib/billing-acknowledgements";
 import { buildIssues } from "@/lib/billing-issues";
 import { loadBillingOverview } from "@/lib/billing-reconciliation-loader";
 import { AcknowledgementConflict } from "@/lib/data/billing-acknowledgements";
@@ -25,6 +25,7 @@ async function acknowledgeBillingRowImpl(userId: string, input: { rowKey: string
     const overview = await loadBillingOverview(getServiceRepos());
     const issue = buildIssues(overview).find((i) => i.key === rowKey);
     if (!issue) return { ok: false, error: "This row is not on the billing reconciliation page right now (it may be fixed, or older than the months that page covers), so there is nothing to mark. Reload and try again." };
+    if (!canAcknowledgePurchaseType(issue.purchaseType)) return { ok: false, error: "Rows for other Stripe products can't be marked yet. Void the invoice in Stripe, or collect it." };
 
     const mine = (await getRepos()).billingAcknowledgements;
     const existing = await mine.activeFor(rowKey);

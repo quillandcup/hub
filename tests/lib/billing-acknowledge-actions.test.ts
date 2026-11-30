@@ -107,6 +107,13 @@ describe("acknowledgeBillingRow", () => {
     expect(everyRow()).toEqual([]);
   });
 
+  it("refuses a row of another Stripe product, which the table cannot store yet, writing nothing", async () => {
+    const otherKey = `${MEMBER}:other:sub_plan:2026-09`;
+    overviewNow.value = { ...(overviewNow.value as BillingOverview), schedules: [{ ...schedule([row({ key: otherKey, status: "invoice_overdue" })]), purchaseType: "other" }] };
+    expect(await acknowledgeBillingRow({ rowKey: otherKey, reason: "comp" })).toEqual({ ok: false, error: expect.stringContaining("can't be marked yet") });
+    expect(everyRow()).toEqual([]);
+  });
+
   it("rejects a missing or odd key, an unknown reason, a long note, and other without a note", async () => {
     expect(await acknowledgeBillingRow({ rowKey: "", reason: "comp" })).toEqual({ ok: false, error: "Row not found." });
     expect(await acknowledgeBillingRow({ rowKey: "k".repeat(301), reason: "comp" })).toEqual({ ok: false, error: "Row not found." });

@@ -1,4 +1,5 @@
 import { clock } from "@/lib/clock";
+import { buildOtherProductSchedules, isOverdue } from "@/lib/billing-other-products";
 import { buildPurchaseSchedules, type ReconOffer, type ReconOverride } from "@/lib/billing-purchases";
 import { countUnrecognisedKajabiMetadata, kajabiOfferIdOf } from "@/lib/kajabi-charge-metadata";
 import { membersForPurchases } from "@/lib/kajabi-purchase-members";
@@ -57,6 +58,8 @@ const toReconInvoice = (row: StripeInvoiceRow): ReconInvoice => ({
   createdAt: row.created_at_stripe,
   attemptCount: row.attempt_count,
   stripeChargeId: row.stripe_charge_id,
+  dueAt: row.due_date,
+  collectionMethod: row.collection_method,
 });
 
 const toReconCharge = (row: StripeChargeRow): ReconCharge => ({
@@ -195,6 +198,30 @@ export async function loadPurchaseSchedules(repos: Repos, scope: PurchaseScope):
   return { schedules, purchases: purchases.length };
 }
 
+/**
+ * The other products' overdue invoices (`buildOtherProductSchedules`): the invoices that are neither the membership
+ * nor shown by a Kajabi purchase's block, with the Stripe product names read for the ones that are overdue.
+ */
+export async function loadOtherProductSchedules(
+  repos: Repos,
+  scope: { today: string; members: ReconMember[]; invoices: ReconInvoice[]; charges: ReconCharge[]; subscriptions: ReconSubscription[]; membershipProductIds: ReadonlySet<string>; shown: PurchaseSchedule[] }
+): Promise<PurchaseSchedule[]> {
+  const claimed = new Set(scope.shown.flatMap((s) => s.rows.flatMap((r) => r.transactions.map((t) => t.invoiceId))));
+  const invoices = scope.invoices.filter((i) => !(i.stripeProductId && scope.membershipProductIds.has(i.stripeProductId)) && !claimed.has(i.stripeInvoiceId));
+  const overdue = invoices.filter((i) => isOverdue(i, scope.today));
+  if (overdue.length === 0) return [];
+  const productIds = [...new Set(overdue.map((i) => i.stripeProductId).filter((p): p is string => !!p))];
+  const products = productIds.length > 0 ? await repos.billing.stripeProductsByIds(productIds) : [];
+  return buildOtherProductSchedules({
+    today: scope.today,
+    members: scope.members,
+    invoices: overdue,
+    charges: scope.charges,
+    subscriptions: scope.subscriptions,
+    productNames: new Map(products.flatMap((p) => (p.name ? [[p.stripe_product_id, p.name] as const] : []))),
+  });
+}
+
 const todayEastern = () => easternDay(new Date(clock.now()).toISOString());
 
 /**
@@ -210,6 +237,7 @@ export async function loadMemberSchedules(
   charges: StripeChargeRow[]
 ): Promise<PurchaseSchedule[]> {
   if (customerIds.length === 0) return [];
+  const today = todayEastern();
   const [hiatuses, enrollments, products, subscriptionRows] = await Promise.all([
     repos.memberStatus.hiatusesOf(member.id),
     repos.programs.enrollmentsOf(member.id),
@@ -217,21 +245,27 @@ export async function loadMemberSchedules(
     repos.billing.stripeSubscriptionRows(),
   ]);
   const customers = new Set(customerIds);
+  const reconMember: ReconMember = { id: member.id, status: member.status, stripeCustomerIds: customerIds };
+  const membershipProductIds = new Set(products.map((p) => p.stripe_product_id));
+  const reconInvoices = invoices.map(toReconInvoice);
+  const reconCharges = charges.map(toReconCharge);
+  const subscriptions = subscriptionRows.filter((s) => customers.has(s.stripe_customer_id)).map(toReconSubscription).filter((s): s is ReconSubscription => s !== null);
   const membership = buildSchedules({
-    today: todayEastern(),
-    members: [{ id: member.id, status: member.status, stripeCustomerIds: customerIds }],
-    membershipProductIds: new Set(products.map((p) => p.stripe_product_id)),
-    invoices: invoices.map(toReconInvoice),
-    charges: charges.map(toReconCharge),
-    subscriptions: subscriptionRows.filter((s) => customers.has(s.stripe_customer_id)).map(toReconSubscription).filter((s): s is ReconSubscription => s !== null),
+    today,
+    members: [reconMember],
+    membershipProductIds,
+    invoices: reconInvoices,
+    charges: reconCharges,
+    subscriptions,
     hiatuses: hiatuses.map((h): ReconWindow => ({ memberId: member.id, startDate: h.start_date, endDate: h.end_date })),
     programWindows: enrollments.filter((e) => e.includesMembership).map((e): ReconWindow => ({ memberId: member.id, startDate: e.startsAt, endDate: e.expiresAt })),
     // The member's own view covers their whole billing history, like the flat list (the caller reads every invoice and charge).
     lookbackMonths: null,
     membershipName: products.find((p) => invoices.some((i) => i.stripe_product_id === p.stripe_product_id))?.name,
   });
-  const { schedules: purchases } = await loadPurchaseSchedules(repos, { today: todayEastern(), members: [{ id: member.id, status: member.status, stripeCustomerIds: customerIds }], subscriptionRows });
-  return [...membership, ...purchases];
+  const { schedules: purchases } = await loadPurchaseSchedules(repos, { today, members: [reconMember], subscriptionRows });
+  const others = await loadOtherProductSchedules(repos, { today, members: [reconMember], invoices: reconInvoices, charges: reconCharges, subscriptions, membershipProductIds, shown: purchases });
+  return [...membership, ...purchases, ...others];
 }
 
 /**
@@ -260,12 +294,16 @@ export async function loadBillingOverview(repos: Repos): Promise<BillingOverview
   ]);
   const subscriptions = subscriptionRows.filter((s) => customerSet.has(s.stripe_customer_id)).map(toReconSubscription).filter((s): s is ReconSubscription => s !== null);
 
+  const linkedMembers = linked.map((m): ReconMember => ({ id: m.id, status: m.status, stripeCustomerIds: [m.stripeCustomerId as string] }));
+  const membershipProductIds = new Set(products.map((p) => p.stripe_product_id));
+  const reconInvoices = invoices.map(toReconInvoice);
+  const reconCharges = charges.map(toReconCharge);
   const schedules = buildSchedules({
     today,
-    members: linked.map((m) => ({ id: m.id, status: m.status, stripeCustomerIds: [m.stripeCustomerId as string] })),
-    membershipProductIds: new Set(products.map((p) => p.stripe_product_id)),
-    invoices: invoices.map(toReconInvoice),
-    charges: charges.map(toReconCharge),
+    members: linkedMembers,
+    membershipProductIds,
+    invoices: reconInvoices,
+    charges: reconCharges,
     subscriptions,
     hiatuses: hiatuses.map((h) => ({ memberId: h.member_id, startDate: h.start_date, endDate: h.end_date })),
     programWindows: programWindows.map((w) => ({ memberId: w.memberId, startDate: w.startsAt, endDate: w.expiresAt })),
@@ -274,6 +312,8 @@ export async function loadBillingOverview(repos: Repos): Promise<BillingOverview
   const reconMembers = allMembers.map((m): ReconMember => ({ id: m.id, status: m.status, stripeCustomerIds: m.stripeCustomerId ? [m.stripeCustomerId] : [] }));
   const purchaseResult = await loadPurchaseSchedules(repos, { today, members: reconMembers, subscriptionRows });
   schedules.push(...purchaseResult.schedules);
+  // Other products (a payment plan made by hand in Stripe, a one-off invoice): only their overdue invoices.
+  schedules.push(...(await loadOtherProductSchedules(repos, { today, members: linkedMembers, invoices: reconInvoices, charges: reconCharges, subscriptions, membershipProductIds, shown: purchaseResult.schedules })));
 
   const involved = new Set(schedules.map((s) => s.memberId));
   return {

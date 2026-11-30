@@ -11,7 +11,7 @@ import { STATUS_CLASS } from "@/components/BillingSchedule";
 import TableKeyboardNav from "@/components/TableKeyboardNav";
 import { useDataTable } from "@/lib/hooks/useDataTable";
 import BillingAcknowledge from "@/components/BillingAcknowledge";
-import { ACK_REASON_LABELS, isAcknowledged } from "@/lib/billing-acknowledgements";
+import { ACK_REASON_LABELS, canAcknowledgePurchaseType, isAcknowledged } from "@/lib/billing-acknowledgements";
 import { ISSUE_GROUPS, type Issue } from "@/lib/billing-issues";
 import { formatCents } from "@/lib/member-transactions";
 
@@ -50,7 +50,7 @@ function IssueDetail({ issue, canAcknowledge }: { issue: Issue; canAcknowledge: 
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-800 dark:text-slate-200">{issue.reason}</p>
-      <BillingAcknowledge rowKey={issue.key} label={`${issue.memberName}: ${issue.purchaseLabel} (${issue.statusLabel})`} ack={issue.ack} canAcknowledge={canAcknowledge} />
+      <BillingAcknowledge rowKey={issue.key} label={`${issue.memberName}: ${issue.purchaseLabel} (${issue.statusLabel})`} ack={issue.ack} canAcknowledge={canAcknowledge && canAcknowledgePurchaseType(issue.purchaseType)} />
       {issue.transactions.length === 0 ? (
         <p className="text-sm text-slate-600 dark:text-slate-400">No Stripe invoice or payment is behind this row.</p>
       ) : (

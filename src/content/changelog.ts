@@ -62,6 +62,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "billing-reconciliation-overdue-other-products",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "improved",
+    title: "Billing reconciliation flags overdue invoices for payment plans set up in Stripe",
+    summary: "A payment plan or invoice made by hand in Stripe, such as a retreat balance, now shows up as needing a look when its invoices are past due and unpaid.",
+    body: [
+      "Until now billing reconciliation only checked membership billing and Kajabi purchases. A payment plan set up by hand in Stripe was never checked, so unpaid invoices on it went unnoticed.",
+      "- **On a member's Transactions tab.** Under \"Group by product\", each of these products with past-due invoices gets its own section, named after the Stripe product. One row says how many invoices are unpaid, the total owed and how long the oldest has waited. If Stripe only emails these invoices, the row says so: Stripe never charges a card for them, so nothing happens until the member pays.",
+      "- **On the Reconciliation page.** These rows show as \"Invoice overdue\" under Collect money, so you can find everyone who owes money without opening each member.",
+      "- **What counts.** An invoice is overdue once its due day has passed (Eastern time) and it is still open. A paid or voided invoice is not flagged, and neither is one written off in Stripe.",
+      "- **Clearing a row.** Mark as… isn't offered on these rows: collect the money or void the invoice in Stripe, and the row goes away.",
+    ].join("\n\n"),
+  },
+  {
     slug: "reconciliation-page-tabs",
     date: "2026-11-30",
     audience: "staff",
