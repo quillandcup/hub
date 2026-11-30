@@ -506,16 +506,17 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
               <h3 className="text-sm font-semibold mb-1">Bought a ticket, no member with that email ({matches.unmatched.length})</h3>
               <ul className="text-sm space-y-0.5">
                 {matches.unmatched.map((buyer) => (
-                  <li key={buyer.email + buyer.purchase_date}>
+                  <li key={(buyer.source ?? "kajabi") + buyer.email + buyer.purchase_date}>
                     {buyer.email}
                     <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
-                      {[buyer.offer_names.join(", "), buyer.purchase_date?.slice(0, 10)].filter(Boolean).join(" · ")}
+                      {[buyer.offer_names.join(", "), buyer.source === "stripe" ? `in Stripe, no member has this Stripe customer · ${stripePaymentsText(buyer.stripe ?? null)}` : null, buyer.purchase_date?.slice(0, 10)].filter(Boolean).join(" · ")}
                     </span>
                   </li>
                 ))}
               </ul>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                 Add an email alias for the member, or add them as an attendee by hand.
+                {matches.unmatched.some((b) => b.source === "stripe") && " For a Stripe buyer, the email is the one on the Stripe customer, which is linked to no member."}
               </p>
             </div>
           )}

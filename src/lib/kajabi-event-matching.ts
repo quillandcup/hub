@@ -40,12 +40,23 @@ export interface PossibleDuplicate {
   member_name: string;
 }
 
-/** A purchase whose buyer has no member in the Hub (a different email, or never joined). */
+/**
+ * A buyer with no member in the Hub: a Kajabi purchase whose email matches no member (a different email, or never
+ * joined), or an issued invoice for a linked Stripe product whose Stripe customer is no member's
+ * (`members.stripe_customer_id`).
+ */
 export interface UnmatchedBuyer {
+  /** The Kajabi customer's email, or the Stripe customer's (a placeholder when it has none). */
   email: string;
   offer_names: string[];
   purchase_date: string | null;
+  /** Where the purchase is: a Kajabi purchase, or a Stripe product's invoices (link the member's Stripe customer to match it). Absent: Kajabi. */
+  source?: "kajabi" | "stripe";
+  /** What the Stripe customer paid and still owes for the event (a Stripe buyer); null when nothing was found. */
+  stripe?: StripePayments | null;
 }
+
+const NO_STRIPE_EMAIL = "(no email on the Stripe customer)";
 
 /** An attendee with no matching purchase and no recorded reason (comped or gifted). */
 export interface AttendeeWithoutTicket {
@@ -176,6 +187,12 @@ export async function findKajabiMatchesForEvent(
   const productBuyers = productBuys.length > 0 ? await repos.members.byStripeCustomerIds(Array.from(new Set(productBuys.map((i) => i.stripe_customer_id)))) : [];
   const productNameById = new Map(products.map((p) => [p.stripe_product_id, p.name]));
 
+  // Invoices whose Stripe customer is no member's: listed with the unmatched Kajabi buyers, by the Stripe customer's email.
+  const memberCustomers = new Set(productBuyers.map((m) => m.stripeCustomerId));
+  const strangerInvoices = productBuys.filter((i) => !memberCustomers.has(i.stripe_customer_id));
+  const strangerIds = Array.from(new Set(strangerInvoices.map((i) => i.stripe_customer_id)));
+  const strangerEmail = new Map(strangerIds.length > 0 ? (await repos.billing.stripeCustomers({ ids: strangerIds })).map((c) => [c.stripe_customer_id, c.email]) : []);
+
   const memberById = new Map(Array.from(memberByEmail.values(), (m) => [m.id, m]));
   for (const m of productBuyers) memberById.set(m.id, m);
   const attendeeIds = new Set(attendees.map((a) => a.member_id));
@@ -280,6 +297,9 @@ export async function findKajabiMatchesForEvent(
   const attendeeMembers = attendees.length > 0 ? await repos.members.byIds(attendees.map((a) => a.member_id)) : [];
   const customerOf = new Map<string, string | null>(buyers.map((b) => [b.member_id, memberById.get(b.member_id)?.stripeCustomerId ?? null]));
   for (const m of attendeeMembers) customerOf.set(m.id, m.stripeCustomerId);
+  // The unmatched Stripe customers ride along under their own keys, so their money is counted by the same rule.
+  const strangerKey = (customerId: string) => `stripe-customer:${customerId}`;
+  for (const id of strangerIds) customerOf.set(strangerKey(id), id);
   const stripeByMember = await stripePaymentsForEvent(repos, links, offerNameById, customerOf, stripeProductIds);
   for (const buyer of buyers) buyer.stripe = stripeByMember.get(buyer.member_id) ?? null;
   const attendeePayments: AttendeePayment[] = attendees
@@ -304,11 +324,24 @@ export async function findKajabiMatchesForEvent(
   }).sort((a, b) => a.member_name.localeCompare(b.member_name));
   buyers.sort((a, b) => (a.purchase_date ?? "").localeCompare(b.purchase_date ?? "") || a.member_name.localeCompare(b.member_name));
 
-  const unmatched: UnmatchedBuyer[] = Array.from(byUnmatchedEmail, ([key, acc]) => ({
-    email: key.startsWith("customer:") ? "(no email on the Kajabi customer)" : key,
-    offer_names: Array.from(acc.offerNames),
-    purchase_date: earliest(acc),
-  })).sort((a, b) => (a.purchase_date ?? "").localeCompare(b.purchase_date ?? ""));
+  const unmatched: UnmatchedBuyer[] = [
+    ...Array.from(byUnmatchedEmail, ([key, acc]): UnmatchedBuyer => ({
+      email: key.startsWith("customer:") ? "(no email on the Kajabi customer)" : key,
+      offer_names: Array.from(acc.offerNames),
+      purchase_date: earliest(acc),
+      source: "kajabi",
+    })),
+    ...strangerIds.map((customerId): UnmatchedBuyer => {
+      const invoices = strangerInvoices.filter((i) => i.stripe_customer_id === customerId);
+      return {
+        email: strangerEmail.get(customerId) || NO_STRIPE_EMAIL,
+        offer_names: Array.from(new Set(invoices.map((i) => (i.stripe_product_id && productNameById.get(i.stripe_product_id)) || "Stripe product"))),
+        purchase_date: invoices.map((i) => i.created_at_stripe).filter((d): d is string => !!d).sort()[0] ?? null,
+        source: "stripe",
+        stripe: stripeByMember.get(strangerKey(customerId)) ?? null,
+      };
+    }),
+  ].sort((a, b) => (a.purchase_date ?? "").localeCompare(b.purchase_date ?? ""));
 
   const attendeesWithoutTicket: AttendeeWithoutTicket[] = attendees
     .filter((a) => !buyerIds.has(a.member_id) && !EXPLAINED_WITHOUT_PURCHASE.has(a.ticket_source))

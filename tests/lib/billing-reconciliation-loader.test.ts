@@ -389,3 +389,75 @@ describe("other products' overdue invoices", () => {
     expect((await loadOtherProductSchedules(repos, { ...scope, shown: [] })).map((s) => s.label)).toEqual(["A Retreat"]);
   });
 });
+
+describe("a Stripe product linked to an event", () => {
+  useFakeClock(NOW);
+  const EVENT = "evt_AAAAAAAAAAA1";
+  const planInvoice = (id: string, createdAt: string, dueDate: string, extra: Record<string, unknown> = {}) =>
+    invoice(id, "cus_bea", createdAt, { stripe_product_id: "prod_x", stripe_subscription_id: "sub_plan", status: "open", amount_paid: 0, amount_due: 15400, due_date: dueDate, collection_method: "send_invoice", ...extra });
+  /** Bea pays the retreat on a plan made by hand in Stripe and linked to the event: one paid instalment, two overdue. */
+  const linked = (link = true) => {
+    const base = dataset();
+    return new InMemoryDataset({
+      ...eventSeed([{ id: EVENT, title: "Spring Retreat", slug: "spring-retreat", starts_at: "2026-06-10" }]),
+      members: base.members,
+      stripeProducts: base.stripeProducts,
+      stripeSubscriptions: [
+        ...base.stripeSubscriptions,
+        { stripe_subscription_id: "sub_plan", stripe_customer_id: "cus_bea", status: "past_due", created_at_stripe: "2026-02-01T15:00:00Z", data: { collection_method: "send_invoice" } },
+      ],
+      stripeInvoices: [
+        ...base.stripeInvoices,
+        planInvoice("in_p0", "2026-01-01T15:00:00Z", "2026-01-31T15:00:00Z", { status: "paid", amount_paid: 15400, stripe_charge_id: "ch_p0" }),
+        planInvoice("in_p1", "2026-02-01T15:00:00Z", "2026-03-03T15:00:00Z"),
+        planInvoice("in_p2", "2026-03-01T15:00:00Z", "2026-03-31T15:00:00Z"),
+      ],
+      stripeCharges: [{ stripe_charge_id: "ch_p0", stripe_customer_id: "cus_bea", stripe_invoice_id: "in_p0", amount: 15400, amount_refunded: 0, status: "succeeded", paid: true, created_at_stripe: "2026-01-01T15:00:00Z", description: null, data: {} }],
+      eventStripeProducts: link ? [{ event_id: EVENT, stripe_product_id: "prod_x" }] : [],
+      eventAttendees: [{ id: "a1", event_id: EVENT, member_id: BEA, created_at: "2026-02-03T00:00:00Z", created_by: null }],
+      eventOffers: [],
+      eventNotAttending: [],
+    } as never);
+  };
+
+  it("shows the plan's invoices under the event in the overview, flags the overdue ones there, and not as an other product", async () => {
+    const overview = await loadBillingOverview(createInMemoryRepos(linked()));
+    const bea = overview.schedules.filter((s) => s.memberId === BEA);
+    expect(bea.map((s) => s.purchaseType)).toEqual(["membership", "event"]);
+    const event = bea[1];
+    expect(event).toMatchObject({ label: "Spring Retreat", event: { slug: "spring-retreat" }, purchase: { offerName: "A Retreat", status: "past due" } });
+    expect(event.rows.map((r) => [r.status, r.needsAttention, r.transactions.map((t) => t.invoiceId)])).toEqual([
+      ["paid", false, ["in_p0"]],
+      ["invoice_overdue", true, ["in_p1", "in_p2"]],
+      // A one-off invoice for the same product (the dataset's in_bx) is a payment for the event too.
+      ["paid", false, ["in_bx"]],
+    ]);
+    expect(event.rows[1]).toMatchObject({ cause: "event", expectedAmountCents: 30800 });
+    // Bea attends and paid through the product: no "Missing payment".
+    expect(event.rows.some((r) => r.status === "missing_payment")).toBe(false);
+  });
+
+  it("keeps the other-product behavior for the same product when it is linked to no event", async () => {
+    const bea = (await loadBillingOverview(createInMemoryRepos(linked(false)))).schedules.filter((s) => s.memberId === BEA);
+    expect(bea.map((s) => s.purchaseType)).toEqual(["membership", "other"]);
+  });
+
+  it("gives one member's view the same event block and no other product", async () => {
+    const repos = createInMemoryRepos(linked());
+    const invoices = await repos.billing.stripeInvoices({ customerIds: ["cus_bea"] });
+    const charges = await repos.billing.stripeCharges({ customerIds: ["cus_bea"] });
+    const schedules = await loadMemberSchedules(repos, { id: BEA, status: "active" }, ["cus_bea"], invoices, charges);
+    expect(schedules.map((s) => [s.purchaseType, s.label])).toEqual([
+      ["membership", "Membership"],
+      ["event", "Spring Retreat"],
+    ]);
+  });
+
+  it("leaves a linked product's invoices out of the other products even when no block shows them", async () => {
+    const repos = createInMemoryRepos(linked());
+    const open = { stripeCustomerId: "cus_bea", stripeSubscriptionId: null, status: "open", amountDueCents: 4700, amountPaidCents: 0, currency: "usd", createdAt: "2026-04-01T15:00:00Z", attemptCount: 1, stripeChargeId: null };
+    const scope = { today: "2026-05-20", members: [{ id: BEA, status: "active", stripeCustomerIds: ["cus_bea"] }], invoices: [{ ...open, stripeInvoiceId: "in_x", stripeProductId: "prod_x" }], charges: [], subscriptions: [], membershipProductIds: new Set(["prod_m"]), shown: [] };
+    expect(await loadOtherProductSchedules(repos, { ...scope, eventProductIds: new Set(["prod_x"]) })).toEqual([]);
+    expect((await loadOtherProductSchedules(repos, scope)).map((s) => s.label)).toEqual(["A Retreat"]);
+  });
+});

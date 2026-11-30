@@ -6,7 +6,9 @@ import {
   type ReconInvoice,
   type ReconMember,
   type ReconSubscription,
+  type RowCause,
   type ScheduleRow,
+  type ScheduleTransaction,
 } from "@/lib/billing-reconciliation";
 
 /**
@@ -59,6 +61,27 @@ export function overdueReason(invoices: ReconInvoice[], today: string, collectio
   return tries > 0 ? `${head} Stripe tried the card ${plural(tries, "time", "times")}.` : head;
 }
 
+/**
+ * The one row for a block's overdue invoices (oldest first): what is owed in all, since the oldest's due day, with the
+ * reason from `overdueReason`. Also used for the overdue invoices of a Stripe product linked to an event
+ * (`src/lib/billing-purchases.ts`, with the cause `event`). The caller sets the key.
+ */
+export function overdueRow(invoices: ReconInvoice[], transactions: ScheduleTransaction[], today: string, collectionMethod: string | null, cause: RowCause = null): Omit<ScheduleRow, "key"> {
+  const due = dueDayOf(invoices[0]);
+  return {
+    expectedDate: due,
+    expectedAmountCents: invoices.reduce((sum, i) => sum + i.amountDueCents, 0),
+    month: due.slice(0, 7),
+    status: "invoice_overdue",
+    reason: overdueReason(invoices, today, collectionMethod),
+    // Money owed whatever the member's Hub status: a cancelled member still owes a retreat balance.
+    needsAttention: true,
+    cause,
+    transactions,
+    currency: invoices[0].currency ?? "usd",
+  };
+}
+
 /** Every member's other-product blocks with an overdue invoice. Blocks with nothing overdue are left out: the flat list has them. */
 export function buildOtherProductSchedules(input: OtherProductsInput): PurchaseSchedule[] {
   const subById = new Map(input.subscriptions.map((s) => [s.stripeSubscriptionId, s]));
@@ -89,21 +112,8 @@ export function buildOtherProductSchedules(input: OtherProductsInput): PurchaseS
     const collectionMethod = block.subscription?.collectionMethod ?? oldest.collectionMethod ?? null;
     const transactions = transactionsOf(invoices, chargesByInvoice, chargeById, subById).map((t) => ({ ...t, collectionMethod: t.collectionMethod ?? collectionMethod }));
     const name = (block.productId ? input.productNames.get(block.productId) : undefined) ?? "Other Stripe product";
-    const due = dueDayOf(oldest);
-    const row: ScheduleRow = {
-      // Keyed like the membership's unpaid runs: the block and the month the oldest overdue invoice was due.
-      key: `${key}:${due.slice(0, 7)}`,
-      expectedDate: due,
-      expectedAmountCents: invoices.reduce((sum, i) => sum + i.amountDueCents, 0),
-      month: due.slice(0, 7),
-      status: "invoice_overdue",
-      reason: overdueReason(invoices, input.today, collectionMethod),
-      // Money owed whatever the member's Hub status: a cancelled member still owes a retreat balance.
-      needsAttention: true,
-      cause: null,
-      transactions,
-      currency: oldest.currency ?? "usd",
-    };
+    // Keyed like the membership's unpaid runs: the block and the month the oldest overdue invoice was due.
+    const row: ScheduleRow = { ...overdueRow(invoices, transactions, input.today, collectionMethod), key: `${key}:${dueDayOf(oldest).slice(0, 7)}` };
     const sub = block.subscription;
     const started = sub ? easternDay(sub.createdAt) : easternDay(oldest.createdAt);
     schedules.push({

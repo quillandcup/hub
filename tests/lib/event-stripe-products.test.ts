@@ -172,6 +172,38 @@ describe("Stripe product buyers", () => {
     expect(await purchasersOfEvent(r, EVENT)).toEqual(new Set([BO]));
   });
 
+  it("lists an invoice whose Stripe customer is no member's with the unmatched buyers: the customer's email, the product and the money", async () => {
+    const r = repos({
+      stripeCustomers: [{ stripe_customer_id: "cus_stranger", email: "stranger@example.com", name: "Dee Example", created_at_stripe: "2098-01-01T00:00:00Z" }],
+      stripeCharges: [charge("ch_s1", "cus_stranger", { stripe_invoice_id: "in_s1" })],
+      stripeInvoices: [
+        invoice("in_s1", "cus_stranger", { status: "paid", amount_paid: 15400, amount_remaining: 0, stripe_charge_id: "ch_s1", created_at_stripe: "2099-01-05T15:00:00Z" }),
+        invoice("in_s2", "cus_stranger", { created_at_stripe: "2099-02-05T15:00:00Z" }),
+        invoice("in_s_draft", "cus_stranger", { status: "draft", created_at_stripe: "2098-11-05T15:00:00Z" }),
+        invoice("in_nobody", "cus_noemail", { status: "void" }),
+      ],
+    });
+    const { unmatched, buyers } = await findKajabiMatchesForEvent(r, EVENT);
+    expect(buyers).toEqual([]);
+    expect(unmatched).toEqual([
+      { email: "stranger@example.com", offer_names: [BALANCE_NAME], purchase_date: "2099-01-05T15:00:00Z", source: "stripe", stripe: { charged_cents: 15400, refunded_cents: 0, owed_cents: 15400 } },
+    ]);
+    expect(stripePaymentsText(unmatched[0].stripe ?? null)).toBe("$154 paid · $154 still owed");
+  });
+
+  it("says so when the unmatched Stripe customer has no email, and keeps the Kajabi ones marked as Kajabi's", async () => {
+    const r = repos({
+      kajabiCustomers: [{ kajabi_customer_id: "c1", email: "someone-else@example.com" }],
+      stripeInvoices: [invoice("in_cy", "cus_cy")],
+    });
+    const { unmatched } = await findKajabiMatchesForEvent(r, EVENT);
+    expect(unmatched.map((u) => [u.email, u.source])).toEqual([
+      ["someone-else@example.com", "kajabi"],
+      ["(no email on the Stripe customer)", "stripe"],
+    ]);
+    expect(unmatched[1].stripe).toEqual({ charged_cents: 0, refunded_cents: 0, owed_cents: 15400 });
+  });
+
   it("says nothing is linked when neither an offer nor a product is", async () => {
     const r = repos({ eventOffers: [], eventStripeProducts: [] });
     expect(await findKajabiMatchesForEvent(r, EVENT)).toMatchObject({ offersLinked: false, attendeePayments: [], buyers: [] });

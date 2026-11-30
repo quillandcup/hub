@@ -13,6 +13,9 @@ import {
   type ScheduleRow,
   type ScheduleTransaction,
 } from "@/lib/billing-reconciliation";
+import { dueDayOf, isOverdue, overdueRow } from "@/lib/billing-other-products";
+import { paymentKeys } from "@/lib/event-stripe-payments";
+import { isPurchaseInvoice } from "@/lib/event-stripe-products";
 
 /**
  * Billing reconciliation for what a member bought in Kajabi that is not the membership: events (retreats),
@@ -47,6 +50,15 @@ import {
  * A sponsored purchase (`sponsored_access`: Quill & Cup or another member paid) expects no payment: with none it is
  * `sponsored` and needs no look; a payment kept on it is `unexplained_payment`. It is found by the Kajabi purchase id, or,
  * for an event, by the event (an attendee with no purchase at all).
+ *
+ * A Stripe product linked to an event (`community_event_stripe_products`: a balance or a payment plan staff sold by hand
+ * in Stripe) is a ticket source too. Every issued invoice (not draft, not void) for it of a member's Stripe customer is a
+ * payment for the event, in its own block beside the member's Kajabi purchase of the same event (a deposit), and counts
+ * for the event's verdicts like a Kajabi payment. Its invoices still open after their due day become one "Invoice overdue"
+ * row in that block (`overdueRow`, as for other Stripe products), so they never show as an unrelated product. A payment
+ * already shown by a Kajabi purchase's block is not shown again (`paymentKeys`, the rule the event page uses). A product
+ * linked to several events goes, for each member, to the earliest of those events the member is an attendee of, else to
+ * the earliest of them (by start day): each invoice is in one block, so its money counts once.
  */
 
 /** A purchase and a charge or subscription match at most this many days apart. */
@@ -78,6 +90,15 @@ export interface ReconEvent {
   id: string;
   slug: string;
   title: string;
+  /** The Eastern day it starts (YYYY-MM-DD), to order the events a Stripe product is linked to. */
+  startsAt?: string | null;
+}
+
+/** A Stripe product linked to an event (`community_event_stripe_products`), with its Stripe name. */
+export interface ReconEventProduct {
+  eventId: string;
+  productId: string;
+  name: string | null;
 }
 
 /** An offer linked to an event, for purchases on the days from `purchasedFrom` to `purchasedUntil` (Eastern, inclusive, either may be open). */
@@ -139,6 +160,8 @@ export interface PurchaseReconInput {
   subscriptions: ReconSubscription[];
   /** Purchases someone else paid for. */
   sponsored?: ReconSponsoredPurchase[];
+  /** Stripe products linked to events; their invoices are in `invoices`, their subscriptions in `subscriptions`. */
+  eventProducts?: ReconEventProduct[];
 }
 
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
@@ -167,6 +190,9 @@ const chargeTransaction = (c: ReconCharge): ScheduleTransaction => {
   };
 };
 
+/** A block row; a `keySuffix` gives it a key that does not move with the rows before it (the overdue row of a product). */
+type BlockRow = Omit<ScheduleRow, "key"> & { keySuffix?: string };
+
 interface Block {
   memberId: string;
   type: PurchaseType;
@@ -176,7 +202,9 @@ interface Block {
   payments: ScheduleTransaction[];
   /** The Stripe subscription of a payment plan. */
   subscription: ReconSubscription | null;
-  rows: Omit<ScheduleRow, "key">[];
+  rows: BlockRow[];
+  /** A Stripe product linked to the event: the block holds its invoices, and its rows are built with it. */
+  product?: { productId: string; name: string | null; collectionMethod: string | null };
 }
 
 const txReason = (tx: ScheduleTransaction, status: RowStatus) =>
@@ -312,6 +340,65 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
   }
   blocks.push(...orphanBlocks.values());
 
+  // ---- Stripe products linked to an event: each issued invoice of a member's customer is a payment for the event.
+  const attendeeOf = (memberId: string, eventId: string) => input.attendees.find((a) => a.memberId === memberId && a.eventId === eventId);
+  const productLinks = (input.eventProducts ?? []).filter((l) => eventById.has(l.eventId));
+  const eventsOfProduct = new Map<string, string[]>();
+  for (const l of productLinks) eventsOfProduct.set(l.productId, [...(eventsOfProduct.get(l.productId) ?? []), l.eventId]);
+  const productName = new Map(productLinks.map((l) => [l.productId, l.name]));
+  const startOf = (eventId: string) => eventById.get(eventId)?.startsAt ?? "9999-12-31";
+  /** The event a member's invoices for the product count for: the earliest linked event they attend, else the earliest linked event. */
+  const eventOfProduct = (productId: string, memberId: string) => {
+    const ids = [...new Set(eventsOfProduct.get(productId) ?? [])].sort((a, b) => startOf(a).localeCompare(startOf(b)) || a.localeCompare(b));
+    return ids.find((id) => attendeeOf(memberId, id)) ?? ids[0] ?? null;
+  };
+  const keysOf = (t: ScheduleTransaction) => (t.kind === "charge" ? paymentKeys(null, t.chargeIds) : [...paymentKeys(t.invoiceId, t.chargeIds), `invoice:${t.invoiceId}`]);
+  const shown = new Set(blocks.flatMap((b) => b.payments.flatMap(keysOf)));
+  const subById = new Map(input.subscriptions.map((s) => [s.stripeSubscriptionId, s]));
+  const productBlocks = new Map<string, Block & { invoices: ReconInvoice[] }>();
+  for (const invoice of input.invoices) {
+    if (!invoice.stripeProductId || !eventsOfProduct.has(invoice.stripeProductId) || !isPurchaseInvoice(invoice)) continue;
+    const memberId = customerMember.get(invoice.stripeCustomerId);
+    const eventId = memberId ? eventOfProduct(invoice.stripeProductId, memberId) : null;
+    if (!memberId || !eventId) continue;
+    const [tx] = transactionsOf([invoice], chargesByInvoice, chargeById, subById);
+    const keys = keysOf(tx);
+    if (keys.some((k) => shown.has(k))) continue;
+    for (const k of keys) shown.add(k);
+    const key = `${memberId}:${eventId}:${invoice.stripeProductId}`;
+    const subscription = invoice.stripeSubscriptionId ? (subById.get(invoice.stripeSubscriptionId) ?? null) : null;
+    const block = productBlocks.get(key) ?? {
+      memberId,
+      type: "event" as PurchaseType,
+      eventId,
+      purchase: null,
+      offer: null,
+      subscription,
+      payments: [],
+      rows: [],
+      invoices: [],
+      product: { productId: invoice.stripeProductId, name: productName.get(invoice.stripeProductId) ?? null, collectionMethod: subscription?.collectionMethod ?? invoice.collectionMethod ?? null },
+    };
+    block.subscription ??= subscription;
+    block.payments.push({ ...tx, collectionMethod: tx.collectionMethod ?? invoice.collectionMethod ?? null });
+    block.invoices.push(invoice);
+    productBlocks.set(key, block);
+  }
+  for (const block of productBlocks.values()) {
+    const overdue = block.invoices.filter((i) => isOverdue(i, input.today)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.stripeInvoiceId.localeCompare(b.stripeInvoiceId));
+    const overdueIds = new Set(overdue.map((i) => i.stripeInvoiceId));
+    if (overdue.length > 0) {
+      const txs = overdue.flatMap((i) => block.payments.filter((t) => t.invoiceId === i.stripeInvoiceId));
+      block.rows.push({ ...overdueRow(overdue, txs, input.today, block.product?.collectionMethod ?? null, "event"), keySuffix: `overdue:${dueDayOf(overdue[0]).slice(0, 7)}` });
+    }
+    for (const tx of block.payments) {
+      if (overdueIds.has(tx.invoiceId)) continue;
+      const status = transactionStatus(tx);
+      block.rows.push({ expectedDate: null, expectedAmountCents: null, month: tx.day.slice(0, 7), currency: "usd", status, reason: txReason(tx, status), needsAttention: false, cause: null, transactions: [tx] });
+    }
+    blocks.push(block);
+  }
+
   // ---- rows per block.
   const paymentRow = (tx: ScheduleTransaction, extra: Partial<Omit<ScheduleRow, "key">> = {}): Omit<ScheduleRow, "key"> => {
     const status = transactionStatus(tx);
@@ -321,7 +408,6 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
     const day = block.purchase ? dayOf(block.purchase) : null;
     return { expectedDate: day, expectedAmountCents: block.purchase?.amountCents || null, month: (day ?? input.today).slice(0, 7), currency: "usd", status, reason, needsAttention, cause, transactions: [] };
   };
-  const attendeeOf = (memberId: string, eventId: string) => input.attendees.find((a) => a.memberId === memberId && a.eventId === eventId);
   const sponsored = input.sponsored ?? [];
   /** The sponsorship of a block: by its Kajabi purchase, else (an event) by the event. */
   const coverOf = (memberId: string, purchase: ReconKajabiPurchase | null, eventId: string | null) =>
@@ -329,6 +415,7 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
     (eventId ? sponsored.find((s) => s.memberId === memberId && s.eventId === eventId) : undefined);
 
   for (const block of blocks) {
+    if (block.product) continue;
     const { purchase, payments } = block;
     const day = purchase ? dayOf(purchase) : (payments[0]?.day ?? input.today);
     const granted = purchase !== null && purchase.amountCents === 0;
@@ -384,7 +471,7 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
 
   // ---- event verdicts: what the Hub says about attending, against what was paid.
   // Only an event that sells tickets through a linked offer expects payments: a free session has none to line up.
-  const selling = new Set(input.eventLinks.map((l) => l.eventId));
+  const selling = new Set([...input.eventLinks.map((l) => l.eventId), ...productLinks.map((l) => l.eventId)]);
   const eventIds = new Set([...input.attendees.map((a) => a.eventId), ...blocks.flatMap((b) => (b.eventId ? [b.eventId] : []))].filter((id) => selling.has(id)));
   const receivers = new Map<string, number>();
   for (const a of input.attendees) if (a.source === "gifted" && a.giverId) receivers.set(`${a.eventId}:${a.giverId}`, (receivers.get(`${a.eventId}:${a.giverId}`) ?? 0) + 1);
@@ -421,7 +508,8 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
         else if (mine.length === 0) verdict(attendee.source as RowStatus, attendee.source === "transferred" ? "Transferred from another event: its payment belongs to the origin event." : `A ${label} ticket: no payment is expected.`, false);
       } else if (anyPayment || paid) {
         const mark = markOf.get(`${eventId}:${memberId}`);
-        const tickets = mine.filter((b) => b.purchase && b.purchase.deactivatedAt === null).length;
+        // A linked Stripe product bought (a balance, a plan's instalments) is one ticket, as on the event page.
+        const tickets = Math.max(mine.filter((b) => b.purchase && b.purchase.deactivatedAt === null).length, mine.some((b) => b.product) ? 1 : 0);
         if (refundedAll) {
           // Paid and refunded: nothing is owed, nothing to explain.
         } else if (mark) verdict(mark.reason === "forfeited" ? "forfeited" : "marked_not_attending", mark.reason === "forfeited" ? "Paid, not attending, and marked forfeited." : `Paid, not attending, marked: ${mark.note ?? "other"}.`, false);
@@ -440,14 +528,16 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
     if (block.rows.length === 0) continue;
     const event = block.eventId ? eventById.get(block.eventId) : undefined;
     const purchase = block.purchase;
-    const offerName = block.offer?.name ?? event?.title ?? "Purchase";
-    const base = `${block.memberId}:${block.type}:${block.eventId ?? block.offer?.offerId ?? "none"}:${purchase?.purchaseId ?? "none"}`;
+    const offerName = block.offer?.name ?? (block.product ? (block.product.name ?? "Stripe product") : null) ?? event?.title ?? "Purchase";
+    const base = block.product
+      ? `${block.memberId}:${block.type}:${block.eventId}:product:${block.product.productId}`
+      : `${block.memberId}:${block.type}:${block.eventId ?? block.offer?.offerId ?? "none"}:${purchase?.purchaseId ?? "none"}`;
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
     const rows = block.rows
       .map((r, i) => ({ r, i }))
       .sort((a, b) => (a.r.expectedDate ?? a.r.transactions[0]?.day ?? "9999").localeCompare(b.r.expectedDate ?? b.r.transactions[0]?.day ?? "9999") || a.i - b.i)
-      .map(({ r }, i): ScheduleRow => ({ ...r, key: `${base}${n === 1 ? "" : `:${n}`}:${i + 1}` }));
+      .map(({ r: { keySuffix, ...r } }, i): ScheduleRow => ({ ...r, key: `${base}${n === 1 ? "" : `:${n}`}:${keySuffix ?? i + 1}` }));
     const days = block.payments.map((t) => t.day).sort();
     const plan = purchase?.paymentType === "multipay" || purchase?.paymentType === "subscription";
     schedules.push({
@@ -458,7 +548,7 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
       start: purchase ? dayOf(purchase) : (days[0] ?? null),
       end: null,
       rows,
-      notes: purchase ? [] : ["No Kajabi purchase is on record for these payments."],
+      notes: purchase ? [] : block.product ? ["Sold in Stripe as a product linked to this event, not through Kajabi."] : ["No Kajabi purchase is on record for these payments."],
       event: event ? { id: event.id, slug: event.slug, title: event.title } : undefined,
       purchase: purchase
         ? {
@@ -471,8 +561,30 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
             granted: purchase.amountCents === 0,
             status: purchase.deactivatedAt ? "canceled" : plan ? (block.subscription?.status === "canceled" ? "canceled" : "active") : "active",
           }
-        : undefined,
+        : block.product
+          ? {
+              purchaseId: null,
+              offerName,
+              priceText: block.subscription ? `${money(block.payments[0]?.billedCents ?? 0)} per invoice${block.product.collectionMethod === "send_invoice" ? ", invoices emailed" : ""}` : null,
+              day: days[0] ?? null,
+              amountCents: null,
+              quantity: null,
+              granted: false,
+              status: block.subscription ? (block.subscription.canceledAt || block.subscription.status === "canceled" ? "canceled" : block.subscription.status === "past_due" ? "past due" : "active") : "active",
+            }
+          : undefined,
     });
   }
-  return schedules.sort((a, b) => a.memberId.localeCompare(b.memberId) || (b.start ?? "").localeCompare(a.start ?? "") || (a.key ?? "").localeCompare(b.key ?? ""));
+  schedules.sort((a, b) => a.memberId.localeCompare(b.memberId) || (b.start ?? "").localeCompare(a.start ?? "") || (a.key ?? "").localeCompare(b.key ?? ""));
+  // A member's blocks for one event sit together (a Kajabi deposit beside a linked Stripe product's plan), where the first of them is.
+  const ofEvent = new Map<string, PurchaseSchedule[]>();
+  for (const s of schedules) if (s.event) ofEvent.set(`${s.memberId}:${s.event.id}`, [...(ofEvent.get(`${s.memberId}:${s.event.id}`) ?? []), s]);
+  const placed = new Set<string>();
+  return schedules.flatMap((s) => {
+    if (!s.event) return [s];
+    const key = `${s.memberId}:${s.event.id}`;
+    if (placed.has(key)) return [];
+    placed.add(key);
+    return ofEvent.get(key) ?? [s];
+  });
 }

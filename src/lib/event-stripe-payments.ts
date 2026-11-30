@@ -13,6 +13,14 @@ export interface StripePayments {
   owed_cents: number;
 }
 
+/**
+ * The keys a payment is counted once by, wherever it is reached from: the ids of the charges that collected it, else
+ * (an invoice with no stored charge) its invoice id. An invoice's charge is in both tables, so keying by the charge
+ * keeps a payment reached as a charge and as an invoice from counting twice. Shared with the billing reconciliation
+ * (`src/lib/billing-purchases.ts`), which lines an event's linked Stripe products up against its Kajabi purchases.
+ */
+export const paymentKeys = (invoiceId: string | null, chargeIds: readonly string[]): string[] => (chargeIds.length > 0 ? [...chargeIds] : invoiceId ? [`invoice:${invoiceId}`] : []);
+
 /** A name as people compare it: case, accents, punctuation and spacing ignored. */
 export const offerNameKey = (name: string) => name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
@@ -84,8 +92,9 @@ export async function stripePaymentsForEvent(
   const chargeById = new Map<string, StripeChargeRow>(charges.map((c) => [c.stripe_charge_id, c]));
   const counted = new Map<string, { customer: string; charged: number; refunded: number }>();
   const addCharge = (c: StripeChargeRow) => {
-    if (!c.paid || !c.stripe_customer_id || counted.has(c.stripe_charge_id)) return;
-    counted.set(c.stripe_charge_id, { customer: c.stripe_customer_id, charged: c.amount, refunded: Math.min(c.amount_refunded, c.amount) });
+    const [key] = paymentKeys(null, [c.stripe_charge_id]);
+    if (!c.paid || !c.stripe_customer_id || counted.has(key)) return;
+    counted.set(key, { customer: c.stripe_customer_id, charged: c.amount, refunded: Math.min(c.amount_refunded, c.amount) });
   };
   for (const c of charges) {
     const candidates = c.description ? linksByNameKey.get(offerNameKey(c.description)) : undefined;
@@ -103,7 +112,7 @@ export async function stripePaymentsForEvent(
     if (forProduct && i.status === "open" && i.amount_remaining > 0) owed.set(i.stripe_invoice_id, { customer: i.stripe_customer_id, owed: i.amount_remaining });
     const charge = chargeOfInvoice(i);
     if (charge) addCharge(charge);
-    else if (i.amount_paid > 0 && !counted.has(`invoice:${i.stripe_invoice_id}`)) counted.set(`invoice:${i.stripe_invoice_id}`, { customer: i.stripe_customer_id, charged: i.amount_paid, refunded: 0 });
+    else if (i.amount_paid > 0 && !counted.has(paymentKeys(i.stripe_invoice_id, [])[0])) counted.set(paymentKeys(i.stripe_invoice_id, [])[0], { customer: i.stripe_customer_id, charged: i.amount_paid, refunded: 0 });
   }
 
   const memberOfCustomer = new Map<string, string[]>();
