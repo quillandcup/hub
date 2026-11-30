@@ -572,12 +572,15 @@ jobs:
       # Writes the shields.io endpoint files (overall and per area) outside the checkout, then replaces the
       # `badges` branch with one orphan commit holding just them. The README badges read the files from
       # raw.githubusercontent.com. A force push is fine: the branch has no history worth keeping.
+      # The commit also carries a vercel.json that turns Vercel's git deployments off: the branch has
+      # none of main's files, so without it every push here started a Preview build that failed.
       - name: Publish the coverage badges
         run: |
           pnpm exec tsx scripts/coverage-report.ts --suite unit=coverage/unit --suite db=coverage/db --badges-dir "$RUNNER_TEMP/badges" || true
           test -f "$RUNNER_TEMP/badges/coverage.json"
           git switch --orphan badges
           cp "$RUNNER_TEMP"/badges/*.json .
+          printf '{ "git": { "deploymentEnabled": false } }\n' > vercel.json
           git add ./*.json
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Coverage badges for $GITHUB_SHA"
           git push --force origin badges

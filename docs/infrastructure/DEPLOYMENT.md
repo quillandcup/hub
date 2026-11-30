@@ -1,6 +1,6 @@
 # Deployment Guide
 
-> **Status:** living. **Last reviewed:** 2026-11-24. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-11-30. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
@@ -39,8 +39,10 @@ false` in `vercel.json`), so nothing reaches production any other way.
 
 `main` runs one at a time. A run still waiting when a newer merge lands is **cancelled**, and
 the newer run contains its commit, so a cancelled run is not a failure but is not a deploy
-either. Pull requests get `Coverage report` as well, and Vercel's git integration still
-builds a **Preview** for each branch.
+either. Pull requests get `Coverage report` as well. Vercel's git integration builds nothing:
+`vercel.json` turns git deployments off for every branch (`"**": false`), and the orphan `badges`
+branch CI pushes after each run carries its own `vercel.json` with deployments off, since it has
+none of `main`'s files.
 
 ### A red `main` is announced
 
