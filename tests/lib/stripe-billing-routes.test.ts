@@ -4,6 +4,9 @@ import type { NextRequest } from "next/server";
 const repos = vi.hoisted(() => ({
   billing: { upsertStripeCustomers: vi.fn(), upsertStripeProducts: vi.fn(), upsertStripeSubscriptions: vi.fn() },
 }));
+// The billing repos the route builds on the service-role client, told apart from the caller's.
+const serviceClient = vi.hoisted(() => ({ role: "service" }));
+const serviceRepos = vi.hoisted(() => ({ billing: { service: true } }));
 const stripe = vi.hoisted(() => ({
   fetchAllCustomers: vi.fn(),
   fetchAllProducts: vi.fn(),
@@ -12,7 +15,8 @@ const stripe = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase/api-auth", () => ({ requireApiPermission: vi.fn() }));
 vi.mock("@/lib/cron-heartbeats", () => ({ pingCronHeartbeat: vi.fn() }));
-vi.mock("@/lib/data/repos", () => ({ createRepos: vi.fn(() => repos) }));
+vi.mock("@/lib/data/repos", () => ({ createRepos: vi.fn((db: unknown) => (db === serviceClient ? serviceRepos : repos)) }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: vi.fn(() => serviceClient) }));
 vi.mock("@/lib/stripe/client", () => ({ createStripeClient: vi.fn(() => stripe) }));
 vi.mock("@/lib/stripe/billing-import", async () => ({
   ...(await vi.importActual<typeof import("@/lib/stripe/billing-import")>("@/lib/stripe/billing-import")),
@@ -56,6 +60,8 @@ describe("GET /api/reconcile/stripe-billing", () => {
     expect(body.core).toMatchObject({ customers: 1, products: 1, subscriptions: 1 });
     expect(vi.mocked(importStripeBilling).mock.calls[0][2]).toEqual({ full: false });
     expect(pingCronHeartbeat).toHaveBeenCalledWith("reconcile-stripe-billing");
+    // Invoices and charges are service role only: they are written with the service role, not the caller's client.
+    expect(vi.mocked(importStripeBilling).mock.calls[0][0]).toBe(serviceRepos.billing);
 
     await reconcile(request("http://localhost:3000/api/reconcile/stripe-billing?full=1"));
     expect(vi.mocked(importStripeBilling).mock.calls[1][2]).toEqual({ full: true });
@@ -114,6 +120,13 @@ describe("POST /api/import/stripe", () => {
     expect(body.stripe).toMatchObject({ customers: 1, products: 1, subscriptions: 1, billing: done });
     expect(body.stripe.billingError).toBeUndefined();
     expect(vi.mocked(importStripeBilling).mock.calls[0][2]).toEqual({ full: true });
+  });
+
+  it("writes invoices and charges with the service role, since a signed-in admin's client is refused on them", async () => {
+    vi.mocked(requireApiPermission).mockResolvedValue({ user: { id: "admin-user" } as never, forbidden: false, supabase: {} as never });
+    await manualImport(request("http://localhost:3000/api/import/stripe"));
+    expect(vi.mocked(importStripeBilling).mock.calls[0][0]).toBe(serviceRepos.billing);
+    expect(repos.billing.upsertStripeCustomers).toHaveBeenCalled();
   });
 
   it("keeps the rest of the import when the key may not read invoices, and says so", async () => {

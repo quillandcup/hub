@@ -1,4 +1,5 @@
 import { createRepos } from "@/lib/data/repos";
+import { getServiceRepos } from "@/lib/data/server";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { createStripeClient } from "@/lib/stripe/client";
 import { NextRequest, NextResponse } from "next/server";
@@ -37,7 +38,9 @@ export async function POST(request: NextRequest) {
     let billingError: string | undefined;
     try {
       const full = new URL(request.url).searchParams.get("full") === "1";
-      billingResult = await importStripeBilling(billing, stripe, { full });
+      // Invoices and charges are service role only (no admin RLS), so write them with the service role now that
+      // the caller's permission is checked; the signed-in admin's client is refused ("permission denied").
+      billingResult = await importStripeBilling(getServiceRepos().billing, stripe, { full });
     } catch (error) {
       console.error("Error importing Stripe invoices and charges:", error);
       billingError = error instanceof Error ? error.message : "Invoices and charges import failed";
