@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import BillingSchedule from "@/components/BillingSchedule";
 import type { PurchaseSchedule, ScheduleRow } from "@/lib/billing-reconciliation";
+import type { AckView } from "@/lib/billing-acknowledgements";
 
 afterEach(cleanup);
 
@@ -96,7 +97,7 @@ describe("BillingSchedule", () => {
           needsAttention: true,
           expectedAmountCents: 61600,
           reason: "4 invoices are overdue, $616.00 owed in all. Stripe emails these invoices and never charges a card, so nothing collects them unless the member pays.",
-          transactions: [overdue],
+          transactions: [overdue, { ...overdue, invoiceId: "in_plan2", day: "2026-09-19" }, { ...overdue, invoiceId: "in_plan3", day: "2026-10-19" }, { ...overdue, invoiceId: "in_plan4", day: "2026-11-18" }],
         }),
       ]),
       purchaseType: "other",
@@ -115,6 +116,35 @@ describe("BillingSchedule", () => {
     expect(within(section).getByText(/never charges a card/)).toBeInTheDocument();
     expect(within(section).getByRole("link", { name: "in_plan1" })).toHaveAttribute("href", "https://dashboard.stripe.com/invoices/in_plan1");
     expect(within(screen.getByRole("region", { name: "Membership" })).getByText("Nothing here needs a look.")).toBeInTheDocument();
+  });
+
+  it("says how much is at stake: the whole unpaid run, not one month, and only the rows still to look at", () => {
+    const unpaid = (id: string, day: string) => ({ ...tx, invoiceId: id, day, keptCents: 0, invoiceStatus: "uncollectible" });
+    const rows = [
+      row("a", "2026-02-09", "paid", { transactions: [tx] }),
+      row("b", "2026-03-09", "unpaid_behind", { needsAttention: true, transactions: [unpaid("in_2", "2026-03-09"), unpaid("in_3", "2026-04-09")] }),
+      row("c", null, "unexpected", { needsAttention: true, expectedAmountCents: null, transactions: [{ ...tx, invoiceId: "in_4", billedCents: 23500, keptCents: 23500 }] }),
+    ];
+    const { rerender } = render(<BillingSchedule schedules={[schedule(rows)]} />);
+    expect(screen.getByLabelText("At stake")).toHaveTextContent("2 rows need a look, $329.00 at stake");
+    const table = screen.getByRole("region", { name: "Membership" });
+    expect(within(table).getByText("$94.00")).toBeInTheDocument();
+    expect(within(table).getByText("$235.00")).toBeInTheDocument();
+
+    const ack: AckView = { reason: "comp", note: null, by: null, day: "2026-11-30", statusAtAck: "unpaid_behind", amountCentsAtAck: 9400, state: "applies" };
+    rerender(<BillingSchedule schedules={[schedule(rows)]} acknowledgements={{ b: ack }} />);
+    expect(screen.getByLabelText("At stake")).toHaveTextContent("1 row needs a look, $235.00 at stake");
+  });
+
+  it("gives each purchase its own figure when there are several, and none when nothing needs a look", () => {
+    const event: PurchaseSchedule = { ...schedule([row("e", "2026-05-01", "missing_payment", { needsAttention: true, expectedAmountCents: 15000 })]), purchaseType: "event", label: "Spring Retreat", key: "k-ev" };
+    render(<BillingSchedule schedules={[schedule([row("m", "2026-03-09", "missed", { needsAttention: true })]), event]} />);
+    expect(screen.getByLabelText("At stake")).toHaveTextContent("2 rows need a look, $197.00 at stake");
+    expect(within(screen.getByRole("region", { name: "Spring Retreat" })).getByText("1 row needs a look, $150.00 at stake")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Membership" })).getByText("1 row needs a look, $47.00 at stake")).toBeInTheDocument();
+    cleanup();
+    render(<BillingSchedule schedules={[schedule([row("a", "2026-02-09", "paid", { transactions: [tx] })])]} />);
+    expect(screen.queryByLabelText("At stake")).not.toBeInTheDocument();
   });
 
   it("notes a purchase that has ended", () => {
