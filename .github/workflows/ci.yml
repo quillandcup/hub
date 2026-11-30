@@ -2,7 +2,7 @@ name: CI
 
 # Gates merges to main with the real test suite, split into two parallel jobs:
 # test-unit (fast, fully-mocked pure-logic/component tests, no infra) and test-db
-# (integration tests against a real local Supabase stack, not mocks -- see CLAUDE.md's
+# (integration tests against a real local Supabase stack, not mocks -- see AGENTS.md's
 # note on RLS/SQL functions/bronze-silver-gold -- plus the production build). See
 # config/vitest.mts for how tests are split between the two. On push to main, once
 # (and only once) both jobs pass, also auto-pushes any pending Supabase migrations

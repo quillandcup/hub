@@ -469,7 +469,7 @@ verify_enabled = true
 # Production's current values for settings where the local defaults above differ, pinned so
 # `pnpm config:push` doesn't silently change them (it would have cut the auth email rate
 # limit from 20/h to 2/h and turned off storage analytics/vector). Local stays at the CLI
-# defaults. See "Supabase config as code" in CLAUDE.md.
+# defaults. See "Supabase config as code" in AGENTS.md.
 [remotes.prod.auth.rate_limit]
 # Every magic link and invite is an Auth email. 20 an hour would stop most of ~80 members signing in
 # during the launch hour, so this is set well above that; Resend's own limits are the next ceiling.

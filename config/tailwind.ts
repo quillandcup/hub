@@ -80,7 +80,7 @@ export default {
         gold: { DEFAULT: "#ffd34d", ink: "#3a2a00" },
       },
       // Container-query sizes (`@container` wrapper, `@split:grid-cols-2` on children; see "Responsive
-      // Layout" in CLAUDE.md). Name the layout change, not the width, and use these everywhere so pages
+      // Layout" in AGENTS.md). Name the layout change, not the width, and use these everywhere so pages
       // reflow at the same widths. `outline` is derived from the app shell: the sidebar appears at `lg`
       // (1024px) and takes 16rem, so no content width reachable below ~1296px of window gets to 62rem,
       // and a side column keyed to it appears once as the window widens (a smaller size would reappear

@@ -1,6 +1,6 @@
 # OSPS Baseline: where we stand
 
-> **Status:** living. **Last reviewed:** 2026-11-24. Review: quarterly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-11-29. Review: quarterly. Kept up to date with the code; if it is wrong, fix it.
 
 Where the project stands against each control of the OpenSSF Open Source Project Security Baseline. The [Open Source Project Security Baseline](https://baseline.openssf.org) (OSPS Baseline, from the OpenSSF) is a list of security controls in three maturity levels: **Level 1** for any project, **Level 2** for a code project with at least two maintainers and a few consistent users, **Level 3** for a code project with many consistent users. This page maps each control to the repository and the live settings, so we know what is done and what is worth doing. It sits beside `docs/checklists/OPENSSF_BEST_PRACTICES.md`, which covers the older Best Practices badge; the Baseline overlaps with it and with the Scorecard.
 
@@ -61,7 +61,7 @@ Where the project stands against each control of the OpenSSF Open Source Project
 | `OSPS-DO-04.01` Scope and duration of support per release | 3 | N/A | No releases. `.github/SECURITY.md` says only the current production deployment is supported. |
 | `OSPS-DO-05.01` When a version stops getting security updates | 3 | N/A | One deployed version. |
 | `OSPS-DO-06.01` How dependencies are chosen and tracked | 2 | Met | `.github/GOVERNANCE.md`, "Dependencies"; `.github/dependabot.yml`. |
-| `OSPS-DO-07.01` How to build the software | 2 | Met | `README.md` ("Getting started: build and run from source": the prerequisites, `pnpm install`, `pnpm dev`, `pnpm build`), `docs/runbooks/SETUP.md`, `CLAUDE.md` (commands). The OpenSSF scanner looks for a build heading in the README, and found none under the old title "Quick start". |
+| `OSPS-DO-07.01` How to build the software | 2 | Met | `README.md` ("Getting started: build and run from source": the prerequisites, `pnpm install`, `pnpm dev`, `pnpm build`), `docs/runbooks/SETUP.md`, `AGENTS.md` (commands). The OpenSSF scanner looks for a build heading in the README, and found none under the old title "Quick start". |
 
 ## Governance (GV)
 
@@ -98,7 +98,7 @@ Where the project stands against each control of the OpenSSF Open Source Project
 | `OSPS-QA-05.01` No generated executables in version control | 1 | Met | `git ls-files` lists no executable or library binaries (checked 2026-11-23). |
 | `OSPS-QA-05.02` No unreviewable binary artifacts | 1 | Met | The only binaries tracked are images and fonts under `public/` and `src/`; no archives or compiled code. |
 | `OSPS-QA-06.01` An automated test suite runs before a commit is accepted | 2 | Met | `.github/workflows/ci.yml`: unit, database and pgTAP tests on every pull request, required. |
-| `OSPS-QA-06.02` Test environments and invocation documented | 3 | Met | `CLAUDE.md` (commands), `docs/runbooks/SETUP.md`, `.claude/rules/testing-requirements.md`. |
+| `OSPS-QA-06.02` Test environments and invocation documented | 3 | Met | `AGENTS.md` (commands), `docs/runbooks/SETUP.md`, `.claude/rules/testing-requirements.md`. |
 | `OSPS-QA-06.03` Policy that major changes add or update tests | 3 | Met | `.claude/rules/tests-with-every-change.md`, enforced by the patch-coverage check (`scripts/coverage-report.ts`). |
 | `OSPS-QA-07.01` One non-author human approval before merge | 3 | Not met | The ruleset requires zero approvals, on purpose for a solo maintainer with auto-merge; review is CI, CodeQL and the scanners (`.github/GOVERNANCE.md`). Needs a second maintainer. |
 

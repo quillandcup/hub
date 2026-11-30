@@ -79,7 +79,7 @@ To sign in locally, enter any email on the sign-in page and open the magic link 
 | Supabase Studio | http://127.0.0.1:54323 |
 | Local email | http://127.0.0.1:54324 |
 
-The `pre-commit` hook runs a production build to catch type errors before they are committed (and skips it for docs-only commits). Day-to-day commands are in [`CLAUDE.md`](CLAUDE.md); how the tests fit together is in [`docs/quality/TESTING.md`](docs/quality/TESTING.md).
+The `pre-commit` hook runs a production build to catch type errors before they are committed (and skips it for docs-only commits). Day-to-day commands are in [`AGENTS.md`](AGENTS.md); how the tests fit together is in [`docs/quality/TESTING.md`](docs/quality/TESTING.md).
 
 ## Documentation
 

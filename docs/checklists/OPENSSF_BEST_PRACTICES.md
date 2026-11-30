@@ -1,6 +1,6 @@
 # OpenSSF Best Practices: where we stand
 
-> **Status:** living. **Last reviewed:** 2026-11-24. Review: quarterly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-11-29. Review: quarterly. Kept up to date with the code; if it is wrong, fix it.
 
 Where the project stands against the OpenSSF Best Practices criteria, used as a guide to good practice rather than for a badge. The OpenSSF Best Practices badge (bestpractices.dev) is a self-assessed checklist at three levels. **We are not applying for the badge**: the Passing level requires a FLOSS license and ours is proprietary (`LICENSE`). This page uses the checklist as a list of good practice and records how we score, so we know what is already done and what is worth doing anyway.
 
@@ -89,7 +89,7 @@ Last assessed 2026-11-20 against the criteria as published that day. A different
 | Criterion | Status | Evidence or gap |
 |---|---|---|
 | `build`, `build_common_tools`, `build_floss_tools` | Met | `pnpm build` (Next.js), standard Node tooling. |
-| `test`, `test_invocation` | Met | Vitest and pgTAP (`pnpm test:unit`, `pnpm test:db`, `pnpm test:pgtap`), documented in `CLAUDE.md`. |
+| `test`, `test_invocation` | Met | Vitest and pgTAP (`pnpm test:unit`, `pnpm test:db`, `pnpm test:pgtap`), documented in `AGENTS.md`. |
 | `test_most` [SUGGESTED] | Met | Coverage floors per area and 80% on new lines (`scripts/coverage-report.ts`). |
 | `test_continuous_integration` [SUGGESTED] | Met | `.github/workflows/ci.yml`. |
 | `test_policy`, `tests_are_added`, `tests_documented_added` | Met | `.claude/rules/tests-with-every-change.md`; the patch-coverage check enforces it on every PR; `.github/CONTRIBUTING.md` points to it. |
