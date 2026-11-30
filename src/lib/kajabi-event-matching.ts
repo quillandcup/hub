@@ -6,6 +6,8 @@ import type { NotAttendingReason } from "@/lib/event-not-attending";
 import type { TicketSource } from "@/lib/event-tickets";
 import { hasWindow, purchaseCountsForEvent } from "@/lib/event-offer-window";
 import { stripePaymentsForEvent, type StripePayments } from "@/lib/event-stripe-payments";
+import { isPurchaseInvoice } from "@/lib/event-stripe-products";
+import type { StripeInvoiceRow } from "@/lib/data/billing";
 
 type EventRepos = Pick<Repos, "aliases" | "billing" | "events" | "members">;
 
@@ -23,7 +25,7 @@ export interface EventTicketBuyer {
   offer_names: string[];
   /** The earliest matching purchase's transaction date. */
   purchase_date: string | null;
-  /** What they paid in Stripe for the event's offers (charged and refunded), from the stored Stripe data; null when none was found (no Stripe customer, or no matching payment). Kajabi's own amount is not money paid, so it is not shown. */
+  /** What they paid in Stripe for the event's offers and Stripe products (charged, refunded, still owed), from the stored Stripe data; null when none was found (no Stripe customer, or no matching payment). Kajabi's own amount is not money paid, so it is not shown. */
   stripe: StripePayments | null;
   purchase_count: number;
   /** Every one of their purchases of these offers was deactivated: review before adding. */
@@ -104,9 +106,18 @@ export interface NotAttendingBuyer {
   note: string | null;
 }
 
+/** An attendee with Stripe money for the event: what they paid and what they still owe. */
+export interface AttendeePayment {
+  member_id: string;
+  member_name: string;
+  stripe: StripePayments;
+}
+
 export interface EventKajabiMatches {
-  /** False when no offer is linked to the event yet. */
+  /** False when neither a Kajabi offer nor a Stripe product is linked to the event yet. */
   offersLinked: boolean;
+  /** Attendees with Stripe payments or open invoices for the event, those who still owe first. */
+  attendeePayments: AttendeePayment[];
   /** Buyers of two or more tickets (active purchases of the same offer), most tickets first. */
   multiTicketBuyers: MultiTicketBuyer[];
   /** Buyers who are not attendees because their tickets went to gifted attendees; they are left out of `buyers`. */
@@ -126,10 +137,11 @@ const nameKey = (name: string) => name.normalize("NFKD").replace(/[\u0300-\u036f
 const EXPLAINED_WITHOUT_PURCHASE: ReadonlySet<TicketSource | null> = new Set(["comped", "gifted", "transferred"]);
 
 /**
- * Compares who bought the event's linked Kajabi offers with who is on its attendee list.
- * Read-only: nothing is added. A purchase counts only when it was made inside the purchase window of
- * the linked offer it was bought on (an offer reused for a later event has windows), and a buyer with
- * no member is listed, not skipped.
+ * Compares who bought the event's linked Kajabi offers and Stripe-only products with who is on its
+ * attendee list. Read-only: nothing is added. A purchase counts only when it was made inside the
+ * purchase window of the linked offer it was bought on (an offer reused for a later event has
+ * windows), and a buyer with no member is listed, not skipped. A Stripe product's buyers are the
+ * members whose Stripe customer has an issued invoice for it (not a draft, not void).
  */
 export async function findKajabiMatchesForEvent(
   repos: EventRepos,
@@ -139,25 +151,35 @@ export async function findKajabiMatchesForEvent(
   /** `skipGrants`: never ask Kajabi (page load); attendees with a contact read "not_checked". */
   options: { skipGrants?: boolean } = {}
 ): Promise<EventKajabiMatches> {
-  const links = await repos.events.offersOf(eventId);
+  const [links, stripeProductIds] = await Promise.all([repos.events.offersOf(eventId), repos.events.stripeProductIdsOf(eventId)]);
   const offerIds = Array.from(new Set(links.map((l) => l.kajabi_offer_id)));
-  if (offerIds.length === 0) return { offersLinked: false, multiTicketBuyers: [], passedOn: [], notAttending: [], movedAway: [], buyers: [], unmatched: [], attendeesWithoutTicket: [] };
+  if (offerIds.length === 0 && stripeProductIds.length === 0) {
+    return { offersLinked: false, attendeePayments: [], multiTicketBuyers: [], passedOn: [], notAttending: [], movedAway: [], buyers: [], unmatched: [], attendeesWithoutTicket: [] };
+  }
 
-  const [offers, allPurchases, attendees, allLinks, marks, moved] = await Promise.all([
-    repos.billing.kajabiOffersByIds(offerIds),
-    repos.billing.kajabiPurchases({ offerIds }),
+  const [offers, allPurchases, attendees, allLinks, marks, moved, productInvoices, products] = await Promise.all([
+    offerIds.length > 0 ? repos.billing.kajabiOffersByIds(offerIds) : [],
+    offerIds.length > 0 ? repos.billing.kajabiPurchases({ offerIds }) : [],
     repos.events.attendeesOf(eventId),
     repos.events.linkedOffers(),
     repos.events.notAttendingOf(eventId),
     repos.events.ticketsMovedAwayFrom(eventId),
+    stripeProductIds.length > 0 ? repos.billing.stripeInvoicesForProducts(stripeProductIds) : [],
+    stripeProductIds.length > 0 ? repos.billing.stripeProductsByIds(stripeProductIds) : [],
   ]);
   const purchases = allPurchases.filter((p) => purchaseCountsForEvent(p, links));
   const offerNameById = new Map(offers.map((o) => [o.kajabi_offer_id, o.name ?? "Unknown offer"]));
   const { emailByCustomerId, memberByEmail } = await membersForPurchases(repos, purchases);
 
+  // The Stripe products' buyers, by their member's Stripe customer.
+  const productBuys = productInvoices.filter(isPurchaseInvoice);
+  const productBuyers = productBuys.length > 0 ? await repos.members.byStripeCustomerIds(Array.from(new Set(productBuys.map((i) => i.stripe_customer_id)))) : [];
+  const productNameById = new Map(products.map((p) => [p.stripe_product_id, p.name]));
+
   const memberById = new Map(Array.from(memberByEmail.values(), (m) => [m.id, m]));
+  for (const m of productBuyers) memberById.set(m.id, m);
   const attendeeIds = new Set(attendees.map((a) => a.member_id));
-  type Accum = { purchases: typeof purchases; offerNames: Set<string> };
+  type Accum = { purchases: typeof purchases; offerNames: Set<string>; stripeInvoices: StripeInvoiceRow[] };
   const byMember = new Map<string, Accum>();
   const byUnmatchedEmail = new Map<string, Accum>();
   const buyerIds = new Set<string>();
@@ -169,10 +191,19 @@ export async function findKajabiMatchesForEvent(
     const target = member ? byMember : byUnmatchedEmail;
     const key = member ? member.id : (email ?? `customer:${p.kajabi_customer_id ?? p.kajabi_purchase_id}`);
     if (member) buyerIds.add(member.id);
-    const acc = target.get(key) ?? { purchases: [], offerNames: new Set<string>() };
+    const acc = target.get(key) ?? { purchases: [], offerNames: new Set<string>(), stripeInvoices: [] };
     acc.purchases.push(p);
     acc.offerNames.add(name);
     target.set(key, acc);
+  }
+  for (const invoice of productBuys) {
+    for (const member of productBuyers.filter((m) => m.stripeCustomerId === invoice.stripe_customer_id)) {
+      buyerIds.add(member.id);
+      const acc = byMember.get(member.id) ?? { purchases: [], offerNames: new Set<string>(), stripeInvoices: [] };
+      acc.stripeInvoices.push(invoice);
+      acc.offerNames.add((invoice.stripe_product_id && productNameById.get(invoice.stripe_product_id)) || "Stripe product");
+      byMember.set(member.id, acc);
+    }
   }
 
   // Who gave tickets to whom: the gifted attendees that name a giver, by giver.
@@ -191,13 +222,15 @@ export async function findKajabiMatchesForEvent(
 
   // Tickets paid for, deactivated ones included: a purchase with its access revoked (a member who
   // lapsed before the retreat) was still paid for, and its ticket could be given to someone else.
+  // A Stripe product bought (any number of invoices: a balance, the instalments of a plan) is one ticket.
   const paidTickets = (acc: Accum) => {
     const perOffer = new Map<string, number>();
     for (const p of acc.purchases) perOffer.set(p.kajabi_offer_id ?? "", (perOffer.get(p.kajabi_offer_id ?? "") ?? 0) + 1);
-    return Math.max(0, ...perOffer.values());
+    return Math.max(acc.stripeInvoices.length > 0 ? 1 : 0, ...perOffer.values());
   };
 
-  const earliest = (acc: Accum) => acc.purchases.map(resolveMatchDate).filter((d): d is string => !!d).sort()[0] ?? null;
+  const earliest = (acc: Accum) =>
+    [...acc.purchases.map(resolveMatchDate), ...acc.stripeInvoices.map((i) => i.created_at_stripe)].filter((d): d is string => !!d).sort()[0] ?? null;
 
   // A mark for someone who is an attendee now means nothing: the roster wins.
   const markOf = new Map(marks.filter((m) => !attendeeIds.has(m.member_id)).map((m) => [m.member_id, m]));
@@ -237,14 +270,25 @@ export async function findKajabiMatchesForEvent(
       offer_names: Array.from(acc.offerNames),
       purchase_date: earliest(acc),
       stripe: null,
-      purchase_count: acc.purchases.length,
-      deactivated: acc.purchases.every((p) => p.deactivated_at !== null),
+      purchase_count: acc.purchases.length + new Set(acc.stripeInvoices.map((i) => i.stripe_product_id)).size,
+      deactivated: acc.stripeInvoices.length === 0 && acc.purchases.every((p) => p.deactivated_at !== null),
       possible_duplicate: null,
     });
     legalNames.set(memberId, [member.name, display]);
   }
-  const stripeByMember = await stripePaymentsForEvent(repos, links, offerNameById, new Map(buyers.map((b) => [b.member_id, memberById.get(b.member_id)?.stripeCustomerId ?? null])));
+  // Stripe money for the buyers and for the attendees (what each paid, and what is still owed).
+  const attendeeMembers = attendees.length > 0 ? await repos.members.byIds(attendees.map((a) => a.member_id)) : [];
+  const customerOf = new Map<string, string | null>(buyers.map((b) => [b.member_id, memberById.get(b.member_id)?.stripeCustomerId ?? null]));
+  for (const m of attendeeMembers) customerOf.set(m.id, m.stripeCustomerId);
+  const stripeByMember = await stripePaymentsForEvent(repos, links, offerNameById, customerOf, stripeProductIds);
   for (const buyer of buyers) buyer.stripe = stripeByMember.get(buyer.member_id) ?? null;
+  const attendeePayments: AttendeePayment[] = attendees
+    .flatMap((a) => {
+      const stripe = stripeByMember.get(a.member_id);
+      if (!stripe || (stripe.charged_cents === 0 && stripe.owed_cents === 0)) return [];
+      return [{ member_id: a.member_id, member_name: a.member ? getMemberDisplayName(a.member) : "Unknown", stripe }];
+    })
+    .sort((a, b) => b.stripe.owed_cents - a.stripe.owed_cents || a.member_name.localeCompare(b.member_name));
   passedOn.sort((a, b) => a.giver_name.localeCompare(b.giver_name));
 
   const notAttending: NotAttendingBuyer[] = Array.from(markedBuyers, (memberId) => {
@@ -296,7 +340,9 @@ export async function findKajabiMatchesForEvent(
       .filter((l) => !hasWindow(l) && allLinks.every((o) => o.kajabi_offer_id !== l.kajabi_offer_id || o.event_id === eventId))
       .map((l) => l.kajabi_offer_id)
   );
-  await checkGrants(repos, attendeesWithoutTicket, new Set(offerIds), attributable, options.skipGrants ? undefined : contactOfferIds, options.skipGrants === true);
+  // With only Stripe products linked there is no Kajabi offer to ask about.
+  const skipGrants = options.skipGrants === true || offerIds.length === 0;
+  await checkGrants(repos, attendeesWithoutTicket, new Set(offerIds), attributable, skipGrants ? undefined : contactOfferIds, skipGrants);
 
   // Two active purchases of the same offer are two tickets: Kajabi records no failed or pending
   // payments here, so the extra one is for someone else, whoever the buyer is.
@@ -316,7 +362,7 @@ export async function findKajabiMatchesForEvent(
   for (const [key, acc] of byUnmatchedEmail) addMulti(acc, null, key.startsWith("customer:") ? "(no email on the Kajabi customer)" : key);
   multiTicketBuyers.sort((a, b) => b.tickets - a.tickets || (a.first_bought ?? "").localeCompare(b.first_bought ?? "") || a.name.localeCompare(b.name));
 
-  return { offersLinked: true, multiTicketBuyers, passedOn, notAttending, movedAway, buyers, unmatched, attendeesWithoutTicket };
+  return { offersLinked: true, attendeePayments, multiTicketBuyers, passedOn, notAttending, movedAway, buyers, unmatched, attendeesWithoutTicket };
 }
 
 /**
@@ -366,18 +412,22 @@ async function checkGrants(
 }
 
 /**
- * The members who hold an active purchase of one of the event's linked offers. An attendee in this
- * set was bought a ticket in Kajabi, so the admin page can say "Purchased" without anyone writing it
- * down (it is derived from Kajabi, not stored, so a cancelled purchase stops counting). Only purchases
- * inside the linked offer's window count. Empty when no offer is linked.
+ * The members who hold an active purchase of one of the event's linked offers, or an issued invoice
+ * for one of its linked Stripe products. An attendee in this set bought a ticket, so the admin page can
+ * say "Purchased" without anyone writing it down (it is derived, not stored, so a cancelled purchase
+ * stops counting). Only purchases inside the linked offer's window count. Empty when nothing is linked.
  */
 export async function purchasersOfEvent(repos: EventRepos, eventId: string): Promise<Set<string>> {
-  const links = await repos.events.offersOf(eventId);
+  const [links, stripeProductIds] = await Promise.all([repos.events.offersOf(eventId), repos.events.stripeProductIdsOf(eventId)]);
   const offerIds = Array.from(new Set(links.map((l) => l.kajabi_offer_id)));
-  if (offerIds.length === 0) return new Set();
+  const ids = new Set<string>();
+  if (stripeProductIds.length > 0) {
+    const customers = Array.from(new Set((await repos.billing.stripeInvoicesForProducts(stripeProductIds)).filter(isPurchaseInvoice).map((i) => i.stripe_customer_id)));
+    if (customers.length > 0) for (const m of await repos.members.byStripeCustomerIds(customers)) ids.add(m.id);
+  }
+  if (offerIds.length === 0) return ids;
   const purchases = (await repos.billing.kajabiPurchases({ offerIds })).filter((p) => p.deactivated_at === null && purchaseCountsForEvent(p, links));
   const { emailByCustomerId, memberByEmail } = await membersForPurchases(repos, purchases);
-  const ids = new Set<string>();
   for (const p of purchases) {
     const email = p.kajabi_customer_id ? emailByCustomerId.get(p.kajabi_customer_id) : undefined;
     const member = email ? memberByEmail.get(email) : undefined;

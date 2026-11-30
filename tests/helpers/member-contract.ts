@@ -143,6 +143,15 @@ export function defineMemberContract(name: string, setup: () => MemberContractCo
       expect(await ctx.repo().count()).toBeGreaterThanOrEqual(3);
     });
 
+    it("finds members by their Stripe customer", async () => {
+      const [ada] = await ctx.seed([{ name: "Ada Example", stripeCustomerId: "cus_ada" }, { name: "Fern Example" }]);
+      // A Supabase run makes the customer id unique, so read back what was stored.
+      const cusAda = (await ctx.repo().byId(ada))!.stripeCustomerId!;
+
+      expect((await ctx.repo().byStripeCustomerIds([cusAda, "cus_nobody"])).map((m) => m.id)).toEqual([ada]);
+      expect(await ctx.repo().byStripeCustomerIds([])).toEqual([]);
+    });
+
     it("pages through more than a thousand members", async () => {
       const ids = await ctx.seed(Array.from({ length: 1050 }, (_, i) => ({ name: `Bulk Member ${i}` })));
 

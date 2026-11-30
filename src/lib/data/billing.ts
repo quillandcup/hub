@@ -54,6 +54,8 @@ export type KajabiPurchaseSummary = Pick<
 export type StripeCustomerRef = Pick<StripeCustomerRow, "stripe_customer_id" | "email" | "name" | "created_at_stripe">;
 export type StripeCustomerWithData = Pick<StripeCustomerRow, "stripe_customer_id" | "email" | "data">;
 export type StripeProductRef = Pick<StripeProductRow, "stripe_product_id" | "name">;
+/** A product with its raw Stripe record, to tell Kajabi's products from the ones made in Stripe. */
+export type StripeProductWithData = Pick<StripeProductRow, "stripe_product_id" | "name" | "active" | "data">;
 export type StripeSubscriptionStatus = Pick<StripeSubscriptionRow, "stripe_customer_id" | "status">;
 export type StripeSubscriptionDetail = Pick<StripeSubscriptionRow, "stripe_subscription_id" | "stripe_customer_id" | "status" | "created_at_stripe" | "canceled_at" | "data">;
 /** What the trial and conversion dates are read from. */
@@ -139,6 +141,8 @@ export interface BillingRepository {
   stripeProductsByName(names: string[]): Promise<StripeProductRef[]>;
   /** The products with one of these Stripe ids (those that exist). Chunked. */
   stripeProductsByIds(productIds: string[]): Promise<StripeProductRef[]>;
+  /** Every product with its raw record, by Stripe id. */
+  stripeProductRows(): Promise<StripeProductWithData[]>;
   /** One row per subscription with one of these statuses. `customerIds` narrows to those customers (chunked). */
   stripeSubscriptionStatuses(statuses: string[], customerIds?: string[]): Promise<StripeSubscriptionStatus[]>;
   /** Every subscription with its raw record. */
@@ -155,6 +159,8 @@ export interface BillingRepository {
   stripeInvoices(filter?: StripeBillingFilter): Promise<StripeInvoiceRow[]>;
   /** The same invoices grouped per Stripe customer, each customer's oldest first. A customer with none is absent. */
   stripeInvoicesByCustomers(filter?: StripeBillingFilter): Promise<Map<string, StripeInvoiceRow[]>>;
+  /** The invoices whose (first line's) product is one of these, whoever the customer is, oldest first. Chunked and paged. */
+  stripeInvoicesForProducts(productIds: string[]): Promise<StripeInvoiceRow[]>;
   /** Charges, oldest created first (then by id), narrowed by the filter. Pages past 1000 rows. */
   stripeCharges(filter?: StripeBillingFilter): Promise<StripeChargeRow[]>;
   /** Charges Kajabi made for these offers, whoever the Stripe customer is, oldest first. The offer id is in the charge's metadata as `kjb_offer_id` or, in Kajabi's newer shape, `platform_product_ID` (`src/lib/kajabi-charge-metadata.ts`). Chunked and paged. */
@@ -406,6 +412,10 @@ export class SupabaseBillingRepository implements BillingRepository {
     return sortByKey(rows, (r) => r.stripe_product_id);
   }
 
+  async stripeProductRows() {
+    return fetchAllRows<StripeProductWithData>((from, to) => this.products.select("stripe_product_id, name, active, data").order("stripe_product_id").range(from, to));
+  }
+
   async stripeSubscriptionStatuses(statuses: string[], customerIds?: string[]) {
     const read = (part?: string[]) =>
       fetchAllRows<StripeSubscriptionStatus>((from, to) => {
@@ -493,6 +503,13 @@ export class SupabaseBillingRepository implements BillingRepository {
 
   async stripeInvoicesByCustomers(filter: StripeBillingFilter = {}) {
     return groupByCustomer(await this.stripeInvoices(filter));
+  }
+
+  async stripeInvoicesForProducts(productIds: string[]) {
+    const rows = await inChunks(productIds, (part) =>
+      fetchAllRows<StripeInvoiceRow>((from, to) => this.invoices.select("*").in("stripe_product_id", part).order("created_at_stripe").order("stripe_invoice_id").range(from, to))
+    );
+    return byCreatedThenId(rows, (r) => r.stripe_invoice_id);
   }
 
   async stripeCharges(filter: StripeBillingFilter = {}) {
@@ -891,6 +908,10 @@ export class InMemoryBillingRepository implements BillingRepository {
       .map(({ stripe_product_id, name }) => ({ stripe_product_id, name }));
   }
 
+  async stripeProductRows() {
+    return sortByKey(this.dataset.stripeProducts, (r) => r.stripe_product_id).map(({ stripe_product_id, name, active, data }) => ({ stripe_product_id, name, active: active ?? null, data: data ?? {} }));
+  }
+
   async stripeSubscriptionStatuses(statuses: string[], customerIds?: string[]) {
     const wantedStatuses = new Set(statuses);
     const wantedCustomers = customerIds && new Set(customerIds);
@@ -1011,6 +1032,14 @@ export class InMemoryBillingRepository implements BillingRepository {
 
   async stripeInvoicesByCustomers(filter: StripeBillingFilter = {}) {
     return groupByCustomer(await this.stripeInvoices(filter));
+  }
+
+  async stripeInvoicesForProducts(productIds: string[]) {
+    const wanted = new Set(productIds);
+    return byCreatedThenId(
+      this.invoiceRows().filter((r) => r.stripe_product_id !== null && wanted.has(r.stripe_product_id)),
+      (r) => r.stripe_invoice_id
+    );
   }
 
   async stripeCharges(filter: StripeBillingFilter = {}) {

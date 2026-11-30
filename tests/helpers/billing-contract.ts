@@ -242,6 +242,14 @@ export function defineBillingContract(name: string, setup: () => BillingContract
       expect(await ctx.repo().stripeProductsByIds([])).toEqual([]);
     });
 
+    it("reads every Stripe product with its record", async () => {
+      const a: StripeProductSeed = { stripe_product_id: ctx.unique("prod-a"), name: ctx.unique("Retreat Balance"), active: false, data: { default_price: "price_1" } };
+      await ctx.seed({ stripeProducts: [a] });
+
+      const found = (await ctx.repo().stripeProductRows()).find((p) => p.stripe_product_id === a.stripe_product_id);
+      expect(found).toEqual({ stripe_product_id: a.stripe_product_id, name: a.name, active: false, data: { default_price: "price_1" } });
+    });
+
     it("reads Stripe subscriptions by status and by customer", async () => {
       const [cus1, cus2] = [ctx.unique("cus1"), ctx.unique("cus2")];
       const sub = (label: string, customer: string, extra: Partial<StripeSubscriptionSeed> = {}): StripeSubscriptionSeed => ({
@@ -304,6 +312,18 @@ export function defineBillingContract(name: string, setup: () => BillingContract
         const grouped = await ctx.repo().stripeInvoicesByCustomers({ customerIds: [cus1, cus2, ctx.unique("none")] });
         expect([...grouped.keys()].sort()).toEqual([cus1, cus2].sort());
         expect(grouped.get(cus1)!.map((r) => r.stripe_invoice_id)).toEqual([a.stripe_invoice_id, b.stripe_invoice_id]);
+      });
+
+      it("reads the invoices of some products, whoever the customer is, oldest first", async () => {
+        const [prodA, prodB] = [ctx.unique("prod"), ctx.unique("prod")];
+        const a = inv("i-pa", ctx.unique("cus"), "2026-01-01T00:00:00+00:00", { stripe_product_id: prodA });
+        const b = inv("i-pb", ctx.unique("cus"), "2026-02-01T00:00:00+00:00", { stripe_product_id: prodB, status: "open", amount_remaining: 15400 });
+        const c = inv("i-pc", ctx.unique("cus"), "2026-03-01T00:00:00+00:00", { stripe_product_id: ctx.unique("prod") });
+        await ctx.seed({ stripeInvoices: [c, b, a] });
+
+        expect((await ctx.repo().stripeInvoicesForProducts([prodB, prodA])).map((r) => r.stripe_invoice_id)).toEqual([a.stripe_invoice_id, b.stripe_invoice_id]);
+        expect((await ctx.repo().stripeInvoicesForProducts([prodB]))[0]).toMatchObject({ status: "open", amount_remaining: 15400 });
+        expect(await ctx.repo().stripeInvoicesForProducts([])).toEqual([]);
       });
 
       it("pages past 1000 invoices", async () => {

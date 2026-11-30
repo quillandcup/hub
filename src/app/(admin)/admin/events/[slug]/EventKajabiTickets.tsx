@@ -6,6 +6,7 @@ import DatePicker from "@/components/DatePicker";
 import { NOT_ATTENDING_LABELS, type NotAttendingReason } from "@/lib/event-not-attending";
 import { stripePaymentsText } from "@/lib/event-stripe-payments";
 import type { EventKajabiMatches } from "@/lib/kajabi-event-matching";
+import EventStripeProducts from "./EventStripeProducts";
 
 interface OfferRow {
   kajabiOfferId: string;
@@ -124,6 +125,8 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
   const [matches, setMatches] = useState<EventKajabiMatches | null>(null);
   const [loadingMatches, setLoadingMatches] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [stripeLinked, setStripeLinked] = useState(0);
+  const stripeChanged = useCallback(() => setMatches(null), []);
 
   const loadOffers = useCallback(async () => {
     try {
@@ -285,8 +288,8 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
     <section className="bg-white dark:bg-slate-900 rounded-lg shadow p-6 mb-6">
       <h2 className="text-lg font-semibold mb-1">Kajabi tickets</h2>
       <p className="text-sm text-gray-600 dark:text-slate-400 mb-4">
-        Link the Kajabi offers that sell this event, then find the buyers who are not attendees yet. Comped and gifted tickets have no
-        purchase: record them on the attendee.
+        Link the Kajabi offers that sell this event, and any Stripe products sold by hand for it, then find the buyers who are not attendees
+        yet. Comped and gifted tickets have no purchase: record them on the attendee.
       </p>
       {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
 
@@ -375,7 +378,7 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
         >
           Link offer
         </button>
-        {linked.length > 0 && (
+        {(linked.length > 0 || stripeLinked > 0) && (
           <button
             type="button"
             onClick={findMatches}
@@ -386,6 +389,8 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
           </button>
         )}
       </div>
+
+      <EventStripeProducts eventId={eventId} onLinkedCount={setStripeLinked} onChanged={stripeChanged} />
 
       {loadingMatches && !matches && <p className="mt-4 text-sm text-gray-500 dark:text-slate-400 min-h-12">Loading tickets...</p>}
 
@@ -429,6 +434,25 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
               >
                 {`Add ${selected.size} as attendees`}
               </button>
+            </div>
+          )}
+
+          {(matches.attendeePayments ?? []).length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold mb-1">What attendees paid in Stripe ({(matches.attendeePayments ?? []).length})</h3>
+              <ul className="text-sm space-y-0.5">
+                {(matches.attendeePayments ?? []).map((attendee) => (
+                  <li key={attendee.member_id}>
+                    <Link href={`/admin/members/${attendee.member_id}`} className="font-medium text-plum-600 dark:text-plum-400 hover:underline">
+                      {attendee.member_name}
+                    </Link>
+                    <span className={`ml-2 text-xs ${attendee.stripe.owed_cents > 0 ? "font-medium text-amber-700 dark:text-amber-400" : "text-slate-500 dark:text-slate-400"}`}>
+                      {stripePaymentsText(attendee.stripe)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">From the stored Stripe data. Still owed is the unpaid part of open invoices for the linked Stripe products.</p>
             </div>
           )}
 

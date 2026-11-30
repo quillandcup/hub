@@ -92,18 +92,18 @@ const run = (r: ReturnType<typeof repos>, l = links, who = new Map<string, strin
 describe("stripePaymentsForEvent", () => {
   it("a forfeited deposit plus a refunded payment plan: charged 510, refunded 260, net 250", async () => {
     const result = await run(repos());
-    expect(result.get(ADA)).toEqual({ charged_cents: 51000, refunded_cents: 26000 });
+    expect(result.get(ADA)).toEqual({ charged_cents: 51000, refunded_cents: 26000, owed_cents: 0 });
     expect(stripePaymentsText(result.get(ADA)!)).toBe("$510 charged · $260 refunded · net $250");
   });
 
   it("counts a payment once when its invoice and its charge are both stored, and when an offer is linked twice", async () => {
     const result = await run(repos(), [...links, { kajabi_offer_id: DEPOSIT, purchased_from: "2098-11-01", purchased_until: null }]);
-    expect(result.get(ADA)).toEqual({ charged_cents: 51000, refunded_cents: 26000 });
+    expect(result.get(ADA)).toEqual({ charged_cents: 51000, refunded_cents: 26000, owed_cents: 0 });
   });
 
   it("with nothing refunded it is just what was paid", async () => {
     const result = await run(repos({ stripeSubscriptions: [], stripeInvoices: [], stripeCharges: [charge("ch_deposit")] }));
-    expect(result.get(ADA)).toEqual({ charged_cents: 25000, refunded_cents: 0 });
+    expect(result.get(ADA)).toEqual({ charged_cents: 25000, refunded_cents: 0, owed_cents: 0 });
     expect(stripePaymentsText(result.get(ADA)!)).toBe("$250 paid");
   });
 
@@ -113,7 +113,7 @@ describe("stripePaymentsForEvent", () => {
       stripeInvoices: [],
       stripeCharges: [charge("ch_a", { description: "example  retreat deposit for somewhere jan 1-4 2099" }), charge("ch_failed", { paid: false, status: "failed" })],
     });
-    expect((await run(r)).get(ADA)).toEqual({ charged_cents: 25000, refunded_cents: 0 });
+    expect((await run(r)).get(ADA)).toEqual({ charged_cents: 25000, refunded_cents: 0, owed_cents: 0 });
     expect(offerNameKey("Quill & Cup: Retreat!")).toBe("quill cup retreat");
   });
 
@@ -131,19 +131,19 @@ describe("stripePaymentsForEvent", () => {
     expect((await run(repos(), late)).size).toBe(0);
     // Instalments after the window's end still count when the plan started inside it.
     const planOnly = [{ kajabi_offer_id: PLAN, purchased_from: "2098-12-01", purchased_until: "2098-12-31" }];
-    expect((await run(repos(), planOnly)).get(ADA)).toEqual({ charged_cents: 26000, refunded_cents: 26000 });
+    expect((await run(repos(), planOnly)).get(ADA)).toEqual({ charged_cents: 26000, refunded_cents: 26000, owed_cents: 0 });
   });
 
   it("counts an invoice with no stored charge at its amount paid", async () => {
     const r = repos({ stripeCharges: [], stripeInvoices: [invoice("in_1", null)] });
-    expect((await run(r)).get(ADA)).toEqual({ charged_cents: 13000, refunded_cents: 0 });
+    expect((await run(r)).get(ADA)).toEqual({ charged_cents: 13000, refunded_cents: 0, owed_cents: 0 });
   });
 });
 
 describe("stripePaymentsText", () => {
   it("says so when there is nothing, and shows cents when not whole dollars", () => {
     expect(stripePaymentsText(null)).toBe("no Stripe payments found");
-    expect(stripePaymentsText({ charged_cents: 10625, refunded_cents: 0 })).toBe("$106.25 paid");
+    expect(stripePaymentsText({ charged_cents: 10625, refunded_cents: 0, owed_cents: 0 })).toBe("$106.25 paid");
   });
 });
 
@@ -151,7 +151,7 @@ describe("findKajabiMatchesForEvent buyers' Stripe money", () => {
   it("shows Stripe's figure, never Kajabi's amount, and null for a buyer with no Stripe customer", async () => {
     const { buyers } = await findKajabiMatchesForEvent(repos(), EVENT);
     const byName = Object.fromEntries(buyers.map((b) => [b.member_name, b]));
-    expect(byName["Ada Example"].stripe).toEqual({ charged_cents: 51000, refunded_cents: 26000 });
+    expect(byName["Ada Example"].stripe).toEqual({ charged_cents: 51000, refunded_cents: 26000, owed_cents: 0 });
     expect(byName["Bo Example"].stripe).toBeNull();
     expect(buyers.every((b) => !("amount_in_cents" in b))).toBe(true);
   });

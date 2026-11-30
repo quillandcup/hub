@@ -3,12 +3,14 @@ import type { StripeChargeRow, StripeInvoiceRow } from "@/lib/data/billing";
 import { kajabiOfferIdOf } from "@/lib/kajabi-charge-metadata";
 import { purchaseInWindow, type EventOfferLink } from "@/lib/event-offer-window";
 
-/** What one member paid Stripe for an event's linked offers, in cents. */
+/** What one member paid Stripe for an event's linked offers and Stripe products, in cents. */
 export interface StripePayments {
   /** Everything charged and paid (failed charges excluded). */
   charged_cents: number;
   /** The part of it that was refunded. */
   refunded_cents: number;
+  /** What is still owed: the unpaid part of the open invoices for the event's linked Stripe products. */
+  owed_cents: number;
 }
 
 /** A name as people compare it: case, accents, punctuation and spacing ignored. */
@@ -27,9 +29,13 @@ export const offerNameKey = (name: string) => name.normalize("NFKD").replace(/[�
  *   (`kjb_offer_id`, or `platform_product_ID` in Kajabi's newer shape) and whose plan nickname is the offer's name. Every invoice of that subscription
  *   is a payment for it, and the subscription's creation date must fall in the link's window (the
  *   instalments run past the window's end). The invoice's charge says what was refunded.
+ * - A Stripe-only product linked to the event (a balance or payment plan made in Stripe): every invoice
+ *   whose product it is counts, through its charge like a plan's; no window. Its open invoices' unpaid
+ *   amounts are what the member still owes.
  * - A payment is counted once: an invoice's charge appears in both tables, and several linked offers
- *   with the same name or a charge reached by both rules never count it twice. An invoice with no stored
- *   charge counts at its amount paid with nothing refunded.
+ *   with the same name, a charge reached by both rules, or an invoice reached through both a Kajabi offer
+ *   and a Stripe product never count it twice. An invoice with no stored charge counts at its amount paid
+ *   with nothing refunded.
  * - Only the buyer's Stripe customer (`members.stripe_customer_id`) is looked at; a member without one
  *   has no figure (absent from the result).
  */
@@ -38,11 +44,13 @@ export async function stripePaymentsForEvent(
   links: EventOfferLink[],
   offerNames: Map<string, string>,
   /** Stripe customer id by member id; members without one are left out by the caller or null. */
-  stripeCustomerByMember: Map<string, string | null>
+  stripeCustomerByMember: Map<string, string | null>,
+  /** The Stripe-only products linked to the event. */
+  stripeProductIds: string[] = []
 ): Promise<Map<string, StripePayments>> {
   const result = new Map<string, StripePayments>();
   const customerIds = Array.from(new Set([...stripeCustomerByMember.values()].filter((id): id is string => !!id)));
-  if (customerIds.length === 0 || links.length === 0) return result;
+  if (customerIds.length === 0 || (links.length === 0 && stripeProductIds.length === 0)) return result;
 
   const [charges, invoices, subscriptions] = await Promise.all([
     repos.billing.stripeCharges({ customerIds }),
@@ -84,8 +92,15 @@ export async function stripePaymentsForEvent(
     if (candidates && inAnyWindow(candidates, c.created_at_stripe)) addCharge(c);
   }
   const chargeOfInvoice = (i: StripeInvoiceRow) => (i.stripe_charge_id ? chargeById.get(i.stripe_charge_id) : undefined) ?? charges.find((c) => c.stripe_invoice_id === i.stripe_invoice_id);
+  const products = new Set(stripeProductIds);
+  // What is still owed, by invoice id so an invoice reached twice is owed once.
+  const owed = new Map<string, { customer: string; owed: number }>();
   for (const i of invoices) {
-    if (!i.stripe_subscription_id || !planSubscriptions.has(i.stripe_subscription_id) || !i.stripe_customer_id) continue;
+    if (!i.stripe_customer_id) continue;
+    const forPlan = !!i.stripe_subscription_id && planSubscriptions.has(i.stripe_subscription_id);
+    const forProduct = !!i.stripe_product_id && products.has(i.stripe_product_id);
+    if (!forPlan && !forProduct) continue;
+    if (forProduct && i.status === "open" && i.amount_remaining > 0) owed.set(i.stripe_invoice_id, { customer: i.stripe_customer_id, owed: i.amount_remaining });
     const charge = chargeOfInvoice(i);
     if (charge) addCharge(charge);
     else if (i.amount_paid > 0 && !counted.has(`invoice:${i.stripe_invoice_id}`)) counted.set(`invoice:${i.stripe_invoice_id}`, { customer: i.stripe_customer_id, charged: i.amount_paid, refunded: 0 });
@@ -93,22 +108,31 @@ export async function stripePaymentsForEvent(
 
   const memberOfCustomer = new Map<string, string[]>();
   for (const [memberId, customerId] of stripeCustomerByMember) if (customerId) memberOfCustomer.set(customerId, [...(memberOfCustomer.get(customerId) ?? []), memberId]);
+  const totalOf = (memberId: string) => {
+    const total = result.get(memberId) ?? { charged_cents: 0, refunded_cents: 0, owed_cents: 0 };
+    result.set(memberId, total);
+    return total;
+  };
   for (const payment of counted.values()) {
     for (const memberId of memberOfCustomer.get(payment.customer) ?? []) {
-      const total = result.get(memberId) ?? { charged_cents: 0, refunded_cents: 0 };
+      const total = totalOf(memberId);
       total.charged_cents += payment.charged;
       total.refunded_cents += payment.refunded;
-      result.set(memberId, total);
     }
   }
+  for (const invoice of owed.values()) for (const memberId of memberOfCustomer.get(invoice.customer) ?? []) totalOf(memberId).owed_cents += invoice.owed;
   return result;
 }
 
 const dollars = (cents: number) => `$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`;
 
-/** What staff read: "$510 charged · $260 refunded · net $250", "$250 paid" when nothing was refunded. */
+/**
+ * What staff read: "$510 charged · $260 refunded · net $250", "$250 paid" when nothing was refunded,
+ * and "$616 still owed" after it when open invoices are unpaid.
+ */
 export function stripePaymentsText(p: StripePayments | null): string {
-  if (!p || p.charged_cents === 0) return "no Stripe payments found";
-  if (p.refunded_cents === 0) return `${dollars(p.charged_cents)} paid`;
-  return `${dollars(p.charged_cents)} charged · ${dollars(p.refunded_cents)} refunded · net ${dollars(p.charged_cents - p.refunded_cents)}`;
+  const owed = p && p.owed_cents > 0 ? `${dollars(p.owed_cents)} still owed` : null;
+  if (!p || p.charged_cents === 0) return owed ? `nothing paid yet · ${owed}` : "no Stripe payments found";
+  const paid = p.refunded_cents === 0 ? `${dollars(p.charged_cents)} paid` : `${dollars(p.charged_cents)} charged · ${dollars(p.refunded_cents)} refunded · net ${dollars(p.charged_cents - p.refunded_cents)}`;
+  return owed ? `${paid} · ${owed}` : paid;
 }

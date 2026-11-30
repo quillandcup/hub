@@ -97,6 +97,12 @@ const calendarOf = (data: InMemoryDataset, prickleId: string): Prickle | undefin
 /** A Kajabi offer linked to an event, as the in-memory dataset keeps it. */
 export type EventOfferRow = Pick<Row<"community_event_offers">, "event_id" | "kajabi_offer_id"> & Partial<Omit<Row<"community_event_offers">, "event_id" | "kajabi_offer_id">>;
 
+/** A Stripe-only product linked to an event, as the in-memory dataset keeps it. */
+export type EventStripeProductRow = Pick<Row<"community_event_stripe_products">, "event_id" | "stripe_product_id"> & Partial<Omit<Row<"community_event_stripe_products">, "event_id" | "stripe_product_id">>;
+
+/** A Stripe product link and the event it sells. */
+export type EventStripeProductLink = { event_id: string; stripe_product_id: string };
+
 /**
  * The result of linking an offer: done, or refused because the offer is linked to another event for
  * overlapping purchase days. `eventId` is that other event.
@@ -252,6 +258,14 @@ export interface EventRepository {
   setOfferWindow(eventId: string, kajabiOfferId: string, window: OfferWindow): Promise<SetOfferWindowResult>;
   /** Unlinks an offer; false when it was not linked to this event. */
   unlinkOffer(eventId: string, kajabiOfferId: string): Promise<boolean>;
+  /** The Stripe-only products that sell this event (a balance or payment plan made in Stripe), oldest link first. */
+  stripeProductIdsOf(eventId: string): Promise<string[]>;
+  /** Every linked Stripe product and the event it sells. */
+  linkedStripeProducts(): Promise<EventStripeProductLink[]>;
+  /** Links a Stripe product to the event; linking it again is a no-op. Whether it may be linked (not Kajabi's) is the caller's check. */
+  linkStripeProduct(eventId: string, stripeProductId: string, createdBy: string | null): Promise<void>;
+  /** Unlinks a Stripe product; false when it was not linked to this event. */
+  unlinkStripeProduct(eventId: string, stripeProductId: string): Promise<boolean>;
   /**
    * The next events that may be announced to the public (shown, not hidden, `announced_publicly`) starting after `from`, soonest first,
    * at most `limit`; `kinds` narrows to those event types (empty or absent: every kind). The public landing page's "Coming up" reads it.
@@ -977,6 +991,32 @@ export class SupabaseEventRepository implements EventRepository {
     return (data ?? []).length > 0;
   }
 
+  async stripeProductIdsOf(eventId: string) {
+    const rows = await fetchAllRows<{ stripe_product_id: string }>((from, to) =>
+      this.db.from("community_event_stripe_products").select("stripe_product_id").eq("event_id", eventId).order("created_at").order("id").range(from, to)
+    );
+    return rows.map((r) => r.stripe_product_id);
+  }
+
+  async linkedStripeProducts() {
+    return fetchAllRows<EventStripeProductLink>((from, to) =>
+      this.db.from("community_event_stripe_products").select("event_id, stripe_product_id").order("id").range(from, to)
+    );
+  }
+
+  async linkStripeProduct(eventId: string, stripeProductId: string, createdBy: string | null) {
+    const { error } = await this.db
+      .from("community_event_stripe_products")
+      .upsert({ event_id: eventId, stripe_product_id: stripeProductId, created_by: createdBy }, { onConflict: "event_id,stripe_product_id", ignoreDuplicates: true });
+    if (error) throw new Error(error.message);
+  }
+
+  async unlinkStripeProduct(eventId: string, stripeProductId: string) {
+    const { data, error } = await this.db.from("community_event_stripe_products").delete().eq("event_id", eventId).eq("stripe_product_id", stripeProductId).select("id");
+    if (error) throw new Error(error.message);
+    return (data ?? []).length > 0;
+  }
+
   async upcomingAnnounced({ from, limit, kinds }: { from: string; limit: number; kinds?: string[] }) {
     let query = this.db.from("community_event_details").select(UPCOMING_COLUMNS).is("deleted_at", null).eq("announced_publicly", true).gt("start_time", from);
     if (kinds && kinds.length > 0) query = query.in("event_type", kinds);
@@ -1232,6 +1272,7 @@ export class InMemoryEventRepository implements EventRepository {
     // The database nulls a transferred ticket's origin when the origin event goes (ON DELETE SET NULL).
     for (const a of this.data.eventAttendees) if (a.ticket_from_event_id === id) a.ticket_from_event_id = null;
     this.data.eventOffers = this.data.eventOffers.filter((o) => o.event_id !== id);
+    this.data.eventStripeProducts = this.data.eventStripeProducts.filter((o) => o.event_id !== id);
     this.data.eventNotAttending = this.data.eventNotAttending.filter((r) => r.event_id !== id);
   }
 
@@ -1311,6 +1352,25 @@ export class InMemoryEventRepository implements EventRepository {
     const before = this.data.eventOffers.length;
     this.data.eventOffers = this.data.eventOffers.filter((o) => !(o.event_id === eventId && o.kajabi_offer_id === kajabiOfferId));
     return this.data.eventOffers.length < before;
+  }
+
+  async stripeProductIdsOf(eventId: string) {
+    return this.data.eventStripeProducts.filter((p) => p.event_id === eventId).map((p) => p.stripe_product_id);
+  }
+
+  async linkedStripeProducts() {
+    return this.data.eventStripeProducts.map((p) => ({ event_id: p.event_id, stripe_product_id: p.stripe_product_id }));
+  }
+
+  async linkStripeProduct(eventId: string, stripeProductId: string, createdBy: string | null) {
+    if (this.data.eventStripeProducts.some((p) => p.event_id === eventId && p.stripe_product_id === stripeProductId)) return;
+    this.data.eventStripeProducts.push({ event_id: eventId, stripe_product_id: stripeProductId, created_by: createdBy });
+  }
+
+  async unlinkStripeProduct(eventId: string, stripeProductId: string) {
+    const before = this.data.eventStripeProducts.length;
+    this.data.eventStripeProducts = this.data.eventStripeProducts.filter((p) => !(p.event_id === eventId && p.stripe_product_id === stripeProductId));
+    return this.data.eventStripeProducts.length < before;
   }
 
   async moveAttendances(fromMemberId: string, toMemberId: string) {
