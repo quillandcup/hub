@@ -61,7 +61,7 @@ describe("loadMemberTransactions", () => {
 
   it("says no customer when none is linked or found", async () => {
     dataset = new InMemoryDataset({ members: [{ id: MEMBER, name: "Ada Example", email: "nobody@example.test" }] } as never);
-    expect(await loadMemberTransactions(MEMBER)).toEqual({ rows: [], customerCount: 0, schedules: [] });
+    expect(await loadMemberTransactions(MEMBER)).toEqual({ rows: [], customerCount: 0, schedules: [], memberName: "Ada Example" });
   });
 
   it("refuses a bad id and an unknown member", async () => {

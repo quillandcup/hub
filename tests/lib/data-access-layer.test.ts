@@ -52,6 +52,7 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   event_buyers_not_attending: [],
   // Billing reconciliation acknowledgements (BillingAcknowledgementRepository): every query is in the repository.
   billing_acknowledgements: [],
+  sponsored_access: [],
   event_photos: [],
   // The event schedule view and the Hub-made events' schedules (EventRepository, HubSessionRepository).
   community_event_details: [],

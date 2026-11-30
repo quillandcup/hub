@@ -7662,6 +7662,86 @@ export type Database = {
         }
         Relationships: []
       }
+      sponsored_access: {
+        Row: {
+          covers: string
+          created_at: string
+          created_by: string | null
+          ends_on: string | null
+          event_id: string | null
+          giver_member_id: string | null
+          id: string
+          in_exchange_for: string | null
+          kajabi_purchase_id: string | null
+          member_id: string
+          note: string | null
+          sponsor: string
+          starts_on: string | null
+          updated_at: string
+        }
+        Insert: {
+          covers: string
+          created_at?: string
+          created_by?: string | null
+          ends_on?: string | null
+          event_id?: string | null
+          giver_member_id?: string | null
+          id?: string
+          in_exchange_for?: string | null
+          kajabi_purchase_id?: string | null
+          member_id: string
+          note?: string | null
+          sponsor: string
+          starts_on?: string | null
+          updated_at?: string
+        }
+        Update: {
+          covers?: string
+          created_at?: string
+          created_by?: string | null
+          ends_on?: string | null
+          event_id?: string | null
+          giver_member_id?: string | null
+          id?: string
+          in_exchange_for?: string | null
+          kajabi_purchase_id?: string | null
+          member_id?: string
+          note?: string | null
+          sponsor?: string
+          starts_on?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sponsored_access_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "community_event_details"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sponsored_access_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "community_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sponsored_access_giver_member_id_fkey"
+            columns: ["giver_member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sponsored_access_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       staff: {
         Row: {
           created_at: string | null

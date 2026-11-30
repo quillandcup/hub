@@ -21,5 +21,5 @@ export default function MemberTransactions({ memberId }: { memberId: string }) {
 
   if (!result) return <p role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading transactions…</p>;
   if ("error" in result) return <p role="alert" className="text-sm text-red-700 dark:text-red-400">{result.error}</p>;
-  return <MemberTransactionsPanel {...result} onAcknowledgementChange={() => setVersion((v) => v + 1)} />;
+  return <MemberTransactionsPanel {...result} memberId={memberId} onAcknowledgementChange={() => setVersion((v) => v + 1)} />;
 }

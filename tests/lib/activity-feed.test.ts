@@ -321,6 +321,21 @@ describe("describeRow for member actions", () => {
     expect(mark("comp")).not.toMatch(/redacted/);
   });
 
+  it("reads sponsored access as sentences, saying who paid but never what staff typed", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const added = (covers: string, sponsor: string, member_name: string | null = "Ada Example") =>
+      describeRow(row({ entity_type: "sponsored_access", event_type: "insert", member_name, data: { covers: change(null, covers), sponsor: change(null, sponsor), note: change(null, "[redacted]"), in_exchange_for: change(null, "[redacted]") } }));
+    expect(added("membership", "quill_and_cup")).toBe("recorded Ada Example's membership as complimentary");
+    expect(added("membership", "member")).toBe("recorded Ada Example's membership as a gift from another member");
+    expect(added("course", "quill_and_cup", null)).toBe("recorded a member's course purchase as complimentary");
+    expect(added("event", "scholarship")).toBe("recorded Ada Example's event purchase as a scholarship");
+    const update = (data: Record<string, unknown>, event_type = "update") => describeRow(row({ entity_type: "sponsored_access", event_type, member_name: "Ada Example", data }));
+    expect(update({ ends_on: change(null, "2026-05-20") })).toBe("ended Ada Example's sponsored membership on 2026-05-20");
+    expect(update({ ends_on: change(null, "2026-05-20"), note: change("[redacted]", "[redacted]") })).toBe("changed Ada Example's sponsored access");
+    expect(update({ covers: change("membership", null) }, "delete")).toBe("removed sponsored access from Ada Example's record");
+    expect(added("membership", "member")).not.toMatch(/redacted/);
+  });
+
   it("reads channel restriction changes as sentences", () => {
     const restriction = (event_type: string) =>
       describeRow(row({ entity_type: "restricted_slack_channel", event_type, description: "inner-circle", data: {} }));

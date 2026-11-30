@@ -11,6 +11,7 @@ import { STATUS_CLASS } from "@/components/BillingSchedule";
 import TableKeyboardNav from "@/components/TableKeyboardNav";
 import { useDataTable } from "@/lib/hooks/useDataTable";
 import BillingAcknowledge from "@/components/BillingAcknowledge";
+import CoverWithSponsorship from "@/components/CoverWithSponsorship";
 import { ACK_REASON_LABELS, canAcknowledgePurchaseType, isAcknowledged } from "@/lib/billing-acknowledgements";
 import { ISSUE_GROUPS, type Issue } from "@/lib/billing-issues";
 import { formatCents } from "@/lib/member-transactions";
@@ -46,11 +47,14 @@ function sortValue(issue: Issue, column: Column) {
 const searchText = (issue: Issue) =>
   [issue.memberName, issue.legalName ?? "", issue.purchaseLabel, issue.offerName ?? "", issue.event?.title ?? "", issue.statusLabel, groupLabel(issue.group), issue.hubStatusLabel, issue.reason, issue.ack ? ACK_REASON_LABELS[issue.ack.reason] : "", issue.ack?.note ?? ""].join(" ");
 
-function IssueDetail({ issue, canAcknowledge }: { issue: Issue; canAcknowledge: boolean }) {
+function IssueDetail({ issue, canAcknowledge, canSponsor }: { issue: Issue; canAcknowledge: boolean; canSponsor: boolean }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-800 dark:text-slate-200">{issue.reason}</p>
       <BillingAcknowledge rowKey={issue.key} label={`${issue.memberName}: ${issue.purchaseLabel} (${issue.statusLabel})`} ack={issue.ack} canAcknowledge={canAcknowledge && canAcknowledgePurchaseType(issue.purchaseType)} />
+      {canSponsor && issue.purchaseType === "membership" && issue.sinceDay && (
+        <CoverWithSponsorship memberId={issue.memberId} memberName={issue.memberName} prefill={{ covers: "membership", startsOn: issue.sinceDay, endsOn: null }} />
+      )}
       {issue.transactions.length === 0 ? (
         <p className="text-sm text-slate-600 dark:text-slate-400">No Stripe invoice or payment is behind this row.</p>
       ) : (
@@ -104,7 +108,20 @@ function IssueDetail({ issue, canAcknowledge }: { issue: Issue; canAcknowledge: 
  * searchable, paged, with the shared keyboard keys. A row opens to the full sentence and its Stripe transactions.
  * `issues` arrive most urgent first; that order is the table's own until a header is clicked.
  */
-export default function BillingIssuesTable({ issues, resetKey, emptyText, canAcknowledge = false }: { issues: Issue[]; resetKey: string; emptyText: string; canAcknowledge?: boolean }) {
+export default function BillingIssuesTable({
+  issues,
+  resetKey,
+  emptyText,
+  canAcknowledge = false,
+  canSponsor = false,
+}: {
+  issues: Issue[];
+  resetKey: string;
+  emptyText: string;
+  canAcknowledge?: boolean;
+  /** The person may record sponsored access (`members.sponsorship.write`): membership rows offer "Cover with a sponsored period…". */
+  canSponsor?: boolean;
+}) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (key: string) =>
     setOpen((prev) => {
@@ -195,7 +212,7 @@ export default function BillingIssuesTable({ issues, resetKey, emptyText, canAck
                       <tr id={detailId} data-kbd-skip className="bg-slate-50 dark:bg-slate-800/50">
                         <td />
                         <td colSpan={COLUMN_COUNT - 1} className="px-4 py-3">
-                          <IssueDetail issue={issue} canAcknowledge={canAcknowledge} />
+                          <IssueDetail issue={issue} canAcknowledge={canAcknowledge} canSponsor={canSponsor} />
                         </td>
                       </tr>
                     )}

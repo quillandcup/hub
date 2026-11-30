@@ -51,6 +51,26 @@ describe("MemberTransactions", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("shows the Sponsored access section to who may read it, and offers to cover a row in the grouped view to who may write", async () => {
+    const row = { key: "k", expectedDate: "2026-03-09", expectedAmountCents: 4700, month: "2026-03", status: "unpaid_behind", reason: "reason one", needsAttention: true, cause: null, transactions: [], currency: "usd" };
+    const schedules = [{ purchaseType: "membership", label: "Membership", memberId: "mbr_AAAAAAAAAAA1", start: null, end: null, notes: [], rows: [row] }];
+    const sponsored = [{ id: "spon_AAAAAAAAAAA1", memberId: "mbr_AAAAAAAAAAA1", covers: "membership", startsOn: "2026-03-01", endsOn: null, kajabiPurchaseId: null, eventId: null, sponsor: "quill_and_cup", giverMemberId: null, inExchangeFor: null, note: null, createdBy: null, createdAt: "2026-03-01T00:00:00Z", giverName: null, purchaseLabel: null }];
+    load.mockResolvedValue({ rows: [], customerCount: 1, schedules, sponsored, sponsorablePurchases: [], canEditSponsored: true, memberName: "Ada E.", today: "2026-05-20" });
+    render(<MemberTransactions memberId="mbr_AAAAAAAAAAA1" />);
+    expect(await screen.findByRole("heading", { name: "Sponsored access" })).toBeInTheDocument();
+    expect(screen.getByText("Membership, from 2026-03-01, open-ended")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add sponsored access" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Group by product" }));
+    expect(screen.getByRole("button", { name: "Cover with a sponsored period…" })).toBeInTheDocument();
+  });
+
+  it("has no Sponsored access section for who may not read it", async () => {
+    load.mockResolvedValue({ rows: [], customerCount: 1 });
+    render(<MemberTransactions memberId="mbr_AAAAAAAAAAA1" />);
+    await screen.findByText(/No transactions imported/);
+    expect(screen.queryByRole("heading", { name: "Sponsored access" })).not.toBeInTheDocument();
+  });
+
   it("shows the reason when the load is refused or fails", async () => {
     load.mockResolvedValueOnce({ error: "Not authorized" });
     const { unmount } = render(<MemberTransactions memberId="m1" />);
