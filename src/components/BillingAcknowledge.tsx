@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Kbd from "@/components/Kbd";
 import Modal from "@/components/Modal";
-import { acknowledgeBillingRow, revokeBillingAcknowledgement } from "@/app/(admin)/admin/hygiene/billing-reconciliation/actions";
+import { acknowledgeBillingRow, revokeBillingAcknowledgement } from "@/app/(admin)/admin/hygiene/reconciliation/actions";
 import { ACK_NOTE_MAX, ACK_REASONS, ACK_REASON_HINTS, ACK_REASON_LABELS, changedSinceText, type AckReason, type AckView } from "@/lib/billing-acknowledgements";
 
 const FIELD = "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";

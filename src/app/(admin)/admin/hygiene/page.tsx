@@ -15,7 +15,8 @@ import { computeUnmatchedZoomNames } from "@/lib/unmatched-zoom-names";
 import { buildAliasMap } from "@/lib/email-aliases";
 import { groupByCanonical } from "@/lib/external-conflicts";
 import { findMembersWithDisposableEmail } from "@/lib/disposable-email-members";
-import ReconciliationClient from "@/app/(admin)/admin/reconciliation/ReconciliationClient";
+import { Suspense } from "react";
+import { BillingIssuesCard, ReconciliationCardPlaceholder, SubscriptionMismatchCard } from "./ReconciliationCards";
 import { requirePermission } from "@/lib/admin-auth";
 import { formatDateInZone } from "@/lib/formatters";
 import { getViewerTimeZone } from "@/lib/timezone";
@@ -28,7 +29,7 @@ export const dynamic = "force-dynamic";
 
 export default async function DataHygienePage() {
   const timeZone = await getViewerTimeZone();
-  await requirePermission("data.hygiene.manage");
+  const viewer = await requirePermission("data.hygiene.manage");
   const supabase = await createClient();
 
   // Fetch data quality metrics
@@ -465,12 +466,24 @@ export default async function DataHygienePage() {
           )}
         </div>
 
-        {/* Subscription Reconciliation: the per-member view — see exactly which
-            member has which mismatch across Kajabi/Stripe/Slack and act on it
-            directly. */}
-        <section id="reconciliation" className="mb-10 scroll-mt-6">
-          <div className="bg-white dark:bg-slate-900 rounded-lg shadow border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <ReconciliationClient />
+        {/* Billing & Subscriptions: where Stripe, Kajabi and the Hub disagree. The detail is the tabbed
+            Reconciliation page; each card loads its own figure, so the heavy reads stream in after the page. */}
+        <section id="billing-subscriptions" className="mb-10 scroll-mt-6">
+          <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-1">
+            Billing &amp; Subscriptions
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+            Do payments, hiatuses and Kajabi access line up with Stripe?
+          </p>
+          <div className="@container">
+            <div className="grid grid-cols-1 @cards:grid-cols-2 gap-6">
+              <Suspense fallback={<ReconciliationCardPlaceholder which="billing" />}>
+                <BillingIssuesCard viewer={viewer} />
+              </Suspense>
+              <Suspense fallback={<ReconciliationCardPlaceholder which="subscriptions" />}>
+                <SubscriptionMismatchCard viewer={viewer} />
+              </Suspense>
+            </div>
           </div>
         </section>
 
@@ -625,8 +638,8 @@ export default async function DataHygienePage() {
           <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
             Is a person who exists in Slack or Zoom correctly linked to a member record?{" "}
             Looking for subscription-status mismatches instead? See{" "}
-            <a href="#reconciliation" className="text-plum-600 dark:text-plum-400 hover:underline">
-              Subscription Reconciliation
+            <a href="#billing-subscriptions" className="text-plum-600 dark:text-plum-400 hover:underline">
+              Billing &amp; Subscriptions
             </a>{" "}
             above.
           </p>
@@ -884,18 +897,6 @@ export default async function DataHygienePage() {
                   {missingStripeCount} missing Stripe ID →
                 </p>
               )}
-            </Link>
-
-            {/* Billing Reconciliation */}
-            <Link
-              href="/admin/hygiene/billing-reconciliation"
-              className="block p-6 bg-white dark:bg-slate-900 rounded-lg shadow hover:shadow-lg transition-shadow border border-slate-200 dark:border-slate-800"
-            >
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-medium text-slate-600 dark:text-slate-400">Hiatus & Billing Reconciliation</h3>
-                <span className="text-2xl">🧾</span>
-              </div>
-              <p className="text-sm text-slate-600 dark:text-slate-400">Charged during a hiatus, not billed after one, Hub and Stripe disagreeing →</p>
             </Link>
 
             {/* Name Aliases */}

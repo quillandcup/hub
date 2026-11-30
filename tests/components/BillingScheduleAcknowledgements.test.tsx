@@ -6,7 +6,7 @@ import "@testing-library/jest-dom/vitest";
 
 const actions = vi.hoisted(() => ({ acknowledge: vi.fn(async () => ({ ok: true })), revoke: vi.fn(async () => ({ ok: true })) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("@/app/(admin)/admin/hygiene/billing-reconciliation/actions", () => ({ acknowledgeBillingRow: actions.acknowledge, revokeBillingAcknowledgement: actions.revoke }));
+vi.mock("@/app/(admin)/admin/hygiene/reconciliation/actions", () => ({ acknowledgeBillingRow: actions.acknowledge, revokeBillingAcknowledgement: actions.revoke }));
 
 import BillingSchedule from "@/components/BillingSchedule";
 import type { AckView } from "@/lib/billing-acknowledgements";

@@ -12,7 +12,7 @@ import ImportPhotosClient from "@/app/(admin)/admin/events/[slug]/import-photos/
 import MemberOverridesClient from "@/app/(admin)/admin/member-overrides/MemberOverridesClient";
 import ProgramsClient from "@/app/(admin)/admin/programs/ProgramsClient";
 import ProgramDetailClient from "@/app/(admin)/admin/programs/[id]/ProgramDetailClient";
-import ReconciliationClient from "@/app/(admin)/admin/reconciliation/ReconciliationClient";
+import ReconciliationClient from "@/app/(admin)/admin/hygiene/reconciliation/ReconciliationClient";
 
 type Route = { ok?: boolean; body: unknown };
 

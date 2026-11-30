@@ -306,7 +306,7 @@ export default function ReconciliationClient() {
 
   // A member actively paying in Stripe (stripe_state: "paying") whose Kajabi-derived
   // status isn't active and who has no override yet — same discrepancy shape as
-  // Abby VanLuvanee's ad-hoc Kajabi Payments subscription (docs/TODO.md "Ad-hoc
+  // a member on an ad-hoc Kajabi Payments subscription (docs/TODO.md "Ad-hoc
   // Kajabi Payments subscriptions aren't reconciled at all"). Suggests
   // 'direct_stripe' instead of making staff type it out each time.
   const suggestedOverride = (m: MemberReconciliation) =>

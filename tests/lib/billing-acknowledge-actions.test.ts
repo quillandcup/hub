@@ -30,7 +30,7 @@ vi.mock("@/lib/data/server", () => ({
   getServiceRepos: () => createInMemoryRepos(service),
 }));
 
-const { acknowledgeBillingRow, revokeBillingAcknowledgement } = await import("@/app/(admin)/admin/hygiene/billing-reconciliation/actions");
+const { acknowledgeBillingRow, revokeBillingAcknowledgement } = await import("@/app/(admin)/admin/hygiene/reconciliation/actions");
 
 const row = (extra: Partial<ScheduleRow> = {}): ScheduleRow => ({
   key: KEY,

@@ -9,14 +9,21 @@ import { ambiguousZoomName, zoomAttendee } from "@/tests/helpers/zoom-fixtures";
 
 vi.mock("next/navigation", () => import("@/tests/helpers/server-page").then((m) => m.nextNavigationModule));
 vi.mock("@/lib/supabase/server", () => import("@/tests/helpers/server-page").then((m) => m.supabaseServerModule));
-vi.mock("@/lib/admin-auth", () => ({ requirePermission: vi.fn(async () => undefined) }));
+const ADMIN = { id: "admin", email: "a@example.test", role: "admin", roles: ["admin"] };
+vi.mock("@/lib/admin-auth", () => ({ requirePermission: vi.fn(async () => ADMIN) }));
 vi.mock("@/lib/timezone", () => ({ getViewerTimeZone: vi.fn(async () => "UTC") }));
 let repos = createInMemoryRepos();
 vi.mock("@/lib/data/repos", async () => ({
   ...(await vi.importActual<typeof import("@/lib/data/repos")>("@/lib/data/repos")),
   createRepos: () => repos,
 }));
-vi.mock("@/app/(admin)/admin/reconciliation/ReconciliationClient", () => ({ default: () => null }));
+// The two reconciliation cards load their figures themselves (tests/components/pages/admin-hygiene-reconciliation-cards.test.tsx).
+const cards = vi.hoisted(() => ({ viewers: [] as unknown[] }));
+vi.mock("@/app/(admin)/admin/hygiene/ReconciliationCards", () => ({
+  BillingIssuesCard: ({ viewer }: { viewer: unknown }) => (cards.viewers.push(viewer), <p>Billing card</p>),
+  SubscriptionMismatchCard: () => <p>Subscriptions card</p>,
+  ReconciliationCardPlaceholder: () => null,
+}));
 vi.mock("@/components/RecordHistoryButton", () => ({ default: () => null }));
 vi.mock("@/app/(admin)/admin/hygiene/ProcessOrphanedButton", () => ({
   default: ({ dateRange }: { dateRange: unknown }) => <p data-testid="orphaned-range">{JSON.stringify(dateRange)}</p>,
@@ -125,6 +132,18 @@ describe("data health page", () => {
     };
     await renderServerPage(DataHygienePage, {});
     expect(screen.getByText("Ambiguous Names").closest("a")).toHaveTextContent(/0\s*Zoom names matching multiple members/);
+  });
+
+  it("links to the Reconciliation page through two cards instead of embedding the table", async () => {
+    repos = createInMemoryRepos();
+    cards.viewers.length = 0;
+    await renderServerPage(DataHygienePage, {});
+    const section = screen.getByRole("heading", { name: "Billing & Subscriptions" }).closest("section")!;
+    expect(section).toHaveTextContent("Billing card");
+    expect(section).toHaveTextContent("Subscriptions card");
+    expect(cards.viewers).toEqual([ADMIN]); // the card decides what to show from the viewer the guard returned
+    expect(screen.queryByText("Hiatus & Billing Reconciliation")).not.toBeInTheDocument(); // the old sentence-only card is gone
+    expect(screen.getByRole("link", { name: "Billing & Subscriptions" })).toHaveAttribute("href", "#billing-subscriptions");
   });
 
   it("shows no Pop-Up Prickle warning when every one has attendance", async () => {

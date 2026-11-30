@@ -30,7 +30,7 @@ interface MemberOverrideFormProps {
 // member detail page) — it's common enough to deserve first-class tracking
 // rather than living in this generic exceptions bucket.
 // Used both by /admin/member-overrides (after its own email lookup resolves
-// a memberId) and /admin/reconciliation (which already knows the member).
+// a memberId) and the Subscriptions tab of /admin/hygiene/reconciliation (which already knows the member).
 // POSTs/PATCHes the same /api/member-overrides endpoints either way.
 export default function MemberOverrideForm({
   memberId,

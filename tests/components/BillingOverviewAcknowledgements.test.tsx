@@ -6,12 +6,12 @@ import "@testing-library/jest-dom/vitest";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/admin/hygiene/billing-reconciliation",
+  usePathname: () => "/admin/hygiene/reconciliation",
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock("@/app/(admin)/admin/hygiene/billing-reconciliation/actions", () => ({ acknowledgeBillingRow: vi.fn(), revokeBillingAcknowledgement: vi.fn() }));
+vi.mock("@/app/(admin)/admin/hygiene/reconciliation/actions", () => ({ acknowledgeBillingRow: vi.fn(), revokeBillingAcknowledgement: vi.fn() }));
 
-import BillingOverview from "@/app/(admin)/admin/hygiene/billing-reconciliation/BillingOverview";
+import BillingOverview from "@/app/(admin)/admin/hygiene/reconciliation/BillingOverview";
 import type { AckRecord } from "@/lib/billing-acknowledgements";
 import type { BillingOverview as Overview } from "@/lib/billing-reconciliation-loader";
 import type { PurchaseSchedule, ScheduleRow } from "@/lib/billing-reconciliation";
@@ -89,7 +89,7 @@ describe("BillingOverview with acknowledgements", () => {
     expect(screen.getByTestId("acknowledged-totals")).toHaveTextContent("1 acknowledged, $697.00, left out of the count above.");
     expect(chip(/^All \(1\)$/)).toBeInTheDocument();
     expect(chip(/Event, program and course purchases \(0\)/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Show acknowledged" })).toHaveAttribute("href", "/admin/hygiene/billing-reconciliation?ack=1");
+    expect(screen.getByRole("link", { name: "Show acknowledged" })).toHaveAttribute("href", "/admin/hygiene/reconciliation?ack=1");
   });
 
   it("has no acknowledged line when nothing is acknowledged", () => {
@@ -106,12 +106,12 @@ describe("BillingOverview with acknowledgements", () => {
     expect(within(settled).getByText("Acknowledged: Complimentary")).toBeInTheDocument();
     expect(screen.getByTestId("issue-totals")).toHaveTextContent("1 issue for 1 member, $47.00 at stake");
     expect(screen.getByTestId("acknowledged-totals")).toHaveTextContent("1 acknowledged, $697.00");
-    expect(screen.getByRole("link", { name: "Hide acknowledged" })).toHaveAttribute("href", "/admin/hygiene/billing-reconciliation");
+    expect(screen.getByRole("link", { name: "Hide acknowledged" })).toHaveAttribute("href", "/admin/hygiene/reconciliation");
   });
 
   it("keeps the choice in the links of the filters while acknowledged rows are shown", () => {
     render(<BillingOverview overview={overview(schedules())} acknowledgements={acks()} staff={staff} ack="1" hub="active" />);
-    expect(chip(/^Collect money/)).toHaveAttribute("href", "/admin/hygiene/billing-reconciliation?filter=collect&hub=active&ack=1");
+    expect(chip(/^Collect money/)).toHaveAttribute("href", "/admin/hygiene/reconciliation?filter=collect&hub=active&ack=1");
   });
 
   it("brings a row back, saying it changed, when the status or the amount is no longer what staff saw", async () => {

@@ -7,11 +7,11 @@ import "@testing-library/jest-dom/vitest";
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/admin/hygiene/billing-reconciliation",
+  usePathname: () => "/admin/hygiene/reconciliation",
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import BillingOverview from "@/app/(admin)/admin/hygiene/billing-reconciliation/BillingOverview";
+import BillingOverview from "@/app/(admin)/admin/hygiene/reconciliation/BillingOverview";
 import type { BillingOverview as Overview } from "@/lib/billing-reconciliation-loader";
 import type { PurchaseSchedule, ScheduleRow, ScheduleTransaction } from "@/lib/billing-reconciliation";
 
@@ -192,7 +192,7 @@ describe("BillingOverview filters", () => {
       "Unexpected payments (1)",
     ]);
     expect(chip("All (8)")).toHaveAttribute("aria-current", "page");
-    expect(chip("Collect money (3)")).toHaveAttribute("href", "/admin/hygiene/billing-reconciliation?filter=collect");
+    expect(chip("Collect money (3)")).toHaveAttribute("href", "/admin/hygiene/reconciliation?filter=collect");
     expect(screen.getByRole("combobox", { name: "Hub status" })).toHaveValue("all");
     expect(within(screen.getByRole("combobox", { name: "Hub status" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["Any Hub status (8)", "Active (6)", "On hiatus (2)", "Cancelled (0)"]);
   });
@@ -209,10 +209,10 @@ describe("BillingOverview filters", () => {
     const user = userEvent.setup();
     render(<BillingOverview overview={overview(schedules())} filter="collect" hub="active" />);
     expect(screen.getByRole("combobox", { name: "Hub status" })).toHaveValue("active");
-    expect(chip("All (6)")).toHaveAttribute("href", "/admin/hygiene/billing-reconciliation?hub=active");
-    expect(chip("Hiatus and program billing (0)")).toHaveAttribute("href", "/admin/hygiene/billing-reconciliation?filter=hiatus&hub=active");
+    expect(chip("All (6)")).toHaveAttribute("href", "/admin/hygiene/reconciliation?hub=active");
+    expect(chip("Hiatus and program billing (0)")).toHaveAttribute("href", "/admin/hygiene/reconciliation?filter=hiatus&hub=active");
     await user.selectOptions(screen.getByRole("combobox", { name: "Hub status" }), "hiatus");
-    expect(nav.push).toHaveBeenCalledWith("/admin/hygiene/billing-reconciliation?filter=collect&hub=hiatus");
+    expect(nav.push).toHaveBeenCalledWith("/admin/hygiene/reconciliation?filter=collect&hub=hiatus");
     cleanup();
     render(<BillingOverview overview={overview(schedules())} hub="hiatus" />);
     expect(memberLinks()).toEqual(["Cy Example", "Cy Example"]);
@@ -238,7 +238,7 @@ describe("BillingOverview filters", () => {
     cleanup();
     render(<BillingOverview overview={overview(schedules())} filter="behind" />);
     expect(screen.getByText(/Narrowed to/)).toHaveTextContent("Narrowed to “Behind: nothing paid since an unpaid invoice”");
-    expect(screen.getByRole("link", { name: "Show all" })).toHaveAttribute("href", "/admin/hygiene/billing-reconciliation");
+    expect(screen.getByRole("link", { name: "Show all" })).toHaveAttribute("href", "/admin/hygiene/reconciliation");
     expect(screen.getByRole("navigation", { name: "Filter" }).querySelector("[aria-current]")).toBeNull();
   });
 

@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 const load = vi.hoisted(() => vi.fn());
 const markRow = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
 vi.mock("@/app/(admin)/admin/members/[id]/transactions-actions", () => ({ loadMemberTransactions: load }));
-vi.mock("@/app/(admin)/admin/hygiene/billing-reconciliation/actions", () => ({ acknowledgeBillingRow: markRow, revokeBillingAcknowledgement: vi.fn() }));
+vi.mock("@/app/(admin)/admin/hygiene/reconciliation/actions", () => ({ acknowledgeBillingRow: markRow, revokeBillingAcknowledgement: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
 
 import MemberTransactions from "@/app/(admin)/admin/members/[id]/MemberTransactions";
