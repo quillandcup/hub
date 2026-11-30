@@ -224,6 +224,22 @@ describe("Kajabi tickets on an event", () => {
     expect(adds).toEqual([{ url: `/api/admin/events/${EVENT}/attendees`, method: "POST", body: { memberId: "mbr_AAAAAAAAAAA1" } }]);
   });
 
+  it("lists a Stripe product buyer with no member by the Stripe customer's email, with the money, and says how to match them", async () => {
+    matches = {
+      ...MATCHES,
+      unmatched: [
+        ...MATCHES.unmatched,
+        { email: "dee@example.com", offer_names: ["Retreat Payment Plan"], purchase_date: "2097-01-14T12:00:00Z", source: "stripe", stripe: { charged_cents: 15400, refunded_cents: 0, owed_cents: 30800 } },
+      ],
+    };
+    render(<EventKajabiTickets eventId={EVENT} onAttendeesChanged={vi.fn()} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Find Kajabi matches" }));
+    expect(await screen.findByText("dee@example.com")).toBeInTheDocument();
+    expect(screen.getByText("Retreat Payment Plan · in Stripe, no member has this Stripe customer · $154 paid · $308 still owed · 2097-01-14")).toBeInTheDocument();
+    expect(screen.getByText("Summer Retreat · 2097-01-12")).toBeInTheDocument();
+    expect(screen.getByText(/For a Stripe buyer, the email is the one on the Stripe customer, which is linked to no member\./)).toBeInTheDocument();
+  });
+
   it("can add a deactivated purchase once it is ticked, and counts failures", async () => {
     render(<EventKajabiTickets eventId={EVENT} onAttendeesChanged={vi.fn()} />);
     await userEvent.click(await screen.findByRole("button", { name: "Find Kajabi matches" }));

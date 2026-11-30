@@ -164,8 +164,11 @@ const attributeOf = (data: unknown, key: string): unknown => ((data as { attribu
  * subscriptions that carry those offers' ids (whoever the Stripe customer is: the buyer's Kajabi email is not always
  * the Stripe customer's). The invoices of a payment plan's subscription come from its customer.
  */
-export async function loadPurchaseSchedules(repos: Repos, scope: PurchaseScope): Promise<{ schedules: PurchaseSchedule[]; purchases: number }> {
-  const [coverage, offerRows, events, links, tickets, marks, overrideRows] = await Promise.all([
+export async function loadPurchaseSchedules(
+  repos: Repos,
+  scope: PurchaseScope
+): Promise<{ schedules: PurchaseSchedule[]; purchases: number; /** The Stripe products linked to an event: their invoices are the event's, never an "other" product's. */ eventProductIds: Set<string> }> {
+  const [coverage, offerRows, events, links, tickets, marks, overrideRows, productLinkRows] = await Promise.all([
     loadOfferCoverage(repos),
     repos.billing.kajabiOfferRows(),
     repos.events.listWithPhotoCounts(),
@@ -173,7 +176,11 @@ export async function loadPurchaseSchedules(repos: Repos, scope: PurchaseScope):
     repos.events.ticketRecords(),
     repos.events.notAttendingMarks(),
     repos.memberStatus.allStatusOverrides(),
+    repos.events.linkedStripeProducts(),
   ]);
+  const eventById = new Map(events.map((e) => [e.id, e]));
+  const productLinks = productLinkRows.filter((l) => eventById.has(l.event_id));
+  const eventProductIds = new Set(productLinks.map((l) => l.stripe_product_id));
   const membership = new Set<string>(MEMBERSHIP_PRODUCT_NAMES);
   const priceById = new Map(offerRows.map((o) => [o.kajabi_offer_id, priceTextOf(o.data)]));
   const eventOffers = new Set(links.map((l) => l.kajabi_offer_id));
@@ -182,9 +189,15 @@ export async function loadPurchaseSchedules(repos: Repos, scope: PurchaseScope):
     return { offerId: o.offerId, name: o.name, priceText: priceById.get(o.offerId) ?? null, kind };
   });
   const wantedOffers = offers.filter((o) => o.kind === "event" || o.kind === "program" || o.kind === "course").map((o) => o.offerId);
-  if (wantedOffers.length === 0) return { schedules: [], purchases: 0 };
+  if (wantedOffers.length === 0 && eventProductIds.size === 0) return { schedules: [], purchases: 0, eventProductIds };
 
-  const [purchaseRows, oneOffCharges] = await Promise.all([repos.billing.kajabiPurchaseRows({ offerIds: wantedOffers }), repos.billing.stripeChargesForKajabiOffers(wantedOffers)]);
+  const productIds = [...eventProductIds];
+  const [purchaseRows, oneOffCharges, productInvoiceRows, productRefs] = await Promise.all([
+    wantedOffers.length > 0 ? repos.billing.kajabiPurchaseRows({ offerIds: wantedOffers }) : [],
+    wantedOffers.length > 0 ? repos.billing.stripeChargesForKajabiOffers(wantedOffers) : [],
+    productIds.length > 0 ? repos.billing.stripeInvoicesForProducts(productIds) : [],
+    productIds.length > 0 ? repos.billing.stripeProductsByIds(productIds) : [],
+  ]);
   const { emailByCustomerId, memberByEmail } = await membersForPurchases(repos, purchaseRows);
   const inScope = new Set(scope.members.map((m) => m.id));
   const purchases = purchaseRows.flatMap((p) => {
@@ -212,40 +225,64 @@ export async function loadPurchaseSchedules(repos: Repos, scope: PurchaseScope):
     const offerId = kajabiOfferIdOf(s.data);
     return offerId !== null && wantedOffers.includes(offerId);
   });
+  // Linked Stripe products: the invoices of the members' customers, their subscriptions, and those customers' charges (refunds).
+  const memberCustomers = new Set(scope.members.flatMap((m) => m.stripeCustomerIds));
+  const productInvoices = productInvoiceRows.filter((i) => memberCustomers.has(i.stripe_customer_id));
+  const productSubIds = new Set(productInvoices.map((i) => i.stripe_subscription_id).filter((id): id is string => !!id));
+  const productSubscriptions = scope.subscriptionRows.filter((s) => productSubIds.has(s.stripe_subscription_id));
   const planCustomers = [...new Set(planSubscriptions.map((s) => s.stripe_customer_id))];
-  const [planInvoices, planCharges] = planCustomers.length > 0 ? await Promise.all([repos.billing.stripeInvoices({ customerIds: planCustomers }), repos.billing.stripeCharges({ customerIds: planCustomers })]) : [[], []];
-  const charges = [...new Map([...oneOffCharges, ...planCharges].map((c) => [c.stripe_charge_id, c])).values()];
+  const chargeCustomers = [...new Set([...planCustomers, ...productInvoices.map((i) => i.stripe_customer_id)])];
+  const [planInvoices, customerCharges] = await Promise.all([
+    planCustomers.length > 0 ? repos.billing.stripeInvoices({ customerIds: planCustomers }) : [],
+    chargeCustomers.length > 0 ? repos.billing.stripeCharges({ customerIds: chargeCustomers }) : [],
+  ]);
+  const charges = [...new Map([...oneOffCharges, ...customerCharges].map((c) => [c.stripe_charge_id, c])).values()];
+  const invoices = [...new Map([...planInvoices, ...productInvoices].map((i) => [i.stripe_invoice_id, i])).values()];
+  const subscriptions = [...new Map([...planSubscriptions, ...productSubscriptions].map((s) => [s.stripe_subscription_id, s])).values()];
+  const productNames = new Map(productRefs.map((p) => [p.stripe_product_id, p.name]));
 
-  const eventById = new Map(events.map((e) => [e.id, e]));
   const day = (value: string | null) => (value ? value.slice(0, 10) : null);
   const schedules = buildPurchaseSchedules({
     today: scope.today,
     members: scope.members,
     purchases,
     offers,
-    events: events.map((e) => ({ id: e.id, slug: e.slug, title: e.title })),
+    events: events.map((e) => ({ id: e.id, slug: e.slug, title: e.title, startsAt: e.starts_at })),
     eventLinks: links.flatMap((l) => (eventById.has(l.event_id) ? [{ eventId: l.event_id, offerId: l.kajabi_offer_id, purchasedFrom: l.purchased_from, purchasedUntil: l.purchased_until }] : [])),
     attendees: tickets.map((t) => ({ eventId: t.event_id, memberId: t.member_id, source: t.ticket_source, giverId: t.ticket_giver_id, fromEventId: t.ticket_from_event_id })),
     notAttending: marks.map((m) => ({ eventId: m.event_id, memberId: m.member_id, reason: m.reason, note: m.note })),
     overrides: overrideRows.map((o): ReconOverride => ({ memberId: o.member_id ?? "", type: o.override_type, reason: o.reason, startsAt: day(o.starts_at), expiresAt: day(o.expires_at) })),
-    invoices: planInvoices.map(toReconInvoice),
+    invoices: invoices.map(toReconInvoice),
     charges: charges.map(toReconCharge),
-    subscriptions: planSubscriptions.map(toReconSubscription).filter((s): s is ReconSubscription => s !== null),
+    subscriptions: subscriptions.map(toReconSubscription).filter((s): s is ReconSubscription => s !== null),
     sponsored: scope.sponsored,
+    eventProducts: productLinks.map((l) => ({ eventId: l.event_id, productId: l.stripe_product_id, name: productNames.get(l.stripe_product_id) ?? null })),
   });
-  return { schedules, purchases: purchases.length };
+  return { schedules, purchases: purchases.length, eventProductIds };
 }
 
 /**
- * The other products' overdue invoices (`buildOtherProductSchedules`): the invoices that are neither the membership
- * nor shown by a Kajabi purchase's block, with the Stripe product names read for the ones that are overdue.
+ * The other products' overdue invoices (`buildOtherProductSchedules`): the invoices that are neither the membership,
+ * nor shown by a purchase's block, nor for a Stripe product linked to an event (those are the event's), with the
+ * Stripe product names read for the ones that are overdue.
  */
 export async function loadOtherProductSchedules(
   repos: Repos,
-  scope: { today: string; members: ReconMember[]; invoices: ReconInvoice[]; charges: ReconCharge[]; subscriptions: ReconSubscription[]; membershipProductIds: ReadonlySet<string>; shown: PurchaseSchedule[] }
+  scope: {
+    today: string;
+    members: ReconMember[];
+    invoices: ReconInvoice[];
+    charges: ReconCharge[];
+    subscriptions: ReconSubscription[];
+    membershipProductIds: ReadonlySet<string>;
+    shown: PurchaseSchedule[];
+    /** Stripe products linked to an event: the event's block shows their invoices. */
+    eventProductIds?: ReadonlySet<string>;
+  }
 ): Promise<PurchaseSchedule[]> {
   const claimed = new Set(scope.shown.flatMap((s) => s.rows.flatMap((r) => r.transactions.map((t) => t.invoiceId))));
-  const invoices = scope.invoices.filter((i) => !(i.stripeProductId && scope.membershipProductIds.has(i.stripeProductId)) && !claimed.has(i.stripeInvoiceId));
+  const excluded = (productId: string | null) => !!productId && (scope.membershipProductIds.has(productId) || (scope.eventProductIds?.has(productId) ?? false));
+  const invoices = scope.invoices.filter((i) => !excluded(i.stripeProductId) && !claimed.has(i.stripeInvoiceId));
   const overdue = invoices.filter((i) => isOverdue(i, scope.today));
   if (overdue.length === 0) return [];
   const productIds = [...new Set(overdue.map((i) => i.stripeProductId).filter((p): p is string => !!p))];
@@ -304,8 +341,8 @@ export async function loadMemberSchedules(
     lookbackMonths: null,
     membershipName: products.find((p) => invoices.some((i) => i.stripe_product_id === p.stripe_product_id))?.name,
   });
-  const { schedules: purchases } = await loadPurchaseSchedules(repos, { today, members: [reconMember], subscriptionRows, sponsored: sponsored.purchases });
-  const others = await loadOtherProductSchedules(repos, { today, members: [reconMember], invoices: reconInvoices, charges: reconCharges, subscriptions, membershipProductIds, shown: purchases });
+  const { schedules: purchases, eventProductIds } = await loadPurchaseSchedules(repos, { today, members: [reconMember], subscriptionRows, sponsored: sponsored.purchases });
+  const others = await loadOtherProductSchedules(repos, { today, members: [reconMember], invoices: reconInvoices, charges: reconCharges, subscriptions, membershipProductIds, shown: purchases, eventProductIds });
   return [...membership, ...purchases, ...others];
 }
 
@@ -361,7 +398,7 @@ export async function loadBillingOverview(repos: Repos): Promise<BillingOverview
   const purchaseResult = await loadPurchaseSchedules(repos, { today, members: reconMembers, subscriptionRows, sponsored: sponsored.purchases });
   schedules.push(...purchaseResult.schedules);
   // Other products (a payment plan made by hand in Stripe, a one-off invoice): only their overdue invoices.
-  schedules.push(...(await loadOtherProductSchedules(repos, { today, members: linkedMembers, invoices: reconInvoices, charges: reconCharges, subscriptions, membershipProductIds, shown: purchaseResult.schedules })));
+  schedules.push(...(await loadOtherProductSchedules(repos, { today, members: linkedMembers, invoices: reconInvoices, charges: reconCharges, subscriptions, membershipProductIds, shown: purchaseResult.schedules, eventProductIds: purchaseResult.eventProductIds })));
 
   const involved = new Set(schedules.map((s) => s.memberId));
   return {

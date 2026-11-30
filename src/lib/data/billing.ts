@@ -135,8 +135,8 @@ export interface BillingRepository {
   lastKajabiPurchaseImportAt(): Promise<string | null>;
 
   // --- Stripe ---
-  /** Every customer: id, email, name. `emails` narrows to those with one of these emails (chunked). */
-  stripeCustomers(filter?: { emails?: string[] }): Promise<StripeCustomerRef[]>;
+  /** Every customer: id, email, name. `emails` narrows to those with one of these emails, `ids` to these Stripe customer ids (both chunked; both given: either). */
+  stripeCustomers(filter?: { emails?: string[]; ids?: string[] }): Promise<StripeCustomerRef[]>;
   /** Every customer with its raw record. */
   stripeCustomersWithData(): Promise<StripeCustomerWithData[]>;
   /** The products with one of these names. */
@@ -390,15 +390,19 @@ export class SupabaseBillingRepository implements BillingRepository {
     return this.newest("kajabi_purchases");
   }
 
-  async stripeCustomers({ emails }: { emails?: string[] } = {}) {
-    const read = (part?: string[]) =>
+  async stripeCustomers({ emails, ids }: { emails?: string[]; ids?: string[] } = {}) {
+    const read = (column?: "email" | "stripe_customer_id", part?: string[]) =>
       fetchAllRows<StripeCustomerRef>((from, to) => {
         let query = this.stripeCustomerTable.select("stripe_customer_id, email, name, created_at_stripe");
-        if (part) query = query.in("email", part);
+        if (column && part) query = query.in(column, part);
         return query.order("stripe_customer_id").range(from, to);
       });
-    if (!emails) return read();
-    return sortByKey(await inChunks(emails, read), (r) => r.stripe_customer_id);
+    if (!emails && !ids) return read();
+    const [byEmail, byId] = await Promise.all([
+      emails ? inChunks(emails, (part) => read("email", part)) : [],
+      ids ? inChunks(ids, (part) => read("stripe_customer_id", part)) : [],
+    ]);
+    return sortByKey([...new Map([...byEmail, ...byId].map((r) => [r.stripe_customer_id, r])).values()], (r) => r.stripe_customer_id);
   }
 
   async stripeCustomersWithData() {
@@ -901,10 +905,11 @@ export class InMemoryBillingRepository implements BillingRepository {
     return this.newest(this.purchaseRows().map((r) => r.imported_at));
   }
 
-  async stripeCustomers({ emails }: { emails?: string[] } = {}) {
-    const wanted = emails && new Set(emails);
+  async stripeCustomers({ emails, ids }: { emails?: string[]; ids?: string[] } = {}) {
+    const wantedEmails = emails && new Set(emails);
+    const wantedIds = ids && new Set(ids);
     return sortByKey(this.stripeCustomerRows(), (r) => r.stripe_customer_id)
-      .filter((c) => !wanted || (c.email !== null && wanted.has(c.email)))
+      .filter((c) => (!wantedEmails && !wantedIds) || (c.email !== null && !!wantedEmails?.has(c.email)) || !!wantedIds?.has(c.stripe_customer_id))
       .map(({ stripe_customer_id, email, name, created_at_stripe }) => ({ stripe_customer_id, email, name, created_at_stripe }));
   }
 

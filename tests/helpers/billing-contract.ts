@@ -230,6 +230,10 @@ export function defineBillingContract(name: string, setup: () => BillingContract
       ].sort((x, y) => (x.stripe_customer_id < y.stripe_customer_id ? -1 : 1)));
       expect(await ctx.repo().stripeCustomers({ emails: [a.email!, "nobody@example.test"] })).toEqual([{ stripe_customer_id: a.stripe_customer_id, email: a.email, name: "Ada Example", created_at_stripe: "2024-01-01T00:00:00+00:00" }]);
       expect(await ctx.repo().stripeCustomers({ emails: [] })).toEqual([]);
+      // By Stripe customer id, a customer without an email included; with both filters, either one matches, each customer once.
+      expect(await ctx.repo().stripeCustomers({ ids: [b.stripe_customer_id, ctx.unique("cus-none")] })).toEqual([{ stripe_customer_id: b.stripe_customer_id, email: null, name: null, created_at_stripe: null }]);
+      expect((await ctx.repo().stripeCustomers({ ids: [a.stripe_customer_id, b.stripe_customer_id], emails: [a.email!] })).map((r) => r.stripe_customer_id)).toEqual([...ids].sort());
+      expect(await ctx.repo().stripeCustomers({ ids: [] })).toEqual([]);
       const withData = mine(await ctx.repo().stripeCustomersWithData(), (r) => r.stripe_customer_id, ids);
       expect(withData.find((r) => r.stripe_customer_id === a.stripe_customer_id)).toEqual({ stripe_customer_id: a.stripe_customer_id, email: a.email, data: { name: "Ada Example" } });
     });

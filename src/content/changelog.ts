@@ -62,6 +62,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "billing-reconciliation-event-stripe-products",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "improved",
+    title: "Billing reconciliation counts retreat payments made through a Stripe product linked to the event",
+    summary: "When a retreat's balance or payment plan is a Stripe product linked to the event, billing reconciliation now counts those payments for the retreat and flags its late invoices there.",
+    body: [
+      "A retreat is often paid as a Kajabi deposit plus a balance or payment plan set up by hand in Stripe. Once that Stripe product is linked to the event (Stripe products, on the event's tickets panel), billing reconciliation reads it as part of the retreat.",
+      "- **Paid only in Stripe is paid.** An attendee who paid through the linked product no longer shows as Missing payment.",
+      "- **Together under the retreat.** On a member's Transactions tab, under \"Group by product\", the deposit and the plan sit side by side, both headed by the retreat's name.",
+      "- **Late invoices are flagged there.** Invoices on the plan that are past due show as one \"Invoice overdue\" row in the retreat's section, with what is owed, how long the oldest has waited, and, when Stripe only emails these invoices, a note that nothing is collected until the member pays. They no longer appear a second time as an unrelated Stripe product, and you can use Mark as… on them.",
+      "- **A product linked to two retreats.** Each member's invoices count for the retreat they attend (the earlier one if both), else for the earlier retreat, so the money is counted once.",
+      "- **Find Kajabi matches.** An invoice on a linked product whose Stripe customer is no member's is now listed with the buyers who have no member, by the email Stripe has, with what they paid and still owe, so you can find who it is.",
+    ].join("\n\n"),
+  },
+  {
     slug: "sponsored-access",
     date: "2026-11-30",
     audience: "staff",

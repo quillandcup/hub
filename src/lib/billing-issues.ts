@@ -16,7 +16,7 @@ import { formatCents, stripeChargeUrl, stripeInvoiceUrl } from "@/lib/member-tra
 type RowKind = Pick<ScheduleRow, "status" | "cause">;
 
 export const ISSUE_GROUPS = [
-  { id: "collect", label: "Collect money", hint: "Unpaid invoices (behind, or paying again with earlier months unpaid), billing days with no invoice, and overdue invoices for other Stripe products" },
+  { id: "collect", label: "Collect money", hint: "Unpaid invoices (behind, or paying again with earlier months unpaid), billing days with no invoice, and overdue invoices for event balances sold in Stripe and other Stripe products" },
   { id: "hiatus", label: "Hiatus and program billing", hint: "Charged during a hiatus, a pause or a program, not billed after one ended, and billing gaps that do not match the Hub's hiatus" },
   { id: "disagree", label: "Hub and Stripe disagree", hint: "The Hub's status (hiatus, cancelled, active) does not match the Stripe subscription" },
   { id: "purchases", label: "Event, program and course purchases", hint: "Bought with no Stripe payment, paid with no explanation, or granted with no override on record" },
@@ -60,7 +60,7 @@ export const LEGACY_FILTERS = [
   { id: "behind", label: "Behind: nothing paid since an unpaid invoice", match: (r: RowKind) => r.status === "unpaid_behind" },
   { id: "paying_again", label: "Paying again, earlier months unpaid", match: (r: RowKind) => r.status === "unpaid_earlier" },
   { id: "payment", label: "Any unpaid invoice", match: (r: RowKind) => r.status === "unpaid_behind" || r.status === "unpaid_earlier" || r.status === "invoice_overdue" },
-  { id: "overdue_other", label: "Overdue invoices for other Stripe products", match: (r: RowKind) => r.status === "invoice_overdue" },
+  { id: "overdue_other", label: "Overdue invoices for other Stripe products", match: (r: RowKind) => r.status === "invoice_overdue" && r.cause !== "event" },
   { id: "missed", label: "Missed", match: (r: RowKind) => r.status === "missed" },
   { id: "missing_payment", label: "Bought, no Stripe payment", match: (r: RowKind) => r.status === "missing_payment" },
   { id: "unexplained_payment", label: "Paid, not explained", match: (r: RowKind) => r.status === "unexplained_payment" },

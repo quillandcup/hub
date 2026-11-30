@@ -178,6 +178,12 @@ describe("groups", () => {
     expect(parseIssueFilter("payment").legacy?.match({ status: "invoice_overdue", cause: null })).toBe(true);
   });
 
+  it("puts an event's overdue Stripe product invoices under Collect money and any unpaid invoice, not under other products", () => {
+    expect(issueGroupOf("event", { status: "invoice_overdue", cause: "event" })).toBe("collect");
+    expect(parseIssueFilter("overdue_other").legacy?.match({ status: "invoice_overdue", cause: "event" })).toBe(false);
+    expect(parseIssueFilter("payment").legacy?.match({ status: "invoice_overdue", cause: "event" })).toBe(true);
+  });
+
   it("keeps the old filter ids, and a group id wins over an old one of the same name", () => {
     expect(LEGACY_FILTERS.map((f) => f.id)).toEqual(expect.arrayContaining(["behind", "paying_again", "payment", "missed", "charged_hiatus", "missed_after_hiatus", "unrecorded_gap", "hiatus_mismatch", "billing_day", "program", "missing_payment", "unexplained_payment", "granted"]));
     expect(parseIssueFilter("collect")).toEqual({ group: "collect", legacy: null });
