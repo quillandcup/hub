@@ -615,6 +615,11 @@ Production (2026-11-10): lesson thumbnails are all copied into the media library
 
 ## Infrastructure & Deployment
 
+### Stop the help pages from tracing the whole project into the server output
+Every production build warns "Dynamic filesystem access causes tracing of the whole project" at `listHelpArticles` in `src/lib/help.ts` (`existsSync`/`readdirSync` on a directory passed as a parameter), reached from `src/app/(member)/help/[slug]/page.tsx` and `src/app/(member)/help/images/[scene]/[file]/route.ts`. Turbopack then copies every source file, the `public` folder included, into those functions, which makes the deploy upload bigger than it needs to be (20 to 30 MB per deploy on 2026-11-30) and can hit Vercel's function size limit.
+- Why deferred: the warning predates the 2026-11-30 deploy failures (it is in the last good deploy too), so it was not their cause, and the fix for those (archive upload with retry in `.github/workflows/deploy.yml`) stayed small.
+- Where to start: scope the path statically (`path.join(process.cwd(), "src", "content", "help")` inside the call) or mark the call `/*turbopackIgnore: true*/`, then compare the `.vercel/output/functions` sizes of a `vercel build` before and after.
+
 ### Refresh the aging architecture docs
 Two living docs in `docs/architecture/` have drifted from the code. `SEQUENCE_DIAGRAMS.md` (last edited 2026-08-26) lists `/api/analyze/*` and `/api/import/*` routes, some of which may have moved or been renamed since. `ERD.md` says it covers "87 migrations", which is almost certainly far behind now (check `ls supabase/migrations | wc -l`). Both are marked living, so a wrong line is a bug.
 - Why deferred: the docs reorganization PR only moved files and added status headers; checking every route and table is its own piece of work.
