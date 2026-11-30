@@ -76,6 +76,10 @@ export function defineBillingContract(name: string, setup: () => BillingContract
       expect(rows.map((r) => r.kajabi_contact_id)).toEqual([...ids].sort());
       expect(rows.find((r) => r.kajabi_contact_id === a.kajabi_contact_id)?.data).toEqual(a.data);
       expect(await ctx.repo().kajabiContactData(a.kajabi_contact_id)).toEqual(a.data);
+      expect(await ctx.repo().kajabiContactsByIds([b.kajabi_contact_id, ctx.unique("nobody"), a.kajabi_contact_id])).toEqual(
+        [a, b].sort((x, y) => (x.kajabi_contact_id < y.kajabi_contact_id ? -1 : 1)).map((c) => ({ kajabi_contact_id: c.kajabi_contact_id, email: c.email, name: c.name ?? null }))
+      );
+      expect(await ctx.repo().kajabiContactsByIds([])).toEqual([]);
       expect(await ctx.repo().kajabiContactData(ctx.unique("nobody"))).toBeNull();
     });
 

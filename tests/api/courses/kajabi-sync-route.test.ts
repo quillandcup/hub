@@ -22,6 +22,7 @@ vi.mock('@/lib/kajabi/client', async (importOriginal) => ({
     fetchAllCustomers: async () => [],
     fetchAllSubscriptions: async () => [],
     fetchAllOffers: async () => [],
+    fetchOfferHolders: async () => [],
     fetchAllCourses: async () => {
       if (state.coursesFail) throw new Error('courses endpoint down')
       return [{ id: COURSE, type: 'courses', attributes: {} }]

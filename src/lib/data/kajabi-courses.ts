@@ -19,6 +19,8 @@ export type KajabiLessonFile = Bronze["kajabi_lesson_files"]["Row"];
 export type NewKajabiLessonFile = Bronze["kajabi_lesson_files"]["Insert"];
 export type KajabiCourseOffer = Bronze["kajabi_course_offers"]["Row"];
 export type NewKajabiCourseOffer = Bronze["kajabi_course_offers"]["Insert"];
+export type KajabiOfferHolder = Bronze["kajabi_offer_holders"]["Row"];
+export type NewKajabiOfferHolder = Bronze["kajabi_offer_holders"]["Insert"];
 export type NewProductProgress = Bronze["kajabi_product_progress"]["Insert"];
 export type NewLessonProgress = Bronze["kajabi_lesson_progress"]["Insert"];
 export type NewLessonComment = Bronze["kajabi_lesson_comments"]["Insert"];
@@ -163,6 +165,14 @@ export interface KajabiCourseRepository {
   upsertOffers(rows: NewKajabiCourseOffer[]): Promise<void>;
   /** Soft-deletes a course's offers by offer id. */
   softDeleteOffers(courseKajabiId: string, offerKajabiIds: string[], at: string): Promise<void>;
+
+  // --- offer holders (who holds an offer in Kajabi, bought or granted) ---
+  /** Every stored holder of these offers, soft-deleted ones included (reads past 1000). */
+  offerHolders(offerKajabiIds: string[]): Promise<KajabiOfferHolder[]>;
+  /** Adds holders or restores and updates the ones with the same (offer, contact). `first_seen_at` is never overwritten. */
+  upsertOfferHolders(rows: NewKajabiOfferHolder[]): Promise<void>;
+  /** Marks holders of one offer as no longer holding it. */
+  softDeleteOfferHolders(offerKajabiId: string, contactKajabiIds: string[], at: string): Promise<void>;
 
   // --- Product Progress report ---
   /** Every stored row of a course's report, soft-deleted ones included, by email. */
@@ -415,6 +425,32 @@ export class SupabaseKajabiCourseRepository implements KajabiCourseRepository {
     for (const batch of chunk(offerKajabiIds, WRITE_CHUNK)) {
       const { error } = await this.bronze.from("kajabi_course_offers").update({ deleted_at: at }).eq("course_kajabi_id", courseKajabiId).in("offer_kajabi_id", batch);
       if (error) throw new Error(`kajabi_course_offers soft-delete failed: ${error.message}`);
+    }
+  }
+
+  async offerHolders(offerKajabiIds: string[]) {
+    const rows: KajabiOfferHolder[] = [];
+    for (const part of chunk([...new Set(offerKajabiIds)], ID_CHUNK)) {
+      rows.push(
+        ...(await fetchAllRows<KajabiOfferHolder>((a, b) =>
+          this.bronze.from("kajabi_offer_holders").select("*").in("offer_kajabi_id", part).order("offer_kajabi_id").order("contact_kajabi_id").range(a, b),
+        )),
+      );
+    }
+    return rows;
+  }
+
+  async upsertOfferHolders(rows: NewKajabiOfferHolder[]) {
+    for (const batch of chunk(rows, WRITE_CHUNK)) {
+      const { error } = await this.bronze.from("kajabi_offer_holders").upsert(batch, { onConflict: "offer_kajabi_id,contact_kajabi_id" });
+      if (error) throw new Error(`kajabi_offer_holders upsert failed: ${error.message}`);
+    }
+  }
+
+  async softDeleteOfferHolders(offerKajabiId: string, contactKajabiIds: string[], at: string) {
+    for (const batch of chunk(contactKajabiIds, ID_CHUNK)) {
+      const { error } = await this.bronze.from("kajabi_offer_holders").update({ deleted_at: at }).eq("offer_kajabi_id", offerKajabiId).in("contact_kajabi_id", batch);
+      if (error) throw new Error(`kajabi_offer_holders soft-delete failed: ${error.message}`);
     }
   }
 
@@ -805,6 +841,36 @@ export class InMemoryKajabiCourseRepository implements KajabiCourseRepository {
   async softDeleteOffers(courseKajabiId: string, offerKajabiIds: string[], at: string) {
     const ids = new Set(offerKajabiIds);
     for (const o of this.data.kajabiCourseOffers) if (o.course_kajabi_id === courseKajabiId && ids.has(o.offer_kajabi_id)) o.deleted_at = at;
+  }
+
+  async offerHolders(offerKajabiIds: string[]) {
+    const offers = new Set(offerKajabiIds);
+    return this.data.kajabiOfferHolders
+      .filter((h) => offers.has(h.offer_kajabi_id))
+      .map((h) => ({ ...h }))
+      .sort((a, b) => cmp(a.offer_kajabi_id, b.offer_kajabi_id) || cmp(a.contact_kajabi_id, b.contact_kajabi_id));
+  }
+
+  async upsertOfferHolders(rows: NewKajabiOfferHolder[]) {
+    const removed = new Set(this.data.removalTombstones.filter((t) => t.kind === "email").map((t) => t.key_hash));
+    const contactEmail = new Map(this.data.kajabiContacts.map((c) => [c.kajabi_contact_id, c.email] as const));
+    for (const row of rows) {
+      // The database trigger skips a contact whose address was removed (read from the contact, a holder has none); so does the twin.
+      const email = contactEmail.get(row.contact_kajabi_id);
+      if (email && removed.has(removalHash(email))) continue;
+      const existing = this.data.kajabiOfferHolders.find((x) => x.offer_kajabi_id === row.offer_kajabi_id && x.contact_kajabi_id === row.contact_kajabi_id);
+      const { first_seen_at: _keep, ...changes } = row;
+      if (existing) Object.assign(existing, changes);
+      else {
+        const now = new Date().toISOString();
+        this.data.kajabiOfferHolders.push({ deleted_at: null, fetched_at: now, first_seen_at: now, ...row });
+      }
+    }
+  }
+
+  async softDeleteOfferHolders(offerKajabiId: string, contactKajabiIds: string[], at: string) {
+    const wanted = new Set(contactKajabiIds);
+    for (const h of this.data.kajabiOfferHolders) if (h.offer_kajabi_id === offerKajabiId && wanted.has(h.contact_kajabi_id)) h.deleted_at = at;
   }
 
   async productProgress(courseKajabiId: string) {

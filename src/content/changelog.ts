@@ -62,6 +62,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "course-access-from-held-offers",
+    date: "2026-11-30",
+    audience: "engineering",
+    category: "improved",
+    title: "Course access also follows the offers a person holds in Kajabi",
+    summary: "Students whom staff granted a course offer in Kajabi, without a purchase, now get access in the Hub, because the Hub reads who holds each offer and not only who bought it.",
+    body:
+      "Kajabi's purchases list leaves out an offer staff grant, so access derived from purchases alone would lock those students out of a published course. The Hub now reads the holders of every course offer from Kajabi's contacts list into a Bronze table keyed by Kajabi ids (no email: the address is read from the synced contacts when matching), as a step of the standard Kajabi sync, before access is rebuilt. A holder with no purchase gets a `course_access` row with origin `offer_holder`; one revoked in Kajabi loses it like a refund; a failed fetch changes nothing.\n\n" +
+      "The rule to follow: derive access from Bronze rows keyed by Kajabi ids, match by the contact's current address, count what matches no member and never guess. The table is covered by member removal through the contacts holding the member's addresses. Kajabi gives no grant date, so a timed course starts the access when the Hub first saw the holder. An admin route with a dry run that returns counts only is the way to check before storing. Details: `docs/product/COURSES.md`, \"Access from held offers\".",
+  },
+  {
     slug: "member-transactions-money-at-stake",
     date: "2026-11-30",
     audience: "staff",

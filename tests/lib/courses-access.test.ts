@@ -116,4 +116,66 @@ describe("computeCourseAccess", () => {
     );
     expect(rows.map((r) => r.member_id)).toEqual(["member-2"]);
   });
+
+  describe("offers held in Kajabi (not in the purchases list)", () => {
+    const holder = (over: Partial<NonNullable<CourseAccessInput["holders"]>[number]> = {}) => ({
+      kajabi_offer_id: "offer-1",
+      member_id: "member-2",
+      first_seen_at: "2026-08-01T00:00:00.000Z",
+      ...over,
+    });
+
+    it("gives a holder with no purchase access from the day the Hub first saw them, for the course's duration", () => {
+      const rows = computeCourseAccess(base({ holders: [holder()] }));
+      expect(rows.find((r) => r.member_id === "member-2")).toEqual({
+        member_id: "member-2",
+        course_id: "course-1",
+        starts_at: "2026-08-01T00:00:00.000Z",
+        ends_at: "2027-08-01T00:00:00.000Z",
+        origin: "offer_holder",
+      });
+    });
+
+    it("never starts before the course opens, and is lifetime on a lifetime course", () => {
+      const rows = computeCourseAccess(
+        base({
+          courses: [
+            { id: "course-1", offerIds: new Set(["offer-1"]), accessDuration: "P1Y", launchAt: "2026-10-01T00:00:00.000Z" },
+            { id: "course-2", offerIds: new Set(["offer-2"]), accessDuration: null },
+          ],
+          holders: [holder(), holder({ kajabi_offer_id: "offer-2" })],
+        })
+      );
+      expect(rows.find((r) => r.course_id === "course-1" && r.member_id === "member-2")).toMatchObject({ starts_at: "2026-10-01T00:00:00.000Z", ends_at: "2027-10-01T00:00:00.000Z" });
+      expect(rows.find((r) => r.course_id === "course-2")).toMatchObject({ starts_at: "2026-08-01T00:00:00.000Z", ends_at: null, origin: "offer_holder" });
+    });
+
+    it("leaves a buyer's purchase as it is (one row), even when they also hold the offer", () => {
+      const rows = computeCourseAccess(base({ holders: [holder({ member_id: "member-1", first_seen_at: "2026-12-01T00:00:00.000Z" })] }));
+      expect(rows).toEqual([
+        { member_id: "member-1", course_id: "course-1", starts_at: "2026-03-01T00:00:00.000Z", ends_at: "2027-03-01T00:00:00.000Z", origin: "purchase" },
+      ]);
+    });
+
+    it("gives a refunded buyer who still holds the offer the held access, and ignores holders of other offers", () => {
+      const rows = computeCourseAccess(
+        base({
+          purchases: [purchase({ deactivated_at: "2026-04-01T00:00:00.000Z" })],
+          holders: [holder({ member_id: "member-1" }), holder({ kajabi_offer_id: "elsewhere" })],
+        })
+      );
+      expect(rows.map((r) => [r.member_id, r.origin])).toEqual([["member-1", "offer_holder"]]);
+    });
+
+    it("keeps a staff grant that lasts longer than the held access", () => {
+      const rows = computeCourseAccess(
+        base({
+          purchases: [],
+          holders: [holder()],
+          grants: [{ member_id: "member-2", course_id: "course-1", starts_at: "2026-08-01T00:00:00.000Z", ends_at: null }],
+        })
+      );
+      expect(rows).toEqual([{ member_id: "member-2", course_id: "course-1", starts_at: "2026-08-01T00:00:00.000Z", ends_at: null, origin: "grant" }]);
+    });
+  });
 });

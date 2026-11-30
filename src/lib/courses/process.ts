@@ -1,6 +1,7 @@
 import type { Repos } from "@/lib/data/repos";
 import { buildAliasMap, resolveEmail } from "@/lib/email-aliases";
 import { computeCourseAccess, type AccessRow } from "@/lib/courses/access";
+import { loadHolderMatcher } from "@/lib/courses/offer-holders";
 import { sanitizeLessonHtml } from "@/lib/courses/sanitize";
 import { lessonExcerpt } from "@/lib/courses/excerpt";
 import { planFullTree, slugifyTitle } from "@/lib/courses/visibility";
@@ -113,6 +114,24 @@ export async function rebuildCourseAccess(
   const memberIdByEmail = new Map<string, string>();
   for (const m of await repos.members.byEmails(emails)) memberIdByEmail.set(m.email.toLowerCase(), m.id);
 
+  // Who holds one of the offers in Kajabi (a granted offer is not in the purchases list): live holders matched to a
+  // member by address or active alias, never guessed (ambiguous ones are skipped), and never a removed address.
+  const holderRows = (await repos.kajabiCourses.offerHolders(allOfferIds)).filter((h) => h.deleted_at === null);
+  const emailOfContact = new Map<string, string>();
+  for (const c of await repos.billing.kajabiContactsByIds([...new Set(holderRows.map((h) => h.contact_kajabi_id))])) {
+    const e = c.email?.trim().toLowerCase();
+    if (e) emailOfContact.set(c.kajabi_contact_id, e);
+  }
+  const holderEmails = [...new Set(emailOfContact.values())];
+  const removedEmails = await repos.kajabiCourses.removedEmails(holderEmails);
+  const matcher = await loadHolderMatcher(repos, holderEmails.filter((e) => !removedEmails.has(e)));
+  const holders = holderRows.flatMap((h) => {
+    const email = emailOfContact.get(h.contact_kajabi_id);
+    if (!email || removedEmails.has(email)) return [];
+    const m = matcher.match(email);
+    return m.kind === "member" ? [{ kajabi_offer_id: h.offer_kajabi_id, member_id: m.memberId, first_seen_at: h.first_seen_at }] : [];
+  });
+
   const progress = repos.courseProgress;
   const grants = await progress.grantsOfCourses(courses.map((c) => c.id));
 
@@ -128,6 +147,7 @@ export async function rebuildCourseAccess(
     emailByCustomerId,
     memberIdByEmail,
     grants,
+    holders,
   });
 
   await progress.upsertAccess(rows);

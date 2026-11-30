@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { resetClock, setClock } from "@/lib/clock";
 import { KajabiClient, contactAttachments, isEmptyContact, type KajabiContact } from "@/lib/kajabi/client";
 
 function mockFetchSequence(responses: { ok: boolean; status?: number; json: any }[]) {
@@ -160,5 +161,52 @@ describe("KajabiClient.fetchContactWithAttachments and deleteContact", () => {
 
     mockFetchSequence([{ ok: true, json: { access_token: "token-123", expires_in: 3600 } }, { ok: false, status: 403, json: { error: "Forbidden" } }]);
     await expect(new KajabiClient("client-id", "client-secret", "site-id").deleteContact("9")).rejects.toThrow(/Kajabi API error \(403\)/);
+  });
+});
+
+
+describe("KajabiClient.fetchOfferHolders", () => {
+  const token = { ok: true, json: { access_token: "token-123", expires_in: 3600 } };
+  const page = (n: number, from = 0) => ({ ok: true, json: { data: Array.from({ length: n }, (_, i) => ({ id: String(from + i), type: "contacts" })), meta: {} } });
+  const client = () => new KajabiClient("client-id", "client-secret", "site-id");
+
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    setClock({ now: () => 0, sleep: async () => {} });
+  });
+  afterEach(() => resetClock());
+
+  it("asks for the offer's contacts, 100 a page, and reads on until a short page", async () => {
+    const fetchMock = mockFetchSequence([token, page(100), page(100, 100), page(50, 200)]);
+    const ids = await client().fetchOfferHolders("off-1");
+
+    expect(ids).toHaveLength(250);
+    expect(new Set(ids).size).toBe(250);
+    const urls = fetchMock.mock.calls.slice(1).map((c) => new URL(c[0]));
+    expect(urls.map((u) => u.pathname)).toEqual(["/v1/contacts", "/v1/contacts", "/v1/contacts"]);
+    expect(urls[0].searchParams.get("filter[has_offer_id]")).toBe("off-1");
+    expect(urls[0].searchParams.get("filter[site_id]")).toBe("site-id");
+    expect(urls.map((u) => u.searchParams.get("page[number]"))).toEqual(["1", "2", "3"]);
+    expect(urls[0].searchParams.get("page[size]")).toBe("100");
+    expect(urls[0].searchParams.has("fields[contacts]")).toBe(false);
+  });
+
+  it("reads one more page after exactly 100, and stops at its empty answer", async () => {
+    const fetchMock = mockFetchSequence([token, page(100), page(0)]);
+    expect(await client().fetchOfferHolders("off-1")).toHaveLength(100);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("returns an offer nobody holds as an empty list", async () => {
+    mockFetchSequence([token, page(0)]);
+    expect(await client().fetchOfferHolders("off-1")).toEqual([]);
+  });
+
+  it("throws instead of returning a partial list: on an error mid-way, and when it hits the page cap", async () => {
+    mockFetchSequence([token, page(100), { ok: false, status: 500, json: { error: "boom" } }]);
+    await expect(client().fetchOfferHolders("off-1")).rejects.toThrow(/Kajabi API error \(500\)/);
+
+    mockFetchSequence([token, page(100), page(100, 100), page(100, 200)]);
+    await expect(client().fetchOfferHolders("off-1", 3)).rejects.toThrow(/more than 300 holders/);
   });
 });

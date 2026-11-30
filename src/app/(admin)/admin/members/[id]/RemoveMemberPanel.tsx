@@ -34,6 +34,7 @@ const EXTRA_LABELS: Record<string, string> = {
   kajabi_quiz_response_files: "Files of imported Kajabi quiz responses",
   kajabi_lesson_progress: "Imported Kajabi lesson progress",
   kajabi_product_progress: "Imported Kajabi course progress",
+  kajabi_offer_holders: "Imported Kajabi offers held (bought or granted)",
   kajabi_lesson_comments: "Imported Kajabi comments matched to them",
   kajabi_comments_same_name: "Kajabi comments under the same name, not matched",
   shared_emails: "Email addresses shared with another member",
