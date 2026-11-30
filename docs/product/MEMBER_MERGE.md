@@ -1,6 +1,6 @@
 # Member Merge
 
-> **Status:** living. **Last reviewed:** 2026-11-12. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-11-30. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Merging combines two member records into one, transferring all associated data to the primary (kept) member and permanently deleting the secondary (duplicate).
 
@@ -20,6 +20,7 @@ All three flows call the same API endpoint: `POST /api/admin/members/merge`.
 | `member_activities` | `member_id` | Reassigned to primary |
 | `member_hiatus_history` | `member_id` | Reassigned to primary |
 | `member_status_overrides` | `member_id` | Reassigned to primary |
+| `sponsored_access` | `member_id`, `giver_member_id` | Who paid for the secondary's access is reassigned to primary (it cascades), and gifts the secondary gave name the primary as the giver (it is `ON DELETE SET NULL`). A gift between the two loses its giver link and keeps its sponsor, since the database refuses a member as their own giver (`SponsoredAccessRepository.moveMember`) |
 | `prickles` | `host` | Reassigned to primary |
 | `prickle_schedules` | `host_id` | Reassigned to primary (it cascades, so an untransferred weekly schedule would be deleted) |
 | `prickle_types` | `default_host_id` | Reassigned to primary |

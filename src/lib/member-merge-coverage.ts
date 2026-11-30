@@ -27,6 +27,7 @@ export const MOVED = [
   "prickle_schedules",
   "prickle_types",
   "prickles",
+  "sponsored_access",
 ] as const;
 
 /** Rebuilt by processing, or keyed by the member's own id: nothing to move. */
@@ -86,7 +87,6 @@ export const NOT_MOVED = [
   "push_subscriptions",
   "quiz_attempts",
   "segment_members",
-  "sponsored_access",
   "staff",
   "unmatched_calendar_events",
   "video_watch_segments",
