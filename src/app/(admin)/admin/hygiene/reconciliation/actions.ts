@@ -11,7 +11,7 @@ import { getRepos, getServiceRepos } from "@/lib/data/server";
 
 export type AcknowledgeResult = { ok: true } | { ok: false; error: string };
 
-const PAGE = "/admin/hygiene/billing-reconciliation";
+const PAGE = "/admin/hygiene/reconciliation";
 const MAX_KEY = 300;
 
 async function acknowledgeBillingRowImpl(userId: string, input: { rowKey: string; reason: AckReason; note?: string | null }): Promise<AcknowledgeResult> {
@@ -42,7 +42,7 @@ async function acknowledgeBillingRowImpl(userId: string, input: { rowKey: string
       amountCentsAtAck: issue.amountCents,
       acknowledgedBy: userId,
     });
-    revalidatePath(PAGE);
+    revalidatePath(PAGE, "layout");
     return { ok: true };
   } catch (error) {
     if (error instanceof AcknowledgementConflict) return { ok: false, error: "Someone just marked this row. Reload the page." };
@@ -56,7 +56,7 @@ async function revokeBillingAcknowledgementImpl(userId: string, input: { rowKey:
   if (!rowKey || rowKey.length > MAX_KEY) return { ok: false, error: "Row not found." };
   try {
     await (await getRepos()).billingAcknowledgements.revoke(rowKey, userId);
-    revalidatePath(PAGE);
+    revalidatePath(PAGE, "layout");
     return { ok: true };
   } catch (error) {
     console.error("[billing-acknowledge] revoke failed:", error instanceof Error ? error.message : error);

@@ -37,7 +37,7 @@ import HostsClient from "@/app/(admin)/admin/hosts/HostsClient";
 import MatchesPanel from "@/app/(admin)/admin/mentorship/MatchesPanel";
 import WorkQueueSections from "@/app/(admin)/admin/work-queue/WorkQueueSections";
 import PrickleTypesTable from "@/app/(admin)/admin/data/prickle-types/PrickleTypesTable";
-import ReconciliationClient from "@/app/(admin)/admin/reconciliation/ReconciliationClient";
+import ReconciliationClient from "@/app/(admin)/admin/hygiene/reconciliation/ReconciliationClient";
 import { ReportedTable, HeldTable } from "@/app/(admin)/admin/courses/[id]/comments/ModerationTables";
 import UnansweredTable from "@/app/(admin)/admin/courses/[id]/comments/UnansweredTable";
 import NotificationInbox from "@/app/(member)/notifications/NotificationInbox";

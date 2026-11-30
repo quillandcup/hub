@@ -62,6 +62,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "reconciliation-page-tabs",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "improved",
+    title: "One Reconciliation page for billing and subscriptions",
+    summary: "Billing and subscription reconciliation now share one Reconciliation page with tabs, and the data health page shows how many need a look.",
+    body: [
+      "Hygiene has one Reconciliation page with two tabs. Billing is the hiatus and billing check that was its own page (payments against the days the Hub expects them). Subscriptions is the table of members whose Kajabi access doesn't match their Stripe subscription, which used to sit in the middle of the data health page.",
+      "- **On the data health page.** A Billing & Subscriptions section has a card for each tab, like the other checks: the number of billing issues nobody has marked yet (with the members and the money at stake), and the number of members whose Kajabi access doesn't match Stripe. Orange means there is something to look at, green means all clear. Click a card to open its tab.",
+      "- **Old links still work.** The old billing reconciliation address opens the Billing tab, with any filter it had.",
+    ].join("\n\n"),
+  },
+  {
     slug: "public-bookshelf-page",
     date: "2026-11-27",
     audience: "engineering",

@@ -2,12 +2,12 @@ import Link from "next/link";
 import type { BillingOverview as Overview } from "@/lib/billing-reconciliation-loader";
 import { HUB_STATUS_FILTERS, ISSUE_GROUPS, buildIssues, issueTotals, issuesIn, parseHubStatusFilter, parseIssueFilter, parseShowAcknowledged, selectIssues, splitByAcknowledgement, type HubStatusFilterId, type IssueFilter } from "@/lib/billing-issues";
 import type { AckRecord } from "@/lib/billing-acknowledgements";
-import { formatCents } from "@/lib/member-transactions";
+import { moneyAtStake } from "@/lib/billing-issue-totals";
 import Tooltip from "@/components/Tooltip";
 import BillingIssuesTable from "./BillingIssuesTable";
 import HubStatusSelect from "./HubStatusSelect";
 
-const BASE = "/admin/hygiene/billing-reconciliation";
+const BASE = "/admin/hygiene/reconciliation";
 
 /** The page for a group (or an old narrower filter id, kept as it was typed), a Hub status, and whether acknowledged rows are shown. */
 function hrefFor(filter: string | null, hub: HubStatusFilterId, showAcknowledged: boolean): string {
@@ -57,9 +57,9 @@ export default function BillingOverview({
   const shown = selectIssues(issues, { filter: chosen, hub: hubId });
   const totals = issueTotals(splitByAcknowledgement(shown).open);
   const settled = issueTotals(splitByAcknowledgement(selectIssues(everything, { filter: chosen, hub: hubId })).acknowledged);
-  const settledMoney = settled.byCurrency.map((m) => formatCents(m.cents, m.currency)).join(" + ");
+  const settledMoney = settled.byCurrency.length > 0 ? moneyAtStake(settled.byCurrency) : "";
   const groupLabel = chosen.legacy?.label ?? ISSUE_GROUPS.find((g) => g.id === chosen.group)?.label ?? "All";
-  const money = totals.byCurrency.map((m) => formatCents(m.cents, m.currency)).join(" + ") || formatCents(0, "usd");
+  const money = moneyAtStake(totals.byCurrency);
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   const chips = [{ id: null, label: "All", hint: undefined, count: issuesIn(issues, null, hubId).length }, ...ISSUE_GROUPS.map((g) => ({ id: g.id as string, label: g.label, hint: g.hint as string | undefined, count: issuesIn(issues, g.id, hubId).length }))];

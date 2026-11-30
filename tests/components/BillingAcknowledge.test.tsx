@@ -8,7 +8,7 @@ import type { AckView } from "@/lib/billing-acknowledgements";
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: nav.refresh }) }));
 const actions = vi.hoisted(() => ({ acknowledge: vi.fn(), revoke: vi.fn() }));
-vi.mock("@/app/(admin)/admin/hygiene/billing-reconciliation/actions", () => ({ acknowledgeBillingRow: actions.acknowledge, revokeBillingAcknowledgement: actions.revoke }));
+vi.mock("@/app/(admin)/admin/hygiene/reconciliation/actions", () => ({ acknowledgeBillingRow: actions.acknowledge, revokeBillingAcknowledgement: actions.revoke }));
 
 import BillingAcknowledge from "@/components/BillingAcknowledge";
 
