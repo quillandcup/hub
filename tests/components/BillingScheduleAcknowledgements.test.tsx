@@ -62,6 +62,13 @@ describe("BillingSchedule on a member's Transactions tab, with acknowledgements"
     expect(screen.getAllByRole("button", { name: "Mark as…" })).toHaveLength(1);
   });
 
+  it("does not offer Mark as on an overdue invoice of another Stripe product (it can't be stored yet)", () => {
+    const other: PurchaseSchedule = { ...schedule([row("o", "invoice_overdue", true)]), purchaseType: "other", label: "Autumn Retreat Balance" };
+    render(<BillingSchedule schedules={[schedule([row("a", "missed", true)]), other]} canAcknowledge />);
+    expect(screen.getByText("reason o")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Mark as…" })).toHaveLength(1);
+  });
+
   it("marks a row from here and tells the page to read again", async () => {
     const onChange = vi.fn();
     render(<BillingSchedule schedules={[schedule([row("a", "missed", true)])]} canAcknowledge onAcknowledgementChange={onChange} />);

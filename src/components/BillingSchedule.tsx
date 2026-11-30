@@ -5,7 +5,7 @@ import { ROW_STATUSES, ROW_STATUS_LABELS, summarize, type PurchaseSchedule, type
 import Link from "next/link";
 import { formatCents, stripeChargeUrl, stripeInvoiceUrl } from "@/lib/member-transactions";
 import BillingAcknowledge from "@/components/BillingAcknowledge";
-import { isAcknowledged, type AckView } from "@/lib/billing-acknowledgements";
+import { canAcknowledgePurchaseType, isAcknowledged, type AckView } from "@/lib/billing-acknowledgements";
 
 /** The badge colors of a row status, shared with the overview table. */
 export const STATUS_CLASS: Record<RowStatus, string> = {
@@ -36,13 +36,14 @@ export const STATUS_CLASS: Record<RowStatus, string> = {
   granted_paid_stripe: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
   granted_no_override: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
   paid_override_missing: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  invoice_overdue: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
 };
 
 /** "Bought 2026-03-05 · $47.00 every month · quantity 2 · active", the way Kajabi's Purchases tab lines a purchase up. */
 function purchaseLine(schedule: PurchaseSchedule): string {
   const p = schedule.purchase;
   if (!p) return "";
-  const when = p.granted ? "Granted" : "Bought";
+  const when = schedule.purchaseType === "other" ? "Since" : p.granted ? "Granted" : "Bought";
   return [p.day ? `${when} ${p.day}` : null, p.priceText, p.quantity && p.quantity > 1 ? `quantity ${p.quantity}` : null, p.status].filter(Boolean).join(" · ");
 }
 
@@ -99,6 +100,7 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
       )}
       {schedules.map((schedule) => {
         const rows = schedule.rows.filter((r) => !onlyProblems || (r.needsAttention && !settled(r.key))).slice().reverse();
+        const canMark = canAcknowledge && canAcknowledgePurchaseType(schedule.purchaseType);
         return (
           <section key={schedule.key ?? `${schedule.memberId}:${schedule.purchaseType}`} aria-label={schedule.label}>
             <h3 className="text-sm font-semibold">
@@ -152,13 +154,13 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
                         </td>
                         <td className="px-3 py-2">
                           {row.reason}
-                          {(acknowledgements[row.key] || (canAcknowledge && row.needsAttention)) && (
+                          {(acknowledgements[row.key] || (canMark && row.needsAttention)) && (
                             <div className="mt-2">
                               <BillingAcknowledge
                                 rowKey={row.key}
                                 label={`${schedule.label} (${ROW_STATUS_LABELS[row.status]})`}
                                 ack={acknowledgements[row.key] ?? null}
-                                canAcknowledge={canAcknowledge}
+                                canAcknowledge={canMark}
                                 onChanged={onAcknowledgementChange}
                               />
                             </div>

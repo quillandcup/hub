@@ -120,6 +120,7 @@ describe("the amount at stake", () => {
   it("is what was billed and not collected for an unpaid row, the whole run", () => {
     expect(issueAmountCents(row("a", "unpaid_behind", { expectedAmountCents: 1, transactions: [tx("i1", "2026-04-09"), tx("i2", "2026-05-09")] }))).toBe(9400);
     expect(issueAmountCents(row("a", "unpaid_earlier", { expectedAmountCents: 4700, transactions: [] }))).toBe(4700);
+    expect(issueAmountCents(row("a", "invoice_overdue", { expectedAmountCents: 1, transactions: [tx("i1", "2026-04-09", { billedCents: 15400 }), tx("i2", "2026-05-09", { billedCents: 15400 })] }))).toBe(30800);
   });
 
   it("is what was kept for a payment that should not have happened", () => {
@@ -140,7 +141,7 @@ describe("groups", () => {
   it("puts every status that needs attention in exactly one group, and every group is reachable", () => {
     const seen = new Set<string>();
     for (const status of ROW_STATUSES) {
-      for (const type of ["membership", "event"] as const) {
+      for (const type of ["membership", "event", "other"] as const) {
         const group = issueGroupOf(type, { status, cause: null });
         expect(ISSUE_GROUPS.map((g) => g.id)).toContain(group);
         seen.add(group);
@@ -165,6 +166,14 @@ describe("groups", () => {
     expect(issueGroupOf("event", { status: "unexplained_payment", cause: "event" })).toBe("purchases");
     expect(issueGroupOf("membership", { status: "unexpected", cause: null })).toBe("unexpected");
     expect(issueGroupOf("event", { status: "unexpected", cause: "granted" })).toBe("unexpected");
+    expect(issueGroupOf("other", { status: "invoice_overdue", cause: null })).toBe("collect");
+  });
+
+  it("narrows to the overdue invoices of other products, which also count as unpaid invoices", () => {
+    const { legacy } = parseIssueFilter("overdue_other");
+    expect(legacy?.match({ status: "invoice_overdue", cause: null })).toBe(true);
+    expect(legacy?.match({ status: "unpaid_behind", cause: null })).toBe(false);
+    expect(parseIssueFilter("payment").legacy?.match({ status: "invoice_overdue", cause: null })).toBe(true);
   });
 
   it("keeps the old filter ids, and a group id wins over an old one of the same name", () => {

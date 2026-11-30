@@ -88,6 +88,35 @@ describe("BillingSchedule", () => {
     expect(screen.getByLabelText(/Only rows that need a look \(0\)/)).not.toBeChecked();
   });
 
+  it("shows another Stripe product's overdue invoices as their own section that needs a look, beside a membership with nothing to look at", () => {
+    const overdue = { ...tx, invoiceId: "in_plan1", day: "2026-08-20", billedCents: 15400, keptCents: 0, invoiceStatus: "open", collectionMethod: "send_invoice" };
+    const other: PurchaseSchedule = {
+      ...schedule([
+        row("o", "2026-09-19", "invoice_overdue", {
+          needsAttention: true,
+          expectedAmountCents: 61600,
+          reason: "4 invoices are overdue, $616.00 owed in all. Stripe emails these invoices and never charges a card, so nothing collects them unless the member pays.",
+          transactions: [overdue],
+        }),
+      ]),
+      purchaseType: "other",
+      label: "Autumn Retreat Balance",
+      key: "k3",
+      notes: ["A Stripe subscription that is not membership billing and no Kajabi purchase claims. Its paid invoices are in the flat list."],
+      purchase: { purchaseId: null, offerName: "Autumn Retreat Balance", priceText: "$154.00 per invoice, invoices emailed", day: "2026-08-20", amountCents: 15400, quantity: null, granted: false, status: "past due" },
+    };
+    render(<BillingSchedule schedules={[schedule([row("a", "2026-02-09", "paid", { transactions: [tx] })]), other]} />);
+    expect(screen.getByLabelText(/Only rows that need a look \(1\)/)).toBeChecked();
+    expect(within(screen.getByLabelText("Summary")).getByText("Invoice overdue: 1")).toBeInTheDocument();
+    const section = screen.getByRole("region", { name: "Autumn Retreat Balance" });
+    expect(within(section).getByText("Since 2026-08-20 · $154.00 per invoice, invoices emailed · past due")).toBeInTheDocument();
+    expect(within(section).getByText("Invoice overdue")).toBeInTheDocument();
+    expect(within(section).getByText("$616.00")).toBeInTheDocument();
+    expect(within(section).getByText(/never charges a card/)).toBeInTheDocument();
+    expect(within(section).getByRole("link", { name: "in_plan1" })).toHaveAttribute("href", "https://dashboard.stripe.com/invoices/in_plan1");
+    expect(within(screen.getByRole("region", { name: "Membership" })).getByText("Nothing here needs a look.")).toBeInTheDocument();
+  });
+
   it("notes a purchase that has ended", () => {
     render(<BillingSchedule schedules={[{ ...schedule([row("a", "2026-02-09", "paid")]), end: "2026-03-20" }]} />);
     expect(screen.getByText("from 2026-01-09 to 2026-03-20")).toBeInTheDocument();

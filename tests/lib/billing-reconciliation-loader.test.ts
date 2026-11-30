@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
-import { loadBillingOverview, loadMemberSchedules, monthsAgoStart, toReconSubscription } from "@/lib/billing-reconciliation-loader";
+import { loadBillingOverview, loadMemberSchedules, loadOtherProductSchedules, monthsAgoStart, toReconSubscription } from "@/lib/billing-reconciliation-loader";
 import { useFakeClock } from "@/tests/helpers/fake-clock";
 import { eventSeed } from "@/tests/helpers/event-fixtures";
 
@@ -221,5 +221,74 @@ describe("event purchases", () => {
     const events = schedules.filter((s) => s.purchaseType === "event");
     expect(events).toHaveLength(1);
     expect(events[0].memberId).toBe(ADA);
+  });
+});
+
+describe("other products' overdue invoices", () => {
+  useFakeClock(NOW);
+  const planInvoice = (id: string, createdAt: string, dueDate: string) =>
+    invoice(id, "cus_bea", createdAt, { stripe_product_id: "prod_x", stripe_subscription_id: "sub_plan", status: "open", amount_paid: 0, amount_due: 15400, due_date: dueDate, collection_method: "send_invoice" });
+  /** Bea also pays a retreat balance on a plan staff made by hand in Stripe: two emailed invoices, never paid, and one not due yet. */
+  const withPlan = () => {
+    const data = dataset();
+    data.stripeSubscriptions.push({ stripe_subscription_id: "sub_plan", stripe_customer_id: "cus_bea", status: "past_due", created_at_stripe: "2026-02-01T15:00:00Z", data: { collection_method: "send_invoice" } } as never);
+    data.stripeInvoices.push(
+      planInvoice("in_p1", "2026-02-01T15:00:00Z", "2026-03-03T15:00:00Z") as never,
+      planInvoice("in_p2", "2026-03-01T15:00:00Z", "2026-03-31T15:00:00Z") as never,
+      planInvoice("in_p3", "2026-05-01T15:00:00Z", "2026-06-01T15:00:00Z") as never
+    );
+    return data;
+  };
+
+  it("adds a block for the plan to the overview, named after the Stripe product, and leaves the membership rows as they were", async () => {
+    const overview = await loadBillingOverview(createInMemoryRepos(withPlan()));
+    const bea = overview.schedules.filter((s) => s.memberId === BEA);
+    expect(bea.map((s) => s.purchaseType)).toEqual(["membership", "other"]);
+    // The membership rows are the same whether the plan's invoices are overdue or paid.
+    const paid = withPlan();
+    for (const i of paid.stripeInvoices) if (i.stripe_product_id === "prod_x") Object.assign(i, { status: "paid", amount_paid: 15400 });
+    const settled = (await loadBillingOverview(createInMemoryRepos(paid))).schedules.filter((s) => s.memberId === BEA);
+    expect(settled.map((s) => s.purchaseType)).toEqual(["membership"]);
+    expect(bea[0].rows).toEqual(settled[0].rows);
+    const plan = bea[1];
+    expect(plan.label).toBe("A Retreat");
+    expect(plan.rows).toHaveLength(1);
+    expect(plan.rows[0]).toMatchObject({ status: "invoice_overdue", needsAttention: true, expectedAmountCents: 30800, expectedDate: "2026-03-03" });
+    expect(plan.rows[0].transactions.map((t) => t.invoiceId)).toEqual(["in_p1", "in_p2"]);
+    expect(plan.rows[0].reason).toContain("Stripe emails these invoices and never charges a card");
+  });
+
+  it("gives one member's view the same block", async () => {
+    const repos = createInMemoryRepos(withPlan());
+    const invoices = await repos.billing.stripeInvoices({ customerIds: ["cus_bea"] });
+    const schedules = await loadMemberSchedules(repos, { id: BEA, status: "active" }, ["cus_bea"], invoices, []);
+    expect(schedules.map((s) => [s.purchaseType, s.label])).toEqual([
+      ["membership", "Membership"],
+      ["other", "A Retreat"],
+    ]);
+  });
+
+  it("leaves out membership invoices and invoices a Kajabi purchase already shows", async () => {
+    const repos = createInMemoryRepos(withPlan());
+    const open = { stripeCustomerId: "cus_bea", stripeSubscriptionId: null, status: "open", amountDueCents: 4700, amountPaidCents: 0, currency: "usd", createdAt: "2026-04-01T15:00:00Z", attemptCount: 1, stripeChargeId: null };
+    const claimedTx = { invoiceId: "in_claimed", chargeIds: [], day: "2026-04-01", billedCents: 4700, keptCents: 0, refundedCents: 0, invoiceStatus: "open", failureCodes: [], attempts: 1 };
+    const shown = [
+      { purchaseType: "event" as const, label: "Spring Retreat", memberId: BEA, start: null, end: null, notes: [], rows: [{ key: "k", expectedDate: null, expectedAmountCents: null, month: "2026-04", status: "open" as const, reason: "", needsAttention: false, cause: null, currency: "usd", transactions: [claimedTx] }] },
+    ];
+    const scope = {
+      today: "2026-05-20",
+      members: [{ id: BEA, status: "active", stripeCustomerIds: ["cus_bea"] }],
+      invoices: [
+        { ...open, stripeInvoiceId: "in_member", stripeProductId: "prod_m" },
+        { ...open, stripeInvoiceId: "in_claimed", stripeProductId: "prod_x" },
+      ],
+      charges: [],
+      subscriptions: [],
+      membershipProductIds: new Set(["prod_m"]),
+      shown,
+    };
+    expect(await loadOtherProductSchedules(repos, scope)).toEqual([]);
+    // The same invoice, not claimed by any purchase, is flagged.
+    expect((await loadOtherProductSchedules(repos, { ...scope, shown: [] })).map((s) => s.label)).toEqual(["A Retreat"]);
   });
 });

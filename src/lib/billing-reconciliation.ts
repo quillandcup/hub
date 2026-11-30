@@ -19,10 +19,11 @@ import { ORG_TIMEZONE } from "@/lib/config";
  * so neither edge is ever reported.
  */
 
-const PURCHASE_TYPES = ["membership", "program", "course", "event"] as const;
+/** `other`: a Stripe product that is not the membership and no Kajabi purchase claims (a payment plan made by hand in Stripe, a one-off invoice). */
+const PURCHASE_TYPES = ["membership", "program", "course", "event", "other"] as const;
 export type PurchaseType = (typeof PURCHASE_TYPES)[number];
 
-export const ROW_STATUSES = ["paid", "refunded", "missed", "failed", "open", "unpaid_behind", "unpaid_earlier", "charged_when_not_expected", "unexpected", "not_expected", "hub_stripe_disagree", "paused_short", "hiatus_confirmed", "hiatus_mismatch", "unrecorded_gap", "gap_short", "missing_payment", "unexplained_payment", "forfeited", "marked_not_attending", "gifted", "comped", "transferred", "granted_no_payment", "granted_paid_stripe", "granted_no_override", "paid_override_missing"] as const;
+export const ROW_STATUSES = ["paid", "refunded", "missed", "failed", "open", "unpaid_behind", "unpaid_earlier", "charged_when_not_expected", "unexpected", "not_expected", "hub_stripe_disagree", "paused_short", "hiatus_confirmed", "hiatus_mismatch", "unrecorded_gap", "gap_short", "missing_payment", "unexplained_payment", "forfeited", "marked_not_attending", "gifted", "comped", "transferred", "granted_no_payment", "granted_paid_stripe", "granted_no_override", "paid_override_missing", "invoice_overdue"] as const;
 export type RowStatus = (typeof ROW_STATUSES)[number];
 
 export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
@@ -53,6 +54,7 @@ export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
   granted_paid_stripe: "Granted, paid in Stripe",
   granted_no_override: "Granted, no override on record",
   paid_override_missing: "Paid in Stripe, override missing",
+  invoice_overdue: "Invoice overdue",
 };
 
 /** Why a row is what it is, for filtering: a hiatus or a program that includes membership, or a billing day soon after a hiatus ended. */
@@ -157,6 +159,10 @@ export interface ReconInvoice {
   createdAt: string;
   attemptCount: number;
   stripeChargeId: string | null;
+  /** ISO instant the invoice is due (`send_invoice` invoices), or null/absent when Stripe set none. */
+  dueAt?: string | null;
+  /** The invoice's own `collection_method`, or null/absent when unknown (a one-off invoice has no subscription to read it from). */
+  collectionMethod?: string | null;
 }
 
 export interface ReconCharge {
