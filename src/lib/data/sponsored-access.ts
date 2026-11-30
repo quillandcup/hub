@@ -24,6 +24,12 @@ export interface SponsoredAccessRepository {
   end(id: string, endsOn: string): Promise<boolean>;
   /** Removes a row. Returns whether there was one. */
   remove(id: string): Promise<boolean>;
+  /**
+   * A member merge: moves the source's rows to the target and makes the target the giver of what the source gave.
+   * A gift between the two (one gave the other) would make the target its own giver, which the database refuses, so
+   * those rows keep their sponsor and lose the giver link, as deleting the giver would have done. Returns how many rows changed.
+   */
+  moveMember(fromMemberId: string, toMemberId: string): Promise<number>;
 }
 
 type SponsoredRow = Row<"sponsored_access">;
@@ -111,6 +117,23 @@ export class SupabaseSponsoredAccessRepository implements SponsoredAccessReposit
     if (error) throw new Error(error.message);
     return (data ?? []).length > 0;
   }
+
+  async moveMember(fromMemberId: string, toMemberId: string) {
+    const table = () => this.db.from("sponsored_access");
+    // First the gifts between the two, so neither move below would make the target its own giver.
+    const between = await Promise.all([
+      table().update({ giver_member_id: null }).eq("member_id", fromMemberId).eq("giver_member_id", toMemberId).select("id"),
+      table().update({ giver_member_id: null }).eq("member_id", toMemberId).eq("giver_member_id", fromMemberId).select("id"),
+    ]);
+    for (const result of between) if (result.error) throw new Error(result.error.message);
+    const [received, given] = await Promise.all([
+      table().update({ member_id: toMemberId }).eq("member_id", fromMemberId).select("id"),
+      table().update({ giver_member_id: toMemberId }).eq("giver_member_id", fromMemberId).select("id"),
+    ]);
+    if (received.error) throw new Error(received.error.message);
+    if (given.error) throw new Error(given.error.message);
+    return new Set([...between.flatMap((r) => r.data ?? []), ...(received.data ?? []), ...(given.data ?? [])].map((r) => r.id)).size;
+  }
 }
 
 /** In-memory twin over an `InMemoryDataset`, holding the database's checks so a test sees the same refusals. */
@@ -184,5 +207,24 @@ export class InMemorySponsoredAccessRepository implements SponsoredAccessReposit
     const before = this.data.sponsoredAccess.length;
     this.data.sponsoredAccess = this.data.sponsoredAccess.filter((r) => r.id !== id);
     return this.data.sponsoredAccess.length < before;
+  }
+
+  async moveMember(fromMemberId: string, toMemberId: string) {
+    const pair = new Set([fromMemberId, toMemberId]);
+    let changed = 0;
+    this.data.sponsoredAccess = this.data.sponsoredAccess.map((row) => {
+      if (row.member_id !== fromMemberId && row.giver_member_id !== fromMemberId) return row;
+      const between = row.giver_member_id !== null && pair.has(row.member_id) && pair.has(row.giver_member_id);
+      const next = {
+        ...row,
+        member_id: row.member_id === fromMemberId ? toMemberId : row.member_id,
+        giver_member_id: between ? null : row.giver_member_id === fromMemberId ? toMemberId : row.giver_member_id,
+        updated_at: new Date(clock.now()).toISOString(),
+      };
+      this.check(next);
+      changed++;
+      return next;
+    });
+    return changed;
   }
 }

@@ -75,6 +75,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "- **Where.** The Sponsored access section at the top of a member's Transactions tab. Add, change, end a period today, or delete one recorded by mistake.",
       "- **From a billing row.** On the Reconciliation page and in a member's grouped view, a membership row that needs a look has Cover with a sponsored period…, which fills in the member and the first unpaid day. Mark as… is still there.",
       "- **What billing reconciliation does with it.** Inside a covered period no payment is expected, and unpaid invoices show as Sponsored rather than as money owed. A paused Stripe subscription isn't flagged as a mismatch while a period covers today. A payment taken inside the period is still flagged, since someone else was paying. A covered purchase with no payment shows as Sponsored, not Missing payment.",
+      "- **Merging members.** When you merge a duplicate, its sponsored access moves to the member you keep, and gifts it gave now name the kept member.",
       "Admins only.",
     ].join("\n\n"),
   },
@@ -88,7 +89,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     body: `Who paid for a member's access used to be spread over status overrides, reconciliation marks and event ticket fields. \`sponsored_access\` is the one record for it, the way the hiatus history records time away, and the reconciliation treats a covered day or purchase as owing nothing.
 
 - **Rule.** New code that needs to know who paid reads this table through \`SponsoredAccessRepository\`, not the older places. A row is either a membership period (Eastern days, inclusive, open-ended allowed) or one purchase, referenced the way the reconciliation keys purchases (the Kajabi purchase id, or the event for an attendee with no purchase). A period covers every day for what is owed and flags a payment only strictly inside, reusing the hiatus boundary rule.
-- **Hooks.** \`src/lib/sponsored-access.ts\` (rules and wording), \`sponsoredInputs\` in \`src/lib/billing-reconciliation-loader.ts\`, the \`sponsored\` row status, and the permissions \`members.sponsorship.read\` and \`.write\`.
+- **Hooks.** \`src/lib/sponsored-access.ts\` (rules and wording), \`sponsoredInputs\` in \`src/lib/billing-reconciliation-loader.ts\`, the \`sponsored\` row status, and the permissions \`members.sponsorship.read\` and \`.write\`. Row-level security follows them with \`is_assistant()\` beside \`is_admin()\`, the helper for opening an admin table to the assistant, and a member merge moves the rows (\`moveMember\`).
 - **Detail.** \`docs/architecture/BILLING_RECONCILIATION.md\`, "Sponsored access".`,
   },
   {

@@ -160,7 +160,7 @@ SELECT ok(
   AND has_table_privilege('service_role', 'public.sponsored_access', 'SELECT')
   AND (SELECT id LIKE 'spon\_%' ESCAPE '\' FROM public.sponsored_access WHERE kajabi_purchase_id = 'kp_2')
   AND (obj_description('public.sponsored_access'::regclass, 'pg_class') ~ '\[id prefix: spon_\]'),
-  'grants: signed-in users (row-level security limits them to admins) and the service role; nothing for anon; ids carry the spon_ prefix');
+  'grants: signed-in users (row-level security limits them to admins and assistants) and the service role; nothing for anon; ids carry the spon_ prefix');
 
 DELETE FROM public.members WHERE id = 'mbr_AAAAAAAAAs02';
 SELECT ok(

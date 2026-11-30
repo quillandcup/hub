@@ -68,8 +68,12 @@ export function defineSponsoredAccessContract(name: string, setup: () => Sponsor
       const [ada, , cy] = ctx.members;
       const a = await ctx.repo().add(ada, period(), ctx.staff);
       const c = await ctx.repo().add(cy, period(), ctx.staff);
-      const mine = (await ctx.repo().all()).filter((r) => r.id === a || r.id === c);
-      expect(mine.map((r) => r.memberId)).toEqual([ada, cy].sort());
+      const all = await ctx.repo().all();
+      expect(new Set(all.filter((r) => r.id === a || r.id === c).map((r) => r.memberId))).toEqual(new Set([ada, cy]));
+      // Grouped by member: a member's rows are next to each other. Not which member comes first, since that follows the
+      // database's collation (en_US on the local stack, where mixed-case ids do not sort by code unit as in memory).
+      const runs = all.map((r) => r.memberId).filter((m, i, list) => i === 0 || list[i - 1] !== m);
+      expect(runs.length).toBe(new Set(runs).size);
     });
 
     it("changes, ends and removes a row, and says when there was none", async () => {
@@ -98,6 +102,31 @@ export function defineSponsoredAccessContract(name: string, setup: () => Sponsor
       await expect(ctx.repo().add(ada, period({ sponsor: "member", giverMemberId: ada }), ctx.staff)).rejects.toThrow();
       await expect(ctx.repo().add("mbr_ZZZZZZZZZZZZ", period(), ctx.staff)).rejects.toThrow();
       expect(await ctx.repo().ofMember(ada)).toEqual([]);
+    });
+
+    it("moves a merged member's rows and gifts to the kept member, and clears the giver of a gift between the two", async () => {
+      const ctx = setup();
+      const [keep, dup, cy] = ctx.members;
+      const purchase = (kajabiPurchaseId: string, giverMemberId: string | null) =>
+        period({ covers: "course", startsOn: null, endsOn: null, kajabiPurchaseId, sponsor: giverMemberId ? "member" : "quill_and_cup", giverMemberId });
+      const dupsPeriod = await ctx.repo().add(dup, period(), ctx.staff);
+      const dupGaveCy = await ctx.repo().add(cy, purchase("kp_merge_1", dup), ctx.staff);
+      const dupGaveKeep = await ctx.repo().add(keep, purchase("kp_merge_2", dup), ctx.staff);
+      const keepGaveDup = await ctx.repo().add(dup, purchase("kp_merge_3", keep), ctx.staff);
+      const cysOwn = await ctx.repo().add(cy, period(), ctx.staff);
+
+      expect(await ctx.repo().moveMember(dup, keep)).toBe(4);
+
+      expect(await ctx.repo().ofMember(dup)).toEqual([]);
+      expect(await ctx.repo().byId(dupsPeriod)).toMatchObject({ memberId: keep, sponsor: "quill_and_cup", giverMemberId: null, note: "Agreed by phone" });
+      expect(await ctx.repo().byId(dupGaveCy)).toMatchObject({ memberId: cy, sponsor: "member", giverMemberId: keep });
+      // One of the two gave the other: after the merge they are one person, so the row keeps its sponsor and loses the link.
+      expect(await ctx.repo().byId(dupGaveKeep)).toMatchObject({ memberId: keep, sponsor: "member", giverMemberId: null });
+      expect(await ctx.repo().byId(keepGaveDup)).toMatchObject({ memberId: keep, sponsor: "member", giverMemberId: null });
+      expect(await ctx.repo().byId(cysOwn)).toMatchObject({ memberId: cy, giverMemberId: null });
+      expect(new Set((await ctx.repo().ofMember(keep)).map((r) => r.id))).toEqual(new Set([dupsPeriod, dupGaveKeep, keepGaveDup]));
+
+      expect(await ctx.repo().moveMember(dup, keep)).toBe(0);
     });
 
     it("refuses a change that breaks a rule, and keeps the row as it was", async () => {
