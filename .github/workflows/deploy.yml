@@ -171,9 +171,26 @@ jobs:
       # actually fails the job (and the workflow) if the deploy doesn't
       # succeed, rather than reporting green the instant Vercel accepts the
       # webhook.
+      #
+      # `--archive=tgz` sends `.vercel/output` as one compressed file instead of one request per file. The per-file
+      # upload broke on 2026-11-30 (four `main` runs, #1885 to #1889): the build was fine, then the upload either hung
+      # five minutes and ended in `fetch failed`, or stopped at 0 bytes with `Upload aborted`, while Vercel recorded no
+      # deployment at all. Same CLI, Node and runner image as the last good deploy, so nothing on our side changed.
+      #
+      # Each attempt is cut at 3 minutes (a good one takes about 15 seconds from upload to ready; a hung one sat at
+      # undici's 5-minute default) and retried up to 3 times, so a stalled upload can't eat the job's 15 minutes. Only
+      # this step is retried, never the build. A retry after an attempt that did reach Vercel fails with "a deployment
+      # with the user-configured deploymentId already exists" (NEXT_DEPLOYMENT_ID above): look at `vercel ls` before
+      # re-running.
       - name: Deploy prebuilt artifacts to production
         if: steps.guard.outputs.proceed == 'true'
-        run: pnpm exec vercel deploy --prebuilt --prod
+        run: |
+          for attempt in 1 2 3; do
+            if timeout 180 pnpm exec vercel deploy --prebuilt --prod --archive=tgz; then exit 0; fi
+            echo "::warning::vercel deploy attempt $attempt failed"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 20))
+          done
+          exit 1
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 

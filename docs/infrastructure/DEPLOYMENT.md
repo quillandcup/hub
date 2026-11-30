@@ -1,6 +1,6 @@
 # Deployment Guide
 
-> **Status:** living. **Last reviewed:** 2026-11-24. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-11-30. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
@@ -33,8 +33,10 @@ false` in `vercel.json`), so nothing reaches production any other way.
 3. `push-migrations` pushes pending Supabase migrations and the Supabase config to
    production. It runs before the deploy so code that needs a new table or column never goes
    live before it exists.
-4. `deploy` runs `vercel pull`, `vercel build --prod` and `vercel deploy --prebuilt --prod`
-   for the exact commit that just passed. A failed build or deploy fails the workflow.
+4. `deploy` runs `vercel pull`, `vercel build --prod` and `vercel deploy --prebuilt --prod --archive=tgz`
+   for the exact commit that just passed. The upload goes as one archive, and the deploy step alone (not the build)
+   is tried up to 3 times, 3 minutes each, because the per-file upload hung or aborted for an evening with nothing
+   changed on our side (2026-11-30). A failed build or deploy fails the workflow.
 5. `push-slack-manifest` and `push-vercel-config` run after `deploy`.
 
 `main` runs one at a time. A run still waiting when a newer merge lands is **cancelled**, and
