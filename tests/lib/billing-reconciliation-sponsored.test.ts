@@ -244,6 +244,13 @@ describe("a sponsored purchase", () => {
     expect(rows).toEqual([expect.objectContaining({ status: "sponsored", needsAttention: false, cause: "sponsored", reason: "No payment is expected: Complimentary, in exchange for editing a member's book." })]);
   });
 
+  it("covers a course granted free in Kajabi (a VIP grant in exchange for course feedback) instead of asking for an override", () => {
+    const vip = { purchases: [purchase("kp_vip", 1, COURSE, { amountCents: 0 })], offers: [{ offerId: COURSE, name: "Seed Launch VIP", priceText: null, kind: "course" as const }] };
+    expect(rowsFor(purchases(vip), 1).map((r) => r.status)).toEqual(["granted_no_override"]);
+    const rows = rowsFor(purchases({ ...vip, sponsored: [sponsoredPurchase(1, { kajabiPurchaseId: "kp_vip", phrase: "Complimentary, in exchange for significant course feedback" })] }), 1);
+    expect(rows).toEqual([expect.objectContaining({ status: "sponsored", needsAttention: false, reason: "No payment is expected: Complimentary, in exchange for significant course feedback." })]);
+  });
+
   it("matches by the Kajabi purchase and the member, never another member's or another purchase's row", () => {
     const rows = rowsFor(purchases({ purchases: [purchase("kp_1", 1, COURSE)], sponsored: [sponsoredPurchase(2, { kajabiPurchaseId: "kp_1" }), sponsoredPurchase(1, { kajabiPurchaseId: "kp_9" })] }), 1);
     expect(rows.map((r) => r.status)).toEqual(["missing_payment"]);
