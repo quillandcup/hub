@@ -57,6 +57,44 @@ function prepare() {
   for (const name of ["migrations", "templates", "emails"]) copyFromDev(name);
 }
 
+/** Keys the demo app needs from the person's own environment: it signs Mux playback links itself (the lesson video in the newsletter scene). Both or neither. */
+export const PASSTHROUGH_KEYS = ["MUX_SIGNING_KEY_ID", "MUX_SIGNING_KEY_PRIVATE"] as const;
+
+/** KEY=value lines of a dotenv file, without comments and without a pair of surrounding quotes. */
+export function parseEnvText(text: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const line of text.split("\n")) {
+    const m = line.match(/^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (!m) continue;
+    values[m[1]] = m[2].replace(/^(["'])(.*)\1$/, "$2");
+  }
+  return values;
+}
+
+/**
+ * The passthrough keys as `KEY=value` lines. A source's `DEMO_`-prefixed pair (a signing key made only for the demo, which can be
+ * revoked without touching production) wins over its plain pair, and the first source with a whole pair wins (the shell, then
+ * `.env.local`): both keys or none, since a half pair can't sign anything. `from` says where it came from, for the log (never the values).
+ */
+export function passthroughLines(sources: { name: string; values: Record<string, string | undefined> }[]): { lines: string[]; from: string | null } {
+  for (const { name, values } of sources) {
+    for (const prefix of ["DEMO_", ""]) {
+      if (PASSTHROUGH_KEYS.every((key) => values[prefix + key])) {
+        return { lines: PASSTHROUGH_KEYS.map((key) => `${key}=${values[prefix + key]}`), from: prefix ? `${name} (${prefix}${PASSTHROUGH_KEYS[0]} pair)` : name };
+      }
+    }
+  }
+  return { lines: [], from: null };
+}
+
+function readEnvLocal(): Record<string, string> {
+  try {
+    return parseEnvText(readFileSync(path.join(root, ".env.local"), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
 function writeEnv() {
   const status = JSON.parse(supabase("status", "-o", "json")) as Record<string, string>;
   const lines = [
@@ -68,10 +106,15 @@ function writeEnv() {
     `# Fake Slack app credentials, so Settings and the Getting started tour offer Connect Slack. Nothing calls Slack with them.`,
     `SLACK_CLIENT_ID=demo-slack-client-id`,
     `SLACK_CLIENT_SECRET=demo-slack-client-secret`,
-    ``,
   ];
+  const mux = passthroughLines([
+    { name: "the environment", values: process.env },
+    { name: ".env.local", values: readEnvLocal() },
+  ]);
+  if (mux.from) lines.push(`# The Mux signing key pair, copied from ${mux.from} by \`demo:stack up\`: the demo app signs the lesson video's playback links with it.`, ...mux.lines);
+  lines.push("");
   writeFileSync(envFile, lines.join("\n"));
-  console.log(`Wrote ${path.relative(root, envFile)}; API at ${status.API_URL}`);
+  console.log(`Wrote ${path.relative(root, envFile)}; API at ${status.API_URL}${mux.from ? `; Mux signing key from ${mux.from}` : ""}`);
 }
 
 function main(command: string | undefined) {
