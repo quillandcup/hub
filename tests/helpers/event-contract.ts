@@ -494,6 +494,31 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         expect(await ctx.repo().linkOffer(ids.b, "kaj-offer-1", null)).toEqual({ linked: true });
       });
 
+      it("links Stripe products to an event, once each, on several events, and unlinks them", async () => {
+        const ids = await ctx.seed([
+          { key: "a", title: "Retreat A", startsAt: "2097-03-01T09:00:00Z" },
+          { key: "b", title: "Retreat B", startsAt: "2097-04-01T09:00:00Z" },
+        ]);
+        const repo = ctx.repo();
+
+        expect(await repo.stripeProductIdsOf(ids.a)).toEqual([]);
+        await repo.linkStripeProduct(ids.a, "prod-contract-1", null);
+        await repo.linkStripeProduct(ids.a, "prod-contract-2", null);
+        await repo.linkStripeProduct(ids.a, "prod-contract-1", null); // again: a no-op
+        await repo.linkStripeProduct(ids.b, "prod-contract-1", null); // a product may sell two events
+        expect((await repo.stripeProductIdsOf(ids.a)).sort()).toEqual(["prod-contract-1", "prod-contract-2"]);
+        expect(await repo.stripeProductIdsOf(ids.b)).toEqual(["prod-contract-1"]);
+        const linked = (await repo.linkedStripeProducts()).filter((l) => [ids.a, ids.b].includes(l.event_id));
+        expect(linked.map((l) => [l.stripe_product_id, l.event_id]).sort()).toEqual([["prod-contract-1", ids.a], ["prod-contract-1", ids.b], ["prod-contract-2", ids.a]].sort());
+
+        expect(await repo.unlinkStripeProduct(ids.b, "prod-contract-2")).toBe(false);
+        expect(await repo.unlinkStripeProduct(ids.a, "prod-contract-1")).toBe(true);
+        expect(await repo.stripeProductIdsOf(ids.a)).toEqual(["prod-contract-2"]);
+
+        await repo.remove(ids.b);
+        expect(await repo.stripeProductIdsOf(ids.b)).toEqual([]);
+      });
+
       it("links an offer with a purchase window, edits it, and refuses overlapping links of one offer on two events", async () => {
         const ids = await ctx.seed([
           { key: "a", title: "Retreat A", startsAt: "2097-03-01T09:00:00Z" },

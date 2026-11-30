@@ -52,7 +52,7 @@ function repos(over: Record<string, unknown> = {}) {
 describe("findKajabiMatchesForEvent", () => {
   it("says so when no offer is linked", async () => {
     const result = await findKajabiMatchesForEvent(repos({ eventOffers: [] }), EVENT);
-    expect(result).toEqual({ offersLinked: false, multiTicketBuyers: [], passedOn: [], notAttending: [], movedAway: [], buyers: [], unmatched: [], attendeesWithoutTicket: [] });
+    expect(result).toEqual({ offersLinked: false, attendeePayments: [], multiTicketBuyers: [], passedOn: [], notAttending: [], movedAway: [], buyers: [], unmatched: [], attendeesWithoutTicket: [] });
   });
 
   it("lists buyers of the linked offers who are not attendees, by display name, through email aliases", async () => {

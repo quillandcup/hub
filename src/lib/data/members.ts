@@ -135,6 +135,8 @@ export interface MemberRepository {
   count(): Promise<number>;
   /** The members whose email is one of these (exact, as stored), in no particular order. */
   byEmails(emails: string[]): Promise<Member[]>;
+  /** The members whose Stripe customer is one of these. Chunked. */
+  byStripeCustomerIds(stripeCustomerIds: string[]): Promise<Member[]>;
   byId(id: string): Promise<Member | null>;
   /** The members that exist among these ids, in no particular order. */
   byIds(ids: string[]): Promise<Member[]>;
@@ -368,6 +370,15 @@ export class SupabaseMemberRepository implements MemberRepository {
         (from, to) =>
           this.db.from("members").select(MEMBER_COLUMNS).in("email", emailChunk).order("id").range(from, to),
       );
+      found.push(...rows.map(toMember));
+    }
+    return found;
+  }
+
+  async byStripeCustomerIds(stripeCustomerIds: string[]): Promise<Member[]> {
+    const found: Member[] = [];
+    for (const part of chunk(stripeCustomerIds, ID_CHUNK_SIZE)) {
+      const rows = await fetchAllRows<MemberRow>((from, to) => this.db.from("members").select(MEMBER_COLUMNS).in("stripe_customer_id", part).order("id").range(from, to));
       found.push(...rows.map(toMember));
     }
     return found;
@@ -785,6 +796,11 @@ export class InMemoryMemberRepository implements MemberRepository {
   async byEmails(emails: string[]) {
     const wanted = new Set(emails);
     return this.all().filter((m) => wanted.has(m.email));
+  }
+
+  async byStripeCustomerIds(stripeCustomerIds: string[]) {
+    const wanted = new Set(stripeCustomerIds);
+    return this.all().filter((m) => m.stripeCustomerId !== null && wanted.has(m.stripeCustomerId));
   }
 
   async byId(id: string) {

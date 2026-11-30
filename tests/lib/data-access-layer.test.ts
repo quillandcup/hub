@@ -46,6 +46,8 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   event_attendees: [],
   // The Kajabi offers that sell an event (EventRepository).
   community_event_offers: [],
+  // The Stripe-only products that sell an event (EventRepository).
+  community_event_stripe_products: [],
   // Buyers marked as not attending (EventRepository).
   event_buyers_not_attending: [],
   // Billing reconciliation acknowledgements (BillingAcknowledgementRepository): every query is in the repository.

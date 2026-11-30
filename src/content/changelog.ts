@@ -77,6 +77,20 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     ].join("\n\n"),
   },
   {
+    slug: "event-stripe-products",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "new",
+    title: "Events count retreat balances and payment plans sold in Stripe",
+    summary: "An event can now link the Stripe products you sell by hand for it, like a retreat balance or payment plan, so their buyers show up and each attendee shows what they paid and still owe.",
+    body: [
+      "Some retreat money never goes through Kajabi: a balance or a payment plan made in the Stripe Dashboard. Until now the event page could not see it, so someone who paid the Kajabi deposit looked paid up even with a plan still unpaid.",
+      "- **Link them.** Under Kajabi tickets on the event page, Stripe products sits next to the Kajabi offers. Search by name, pick the product and link it. Only products made in Stripe are listed. A product Kajabi made for one of its offers is never offered or accepted: link the Kajabi offer instead, so no payment is counted twice.",
+      "- **Buyers.** A member whose Stripe account has an invoice for a linked product counts as a buyer, so they show under Bought a ticket, not an attendee until they are added.",
+      "- **What attendees paid.** A new list shows each attendee with Stripe money for the event: what they paid, any refund, and what is still owed on open invoices, for example \"$250 paid · $616 still owed\". Those who still owe come first. It reads the Stripe data the Hub already imports, and members whose Hub record has no Stripe account are not shown.",
+    ].join("\n\n"),
+  },
+  {
     slug: "reconciliation-page-tabs",
     date: "2026-11-30",
     audience: "staff",
