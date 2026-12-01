@@ -12,6 +12,7 @@ import { SITE_PAGES, navGroups, pageEnabled, ADMIN_NAV_GROUPS, MEMBER_NAV_GROUPS
  * records, not destinations, and are skipped.
  */
 const EXCLUDED: Record<string, string> = {
+  "/admin/insights/resubscriptions": "the old address of Breaks & Returns, kept only to redirect old links",
   "/search": "the search results page itself",
   "/writer-profile/preview": "the member-only preview of their public writer profile, reached from Settings, Profile (a link, never in search)",
   "/chat/search": "chat's own search page, reached from chat",

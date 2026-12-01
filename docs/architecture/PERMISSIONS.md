@@ -21,7 +21,7 @@ The page **Roles** (`/admin/roles`, permission `roles.read`: admin and assistant
 |---|---|
 | `admin` | every permission |
 | `assistant` | the admin's, except `care.member_activity.read` (see below) |
-| `community_manager` | the Calendar View, the member list and a member's page (with only their own activity in the Activity tab), At-Risk, a prickle's page, Hedgie Care (read and write), Community Stats, Slack Engagement, Resubscriptions |
+| `community_manager` | the Calendar View, the member list and a member's page (with only their own activity in the Activity tab), At-Risk, a prickle's page, Hedgie Care (read and write), Community Stats, Slack Engagement, Breaks & Returns |
 | `conversion_specialist` | landing pages (read, edit, publish, not delete), outreach, browsing the media library, email, scheduled email and announcements (no surface yet), conversion and retention cohorts in aggregate (no surface yet) |
 
 The conversion specialist has none of the members area (list, member pages, notes, contact data, merges, overrides, sudo), nothing of the changelog and no export. The full table of every role and permission is `tests/lib/permissions.test.ts`; it is written out permission by permission, and a new permission does not typecheck until the table decides it.

@@ -46,7 +46,7 @@ const ADMIN_PAGE_PERMISSIONS: ReadonlyArray<readonly [RegExp, Permission]> = [
   [/^\/admin\/hygiene\/reconciliation(\/|$)/, "billing.reconciliation.read"],
   [/^\/admin\/hygiene(\/|$)/, "data.hygiene.manage"],
   [/^\/admin\/insights\/prickles(\/|$)/, "analytics.prickles.read"],
-  [/^\/admin\/insights\/resubscriptions(\/|$)/, "analytics.resubscriptions.read"],
+  [/^\/admin\/insights\/(breaks|resubscriptions)(\/|$)/, "analytics.resubscriptions.read"],
   [/^\/admin\/insights\/revenue(\/|$)/, "analytics.revenue.read"],
   [/^\/admin\/insights\/slack-engagement(\/|$)/, "analytics.engagement.read"],
   [/^\/admin\/media(\/|$)/, "media.manage"],
