@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach } from "vitest";
 import type { Db } from "@/lib/data/db";
-import { SupabaseSponsoredAccessRepository } from "@/lib/data/sponsored-access";
-import { defineSponsoredAccessContract } from "@/tests/helpers/sponsored-access-contract";
+import { SupabaseSupportedAccessRepository } from "@/lib/data/supported-access";
+import { defineSupportedAccessContract } from "@/tests/helpers/supported-access-contract";
 import { getTestSupabaseAdminClient } from "@/tests/helpers/supabase";
 
 const db = getTestSupabaseAdminClient() as unknown as Db;
@@ -22,17 +22,17 @@ beforeAll(async () => {
   if (type.error) throw new Error(type.error.message);
   const prickle = await db
     .from("prickles")
-    .insert({ source: "calendar", type_id: type.data.id, title: `Sponsored Retreat ${RUN}`, start_time: "2097-03-01T10:00:00Z", end_time: "2097-03-02T10:00:00Z" })
+    .insert({ source: "calendar", type_id: type.data.id, title: `Supported Retreat ${RUN}`, start_time: "2097-03-01T10:00:00Z", end_time: "2097-03-02T10:00:00Z" })
     .select("id")
     .single();
   if (prickle.error) throw new Error(prickle.error.message);
   prickleId = prickle.data.id;
-  const event = await db.from("community_events").insert({ prickle_id: prickleId, slug: `sponsored-retreat-${RUN}`, event_type: "other" }).select("id").single();
+  const event = await db.from("community_events").insert({ prickle_id: prickleId, slug: `supported-retreat-${RUN}`, event_type: "other" }).select("id").single();
   if (event.error) throw new Error(event.error.message);
   eventId = event.data.id;
 });
 
-// Three fresh members for every test, so each starts with no sponsored access.
+// Three fresh members for every test, so each starts with no supported access.
 beforeEach(async () => {
   const n = ++counter;
   const people = await db
@@ -53,8 +53,8 @@ afterAll(async () => {
   if (staff) await admin.auth.admin.deleteUser(staff);
 });
 
-defineSponsoredAccessContract("SupabaseSponsoredAccessRepository", () => ({
-  repo: () => new SupabaseSponsoredAccessRepository(db),
+defineSupportedAccessContract("SupabaseSupportedAccessRepository", () => ({
+  repo: () => new SupabaseSupportedAccessRepository(db),
   get members() {
     return members;
   },

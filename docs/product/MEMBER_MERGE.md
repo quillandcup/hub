@@ -20,7 +20,7 @@ All three flows call the same API endpoint: `POST /api/admin/members/merge`.
 | `member_activities` | `member_id` | Reassigned to primary |
 | `member_hiatus_history` | `member_id` | Reassigned to primary |
 | `member_status_overrides` | `member_id` | Reassigned to primary |
-| `sponsored_access` | `member_id`, `giver_member_id` | Who paid for the secondary's access is reassigned to primary (it cascades), and gifts the secondary gave name the primary as the giver (it is `ON DELETE SET NULL`). A gift between the two loses its giver link and keeps its sponsor, since the database refuses a member as their own giver (`SponsoredAccessRepository.moveMember`) |
+| `supported_access` | `member_id`, `giver_member_id` | Who paid for the secondary's access is reassigned to primary (it cascades), and gifts the secondary gave name the primary as the giver (it is `ON DELETE SET NULL`). A gifted row between the two loses its giver link and keeps its kind, since the database refuses a member as their own giver (`SupportedAccessRepository.moveMember`) |
 | `prickles` | `host` | Reassigned to primary |
 | `prickle_schedules` | `host_id` | Reassigned to primary (it cascades, so an untransferred weekly schedule would be deleted) |
 | `prickle_types` | `default_host_id` | Reassigned to primary |

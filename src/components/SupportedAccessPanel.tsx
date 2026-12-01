@@ -4,33 +4,33 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Modal from "@/components/Modal";
-import SponsoredAccessForm from "@/components/SponsoredAccessForm";
-import { deleteSponsoredAccess, endSponsoredAccess } from "@/app/(admin)/admin/members/[id]/sponsored-access-actions";
-import { COVERS_LABELS, SPONSOR_LABELS, periodText, type SponsorablePurchase, type SponsoredAccessView } from "@/lib/sponsored-access";
+import SupportedAccessForm from "@/components/SupportedAccessForm";
+import { deleteSupportedAccess, endSupportedAccess } from "@/app/(admin)/admin/members/[id]/supported-access-actions";
+import { COVERS_LABELS, SUPPORT_KIND_LABELS, periodText, type SupportablePurchase, type SupportedAccessView } from "@/lib/supported-access";
 
 const LINK = "text-sm text-plum-600 hover:underline dark:text-plum-400 disabled:opacity-50";
 const SECONDARY = "rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800";
 const MUTED = "text-xs text-slate-600 dark:text-slate-400";
 
 /** What a row covers, in words: "Membership, 2026-06-01 to 2026-08-31" or "Event: Fall Retreat, bought 2026-03-05". */
-export function coversText(row: SponsoredAccessView): string {
+export function coversText(row: SupportedAccessView): string {
   if (row.covers === "membership") return `Membership, ${periodText(row)}`;
   return `${COVERS_LABELS[row.covers]}: ${row.purchaseLabel ?? (row.kajabiPurchaseId ? `Kajabi purchase ${row.kajabiPurchaseId}` : "an event with no purchase on record")}`;
 }
 
-/** Who paid, in words: "Complimentary (Quill & Cup)" or "Gift from Ada E.". */
-export function paidByText(row: SponsoredAccessView): string {
-  if (row.sponsor === "member") return `Gift from ${row.giverName ?? "a member who is no longer on record"}`;
-  return SPONSOR_LABELS[row.sponsor];
+/** Who paid, in words: "Comped (Quill & Cup)" or "Gifted by Ada E.". */
+export function paidByText(row: SupportedAccessView): string {
+  if (row.kind === "gifted") return `Gifted by ${row.giverName ?? "a member who is no longer on record"}`;
+  return SUPPORT_KIND_LABELS[row.kind];
 }
 
 /**
- * The "Sponsored access" section of a member's Transactions tab: who paid for their access when they did not, each row a
+ * The "Supported access" section of a member's Transactions tab: who paid for their access when they did not, each row a
  * membership period or one purchase. Anyone who may read it sees the list; who may write (`canEdit`, decided on the server
  * with `can()`) also adds, changes, ends a period today and deletes (with a confirmation, since the billing reconciliation
  * then expects payments again).
  */
-export default function SponsoredAccessPanel({
+export default function SupportedAccessPanel({
   memberId,
   memberName,
   rows,
@@ -41,8 +41,8 @@ export default function SponsoredAccessPanel({
 }: {
   memberId: string;
   memberName?: string;
-  rows: SponsoredAccessView[];
-  purchases?: SponsorablePurchase[];
+  rows: SupportedAccessView[];
+  purchases?: SupportablePurchase[];
   canEdit?: boolean;
   /** Today as an Eastern day, to say which periods are current. */
   today: string;
@@ -50,8 +50,8 @@ export default function SponsoredAccessPanel({
   onChanged?: () => void;
 }) {
   const router = useRouter();
-  const [editing, setEditing] = useState<SponsoredAccessView | "new" | null>(null);
-  const [deleting, setDeleting] = useState<SponsoredAccessView | null>(null);
+  const [editing, setEditing] = useState<SupportedAccessView | "new" | null>(null);
+  const [deleting, setDeleting] = useState<SupportedAccessView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -60,31 +60,31 @@ export default function SponsoredAccessPanel({
     onChanged?.();
   };
 
-  const end = (row: SponsoredAccessView) => {
+  const end = (row: SupportedAccessView) => {
     setError(null);
     startTransition(async () => {
-      const result = await endSponsoredAccess(row.id);
+      const result = await endSupportedAccess(row.id);
       if (result.ok) changed();
       else setError(result.error);
     });
   };
 
-  const current = (row: SponsoredAccessView) => row.covers === "membership" && row.startsOn !== null && row.startsOn <= today && (row.endsOn === null || row.endsOn >= today);
+  const current = (row: SupportedAccessView) => row.covers === "membership" && row.startsOn !== null && row.startsOn <= today && (row.endsOn === null || row.endsOn >= today);
 
   return (
-    <section className="bg-white dark:bg-slate-900 rounded-lg shadow p-6 space-y-3" aria-labelledby="sponsored-access-heading">
+    <section className="bg-white dark:bg-slate-900 rounded-lg shadow p-6 space-y-3" aria-labelledby="supported-access-heading">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 id="sponsored-access-heading" className="text-lg font-semibold">
-          Sponsored access
+        <h2 id="supported-access-heading" className="text-lg font-semibold">
+          Supported access
         </h2>
         {canEdit && (
           <button type="button" onClick={() => setEditing("new")} className={`ml-auto ${SECONDARY}`}>
-            Add sponsored access
+            Add supported access
           </button>
         )}
       </div>
       <p className="text-sm text-slate-600 dark:text-slate-400">
-        Who paid when the member did not: complimentary from Quill &amp; Cup, or a gift from another member. The billing reconciliation expects no payment for what is covered here.
+        Who paid when the member did not: comped by Quill &amp; Cup, or gifted by another member. The billing reconciliation expects no payment for what is covered here.
       </p>
       {rows.length === 0 ? (
         <p className="text-sm text-slate-600 dark:text-slate-400">Nothing recorded. The member pays for their own access.</p>
@@ -125,9 +125,9 @@ export default function SponsoredAccessPanel({
           {error}
         </p>
       )}
-      <Modal isOpen={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "Add sponsored access" : "Change sponsored access"} maxWidth="md">
+      <Modal isOpen={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "Add supported access" : "Change supported access"} maxWidth="md">
         {editing !== null && (
-          <SponsoredAccessForm
+          <SupportedAccessForm
             memberId={memberId}
             memberName={memberName}
             existing={editing === "new" ? null : editing}
@@ -143,7 +143,7 @@ export default function SponsoredAccessPanel({
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
-        title="Delete this sponsored access?"
+        title="Delete this supported access?"
         body={
           <p>
             {deleting ? `${coversText(deleting)} (${paidByText(deleting)}). ` : ""}The billing reconciliation will expect the member to pay for it again. This can&apos;t be undone; to stop a period that was right until now, end it instead.
@@ -153,7 +153,7 @@ export default function SponsoredAccessPanel({
         tone="danger"
         onConfirm={async () => {
           if (!deleting) return;
-          const result = await deleteSponsoredAccess(deleting.id);
+          const result = await deleteSupportedAccess(deleting.id);
           if (!result.ok) return result.error;
           changed();
         }}

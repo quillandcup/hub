@@ -7,8 +7,8 @@ import { formatCents, stripeChargeUrl, stripeInvoiceUrl } from "@/lib/member-tra
 import BillingAcknowledge from "@/components/BillingAcknowledge";
 import { canAcknowledgePurchaseType, isAcknowledged, type AckView } from "@/lib/billing-acknowledgements";
 import { issueAmountCents, issueSinceDay, moneyAtStake, scheduleTotals } from "@/lib/billing-issues";
-import CoverWithSponsorship from "@/components/CoverWithSponsorship";
-import type { SponsorablePurchase, SponsoredAccessInput } from "@/lib/sponsored-access";
+import CoverWithSupportedAccess from "@/components/CoverWithSupportedAccess";
+import type { SupportablePurchase, SupportedAccessInput } from "@/lib/supported-access";
 
 /** The badge colors of a row status, shared with the overview table. */
 export const STATUS_CLASS: Record<RowStatus, string> = {
@@ -40,7 +40,7 @@ export const STATUS_CLASS: Record<RowStatus, string> = {
   granted_no_override: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
   paid_override_missing: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
   invoice_overdue: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
-  sponsored: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  scholarship: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
 };
 
 /** "Bought 2026-03-05 · $47.00 every month · quantity 2 · active", the way Kajabi's Purchases tab lines a purchase up. */
@@ -62,15 +62,15 @@ interface Props {
   /** Called after a mark or an undo, so the page that loaded the schedules can read them again. */
   onAcknowledgementChange?: () => void;
   /**
-   * The person may record sponsored access (`members.sponsorship.write`): rows that need a look then offer to cover them
-   * with a sponsored period (membership) or record the purchase as sponsored. `purchases` are the member's purchases the
+   * The person may record supported access (`members.supported_access.write`): rows that need a look then offer to cover them
+   * with supported access (membership) or record the purchase as comped or gifted. `purchases` are the member's purchases the
    * form can cover.
    */
-  sponsorship?: { memberId: string; memberName: string; purchases: SponsorablePurchase[] };
+  support?: { memberId: string; memberName: string; purchases: SupportablePurchase[] };
 }
 
-/** What "Cover with a sponsored period…" starts the form with for a row: a membership period from the row's first unpaid day, open-ended; or the row's purchase. */
-export function sponsorshipPrefill(schedule: PurchaseSchedule, row: PurchaseSchedule["rows"][number], purchases: readonly SponsorablePurchase[]): Partial<SponsoredAccessInput> | null {
+/** What "Cover with supported access…" starts the form with for a row: a membership period from the row's first unpaid day, open-ended; or the row's purchase. */
+export function supportPrefill(schedule: PurchaseSchedule, row: PurchaseSchedule["rows"][number], purchases: readonly SupportablePurchase[]): Partial<SupportedAccessInput> | null {
   if (schedule.purchaseType === "membership") {
     const day = issueSinceDay(row);
     return day ? { covers: "membership", startsOn: day, endsOn: null } : null;
@@ -85,7 +85,7 @@ export function sponsorshipPrefill(schedule: PurchaseSchedule, row: PurchaseSche
  * Each purchase as a schedule: the billing days the Hub expects, lined up with what Stripe did, and a
  * status for each. A summary of the statuses on top and a switch to only the rows that need a look.
  */
-export default function BillingSchedule({ schedules, problemsFirst = true, acknowledgements = {}, canAcknowledge = false, onAcknowledgementChange, sponsorship }: Props) {
+export default function BillingSchedule({ schedules, problemsFirst = true, acknowledgements = {}, canAcknowledge = false, onAcknowledgementChange, support }: Props) {
   const summary = summarize(schedules);
   const settled = (key: string) => isAcknowledged(acknowledgements[key]);
   const totals = scheduleTotals(schedules, settled);
@@ -180,7 +180,7 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
                   <tbody>
                     {rows.map((row) => {
                       const amount = row.needsAttention ? issueAmountCents(row) : row.expectedAmountCents;
-                      const prefill = sponsorship && row.needsAttention ? sponsorshipPrefill(schedule, row, sponsorship.purchases) : null;
+                      const prefill = support && row.needsAttention ? supportPrefill(schedule, row, support.purchases) : null;
                       return (
                       <tr key={row.key} className="border-t border-slate-200 dark:border-slate-700 align-top">
                         <td className="px-3 py-2 whitespace-nowrap">
@@ -205,14 +205,14 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
                               />
                             </div>
                           )}
-                          {sponsorship && prefill && (
+                          {support && prefill && (
                             <div className="mt-2">
-                              <CoverWithSponsorship
-                                memberId={sponsorship.memberId}
-                                memberName={sponsorship.memberName}
+                              <CoverWithSupportedAccess
+                                memberId={support.memberId}
+                                memberName={support.memberName}
                                 prefill={prefill}
-                                purchases={sponsorship.purchases}
-                                label={schedule.purchaseType === "membership" ? "Cover with a sponsored period…" : "Record as sponsored…"}
+                                purchases={support.purchases}
+                                label={schedule.purchaseType === "membership" ? "Cover with supported access…" : "Record as comped or gifted…"}
                                 onSaved={onAcknowledgementChange}
                               />
                             </div>
