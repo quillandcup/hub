@@ -31,7 +31,7 @@ import { InMemoryMediaRepository, SupabaseMediaRepository, type MediaRepository 
 import { InMemoryKajabiCourseRepository, SupabaseKajabiCourseRepository, type KajabiCourseRepository } from "./kajabi-courses";
 import { InMemoryBillingRepository, SupabaseBillingRepository, type BillingRepository } from "./billing";
 import { InMemoryBillingAcknowledgementRepository, SupabaseBillingAcknowledgementRepository, type BillingAcknowledgementRepository } from "./billing-acknowledgements";
-import { InMemorySponsoredAccessRepository, SupabaseSponsoredAccessRepository, type SponsoredAccessRepository } from "./sponsored-access";
+import { InMemorySupportedAccessRepository, SupabaseSupportedAccessRepository, type SupportedAccessRepository } from "./supported-access";
 import { InMemoryMemberStatusRepository, SupabaseMemberStatusRepository, type MemberStatusRepository } from "./member-status-overrides";
 import { InMemoryProspectRepository, SupabaseProspectRepository, type ProspectRepository } from "./prospects";
 import { InMemoryBookRepository, SupabaseBookRepository, type BookRepository } from "./books";
@@ -110,7 +110,7 @@ export interface Repos {
   kajabiCourses: KajabiCourseRepository;
   billing: BillingRepository;
   billingAcknowledgements: BillingAcknowledgementRepository;
-  sponsoredAccess: SponsoredAccessRepository;
+  supportedAccess: SupportedAccessRepository;
   memberStatus: MemberStatusRepository;
   books: BookRepository;
   prickleActivity: PrickleActivityRepository;
@@ -182,7 +182,7 @@ export function createRepos(db: Db): Repos {
     kajabiCourses: new SupabaseKajabiCourseRepository(db),
     billing: new SupabaseBillingRepository(db),
     billingAcknowledgements: new SupabaseBillingAcknowledgementRepository(db),
-    sponsoredAccess: new SupabaseSponsoredAccessRepository(db),
+    supportedAccess: new SupabaseSupportedAccessRepository(db),
     memberStatus: new SupabaseMemberStatusRepository(db),
     books: new SupabaseBookRepository(db),
     prickleActivity: new SupabasePrickleActivityRepository(db),
@@ -257,7 +257,7 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     kajabiCourses: new InMemoryKajabiCourseRepository(dataset),
     billing: new InMemoryBillingRepository(dataset),
     billingAcknowledgements: new InMemoryBillingAcknowledgementRepository(dataset),
-    sponsoredAccess: new InMemorySponsoredAccessRepository(dataset),
+    supportedAccess: new InMemorySupportedAccessRepository(dataset),
     memberStatus: new InMemoryMemberStatusRepository(dataset),
     books: new InMemoryBookRepository(dataset),
     prickleActivity: new InMemoryPrickleActivityRepository(dataset),

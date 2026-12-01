@@ -1,4 +1,5 @@
 import { ORG_TIMEZONE } from "@/lib/config";
+import type { SupportKind } from "@/lib/supported-access";
 
 /**
  * Billing reconciliation: for each thing a member pays for (a purchase), the dates the Hub expects a
@@ -18,18 +19,18 @@ import { ORG_TIMEZONE } from "@/lib/config";
  * expected nor flagged (the first is the cycle that started it, the last the one that resumes billing),
  * so neither edge is ever reported.
  *
- * Sponsored membership periods (`sponsored_access`, someone else paid: Quill & Cup or another member) reuse that rule for
+ * Supported membership periods (`supported_access`, someone else paid: Quill & Cup or another member) reuse that rule for
  * payments, and cover every day of the period for what is owed: a billing day on any day from the first to the last
- * (inclusive) is not expected, and an unpaid invoice there is `sponsored` (nothing is owed), while a payment is flagged
+ * (inclusive) is not expected, and an unpaid invoice there is `comped` or `gifted` (nothing is owed), while a payment is flagged
  * only strictly inside, so the cycle that started the period and the one that resumes billing are never reported. A
- * hiatus or a program strictly over the day wins; a sponsored period wins over a hiatus's or program's edge day.
+ * hiatus or a program strictly over the day wins; a supported period wins over a hiatus's or program's edge day.
  */
 
 /** `other`: a Stripe product that is not the membership and no Kajabi purchase claims (a payment plan made by hand in Stripe, a one-off invoice). */
 const PURCHASE_TYPES = ["membership", "program", "course", "event", "other"] as const;
 export type PurchaseType = (typeof PURCHASE_TYPES)[number];
 
-export const ROW_STATUSES = ["paid", "refunded", "missed", "failed", "open", "unpaid_behind", "unpaid_earlier", "charged_when_not_expected", "unexpected", "not_expected", "hub_stripe_disagree", "paused_short", "hiatus_confirmed", "hiatus_mismatch", "unrecorded_gap", "gap_short", "missing_payment", "unexplained_payment", "forfeited", "marked_not_attending", "gifted", "comped", "transferred", "granted_no_payment", "granted_paid_stripe", "granted_no_override", "paid_override_missing", "invoice_overdue", "sponsored"] as const;
+export const ROW_STATUSES = ["paid", "refunded", "missed", "failed", "open", "unpaid_behind", "unpaid_earlier", "charged_when_not_expected", "unexpected", "not_expected", "hub_stripe_disagree", "paused_short", "hiatus_confirmed", "hiatus_mismatch", "unrecorded_gap", "gap_short", "missing_payment", "unexplained_payment", "forfeited", "marked_not_attending", "gifted", "comped", "transferred", "granted_no_payment", "granted_paid_stripe", "granted_no_override", "paid_override_missing", "invoice_overdue", "scholarship"] as const;
 export type RowStatus = (typeof ROW_STATUSES)[number];
 
 export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
@@ -61,11 +62,11 @@ export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
   granted_no_override: "Granted, no override on record",
   paid_override_missing: "Paid in Stripe, override missing",
   invoice_overdue: "Invoice overdue",
-  sponsored: "Sponsored",
+  scholarship: "Scholarship",
 };
 
 /** Why a row is what it is, for filtering: a hiatus or a program that includes membership, or a billing day soon after a hiatus ended. */
-export type RowCause = "hiatus" | "program" | "pause" | "after_hiatus" | "gap" | "hiatus_billing_day" | "event" | "granted" | "sponsored" | null;
+export type RowCause = "hiatus" | "program" | "pause" | "after_hiatus" | "gap" | "hiatus_billing_day" | "event" | "granted" | "supported" | null;
 
 export interface ScheduleTransaction {
   /** The Stripe invoice id; for a one-off payment with no invoice (`kind: "charge"`) the charge id. */
@@ -217,8 +218,9 @@ export interface ReconWindow {
   endDate: string | null;
 }
 
-/** A sponsored membership period (`sponsored_access`): its dates as a window, and who paid in a few words for the reason ("Complimentary through 2027-05-31"). */
-export interface ReconSponsoredWindow extends ReconWindow {
+/** A supported membership period (`supported_access`): its dates as a window, who paid (the row status it gives), and who paid in a few words for the reason ("Comped through 2027-05-31"). */
+export interface ReconSupportedWindow extends ReconWindow {
+  kind: SupportKind;
   phrase: string;
 }
 
@@ -235,7 +237,7 @@ export interface ReconInput {
   /** Cohorts of programs that include membership. */
   programWindows: ReconWindow[];
   /** Membership periods someone else paid for. */
-  sponsoredPeriods?: ReconSponsoredWindow[];
+  supportedPeriods?: ReconSupportedWindow[];
   /** The membership offer's name for the purchase block (default "Membership"). */
   membershipName?: string;
   /** How many months back the schedule goes: default 12, `null` for the member's whole billing history. */
@@ -503,7 +505,7 @@ function hubStripeDisagreement(
   programs: ReconWindow[],
   today: string,
   lastPaidDay: string | null,
-  sponsored: ReconWindow[] = []
+  supported: ReconWindow[] = []
 ): { reason: string; cause: RowCause; short?: boolean } | null {
   const alive = subs.filter((s) => LIVE_SUBSCRIPTION.has(s.status) && !s.canceledAt);
   const paused = alive.filter((s) => s.paused);
@@ -512,10 +514,10 @@ function hubStripeDisagreement(
   const hubHiatus = member.status === "on_hiatus" || current.length > 0;
   const inProgram = programs.some((p) => touches(today, p));
   // Someone else pays for the membership today: a paused or cancelled subscription is how that is usually done.
-  const sponsoredNow = sponsored.some((p) => touches(today, p));
+  const supportedNow = supported.some((p) => touches(today, p));
 
   if (hubHiatus && paused.length === 0 && billing.length > 0) return { reason: "The Hub says the member is on hiatus, but the Stripe subscription is not paused and will keep billing.", cause: "hiatus" };
-  if (!hubHiatus && paused.length > 0 && member.status !== "cancelled" && !inProgram && !sponsoredNow) {
+  if (!hubHiatus && paused.length > 0 && member.status !== "cancelled" && !inProgram && !supportedNow) {
     const shorts = paused.map((s) => ({ s, periods: pausePeriods(s, lastPaidDay) }));
     if (shorts.every((p) => p.periods !== null && p.periods <= SHORT_PAUSE_MAX_BILLING_PERIODS)) {
       const until = easternDay(shorts[0].s.pauseResumesAt as string);
@@ -532,7 +534,7 @@ function hubStripeDisagreement(
     if (resumes && !hubEnd) return { reason: `The Stripe pause resumes on ${resumes}, but the Hub has no end date for the hiatus.`, cause: "hiatus" };
   }
   if (member.status === "cancelled" && alive.length > 0) return { reason: "The Hub says the member is cancelled, but the Stripe subscription is still live and will bill or resume.", cause: null };
-  if (member.status === "active" && subs.length > 0 && alive.length === 0 && programs.length === 0 && !inProgram && !sponsoredNow) return { reason: "The Hub says the member is active, but every Stripe subscription is cancelled.", cause: null };
+  if (member.status === "active" && subs.length > 0 && alive.length === 0 && programs.length === 0 && !inProgram && !supportedNow) return { reason: "The Hub says the member is active, but every Stripe subscription is cancelled.", cause: null };
   return null;
 }
 
@@ -621,12 +623,12 @@ function rollUpUnpaid(rows: DraftRow[], unpaidRows: Set<DraftRow>, txs: Schedule
 }
 
 /**
- * An unpaid invoice (open or uncollectible) on a day a sponsored period covers: someone else paid, so nothing is owed and
+ * An unpaid invoice (open or uncollectible) on a day a supported period covers: someone else paid, so nothing is owed and
  * it needs no look. Its reason says what Stripe still shows, since an open invoice there may be worth voiding.
  */
-function coveredUnpaid(tx: ScheduleTransaction, cover: ReconSponsoredWindow): Pick<ScheduleRow, "status" | "reason" | "needsAttention" | "cause"> {
+function coveredUnpaid(tx: ScheduleTransaction, cover: ReconSupportedWindow): Pick<ScheduleRow, "status" | "reason" | "needsAttention" | "cause"> {
   const state = tx.invoiceStatus === "uncollectible" ? "was written off as uncollectible" : "is unpaid in Stripe";
-  return { status: "sponsored", reason: `${money(tx.billedCents)} invoiced on ${tx.day} ${state}, and nothing is owed: ${cover.phrase}.`, needsAttention: false, cause: "sponsored" };
+  return { status: cover.kind, reason: `${money(tx.billedCents)} invoiced on ${tx.day} ${state}, and nothing is owed: ${cover.phrase}.`, needsAttention: false, cause: "supported" };
 }
 
 // ---------------------------------------------------------------- the membership schedule
@@ -637,8 +639,8 @@ interface Expected {
   /** inside: strictly within a hiatus or a program; edge: on its first or last day; outside: neither. */
   zone: "inside" | "edge" | "outside";
   zoneReason: string | null;
-  /** The sponsored period that covers the day (first to last day), unless a hiatus or a program is strictly over it. */
-  cover: ReconSponsoredWindow | null;
+  /** The supported period that covers the day (first to last day), unless a hiatus or a program is strictly over it. */
+  cover: ReconSupportedWindow | null;
   paused: boolean;
   /** The day of the month the subscription bills on. */
   anchorDay: number;
@@ -655,7 +657,7 @@ function buildMembershipSchedule(
   subscriptions: ReconSubscription[],
   hiatuses: ReconWindow[],
   programs: ReconWindow[],
-  sponsored: ReconSponsoredWindow[],
+  supported: ReconSupportedWindow[],
   txs: ScheduleTransaction[],
   today: string,
   lookbackMonths: number | null,
@@ -684,7 +686,7 @@ function buildMembershipSchedule(
       const program = programs.find((p) => touches(date, p));
       const insideHiatus = hiatuses.some((h) => strictlyInside(date, h));
       const insideProgram = programs.some((p) => strictlyInside(date, p));
-      const cover = insideHiatus || insideProgram ? null : (sponsored.find((p) => touches(date, p)) ?? null);
+      const cover = insideHiatus || insideProgram ? null : (supported.find((p) => touches(date, p)) ?? null);
       byMonth.set(month, {
         date,
         month,
@@ -740,12 +742,12 @@ function buildMembershipSchedule(
         rows.push({ ...base, ...coveredUnpaid(e.tx, e.cover), transactions: [e.tx] });
         continue;
       }
-      const sponsoredPaid = status === "paid" && e.tx.keptCents > 0 && e.cover !== null && strictlyInside(e.date, e.cover);
-      const pausePaid = status === "paid" && e.tx.keptCents > 0 && e.zone !== "inside" && !sponsoredPaid && paidWhilePaused(e.tx.day);
-      const flagged = (status === "paid" && e.zone === "inside" && e.tx.keptCents > 0) || pausePaid || sponsoredPaid;
+      const supportedPaid = status === "paid" && e.tx.keptCents > 0 && e.cover !== null && strictlyInside(e.date, e.cover);
+      const pausePaid = status === "paid" && e.tx.keptCents > 0 && e.zone !== "inside" && !supportedPaid && paidWhilePaused(e.tx.day);
+      const flagged = (status === "paid" && e.zone === "inside" && e.tx.keptCents > 0) || pausePaid || supportedPaid;
       const out = flagged ? "charged_when_not_expected" : status;
       const reason = flagged
-        ? `${money(e.tx.keptCents)} was paid on ${e.tx.day} while ${sponsoredPaid ? `someone else paid for the membership (${e.cover?.phrase})` : pausePaid ? "the subscription was paused in Stripe" : `the member was ${e.zoneReason}`}.`
+        ? `${money(e.tx.keptCents)} was paid on ${e.tx.day} while ${supportedPaid ? `someone else paid for the membership (${e.cover?.phrase})` : pausePaid ? "the subscription was paused in Stripe" : `the member was ${e.zoneReason}`}.`
         : out === "paid"
           ? e.tx.attempts > 1 || e.tx.failureCodes.length > 0
             ? `${money(e.tx.keptCents)} paid on ${e.tx.day} after ${tries(e.tx.attempts)}${e.tx.failureCodes.length ? ` (earlier: ${e.tx.failureCodes.join(", ")})` : ""}.`
@@ -760,7 +762,7 @@ function buildMembershipSchedule(
         status: out === "unpaid" ? "unpaid_behind" : out,
         reason,
         needsAttention: out === "charged_when_not_expected" || (out === "unpaid" && active),
-        cause: sponsoredPaid ? "sponsored" : pausePaid ? "pause" : flagged ? (e.zoneReason === "on hiatus" ? "hiatus" : "program") : null,
+        cause: supportedPaid ? "supported" : pausePaid ? "pause" : flagged ? (e.zoneReason === "on hiatus" ? "hiatus" : "program") : null,
         transactions: [e.tx],
       };
       if (out === "unpaid") unpaidRows.add(row);
@@ -769,7 +771,7 @@ function buildMembershipSchedule(
     }
     const sameMonth = invoices.filter((i) => monthOf(easternDay(i.createdAt)) === e.month && !used.has(i.stripeInvoiceId));
     if (e.cover) {
-      rows.push({ ...base, status: "sponsored", reason: `No payment, and none expected: ${e.cover.phrase}.`, needsAttention: false, cause: "sponsored", transactions: [] });
+      rows.push({ ...base, status: e.cover.kind, reason: `No payment, and none expected: ${e.cover.phrase}.`, needsAttention: false, cause: "supported", transactions: [] });
       continue;
     }
     if (e.zone !== "outside" || e.paused) {
@@ -801,14 +803,14 @@ function buildMembershipSchedule(
     const status = membershipTxState(tx);
     const hiatus = hiatuses.find((h) => strictlyInside(tx.day, h));
     const program = programs.find((p) => strictlyInside(tx.day, p));
-    const cover = hiatus || program ? undefined : sponsored.find((p) => touches(tx.day, p));
+    const cover = hiatus || program ? undefined : supported.find((p) => touches(tx.day, p));
     if (status === "unpaid" && cover) {
       rows.push({ expectedDate: null, expectedAmountCents: null, month: monthOf(tx.day), currency: lastPaidAmount(tx.day, null)?.currency ?? "usd", ...coveredUnpaid(tx, cover), transactions: [tx] });
       continue;
     }
-    const sponsoredPaid = status === "paid" && tx.keptCents > 0 && cover !== undefined && strictlyInside(tx.day, cover);
-    const pausePaid = status === "paid" && tx.keptCents > 0 && !hiatus && !program && !sponsoredPaid && paidWhilePaused(tx.day);
-    const inside = status === "paid" && tx.keptCents > 0 && (hiatus || program || pausePaid || sponsoredPaid);
+    const supportedPaid = status === "paid" && tx.keptCents > 0 && cover !== undefined && strictlyInside(tx.day, cover);
+    const pausePaid = status === "paid" && tx.keptCents > 0 && !hiatus && !program && !supportedPaid && paidWhilePaused(tx.day);
+    const inside = status === "paid" && tx.keptCents > 0 && (hiatus || program || pausePaid || supportedPaid);
     const price = lastPaidAmount(tx.day, null);
     const out = inside ? "charged_when_not_expected" : status === "paid" ? "unexpected" : status;
     const row: Omit<ScheduleRow, "key"> = {
@@ -818,14 +820,14 @@ function buildMembershipSchedule(
       currency: price?.currency ?? "usd",
       status: out === "unpaid" ? "unpaid_behind" : out,
       reason: inside
-        ? `${money(tx.keptCents)} was paid on ${tx.day} while ${sponsoredPaid ? `someone else paid for the membership (${cover?.phrase})` : pausePaid ? "the subscription was paused in Stripe" : `the member was ${hiatus ? `on hiatus (${hiatus.startDate} to ${hiatus.endDate ?? "no end date"})` : "in a program that includes membership"}`}.`
+        ? `${money(tx.keptCents)} was paid on ${tx.day} while ${supportedPaid ? `someone else paid for the membership (${cover?.phrase})` : pausePaid ? "the subscription was paused in Stripe" : `the member was ${hiatus ? `on hiatus (${hiatus.startDate} to ${hiatus.endDate ?? "no end date"})` : "in a program that includes membership"}`}.`
         : out === "unexpected"
           ? `${money(tx.keptCents)} was paid on ${tx.day} and matches no billing day.`
           : out === "refunded"
             ? `${money(tx.refundedCents)} paid on ${tx.day} and refunded in full, matching no billing day.`
             : "",
       needsAttention: out === "charged_when_not_expected" || out === "unexpected" || (out === "unpaid" && active),
-      cause: inside ? (sponsoredPaid ? "sponsored" : pausePaid ? "pause" : hiatus ? "hiatus" : "program") : null,
+      cause: inside ? (supportedPaid ? "supported" : pausePaid ? "pause" : hiatus ? "hiatus" : "program") : null,
       transactions: [tx],
     };
     if (out === "unpaid") unpaidRows.add(row);
@@ -836,7 +838,7 @@ function buildMembershipSchedule(
 
   // The switch from a program to membership: the program is over, the member is active, and nothing bills them.
   const graceEnd = addDays(today, -PROGRAM_END_GRACE_DAYS);
-  if (active && programs.length > 0 && !programs.some((p) => p.endDate === null || p.endDate >= graceEnd) && !sponsored.some((p) => touches(today, p))) {
+  if (active && programs.length > 0 && !programs.some((p) => p.endDate === null || p.endDate >= graceEnd) && !supported.some((p) => touches(today, p))) {
     const lastEnd = programs.map((p) => p.endDate as string).sort().at(-1) as string;
     const live = subs.some((s) => LIVE_SUBSCRIPTION.has(s.status) && !s.canceledAt && !s.paused);
     const billedSince = txs.some((t) => t.keptCents > 0 && t.day >= lastEnd);
@@ -862,14 +864,14 @@ function buildMembershipSchedule(
     txs.filter((t) => t.keptCents > 0 && t.billedCents > 0).map((t) => t.day),
     txs.filter((t) => t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible").map((t) => t.day),
     subs,
-    // A gap mostly covered by a sponsored period is explained the way a program's is: someone else paid.
-    [...programs, ...sponsored]
+    // A gap mostly covered by a supported period is explained the way a program's is: someone else paid.
+    [...programs, ...supported]
   );
   for (const audit of auditHiatuses(gaps, hiatuses)) if (audit.gap.resumed >= firstDay) rows.push(auditRow(audit));
 
   // Where the Hub and Stripe disagree about now: Stripe's subscription is the truth about who is paused or cancelled today.
   const lastPaidDay = txs.filter((t) => t.keptCents > 0).map((t) => t.day).sort().at(-1) ?? null;
-  const disagreement = hubStripeDisagreement(member, subs, hiatuses, programs, today, lastPaidDay, sponsored);
+  const disagreement = hubStripeDisagreement(member, subs, hiatuses, programs, today, lastPaidDay, supported);
   if (disagreement) {
     rows.push({
       expectedDate: null,
@@ -938,7 +940,7 @@ export function buildSchedules(input: ReconInput): PurchaseSchedule[] {
   const subscriptionsById = new Map(input.subscriptions.map((s) => [s.stripeSubscriptionId, s]));
   const hiatusByMember = group(input.hiatuses, (h) => h.memberId);
   const programsByMember = group(input.programWindows, (p) => p.memberId);
-  const sponsoredByMember = group(input.sponsoredPeriods ?? [], (p) => p.memberId);
+  const supportedByMember = group(input.supportedPeriods ?? [], (p) => p.memberId);
   const lookback = input.lookbackMonths === undefined ? DEFAULT_LOOKBACK_MONTHS : input.lookbackMonths;
 
   const schedules: PurchaseSchedule[] = [];
@@ -951,7 +953,7 @@ export function buildSchedules(input: ReconInput): PurchaseSchedule[] {
       member.stripeCustomerIds.flatMap((c) => subsByCustomer.get(c) ?? []),
       hiatusByMember.get(member.id) ?? [],
       programsByMember.get(member.id) ?? [],
-      sponsoredByMember.get(member.id) ?? [],
+      supportedByMember.get(member.id) ?? [],
       transactionsOf(invoices, chargesByInvoice, chargeById, subscriptionsById),
       input.today,
       lookback,

@@ -1,27 +1,28 @@
 /**
- * Sponsored access: who paid for a member's access when the member did not (`sponsored_access`, docs/architecture/
- * BILLING_RECONCILIATION.md, "Sponsored access"). "Complimentary" means Quill & Cup paid; a "gift" means another member did,
- * and names them. A row is either a membership period (from `startsOn`, to `endsOn` or open-ended) or one purchase (a Kajabi
+ * Supported access: who paid for a member's access when the member did not (`supported_access`, docs/architecture/
+ * BILLING_RECONCILIATION.md, "Supported access"). "Comped" means Quill & Cup paid; "gifted" means another member did, and
+ * names them. A row is either a membership period (from `startsOn`, to `endsOn` or open-ended) or one purchase (a Kajabi
  * purchase, or an event the member attends with no purchase). Plain module: the form, the server actions and the billing
  * reconciliation share these rules.
  */
 
 /** What a row covers. Membership is a period; the rest are one purchase each. */
-export const SPONSORED_COVERS = ["membership", "event", "course", "program"] as const;
-export type SponsoredCovers = (typeof SPONSORED_COVERS)[number];
+export const SUPPORTED_COVERS = ["membership", "event", "course", "program"] as const;
+export type SupportedCovers = (typeof SUPPORTED_COVERS)[number];
 
-/** Every sponsor the database accepts. `scholarship` is reserved for the scholarship fund and not offered yet (docs/TODO.md, "Scholarship fund"). */
-export type Sponsor = "quill_and_cup" | "member" | "scholarship";
-/** The sponsors staff can pick today. */
-export const OFFERED_SPONSORS = ["quill_and_cup", "member"] as const satisfies readonly Sponsor[];
+/** Every kind the database accepts: who paid. `scholarship` is reserved for the scholarship fund and not offered yet (docs/TODO.md, "Scholarship fund"). */
+export const SUPPORT_KINDS = ["comped", "gifted", "scholarship"] as const;
+export type SupportKind = (typeof SUPPORT_KINDS)[number];
+/** The kinds staff can pick today. */
+export const OFFERED_SUPPORT_KINDS = ["comped", "gifted"] as const satisfies readonly SupportKind[];
 
-export const SPONSOR_LABELS: Record<Sponsor, string> = {
-  quill_and_cup: "Complimentary (Quill & Cup)",
-  member: "Gift (from a member)",
+export const SUPPORT_KIND_LABELS: Record<SupportKind, string> = {
+  comped: "Comped (Quill & Cup)",
+  gifted: "Gifted (by a member)",
   scholarship: "Scholarship",
 };
 
-export const COVERS_LABELS: Record<SponsoredCovers, string> = {
+export const COVERS_LABELS: Record<SupportedCovers, string> = {
   membership: "Membership",
   event: "Event",
   course: "Course",
@@ -29,18 +30,18 @@ export const COVERS_LABELS: Record<SponsoredCovers, string> = {
 };
 
 export const IN_EXCHANGE_FOR_MAX = 300;
-export const SPONSORED_NOTE_MAX = 1000;
+export const SUPPORTED_NOTE_MAX = 1000;
 
-export interface SponsoredAccess {
+export interface SupportedAccess {
   id: string;
   memberId: string;
-  covers: SponsoredCovers;
+  covers: SupportedCovers;
   /** Eastern days, YYYY-MM-DD, both inclusive. A membership period always has `startsOn`; a null `endsOn` is open-ended. */
   startsOn: string | null;
   endsOn: string | null;
   kajabiPurchaseId: string | null;
   eventId: string | null;
-  sponsor: Sponsor;
+  kind: SupportKind;
   giverMemberId: string | null;
   inExchangeFor: string | null;
   note: string | null;
@@ -49,13 +50,13 @@ export interface SponsoredAccess {
 }
 
 /** What staff enter. */
-export interface SponsoredAccessInput {
-  covers: SponsoredCovers;
+export interface SupportedAccessInput {
+  covers: SupportedCovers;
   startsOn: string | null;
   endsOn: string | null;
   kajabiPurchaseId: string | null;
   eventId: string | null;
-  sponsor: Sponsor;
+  kind: SupportKind;
   giverMemberId: string | null;
   inExchangeFor: string | null;
   note: string | null;
@@ -65,13 +66,13 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const isDay = (value: string) => DAY.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
 const text = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
 
-export const isSponsor = (value: unknown): value is Sponsor => value === "quill_and_cup" || value === "member" || value === "scholarship";
-export const isSponsoredCovers = (value: unknown): value is SponsoredCovers => (SPONSORED_COVERS as readonly unknown[]).includes(value);
+export const isSupportKind = (value: unknown): value is SupportKind => (SUPPORT_KINDS as readonly unknown[]).includes(value);
+export const isSupportedCovers = (value: unknown): value is SupportedCovers => (SUPPORTED_COVERS as readonly unknown[]).includes(value);
 
 /** Trims what came from a form or a request into an input, keeping what does not apply to the kind of row out of it (a purchase has no dates, a membership period no purchase). */
-export function cleanSponsoredInput(raw: Partial<Record<keyof SponsoredAccessInput, unknown>> | null | undefined): SponsoredAccessInput {
-  const covers = isSponsoredCovers(raw?.covers) ? raw.covers : "membership";
-  const sponsor = isSponsor(raw?.sponsor) ? raw.sponsor : "quill_and_cup";
+export function cleanSupportedInput(raw: Partial<Record<keyof SupportedAccessInput, unknown>> | null | undefined): SupportedAccessInput {
+  const covers = isSupportedCovers(raw?.covers) ? raw.covers : "membership";
+  const kind = isSupportKind(raw?.kind) ? raw.kind : "comped";
   const membership = covers === "membership";
   return {
     covers,
@@ -79,17 +80,17 @@ export function cleanSponsoredInput(raw: Partial<Record<keyof SponsoredAccessInp
     endsOn: membership ? text(raw?.endsOn) : null,
     kajabiPurchaseId: membership ? null : text(raw?.kajabiPurchaseId),
     eventId: covers === "event" ? text(raw?.eventId) : null,
-    sponsor,
-    giverMemberId: sponsor === "member" ? text(raw?.giverMemberId) : null,
+    kind,
+    giverMemberId: kind === "gifted" ? text(raw?.giverMemberId) : null,
     inExchangeFor: text(raw?.inExchangeFor),
     note: text(raw?.note),
   };
 }
 
 /** Why an input can't be saved for this member, in a sentence for staff, or null when it can. */
-export function sponsoredInputError(input: SponsoredAccessInput, memberId: string): string | null {
-  if (!isSponsoredCovers(input.covers)) return "Choose what it covers.";
-  if (!(OFFERED_SPONSORS as readonly string[]).includes(input.sponsor)) return "Choose who paid: complimentary or a gift.";
+export function supportedInputError(input: SupportedAccessInput, memberId: string): string | null {
+  if (!isSupportedCovers(input.covers)) return "Choose what it covers.";
+  if (!(OFFERED_SUPPORT_KINDS as readonly string[]).includes(input.kind)) return "Choose who paid: comped or gifted.";
   if (input.covers === "membership") {
     if (!input.startsOn || !isDay(input.startsOn)) return "Choose the first day it covers.";
     if (input.endsOn && !isDay(input.endsOn)) return "The last day is not a date.";
@@ -97,41 +98,41 @@ export function sponsoredInputError(input: SponsoredAccessInput, memberId: strin
   } else if (!input.kajabiPurchaseId && !input.eventId) {
     return "Choose the purchase it covers.";
   }
-  if (input.sponsor === "member") {
+  if (input.kind === "gifted") {
     if (!input.giverMemberId) return "Choose the member who gave it.";
     if (input.giverMemberId === memberId) return "The giver has to be someone else.";
   }
   if (input.inExchangeFor && input.inExchangeFor.length > IN_EXCHANGE_FOR_MAX) return `Keep "in exchange for" under ${IN_EXCHANGE_FOR_MAX} characters.`;
-  if (input.note && input.note.length > SPONSORED_NOTE_MAX) return `Keep the note under ${SPONSORED_NOTE_MAX} characters.`;
+  if (input.note && input.note.length > SUPPORTED_NOTE_MAX) return `Keep the note under ${SUPPORTED_NOTE_MAX} characters.`;
   return null;
 }
 
 /** Whether an Eastern day falls in a membership period (both ends inclusive; no end is open). */
-export function periodTouches(day: string, period: Pick<SponsoredAccess, "startsOn" | "endsOn">): boolean {
+export function periodTouches(day: string, period: Pick<SupportedAccess, "startsOn" | "endsOn">): boolean {
   return period.startsOn !== null && day >= period.startsOn && (period.endsOn === null || day <= period.endsOn);
 }
 
 /** The period's dates for a person: "2026-06-01 to 2026-08-31", or "from 2026-06-01, open-ended". */
-export function periodText(period: Pick<SponsoredAccess, "startsOn" | "endsOn">): string {
+export function periodText(period: Pick<SupportedAccess, "startsOn" | "endsOn">): string {
   if (!period.startsOn) return "";
   return period.endsOn ? `${period.startsOn} to ${period.endsOn}` : `from ${period.startsOn}, open-ended`;
 }
 
 /**
- * Who paid, in a few words for a reconciliation reason: "Complimentary through 2027-05-31, in exchange for hosting the
- * spring retreat", "Gift from Ada Example, open-ended", "Complimentary" for a purchase. `giverName` is the giver's display
- * name (getMemberDisplayName), or null when unknown.
+ * Who paid, in a few words for a reconciliation reason: "Comped through 2027-05-31, in exchange for hosting the spring
+ * retreat", "Gifted by Ada Example, open-ended", "Comped" for a purchase. `giverName` is the giver's display name
+ * (getMemberDisplayName), or null when unknown.
  */
-export function sponsorPhrase(s: Pick<SponsoredAccess, "covers" | "sponsor" | "endsOn" | "inExchangeFor">, giverName: string | null): string {
-  const who = s.sponsor === "member" ? `Gift from ${giverName ?? "a member"}` : s.sponsor === "scholarship" ? "Scholarship" : "Complimentary";
+export function supportPhrase(s: Pick<SupportedAccess, "covers" | "kind" | "endsOn" | "inExchangeFor">, giverName: string | null): string {
+  const who = s.kind === "gifted" ? `Gifted by ${giverName ?? "a member"}` : s.kind === "scholarship" ? "Scholarship" : "Comped";
   const until = s.covers !== "membership" ? "" : s.endsOn ? ` through ${s.endsOn}` : ", open-ended";
   const exchange = s.inExchangeFor ? `, in exchange for ${s.inExchangeFor}` : "";
   return `${who}${until}${exchange}`;
 }
 
 /** A purchase of the member's that a row can cover, as the form offers it: from their billing schedules. */
-export interface SponsorablePurchase {
-  covers: Exclude<SponsoredCovers, "membership">;
+export interface SupportablePurchase {
+  covers: Exclude<SupportedCovers, "membership">;
   kajabiPurchaseId: string | null;
   eventId: string | null;
   /** "Fall Retreat, bought 2026-03-05". */
@@ -150,8 +151,8 @@ interface ScheduleLike {
  * The event, course and program purchases of a member's billing schedules, once each: a Kajabi purchase by its id, an
  * event attended with no purchase by the event. Oldest first.
  */
-export function sponsorablePurchases(schedules: readonly ScheduleLike[]): SponsorablePurchase[] {
-  const out = new Map<string, { purchase: SponsorablePurchase; day: string }>();
+export function supportablePurchases(schedules: readonly ScheduleLike[]): SupportablePurchase[] {
+  const out = new Map<string, { purchase: SupportablePurchase; day: string }>();
   for (const s of schedules) {
     if (s.purchaseType !== "event" && s.purchaseType !== "course" && s.purchaseType !== "program") continue;
     const covers = s.purchaseType;
@@ -167,7 +168,7 @@ export function sponsorablePurchases(schedules: readonly ScheduleLike[]): Sponso
 }
 
 /** A row as the member's page shows it: the giver's display name, and the purchase it covers in words. */
-export interface SponsoredAccessView extends SponsoredAccess {
+export interface SupportedAccessView extends SupportedAccess {
   giverName: string | null;
   /** The purchase's label, or null for a membership period (or a purchase no longer in the member's schedules). */
   purchaseLabel: string | null;

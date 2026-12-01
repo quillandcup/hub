@@ -27,7 +27,7 @@ export const MOVED = [
   "prickle_schedules",
   "prickle_types",
   "prickles",
-  "sponsored_access",
+  "supported_access",
 ] as const;
 
 /** Rebuilt by processing, or keyed by the member's own id: nothing to move. */
@@ -87,6 +87,8 @@ export const NOT_MOVED = [
   "push_subscriptions",
   "quiz_attempts",
   "segment_members",
+  // Replaced by supported_access, which the merge moves; empty, and dropped next (docs/TODO.md, "Drop the table supported_access replaced").
+  "sponsored_access",
   "staff",
   "unmatched_calendar_events",
   "video_watch_segments",
@@ -108,7 +110,8 @@ export const MERGE_TABLE_LABELS: Record<string, string> = {
   ambiguous_zoom_names: "Ambiguous Zoom names",
   big_sister_volunteers: "Big Sister volunteer record",
   billing_acknowledgements: "Billing reconciliation acknowledgements",
-  sponsored_access: "Sponsored access (who paid for their access)",
+  supported_access: "Supported access (who paid for their access)",
+  sponsored_access: "Supported access, old table (empty, being removed)",
   calendar_feed_items: "Calendar feed items",
   calendar_feed_tokens: "Calendar feed link",
   chat_channel_members: "Chat conversations",

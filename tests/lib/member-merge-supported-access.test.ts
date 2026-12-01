@@ -4,7 +4,7 @@ import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
 import { mergeFate } from "@/lib/member-merge-coverage";
 
-// Merging a duplicate into a member keeps who paid for the duplicate's access (sponsored_access cascades on delete)
+// Merging a duplicate into a member keeps who paid for the duplicate's access (supported_access cascades on delete)
 // and the gifts the duplicate gave (the giver link is SET NULL on delete), so the merge moves both first.
 
 const state = vi.hoisted(() => ({ repos: null as unknown }));
@@ -28,7 +28,7 @@ const row = (id: string, memberId: string, extra: Record<string, unknown> = {}) 
   ends_on: null,
   kajabi_purchase_id: null,
   event_id: null,
-  sponsor: "quill_and_cup",
+  kind: "comped",
   giver_member_id: null,
   in_exchange_for: null,
   note: null,
@@ -38,7 +38,7 @@ const row = (id: string, memberId: string, extra: Record<string, unknown> = {}) 
   ...extra,
 });
 const gift = (id: string, memberId: string, giver: string, purchase: string) =>
-  row(id, memberId, { covers: "course", starts_on: null, kajabi_purchase_id: purchase, sponsor: "member", giver_member_id: giver });
+  row(id, memberId, { covers: "course", starts_on: null, kajabi_purchase_id: purchase, kind: "gifted", giver_member_id: giver });
 
 let dataset: InMemoryDataset;
 
@@ -49,11 +49,11 @@ beforeEach(() => {
       { id: DUP, name: "Ada E", email: "ada.old@example.com", status: "lead" },
       { id: OTHER, name: "Other Member", email: "other@example.com" },
     ],
-    sponsoredAccess: [
-      row("spon_AAAAAAAAAAA1", DUP),
-      gift("spon_AAAAAAAAAAA2", OTHER, DUP, "kp_1"),
-      gift("spon_AAAAAAAAAAA3", KEEP, DUP, "kp_2"),
-      row("spon_AAAAAAAAAAA4", OTHER),
+    supportedAccess: [
+      row("supa_AAAAAAAAAAA1", DUP),
+      gift("supa_AAAAAAAAAAA2", OTHER, DUP, "kp_1"),
+      gift("supa_AAAAAAAAAAA3", KEEP, DUP, "kp_2"),
+      row("supa_AAAAAAAAAAA4", OTHER),
     ],
   } as never);
   state.repos = createInMemoryRepos(dataset);
@@ -62,24 +62,24 @@ beforeEach(() => {
 const merge = () =>
   POST(new NextRequest("http://localhost/api/admin/members/merge", { method: "POST", body: JSON.stringify({ primaryId: KEEP, secondaryId: DUP }) }));
 
-const byId = (id: string) => dataset.sponsoredAccess.find((r) => r.id === id);
+const byId = (id: string) => dataset.supportedAccess.find((r) => r.id === id);
 
-describe("POST /api/admin/members/merge keeps sponsored access", () => {
-  it("moves the duplicate's sponsored access to the kept member", async () => {
+describe("POST /api/admin/members/merge keeps supported access", () => {
+  it("moves the duplicate's supported access to the kept member", async () => {
     const res = await merge();
     expect(res.status).toBe(200);
-    expect(byId("spon_AAAAAAAAAAA1")).toMatchObject({ member_id: KEEP, sponsor: "quill_and_cup" });
-    expect(dataset.sponsoredAccess.some((r) => r.member_id === DUP || r.giver_member_id === DUP)).toBe(false);
+    expect(byId("supa_AAAAAAAAAAA1")).toMatchObject({ member_id: KEEP, kind: "comped" });
+    expect(dataset.supportedAccess.some((r) => r.member_id === DUP || r.giver_member_id === DUP)).toBe(false);
   });
 
   it("makes the kept member the giver of what the duplicate gave, and clears the giver of a gift to the kept member", async () => {
     await merge();
-    expect(byId("spon_AAAAAAAAAAA2")).toMatchObject({ member_id: OTHER, sponsor: "member", giver_member_id: KEEP });
-    expect(byId("spon_AAAAAAAAAAA3")).toMatchObject({ member_id: KEEP, sponsor: "member", giver_member_id: null });
-    expect(byId("spon_AAAAAAAAAAA4")).toMatchObject({ member_id: OTHER, giver_member_id: null });
+    expect(byId("supa_AAAAAAAAAAA2")).toMatchObject({ member_id: OTHER, kind: "gifted", giver_member_id: KEEP });
+    expect(byId("supa_AAAAAAAAAAA3")).toMatchObject({ member_id: KEEP, kind: "gifted", giver_member_id: null });
+    expect(byId("supa_AAAAAAAAAAA4")).toMatchObject({ member_id: OTHER, giver_member_id: null });
   });
 
-  it("tells the merge dialog that sponsored access is moved, not lost", () => {
-    expect(mergeFate("sponsored_access")).toBe("moved");
+  it("tells the merge dialog that supported access is moved, not lost", () => {
+    expect(mergeFate("supported_access")).toBe("moved");
   });
 });

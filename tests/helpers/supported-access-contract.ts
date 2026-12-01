@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import type { SponsoredAccessRepository } from "@/lib/data/sponsored-access";
-import type { SponsoredAccessInput } from "@/lib/sponsored-access";
+import type { SupportedAccessRepository } from "@/lib/data/supported-access";
+import type { SupportedAccessInput } from "@/lib/supported-access";
 
-export type SponsoredAccessContractContext = {
-  repo: () => SponsoredAccessRepository;
-  /** Three members that exist and have no sponsored access yet: the member, a giver and another member. */
+export type SupportedAccessContractContext = {
+  repo: () => SupportedAccessRepository;
+  /** Three members that exist and have no supported access yet: the member, a giver and another member. */
   members: [string, string, string];
   /** An auth user id to record as who added a row. */
   staff: string;
@@ -12,27 +12,27 @@ export type SponsoredAccessContractContext = {
   eventId: string;
 };
 
-const period = (extra: Partial<SponsoredAccessInput> = {}): SponsoredAccessInput => ({
+const period = (extra: Partial<SupportedAccessInput> = {}): SupportedAccessInput => ({
   covers: "membership",
   startsOn: "2026-06-01",
   endsOn: "2026-08-31",
   kajabiPurchaseId: null,
   eventId: null,
-  sponsor: "quill_and_cup",
+  kind: "comped",
   giverMemberId: null,
   inExchangeFor: "hosting the spring retreat",
   note: "Agreed by phone",
   ...extra,
 });
 
-/** Behavior every `SponsoredAccessRepository` must have; run against the in-memory twin (unit) and Supabase (db). */
-export function defineSponsoredAccessContract(name: string, setup: () => SponsoredAccessContractContext) {
-  describe(`${name} (SponsoredAccessRepository contract)`, () => {
+/** Behavior every `SupportedAccessRepository` must have; run against the in-memory twin (unit) and Supabase (db). */
+export function defineSupportedAccessContract(name: string, setup: () => SupportedAccessContractContext) {
+  describe(`${name} (SupportedAccessRepository contract)`, () => {
     it("adds a membership period and reads it back as recorded", async () => {
       const ctx = setup();
       const [ada] = ctx.members;
       const id = await ctx.repo().add(ada, period(), ctx.staff);
-      expect(id).toMatch(/^spon_/);
+      expect(id).toMatch(/^supa_/);
       expect(await ctx.repo().byId(id)).toMatchObject({
         id,
         memberId: ada,
@@ -41,7 +41,7 @@ export function defineSponsoredAccessContract(name: string, setup: () => Sponsor
         endsOn: "2026-08-31",
         kajabiPurchaseId: null,
         eventId: null,
-        sponsor: "quill_and_cup",
+        kind: "comped",
         giverMemberId: null,
         inExchangeFor: "hosting the spring retreat",
         note: "Agreed by phone",
@@ -53,13 +53,13 @@ export function defineSponsoredAccessContract(name: string, setup: () => Sponsor
       const ctx = setup();
       const [ada, bea] = ctx.members;
       const older = await ctx.repo().add(ada, period({ startsOn: "2025-01-01", endsOn: "2025-03-31" }), ctx.staff);
-      const course = await ctx.repo().add(ada, period({ covers: "course", startsOn: null, endsOn: null, kajabiPurchaseId: "kp_contract_1", sponsor: "member", giverMemberId: bea }), ctx.staff);
+      const course = await ctx.repo().add(ada, period({ covers: "course", startsOn: null, endsOn: null, kajabiPurchaseId: "kp_contract_1", kind: "gifted", giverMemberId: bea }), ctx.staff);
       const newer = await ctx.repo().add(ada, period({ startsOn: "2026-01-01", endsOn: null }), ctx.staff);
       const event = await ctx.repo().add(ada, period({ covers: "event", startsOn: null, endsOn: null, eventId: ctx.eventId }), null);
       const rows = await ctx.repo().ofMember(ada);
       expect(rows.map((r) => r.id).slice(0, 2)).toEqual([newer, older]);
       expect(new Set(rows.slice(2).map((r) => r.id))).toEqual(new Set([course, event]));
-      expect(rows.find((r) => r.id === course)).toMatchObject({ sponsor: "member", giverMemberId: bea, kajabiPurchaseId: "kp_contract_1" });
+      expect(rows.find((r) => r.id === course)).toMatchObject({ kind: "gifted", giverMemberId: bea, kajabiPurchaseId: "kp_contract_1" });
       expect(rows.find((r) => r.id === event)).toMatchObject({ eventId: ctx.eventId, createdBy: null });
     });
 
@@ -80,8 +80,8 @@ export function defineSponsoredAccessContract(name: string, setup: () => Sponsor
       const ctx = setup();
       const [ada, bea] = ctx.members;
       const id = await ctx.repo().add(ada, period({ endsOn: null }), ctx.staff);
-      expect(await ctx.repo().update(id, period({ sponsor: "member", giverMemberId: bea, endsOn: null, inExchangeFor: null, note: null }))).toBe(true);
-      expect(await ctx.repo().byId(id)).toMatchObject({ sponsor: "member", giverMemberId: bea, endsOn: null, inExchangeFor: null, note: null });
+      expect(await ctx.repo().update(id, period({ kind: "gifted", giverMemberId: bea, endsOn: null, inExchangeFor: null, note: null }))).toBe(true);
+      expect(await ctx.repo().byId(id)).toMatchObject({ kind: "gifted", giverMemberId: bea, endsOn: null, inExchangeFor: null, note: null });
       expect(await ctx.repo().end(id, "2026-07-15")).toBe(true);
       expect((await ctx.repo().byId(id))?.endsOn).toBe("2026-07-15");
       expect(await ctx.repo().remove(id)).toBe(true);
@@ -99,7 +99,7 @@ export function defineSponsoredAccessContract(name: string, setup: () => Sponsor
       await expect(ctx.repo().add(ada, period({ startsOn: null }), ctx.staff)).rejects.toThrow();
       await expect(ctx.repo().add(ada, period({ covers: "program", startsOn: null, endsOn: null }), ctx.staff)).rejects.toThrow();
       await expect(ctx.repo().add(ada, period({ covers: "course", startsOn: null, endsOn: null, kajabiPurchaseId: "kp_1", eventId: ctx.eventId }), ctx.staff)).rejects.toThrow();
-      await expect(ctx.repo().add(ada, period({ sponsor: "member", giverMemberId: ada }), ctx.staff)).rejects.toThrow();
+      await expect(ctx.repo().add(ada, period({ kind: "gifted", giverMemberId: ada }), ctx.staff)).rejects.toThrow();
       await expect(ctx.repo().add("mbr_ZZZZZZZZZZZZ", period(), ctx.staff)).rejects.toThrow();
       expect(await ctx.repo().ofMember(ada)).toEqual([]);
     });
@@ -108,7 +108,7 @@ export function defineSponsoredAccessContract(name: string, setup: () => Sponsor
       const ctx = setup();
       const [keep, dup, cy] = ctx.members;
       const purchase = (kajabiPurchaseId: string, giverMemberId: string | null) =>
-        period({ covers: "course", startsOn: null, endsOn: null, kajabiPurchaseId, sponsor: giverMemberId ? "member" : "quill_and_cup", giverMemberId });
+        period({ covers: "course", startsOn: null, endsOn: null, kajabiPurchaseId, kind: giverMemberId ? "gifted" : "comped", giverMemberId });
       const dupsPeriod = await ctx.repo().add(dup, period(), ctx.staff);
       const dupGaveCy = await ctx.repo().add(cy, purchase("kp_merge_1", dup), ctx.staff);
       const dupGaveKeep = await ctx.repo().add(keep, purchase("kp_merge_2", dup), ctx.staff);
@@ -118,11 +118,11 @@ export function defineSponsoredAccessContract(name: string, setup: () => Sponsor
       expect(await ctx.repo().moveMember(dup, keep)).toBe(4);
 
       expect(await ctx.repo().ofMember(dup)).toEqual([]);
-      expect(await ctx.repo().byId(dupsPeriod)).toMatchObject({ memberId: keep, sponsor: "quill_and_cup", giverMemberId: null, note: "Agreed by phone" });
-      expect(await ctx.repo().byId(dupGaveCy)).toMatchObject({ memberId: cy, sponsor: "member", giverMemberId: keep });
-      // One of the two gave the other: after the merge they are one person, so the row keeps its sponsor and loses the link.
-      expect(await ctx.repo().byId(dupGaveKeep)).toMatchObject({ memberId: keep, sponsor: "member", giverMemberId: null });
-      expect(await ctx.repo().byId(keepGaveDup)).toMatchObject({ memberId: keep, sponsor: "member", giverMemberId: null });
+      expect(await ctx.repo().byId(dupsPeriod)).toMatchObject({ memberId: keep, kind: "comped", giverMemberId: null, note: "Agreed by phone" });
+      expect(await ctx.repo().byId(dupGaveCy)).toMatchObject({ memberId: cy, kind: "gifted", giverMemberId: keep });
+      // One of the two gave the other: after the merge they are one person, so the row keeps its kind and loses the link.
+      expect(await ctx.repo().byId(dupGaveKeep)).toMatchObject({ memberId: keep, kind: "gifted", giverMemberId: null });
+      expect(await ctx.repo().byId(keepGaveDup)).toMatchObject({ memberId: keep, kind: "gifted", giverMemberId: null });
       expect(await ctx.repo().byId(cysOwn)).toMatchObject({ memberId: cy, giverMemberId: null });
       expect(new Set((await ctx.repo().ofMember(keep)).map((r) => r.id))).toEqual(new Set([dupsPeriod, dupGaveKeep, keepGaveDup]));
 
