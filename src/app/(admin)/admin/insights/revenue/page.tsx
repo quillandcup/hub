@@ -3,12 +3,12 @@ import Link from "next/link";
 import { requirePermission } from "@/lib/admin-auth";
 import { ORG_TIMEZONE } from "@/lib/config";
 import { getServiceRepos } from "@/lib/data/server";
-import { formatDateInZone, formatDateOnly } from "@/lib/formatters";
+import { formatDateInZone } from "@/lib/formatters";
 import { formatCents } from "@/lib/member-transactions";
 import { GAP_GRACE_DAYS, type MovementMonth, type TrailingChurn } from "@/lib/membership-movement";
 import type { DollarChurn, DollarMovement, MemberChurn, MemberChurnMonth } from "@/lib/recurring-revenue";
-import type { PauseCover, PaymentPlan, RevenueNow } from "@/lib/revenue-metrics";
-import { loadRevenueInsight, type PausedReviewRow } from "@/lib/revenue-metrics-loader";
+import { paidLabel, type PaymentPlanGroup, type RevenueNow } from "@/lib/revenue-metrics";
+import { loadRevenueInsight } from "@/lib/revenue-metrics-loader";
 import type { PaymentCoverage, RevenueRetention } from "@/lib/revenue-retention";
 
 export const maxDuration = 60;
@@ -24,6 +24,9 @@ const percent = (rate: number | null) => (rate === null ? "—" : `${(rate * 100
 /** "November 2026" for `2026-11`. */
 const monthLabel = (month: string) =>
   new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-15T12:00:00Z`));
+
+/** "May 2026" for an instant, in Eastern time. */
+const monthOfInstant = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: ORG_TIMEZONE }).format(new Date(iso));
 
 /** "May 1, 2025" for `2025-05`. */
 const firstOf = (month: string) =>
@@ -46,7 +49,7 @@ const MONTH_COLUMNS: { key: keyof MovementMonth; label: string }[] = [
  */
 export default async function RevenuePage() {
   await requirePermission("analytics.revenue.read");
-  const { now, inProgramNow, movement, memberChurn, dollarChurn, pausedReview, paymentPlans, retention, coverage, names } = await loadRevenueInsight(getServiceRepos());
+  const { now, inProgramNow, movement, memberChurn, dollarChurn, paymentPlans, retention, coverage, names } = await loadRevenueInsight(getServiceRepos());
   const { months, trailing } = movement;
   const withPeople = months.filter((m) => m.departures.length > 0 || m.returns.length > 0);
   const name = (id: string) => names[id] ?? "A removed member";
@@ -81,9 +84,9 @@ export default async function RevenuePage() {
             </div>
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400" data-testid="stripe-difference">
-            {`Stripe counts every active subscription as recurring revenue, so its figure also includes the paused memberships (${money(now.hiatusMrrCents + now.programPausedMrrCents + now.unexplainedPausedMrrCents)}), which are not charged, and the retreat, course and program payment plans (${money(now.paymentPlanMrrCents)}), which end on their own.`}
+            {`Stripe counts every active subscription as recurring revenue, so its figure also includes the paused memberships (${money(now.hiatusMrrCents + now.programPausedMrrCents + now.coveredPausedMrrCents + now.unexplainedPausedMrrCents)}: on hiatus, covered by a program, or comped), which are not charged, and the retreat, course and program payment plans (${money(now.paymentPlanMrrCents)}), which end on their own.`}
           </p>
-          <PausedReview rows={pausedReview} now={now} />
+          <UnexplainedPauses now={now} />
           <PaymentPlans plans={paymentPlans} />
         </section>
 
@@ -202,8 +205,8 @@ export default async function RevenuePage() {
             <li>
               A paused Stripe membership is either a hiatus or a program that includes membership; which one comes from the
               Hub&apos;s hiatuses and program enrollments. One with neither is explained by a membership comp (in the billing
-              reconciliation), supported access or a gift when the Hub records one, and is listed as worth a look when it
-              doesn&apos;t. Revenue is each subscription&apos;s current price per month (a yearly plan
+              reconciliation), supported access or a gift when the Hub records one; the rest are counted here and listed by
+              person in the billing reconciliation. Revenue is each subscription&apos;s current price per month (a yearly plan
               counts a twelfth), after a lasting discount.
             </li>
           </ul>
@@ -295,56 +298,24 @@ function PaymentsSection({ retention, coverage, trailing }: { retention: Revenue
   );
 }
 
-const COVER_LABEL: Record<PauseCover, string> = {
-  comp: "membership comped (billing reconciliation)",
-  supported: "supported access (comped or gifted)",
-  gift: "a gift (status override)",
-};
-
-/** What the Hub knows of a paused membership nothing explains, so staff know where to start. */
-function reviewHint(row: PausedReviewRow): string {
-  const parts: string[] = [];
-  if (row.state === "gone") parts.push("the Hub has her as no longer a member");
-  if (row.directStripe) parts.push("she has a direct Stripe status override");
-  if (row.lastHiatusEnd) parts.push(`her last hiatus ended ${formatDateOnly(row.lastHiatusEnd)}`);
-  if (row.lastProgramEnd) parts.push(`her last program cohort ran until ${formatDateOnly(row.lastProgramEnd)}`);
-  if (!row.lastHiatusEnd && !row.lastProgramEnd) parts.push("no hiatus or program ever recorded");
-  return parts.join("; ");
-}
-
-/** The paused memberships with neither a hiatus nor a program: the ones the Hub explains (comp, supported access, gift), and the rest, worth a look. */
-function PausedReview({ rows, now }: { rows: PausedReviewRow[]; now: RevenueNow }) {
-  if (rows.length === 0) return null;
-  const open = rows.filter((r) => r.cover === null);
-  const covered = rows.filter((r) => r.cover !== null);
+/** One line for the paused memberships nothing in the Hub explains: how many and what they list, and where the people are listed. */
+function UnexplainedPauses({ now }: { now: RevenueNow }) {
+  const n = now.unexplainedPausedMembers;
+  if (n === 0) return null;
   return (
-    <div className="space-y-2" data-testid="paused-review">
-      {open.length > 0 ? (
-        <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="unexplained-pauses">
-          {`${plural(now.unexplainedPausedMembers, "Stripe membership is", "Stripe memberships are")} paused with neither a hiatus, a program, a comp, supported access nor a gift recorded in the Hub (${money(now.unexplainedPausedMrrCents)} a month listed). Worth a look.`}
-        </p>
-      ) : null}
-      {covered.length > 0 ? (
-        <p className="text-sm text-slate-600 dark:text-slate-400" data-testid="covered-pauses">
-          {`${plural(now.coveredPausedMembers, "more is", "more are")} paused with no hiatus or program, but the Hub records why no payment is expected (${money(now.coveredPausedMrrCents)} a month listed).`}
-        </p>
-      ) : null}
-      <ul className="text-sm space-y-1 pl-5 list-disc text-slate-700 dark:text-slate-300">
-        {[...open, ...covered].map((r) => (
-          <li key={`${r.memberId ?? r.name}-${r.cover ?? "open"}`}>
-            {r.memberId ? <MemberLink id={r.memberId} name={r.name} /> : r.name}
-            {` (${money(r.monthlyCents)} a month): `}
-            {r.cover ? <span className="text-slate-500 dark:text-slate-400">{COVER_LABEL[r.cover]}</span> : <span className="text-amber-700 dark:text-amber-400">{reviewHint(r)}</span>}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <p className="text-sm text-slate-600 dark:text-slate-400" data-testid="unexplained-pauses">
+      {`The membership figures above leave out ${plural(n, "paused membership")} (${money(now.unexplainedPausedMrrCents)} a month listed) with no hiatus, program or comp recorded. `}
+      <Link href="/admin/hygiene/reconciliation" className="underline hover:text-plum-600">
+        See who in the billing reconciliation →
+      </Link>
+    </p>
   );
 }
 
-/** The running payment plans with their expected end. */
-function PaymentPlans({ plans }: { plans: PaymentPlan[] }) {
+/** The running payment plans with their expected end, one row per plan however many people hold it. */
+function PaymentPlans({ plans }: { plans: PaymentPlanGroup[] }) {
   if (plans.length === 0) return null;
+  const day = (iso: string | null, same: boolean, none: string) => (!iso ? none : same ? formatDateInZone(iso, ORG_TIMEZONE) : monthOfInstant(iso));
   return (
     <div className="overflow-x-auto" data-testid="payment-plans">
       <table className="w-full text-sm">
@@ -352,20 +323,22 @@ function PaymentPlans({ plans }: { plans: PaymentPlan[] }) {
         <thead className="bg-slate-50 dark:bg-slate-800/50 text-left text-xs text-slate-500 dark:text-slate-400">
           <tr>
             <th scope="col" className="px-4 py-2 font-medium">Plan</th>
+            <th scope="col" className="px-4 py-2 font-medium text-right">People</th>
             <th scope="col" className="px-4 py-2 font-medium text-right">A month</th>
-            <th scope="col" className="px-4 py-2 font-medium text-right">Paid</th>
+            <th scope="col" className="px-4 py-2 font-medium text-right">Instalments paid</th>
             <th scope="col" className="px-4 py-2 font-medium text-right">Started</th>
             <th scope="col" className="px-4 py-2 font-medium text-right">Expected to end</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
           {plans.map((p) => (
-            <tr key={p.subscriptionId}>
+            <tr key={p.key}>
               <th scope="row" className="px-4 py-2 text-left font-medium text-slate-700 dark:text-slate-200">{p.name ?? "A plan with no product name"}</th>
-              <td className="px-4 py-2 text-right">{money(p.monthlyCents)}</td>
-              <td className="px-4 py-2 text-right">{p.instalments === null ? String(p.paid) : `${p.paid} of ${p.instalments}`}</td>
-              <td className="px-4 py-2 text-right">{p.startedAt ? formatDateInZone(p.startedAt, ORG_TIMEZONE) : "—"}</td>
-              <td className="px-4 py-2 text-right">{p.endsAt ? formatDateInZone(p.endsAt, ORG_TIMEZONE) : "Not set in Stripe or Kajabi"}</td>
+              <td className="px-4 py-2 text-right">{p.people}</td>
+              <td className="px-4 py-2 text-right">{p.plans === 1 ? money(p.monthlyCents) : `${money(p.totalMonthlyCents)} (${money(p.monthlyCents)} each)`}</td>
+              <td className="px-4 py-2 text-right">{paidLabel(p)}</td>
+              <td className="px-4 py-2 text-right">{day(p.startedAt, p.sameStartDay, "—")}</td>
+              <td className="px-4 py-2 text-right">{day(p.endsAt, p.sameEndDay, "Not set in Stripe or Kajabi")}</td>
             </tr>
           ))}
         </tbody>

@@ -117,9 +117,20 @@ describe("Revenue & Churn page", () => {
     expect(card("Membership included in a program")).toHaveTextContent("1Membership included in a program1 Stripe membership paused meanwhile");
     expect(card("Payment plans running")).toHaveTextContent("1Payment plans running$105.00 a month in instalments that end");
     expect(card("What Stripe shows as MRR")).toHaveTextContent("$293.00What Stripe shows as MRR5 active subscriptions");
-    expect(screen.getByTestId("stripe-difference")).toHaveTextContent("paused memberships ($141.00), which are not charged, and the retreat, course and program payment plans ($105.00)");
-    expect(screen.getByTestId("unexplained-pauses")).toHaveTextContent("1 Stripe membership is paused with neither a hiatus, a program, a comp, supported access nor a gift recorded in the Hub ($47.00 a month listed).");
-    expect(screen.getByTestId("paused-review")).toHaveTextContent("Eve Example ($47.00 a month): the Hub has her as no longer a member; no hiatus or program ever recorded");
+    expect(screen.getByTestId("stripe-difference")).toHaveTextContent("paused memberships ($141.00: on hiatus, covered by a program, or comped), which are not charged, and the retreat, course and program payment plans ($105.00)");
+    // Eve's pause has no reason in the Hub: a count and a link to the billing reconciliation, which lists who; never her name here.
+    expect(screen.getByTestId("unexplained-pauses")).toHaveTextContent("The membership figures above leave out 1 paused membership ($47.00 a month listed) with no hiatus, program or comp recorded.");
+    expect(within(screen.getByTestId("unexplained-pauses")).getByRole("link", { name: "See who in the billing reconciliation →" })).toHaveAttribute("href", "/admin/hygiene/reconciliation");
+    expect(screen.queryByText(/Eve Example/)).not.toBeInTheDocument();
+    // A plan made in Stripe with no end and no Kajabi offer: how many are paid so far, no total.
+    const plans = within(screen.getByTestId("payment-plans"));
+    expect(within(plans.getByRole("rowheader", { name: "3 Month Payment Plan for Example Retreat" }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      "1",
+      "$105.00",
+      "0 so far",
+      "1/9/2025",
+      "Not set in Stripe or Kajabi",
+    ]);
 
     const monthByMonth = within(screen.getByRole("region", { name: "Month by month" }));
     const april = monthByMonth.getByRole("rowheader", { name: "April 2026" }).closest("tr") as HTMLElement;
@@ -136,7 +147,7 @@ describe("Revenue & Churn page", () => {
     expect(screen.getByRole("link", { name: "Ada E." })).toHaveAttribute("href", `/admin/members/${ADA}`);
   });
 
-  it("shows gross and net churn in members and dollars, explains a comped pause, and lists payment plans with their expected end", async () => {
+  it("shows gross and net churn in members and dollars, names nobody for a pause, and lists payment plans by plan with their expected end", async () => {
     const EVE = "mbr_AAAAAAAAAAA5";
     // Monthly membership charges on the 9th, each through an invoice of the subscription.
     const monthly = (subscription: string, customer: string, from: string, count: number) =>
@@ -193,6 +204,8 @@ describe("Revenue & Churn page", () => {
           sub("sub_dot", "cus_dot", { pause_collection: { behavior: "void" } }),
           sub("sub_eve", "cus_eve", { pause_collection: { behavior: "void" } }),
           sub("sub_plan", "cus_ada", { data: { ...item("prod_retreat", 10500), start_date: Date.parse("2026-03-10T15:00:00Z") / 1000, metadata: { kjb_offer_id: "off_plan" } } }),
+          // Cora bought the same retreat plan the same day: one row, two people.
+          sub("sub_plan_cora", "cus_cora", { data: { ...item("prod_retreat", 10500), start_date: Date.parse("2026-03-10T18:00:00Z") / 1000, metadata: { kjb_offer_id: "off_plan" } } }),
         ],
         stripeInvoices: billed.map((b) => b.invoice),
         stripeCharges: [
@@ -220,19 +233,20 @@ describe("Revenue & Churn page", () => {
     expect(cells("February 2026")).toEqual(["3", "1", "0", "33.3%", "33.3%", "$294.00", "$0.00", "$0.00", "$0.00", "$47.00", "$0.00", "$247.00", "16.0%", "16.0%"]);
     expect(cells("Last 12 months")).toEqual(["3", "1", "0", "33.3%", "33.3%", "$141.00", "$0.00", "$153.00", "$0.00", "$47.00", "$0.00", "$247.00", "33.3%", "−75.2%"]);
 
-    // Eve's pause is a comp; Dot's is worth a look, with what the Hub knows of her.
-    expect(screen.getByTestId("unexplained-pauses")).toHaveTextContent("1 Stripe membership is paused with neither a hiatus, a program, a comp, supported access nor a gift");
-    expect(screen.getByTestId("covered-pauses")).toHaveTextContent("1 more is paused with no hiatus or program, but the Hub records why no payment is expected ($47.00 a month listed).");
-    const review = screen.getByTestId("paused-review");
-    expect(review).toHaveTextContent("Dot Example ($47.00 a month): the Hub has her as no longer a member; her last hiatus ended 10/1/2024");
-    expect(review).toHaveTextContent("Eve Example ($47.00 a month): membership comped (billing reconciliation)");
-    expect(within(review).getByRole("link", { name: "Dot Example" })).toHaveAttribute("href", `/admin/members/${DOT}`);
+    // Eve's pause is a comp: only in the paused total. Dot's has no reason: counted, and listed on the billing reconciliation, not here.
+    expect(screen.getByTestId("stripe-difference")).toHaveTextContent("paused memberships ($141.00: on hiatus, covered by a program, or comped)");
+    expect(screen.getByTestId("unexplained-pauses")).toHaveTextContent("leave out 1 paused membership ($47.00 a month listed)");
+    expect(screen.queryByText(/Dot Example/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Eve Example/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Dot Example|Eve Example/ })).not.toBeInTheDocument();
 
-    // The retreat plan: two of four instalments paid, the last expected in June.
+    // The retreat plan, held by two people: one row, $210 a month, two and none of four instalments paid, the last expected in June.
     const plans = within(screen.getByTestId("payment-plans"));
+    expect(plans.getAllByRole("rowheader")).toHaveLength(1);
     expect(within(plans.getByRole("rowheader", { name: "Example Retreat Payment Plan" }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent)).toEqual([
-      "$105.00",
-      "2 of 4",
+      "2",
+      "$210.00 ($105.00 each)",
+      "0–2 of 4",
       "3/10/2026",
       "6/10/2026",
     ]);
