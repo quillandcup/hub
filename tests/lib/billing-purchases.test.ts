@@ -76,12 +76,69 @@ describe("an event purchase and its Stripe payment", () => {
     expect(schedules[0].rows[0].transactions[0]).toMatchObject({ kind: "charge", invoiceId: "ch_1", keptCents: 50_000 });
   });
 
-  it("finds the charge when the Stripe customer is not the member's (the email differs)", () => {
-    const schedules = buildPurchaseSchedules(base({ purchases: [purchase("p1", 1, "2026-02-01T15:00:00Z")], charges: [charge("ch_x", 9, "2026-02-02T15:00:00Z")], attendees: [attendee(1)] }));
-    expect(statuses(schedules, 1)).toEqual(["paid"]);
+  it("never takes a charge of a customer that is not the member's, however well the offer and day match", () => {
+    const schedules = buildPurchaseSchedules(base({ purchases: [purchase("p1", 1, "2026-02-01T15:00:00Z")], charges: [charge("ch_x", 9, "2026-02-01T15:00:05Z")], attendees: [attendee(1)] }));
+    expect(statuses(schedules, 1)).toEqual(["missing_payment"]);
   });
 
-  it("prefers the member's own customer, then the equal amount, over a nearer charge", () => {
+  it("never takes a payment plan's subscription of a customer that is not the member's", () => {
+    const sub: ReconSubscription = { stripeSubscriptionId: "sub_x", stripeCustomerId: CUS(9), status: "active", createdAt: "2026-01-10T15:00:00Z", canceledAt: null, billingAnchor: null, paused: false, kajabiOfferId: PLAN };
+    const inv: ReconInvoice = { stripeInvoiceId: "in_x", stripeCustomerId: CUS(9), stripeSubscriptionId: "sub_x", stripeProductId: null, status: "paid", amountDueCents: 10_000, amountPaidCents: 10_000, currency: "usd", createdAt: "2026-01-10T15:00:00Z", attemptCount: 1, stripeChargeId: null };
+    const schedules = buildPurchaseSchedules(base({ purchases: [purchase("p1", 1, "2026-01-10T15:00:00Z", { offerId: PLAN, paymentType: "multipay", amountCents: 10_000 })], subscriptions: [sub], invoices: [inv], attendees: [attendee(1)] }));
+    expect(statuses(schedules, 1)).toEqual(["missing_payment"]);
+  });
+
+  describe("two members buy the same course the same day, and only one pays", () => {
+    // Ada (1) paid in Stripe; Bea (2) was granted it at the same price and has no Stripe payment.
+    const sameDay = (over: Partial<PurchaseReconInput> = {}) =>
+      base({
+        purchases: [purchase("p_ada", 1, "2026-10-14T15:00:00Z", { offerId: COURSE, amountCents: 69_700 }), purchase("p_bea", 2, "2026-10-14T15:00:00Z", { offerId: COURSE, amountCents: 69_700 })],
+        charges: [charge("ch_ada", 1, "2026-10-14T15:00:05Z", { kajabiOfferId: COURSE, amountCents: 69_700, description: "Craft Course" })],
+        ...over,
+      });
+    const holders = (schedules: PurchaseSchedule[], chargeId: string) => schedules.filter((s) => s.rows.some((r) => r.transactions.some((t) => t.invoiceId === chargeId))).map((s) => s.memberId);
+    const beaOnly = [purchase("p_bea", 2, "2026-10-14T15:00:00Z", { offerId: COURSE, amountCents: 69_700 })];
+
+    it("shows the payer's purchase paid and the other's missing its payment, with the charge on one schedule", () => {
+      const schedules = buildPurchaseSchedules(sameDay());
+      expect(statuses(schedules, 1)).toEqual(["paid"]);
+      expect(statuses(schedules, 2)).toEqual(["missing_payment"]);
+      expect(holders(schedules, "ch_ada")).toEqual([M(1)]);
+    });
+
+    it("keeps the payer's charge off the other's purchase when hers is built alone (her own view)", () => {
+      const schedules = buildPurchaseSchedules(sameDay({ members: [{ id: M(2), status: "active", stripeCustomerIds: [CUS(2)] }], purchases: beaOnly }));
+      expect(statuses(schedules, 2)).toEqual(["missing_payment"]);
+      expect(holders(schedules, "ch_ada")).toEqual([]);
+    });
+
+    it("lists the payer's charge as her own payment with no purchase when the payer's purchase is not on record", () => {
+      const schedules = buildPurchaseSchedules(sameDay({ purchases: beaOnly }));
+      expect(statuses(schedules, 2)).toEqual(["missing_payment"]);
+      expect(holders(schedules, "ch_ada")).toEqual([M(1)]);
+    });
+
+    it("does not match the charge to the other member by the offer's name either", () => {
+      const schedules = buildPurchaseSchedules(sameDay({ charges: [charge("ch_ada", 1, "2026-10-14T15:00:05Z", { kajabiOfferId: null, amountCents: 69_700, description: "Craft Course" })], purchases: beaOnly }));
+      expect(statuses(schedules, 2)).toEqual(["missing_payment"]);
+      expect(holders(schedules, "ch_ada")).toEqual([]);
+    });
+
+    it("counts a customer listed for both members for neither, so its charge never pays two purchases", () => {
+      const schedules = buildPurchaseSchedules(sameDay({ members: [1, 2].map((n) => ({ id: M(n), status: "active", stripeCustomerIds: [CUS(1)] })) }));
+      expect(holders(schedules, "ch_ada")).toEqual([]);
+      expect(statuses(schedules, 1)).toEqual(["missing_payment"]);
+      expect(statuses(schedules, 2)).toEqual(["missing_payment"]);
+    });
+
+    it("leaves the granted member's supported purchase comped, not an unexplained payment of the payer's charge", () => {
+      const schedules = buildPurchaseSchedules(sameDay({ purchases: beaOnly, supported: [{ memberId: M(2), kajabiPurchaseId: "p_bea", eventId: null, kind: "comped", phrase: "Comped" }] }));
+      expect(statuses(schedules, 2)).toEqual(["comped"]);
+      expect(holders(schedules, "ch_ada")).toEqual([M(1)]);
+    });
+  });
+
+  it("takes the member's own charge over a nearer one of another customer, then the equal amount", () => {
     const schedules = buildPurchaseSchedules(
       base({
         purchases: [purchase("p1", 1, "2026-02-01T15:00:00Z")],

@@ -62,6 +62,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "billing-reconciliation-payment-belongs-to-member",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "fixed",
+    title: "Billing reconciliation no longer shows one member's payment on another's purchase",
+    summary: "A course, program or retreat purchase now counts a Stripe payment only when the member made it herself, so someone who was given the offer no longer looks as if she paid with another member's payment.",
+    body: [
+      "When several members bought the same offer on the same day and some were given it at full price, a member who never paid could show the purchase as paid, with a payment that was really another member's. The same payment could appear on two members' purchases.",
+      "- **Her own payments only.** A purchase now takes a payment only from a Stripe customer that is hers: the one linked to her, or one under her email or an email alias.",
+      "- **What changes.** A member who was given the offer now shows Missing payment (or Comped or Gifted once supported access is recorded), and the payment stays with the member who paid. A payment made under an email the Hub doesn't know counts once you map it on Unmatched Stripe Customers.",
+    ].join("\n\n"),
+  },
+  {
     slug: "unmatched-stripe-customers",
     date: "2026-11-30",
     audience: "staff",
