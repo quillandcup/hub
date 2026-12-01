@@ -124,7 +124,7 @@ describe("GET /api/import/kajabi-offer-holders/granted-on", () => {
     const response = await get(COURSE);
     expect(response.status).toBe(200);
     const json = await response.json();
-    expect(json.course).toEqual({ kajabiId: COURSE, title: "Timed Course", accessDuration: "P1Y", timed: true });
+    expect(json.course).toEqual({ kajabiId: COURSE, title: "Timed Course", accessDuration: "P1Y", timed: true, known: true });
     // c-ada bought (under her alias), c-dated has a day, c-late has no contact yet, c-gone left, c-life is another course
     expect(json.contactIds).toEqual(["c-bea", "c-both", "c-cy"]);
     expect(json.counts).toEqual({ liveHolders: 6, bought: 1, dated: 1, contactNotSynced: 1, removed: 0, needDate: 3 });
@@ -133,7 +133,13 @@ describe("GET /api/import/kajabi-offer-holders/granted-on", () => {
 
   it("says a lifetime course is not timed", async () => {
     const json = await (await get("kc-life")).json();
-    expect(json.course).toMatchObject({ timed: false, accessDuration: null });
+    expect(json.course).toMatchObject({ timed: false, accessDuration: null, known: true });
+  });
+
+  it("says when the Hub has not processed the course yet, so its access length is unknown", async () => {
+    dataset.courses.length = 0;
+    const json = await (await get(COURSE)).json();
+    expect(json.course).toMatchObject({ timed: false, accessDuration: null, known: false });
   });
 });
 

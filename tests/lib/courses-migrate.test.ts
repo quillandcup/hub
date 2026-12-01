@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildSteps, formatSummary, parseCommentsSummary, parseContentSummary, parseProgressSummary, resolveEnvironment, runMigration, LOCAL_APP_URL, type MigrateIO, type MigrateStep } from "@/lib/courses/migrate";
+import { buildSteps, formatSummary, parseCommentsSummary, parseContentSummary, parseGrantDatesSummary, parseProgressSummary, resolveEnvironment, runMigration, LOCAL_APP_URL, type MigrateIO, type MigrateStep } from "@/lib/courses/migrate";
 import { formatCommentsTotals, formatContentTotals, formatProgressTotals } from "@/lib/kajabi/capture-totals";
+import { formatGrantDatesTotals, type GrantDatesCapture } from "@/lib/kajabi/grant-dates-run";
 import { parseMigrateArgs, type MigrateArgs } from "@/lib/courses/migrate-args";
 
 const SECRET = "s3cret-token";
@@ -11,8 +12,10 @@ function args(extra: string[] = []): MigrateArgs {
   return withOptional(["--skip-progress", "--skip-comments", ...extra]);
 }
 
+/** The grant-dates step is left out unless a test passes `--with-grant-dates` (a marker for this helper, not a real flag). */
 function withOptional(extra: string[] = []): MigrateArgs {
-  const parsed = parseMigrateArgs(["--course", "42", ...extra]);
+  const withDates = extra.includes("--with-grant-dates");
+  const parsed = parseMigrateArgs(["--course", "42", ...extra.filter((a) => a !== "--with-grant-dates"), ...(withDates ? [] : ["--skip-grant-dates"])]);
   if (!parsed.ok) throw new Error(parsed.error);
   return parsed;
 }
@@ -153,7 +156,7 @@ describe("runMigration", () => {
     const h = harness({ routes: baseRoutes(), content: content() });
     const result = await runMigration(args(), ENV, h.io);
 
-    expect(buildSteps().map((s) => s.id)).toEqual(["A", "B", "C", "P1", "P2", "K", "K2", "D1", "D2"]);
+    expect(buildSteps().map((s) => s.id)).toEqual(["A", "B", "G", "C", "P1", "P2", "K", "K2", "D1", "D2"]);
     expect(h.paths()).toEqual(["/api/import/kajabi-courses", "/api/process/courses", "/api/process/course-files", "/api/process/course-media:plan"]);
     expect(h.calls.every((c) => c.auth === `Bearer ${SECRET}`)).toBe(true);
     expect(h.calls[0].body).toEqual({ courseIds: ["42"] });
@@ -805,5 +808,98 @@ describe("parseProgressSummary and parseCommentsSummary", () => {
   it("return null for output they cannot read", () => {
     expect(parseProgressSummary("nothing")).toBeNull();
     expect(parseCommentsSummary("nothing")).toBeNull();
+  });
+});
+
+// Built by the same printer the capture script uses, so the parser is tested against the real text.
+const capture = (over: Partial<GrantDatesCapture> = {}): GrantDatesCapture => ({
+  dates: [{ contactId: "c-1", grantedOn: "2026-10-31" }, { contactId: "c-2", grantedOn: "2026-10-31" }],
+  notFound: ["c-3"],
+  ambiguous: [],
+  failed: [],
+  failures: [],
+  stoppedEarly: false,
+  unread: 0,
+  ...over,
+});
+const sent = (set: number, changed = 0) => ({ dryRun: true, received: set + changed, set, changed, unchanged: 0, rejected: { invalidDate: 0, notLiveHolder: 0, conflicting: 0 }, rows: set + changed });
+const GRANT_DRY = formatGrantDatesTotals(false, capture(), sent(2));
+const GRANT_APPLIED = formatGrantDatesTotals(true, capture(), { ...sent(2), dryRun: false });
+const GRANT_NOTHING = formatGrantDatesTotals(false, capture({ dates: [], notFound: [] }), null);
+
+describe("parseGrantDatesSummary", () => {
+  it("reads what the capture script prints, dry run or real", () => {
+    expect(parseGrantDatesSummary(GRANT_DRY)).toEqual({ read: 2, noLine: 1, ambiguous: 0, unreadable: 0, set: 2, changed: 0 });
+    expect(parseGrantDatesSummary(`${GRANT_APPLIED}\nAccess follows on the next run.`)).toMatchObject({ read: 2, set: 2 });
+    expect(parseGrantDatesSummary(formatGrantDatesTotals(true, capture({ ambiguous: ["c-9"], failed: ["c-8"], failures: ["x"] }), { ...sent(1, 1), dryRun: false }))).toMatchObject({ ambiguous: 1, unreadable: 1, set: 1, changed: 1 });
+  });
+  it("reads a course that needs no dates as all zeros, and anything else as unreadable", () => {
+    const zero = { read: 0, noLine: 0, ambiguous: 0, unreadable: 0, set: 0, changed: 0 };
+    expect(parseGrantDatesSummary("Holders of the course: {}\nNo holder needs a date.")).toEqual(zero);
+    expect(parseGrantDatesSummary("This course has lifetime access, so the start date changes nothing.")).toEqual(zero);
+    expect(parseGrantDatesSummary(GRANT_NOTHING)).toMatchObject({ read: 0, set: 0 });
+    expect(parseGrantDatesSummary("nothing")).toBeNull();
+  });
+});
+
+describe("optional grant-dates step", () => {
+  const bDone = [ok(NOTHING_NEW)];
+
+  it("goes after the content and before the step that derives access, and the progress and comments steps follow", () => {
+    const ids = buildSteps().map((s) => s.id);
+    expect(ids.indexOf("B")).toBeLessThan(ids.indexOf("G"));
+    expect(ids.indexOf("G")).toBeLessThan(ids.indexOf("C"));
+  });
+
+  it("does a dry run, asks, then applies, all before step C", async () => {
+    const h = harness({ routes: baseRoutes(), content: [...bDone, ok(GRANT_DRY), ok(GRANT_APPLIED)], confirms: [true] });
+    const result = await runMigration(withOptional(["--with-grant-dates", "--env", ".env.prod", "--skip-progress", "--skip-comments"]), ENV, h.io);
+    expect(h.contentRuns.slice(1)).toEqual([
+      ["--course", "42", "--env", ".env.prod", "--grant-dates"],
+      ["--course", "42", "--env", ".env.prod", "--grant-dates", "--apply"],
+    ]);
+    expect(h.confirmed).toHaveLength(1);
+    expect(h.confirmed[0]).toMatch(/grant days/);
+    expect(result.summary.grantDates).toMatchObject({ outcome: "applied", counts: { read: 2, noLine: 1, set: 2 } });
+    const text = formatSummary(result).join("\n");
+    expect(text).toContain("Grant dates: captured to Bronze (2 holders given a day, 0 changed; 1 with no line for the course, 0 listed with different days, 0 unreadable: those keep the day the Hub first saw them).");
+    expect(text).not.toMatch(/@|example\.test/);
+    expect(result.ok).toBe(true);
+  });
+
+  it("--yes asks nothing; declining or nothing new writes nothing", async () => {
+    const yes = harness({ routes: baseRoutes(), content: [...bDone, ok(GRANT_DRY), ok(GRANT_APPLIED)] });
+    await runMigration(withOptional(["--with-grant-dates", "--yes", "--skip-progress", "--skip-comments"]), ENV, yes.io);
+    expect(yes.confirmed).toEqual([]);
+    expect(yes.contentRuns.filter((r) => r.includes("--apply"))).toHaveLength(1);
+
+    const no = harness({ routes: baseRoutes(), content: [...bDone, ok(GRANT_DRY)], confirms: [false] });
+    const declined = await runMigration(withOptional(["--with-grant-dates", "--skip-progress", "--skip-comments"]), ENV, no.io);
+    expect(declined.summary.grantDates?.outcome).toBe("declined");
+    expect(no.contentRuns.filter((r) => r.includes("--apply"))).toHaveLength(0);
+    expect(no.paths()).toContain("/api/process/courses");
+
+    const none = harness({ routes: baseRoutes(), content: [...bDone, ok(GRANT_NOTHING)] });
+    const nothing = await runMigration(withOptional(["--with-grant-dates", "--skip-progress", "--skip-comments"]), ENV, none.io);
+    expect(nothing.summary.grantDates?.outcome).toBe("nothing_new");
+    expect(none.confirmed).toEqual([]);
+  });
+
+  it("a failed capture is reported and the run carries on to step C and the rest, exit-failing", async () => {
+    const h = harness({ routes: baseRoutes(), content: [...bDone, { code: 1, output: "" }] });
+    const result = await runMigration(withOptional(["--with-grant-dates", "--skip-progress", "--skip-comments"]), ENV, h.io);
+    expect(result.summary.grantDates?.outcome).toBe("failed");
+    expect(h.paths()).toEqual(expect.arrayContaining(["/api/process/courses", "/api/process/course-files"]));
+    expect(result.stopped).toBeNull();
+    expect(result.ok).toBe(false);
+    expect(result.failures.join("\n")).toMatch(/grant dates capture failed \(exit 1\)/);
+  });
+
+  it("--skip-grant-dates leaves it out and says so", async () => {
+    const h = harness({ routes: baseRoutes(), content: bDone });
+    const result = await runMigration(withOptional(["--skip-progress", "--skip-comments"]), ENV, h.io);
+    expect(h.contentRuns).toHaveLength(1);
+    expect(result.summary.grantDates).toBeUndefined();
+    expect(formatSummary(result).join("\n")).toContain("Grant dates: skipped (--skip-grant-dates)");
   });
 });

@@ -1058,7 +1058,7 @@ async function captureGrantDatesMode(courseId: string): Promise<void> {
   const listed = await fetch(`${base}?course=${encodeURIComponent(courseId)}`, { headers });
   const targets = (await listed.json().catch(() => null)) as {
     error?: string;
-    course?: { title: string; accessDuration: string | null; timed: boolean };
+    course?: { title: string; accessDuration: string | null; timed: boolean; known?: boolean };
     contactIds?: string[];
     counts?: Record<string, number>;
   } | null;
@@ -1066,7 +1066,7 @@ async function captureGrantDatesMode(courseId: string): Promise<void> {
     throw new Error(`The Hub refused the list of holders (HTTP ${listed.status}${targets?.error ? `: ${targets.error}` : ""}). Is the course id right, and is the env file the one for ${APP_URL}?`);
   }
   console.log(`Holders of the course: ${JSON.stringify(targets.counts)}`);
-  if (!targets.course.timed && !args.all) {
+  if (targets.course.known !== false && !targets.course.timed && !args.all) {
     console.log("This course has lifetime access, so the start date changes nothing. Nothing to do (--all reads them anyway).");
     return;
   }

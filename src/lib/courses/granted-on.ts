@@ -32,7 +32,15 @@ export function isSaneGrantedOn(value: unknown, today: string): value is string 
 }
 
 export interface GrantDateTargets {
-  course: { kajabiId: string; title: string; /** As stored; null is lifetime. */ accessDuration: string | null; timed: boolean };
+  course: {
+    kajabiId: string;
+    title: string;
+    /** As stored; null is lifetime. */
+    accessDuration: string | null;
+    timed: boolean;
+    /** False when the Hub has no processed course for it yet, so its access length is not known (a course still being migrated): the capture then reads the dates anyway. */
+    known: boolean;
+  };
   /** Kajabi contact ids still needing a date, sorted. */
   contactIds: string[];
   counts: {
@@ -85,7 +93,7 @@ export async function findGrantDateTargets(repos: GrantedOnRepos, courseKajabiId
     }
   }
   return {
-    course: { kajabiId: course.kajabi_id, title: course.title, accessDuration, timed: accessDuration !== null },
+    course: { kajabiId: course.kajabi_id, title: course.title, accessDuration, timed: accessDuration !== null, known: !!silver },
     contactIds: contactIds.sort(),
     counts,
   };
