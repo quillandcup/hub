@@ -1,4 +1,4 @@
-import { readGrantDate } from "@/lib/kajabi/grant-date";
+import { countProductsText, datedEntries, readGrantDate, type ProductsTextCounts } from "@/lib/kajabi/grant-date";
 
 /**
  * The loop behind `npm run courses:content -- --course <id> --grant-dates`: for each contact that still needs a grant
@@ -10,6 +10,19 @@ import { readGrantDate } from "@/lib/kajabi/grant-date";
 /** The Kajabi login ended: the loop stops and what it has read so far is still sent. */
 export class GrantDatesSessionExpiredError extends Error {}
 
+/** What the browser read of one contact's page. */
+export interface ProductsRead {
+  text: string;
+  /** The Products tab was found and clicked. */
+  tabClicked: boolean;
+}
+
+/** Why a contact's line was not found, as counts only: never a product name. */
+export interface GrantDatesDiagnostic extends ProductsTextCounts {
+  contactId: string;
+  tabClicked: boolean;
+}
+
 export interface GrantDatesCapture {
   /** One day per contact, as `YYYY-MM-DD`. */
   dates: { contactId: string; grantedOn: string }[];
@@ -17,6 +30,8 @@ export interface GrantDatesCapture {
   notFound: string[];
   /** The product is listed with different days. */
   ambiguous: string[];
+  /** For each contact with no line or different days: what its page held (counts only). */
+  diagnostics: GrantDatesDiagnostic[];
   /** The page or tab could not be read (the reason is in `failures`, never the page text). */
   failed: string[];
   failures: string[];
@@ -30,17 +45,21 @@ export async function captureGrantDates(input: {
   title: string;
   contactIds: string[];
   /** The visible text of the contact's Products tab. Throws `GrantDatesSessionExpiredError` when logged out, any other error for an unreadable page. */
-  readProductsText: (contactId: string) => Promise<string>;
+  readProductsText: (contactId: string) => Promise<ProductsRead | string>;
   log?: (line: string) => void;
 }): Promise<GrantDatesCapture> {
-  const out: GrantDatesCapture = { dates: [], notFound: [], ambiguous: [], failed: [], failures: [], stoppedEarly: false, unread: 0 };
+  const out: GrantDatesCapture = { dates: [], notFound: [], ambiguous: [], diagnostics: [], failed: [], failures: [], stoppedEarly: false, unread: 0 };
   let done = 0;
   for (const contactId of input.contactIds) {
     try {
-      const read = readGrantDate(await input.readProductsText(contactId), input.title);
+      const got = await input.readProductsText(contactId);
+      const page = typeof got === "string" ? { text: got, tabClicked: true } : got;
+      const read = readGrantDate(page.text, input.title);
       if (read.kind === "found") out.dates.push({ contactId, grantedOn: read.date });
-      else if (read.kind === "ambiguous") out.ambiguous.push(contactId);
-      else out.notFound.push(contactId);
+      else {
+        (read.kind === "ambiguous" ? out.ambiguous : out.notFound).push(contactId);
+        out.diagnostics.push({ contactId, tabClicked: page.tabClicked, ...countProductsText(page.text, input.title) });
+      }
     } catch (error) {
       if (error instanceof GrantDatesSessionExpiredError) {
         out.stoppedEarly = true;
@@ -80,7 +99,30 @@ export function formatGrantDatesTotals(apply: boolean, capture: GrantDatesCaptur
     );
   }
   if (capture.notFound.length > 0) lines.push(`No line for the product (kept as first seen): ${capture.notFound.join(", ")}`);
+  for (const d of capture.diagnostics) {
+    lines.push(
+      `  contact ${d.contactId}: Products tab ${d.tabClicked ? "found and clicked" : "NOT found"}, ${d.datedLines} lines like "<product> on <date>", ` +
+        `${d.distinctTitles} distinct products, course title among them: ${d.titleFound ? "yes" : "no"}, page text ${d.textLength} characters`
+    );
+  }
   if (capture.ambiguous.length > 0) lines.push(`Listed with different days (kept as first seen): ${capture.ambiguous.join(", ")}`);
   if (capture.failed.length > 0) lines.push(`Unreadable (${[...new Set(capture.failures)].join("; ")}): ${capture.failed.join(", ")}`);
   return lines.join("\n");
+}
+
+/**
+ * Reads the page text until it holds an entry like "<product> on <Month D, YYYY>" or the time is up (the tab's lines appear a
+ * moment after the click), and returns the last text read. `sleep` and `now` are injected so a test does not wait.
+ */
+export async function readWhenListed(
+  readText: () => Promise<string>,
+  options: { timeoutMs: number; everyMs: number; sleep: (ms: number) => Promise<void>; now: () => number }
+): Promise<string> {
+  const end = options.now() + options.timeoutMs;
+  let text = "";
+  do {
+    await options.sleep(options.everyMs);
+    text = await readText();
+  } while (datedEntries(text).length === 0 && options.now() < end);
+  return text;
 }

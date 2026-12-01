@@ -66,7 +66,7 @@ import { findCourseHero, imageFieldNames, saveCourseHero } from "../src/lib/kaja
 import { embeddedDocuments, parseKajabiQuiz, quizIdOfRedirect, quizContentHash, retireQuizzesOfLesson, saveQuizCapture, type QuizSaveOutcome } from "../src/lib/kajabi/quiz-capture";
 import { describeDomShape, describeJson, describeMarkup, formatProbe, loginHint, normalizeRequestPath, queryNames, type ProbedRequest } from "../src/lib/kajabi/probe";
 import { APP_URL, ORG_TIMEZONE } from "../src/lib/config";
-import { captureGrantDates, formatGrantDatesTotals, GrantDatesSessionExpiredError, type GrantedOnTotals } from "../src/lib/kajabi/grant-dates-run";
+import { captureGrantDates, formatGrantDatesTotals, GrantDatesSessionExpiredError, readWhenListed, type GrantedOnTotals } from "../src/lib/kajabi/grant-dates-run";
 import { ProgressSessionExpiredError, runProgressCapture } from "../src/lib/kajabi/progress-run";
 import { describeRosterResponse, forwardableHeaders, rosterHasMembers } from "../src/lib/kajabi/progress-capture";
 import { EXPANDER_PATTERN, extractCommentsInPage, mergePostLessons, nextPostsPageUrl, parsePostsList, type PostLink } from "../src/lib/kajabi/comments-capture";
@@ -1042,7 +1042,6 @@ async function captureResponses(courseId: string) {
 // Grant dates: how long to wait for the Products tab to list its lines, and the pause between contacts.
 const GRANT_TAB_WAIT_MS = 10_000;
 const GRANT_CONTACT_PAUSE_MS = 500;
-const DATED_LINE = /\bon\s+[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}/;
 
 /**
  * Grant-dates mode. The Hub's route lists the contacts of the course that hold the offer with no purchase and no date;
@@ -1092,21 +1091,20 @@ async function captureGrantDatesMode(courseId: string): Promise<void> {
         try {
           await page.goto(`${KAJABI_APP}/admin/contacts/${encodeURIComponent(contactId)}`, { waitUntil: "domcontentloaded" });
           if (!new URL(page.url()).pathname.startsWith("/admin/")) throw new GrantDatesSessionExpiredError("The Kajabi login expired.");
-          const tab = page
-            .getByRole("tab", { name: /^products$/i })
-            .or(page.getByRole("link", { name: /^products$/i }))
-            .or(page.getByText(/^products$/i))
-            .first();
-          await tab.click({ timeout: 15_000 }).catch(() => {
-            throw new Error("no Products tab on the contact page");
-          });
-          const end = Date.now() + GRANT_TAB_WAIT_MS;
-          let text = "";
-          do {
-            await page.waitForTimeout(500);
-            text = String(await page.evaluate("document.body.innerText"));
-          } while (!DATED_LINE.test(text) && Date.now() < end);
-          return text;
+          // Only the contact page's own tab (role tab, name Products): a looser match picks the "Products" link of the admin sidebar first.
+          const tab = page.getByRole("tab", { name: /^products$/i }).first();
+          const present = await tab.waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false);
+          const tabClicked = present && (await tab.click({ timeout: 10_000 }).then(() => true, () => false));
+          // The lines appear a moment after the click: wait for one reading "<product> on <Month D, YYYY>" before reading.
+          const text = tabClicked
+            ? await readWhenListed(async () => String(await page.evaluate("document.body.innerText")), {
+                timeoutMs: GRANT_TAB_WAIT_MS,
+                everyMs: 500,
+                sleep: (ms) => page.waitForTimeout(ms),
+                now: () => Date.now(),
+              })
+            : String(await page.evaluate("document.body.innerText"));
+          return { text, tabClicked };
         } finally {
           await page.close();
           await new Promise((r) => setTimeout(r, GRANT_CONTACT_PAUSE_MS));

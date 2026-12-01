@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isoDate, normalizeTitle, parseKajabiDate, readGrantDate } from "@/lib/kajabi/grant-date";
-import { captureGrantDates, formatGrantDatesTotals, GrantDatesSessionExpiredError } from "@/lib/kajabi/grant-dates-run";
+import { countProductsText, isoDate, normalizeTitle, parseKajabiDate, readGrantDate } from "@/lib/kajabi/grant-date";
+import { captureGrantDates, formatGrantDatesTotals, GrantDatesSessionExpiredError, readWhenListed } from "@/lib/kajabi/grant-dates-run";
 
 // Invented Products tab text; the real page is not available to tests.
 
@@ -143,5 +143,78 @@ describe("captureGrantDates", () => {
       rows: 8,
     });
     expect(text).toContain("Written: 7 new, 1 changed from a different stored day, 1 already that day (8 holder rows); refused: 1 not a sane day");
+  });
+});
+
+// The shape Kajabi's contact page really has: elements whose text is a tab, the line, a tab and a newline, then the edit control's label.
+describe("the real Products tab text", () => {
+  const row = (text: string) => `\t${text}\t\nedit\n`;
+  const nav = "Contacts\nProducts\nLifecycle\nInfo\nProducts\nPurchases\nNotes\n";
+
+  it("finds the line through tabs and the trailing edit label", () => {
+    expect(readGrantDate(nav + row("The Ready Writer on October 31, 2026"), "The Ready Writer")).toEqual({ kind: "found", date: "2026-10-31" });
+  });
+
+  it("counts a wrapper and its child, which repeat the same line, as one", () => {
+    const text = `${row("The Ready Writer on October 31, 2026")}${row("The Ready Writer on October 31, 2026")}\t\tThe Ready Writer on October 31, 2026\t\nedit\n`;
+    expect(readGrantDate(text, "The Ready Writer")).toEqual({ kind: "found", date: "2026-10-31" });
+    // flattened onto one line: still one product each, and the edit label is not part of the next name
+    const flat = "\tThe Ready Writer on October 31, 2026\t edit \tThe Ready Writer on October 31, 2026\t edit\n";
+    expect(readGrantDate(flat, "The Ready Writer")).toEqual({ kind: "found", date: "2026-10-31" });
+  });
+
+  it("picks the course among several products, including names with digits and a hyphen and a zero-padded day", () => {
+    const text = nav + row("Self Editing Academy on May 11, 2026") + row("Hedgie-a-Thon 2026 on May 08, 2026") + row("The Ready Writer on October 31, 2026");
+    expect(readGrantDate(text, "The Ready Writer")).toEqual({ kind: "found", date: "2026-10-31" });
+    expect(readGrantDate(text, "Hedgie-a-Thon 2026")).toEqual({ kind: "found", date: "2026-05-08" });
+    expect(readGrantDate(text, "Self Editing Academy")).toEqual({ kind: "found", date: "2026-05-11" });
+    expect(readGrantDate("Hedgie-a-Thon 2026 on May 08, 2026", "Hedgie-a-Thon")).toEqual({ kind: "not_found" });
+  });
+
+  it("normalises non-breaking spaces and tabs inside the line", () => {
+    expect(readGrantDate("\tThe Ready\tWriter on October 31, 2026\t\nedit", "The Ready Writer")).toEqual({ kind: "found", date: "2026-10-31" });
+  });
+
+  it("counts, never names, what a page without the line holds", () => {
+    const text = nav + row("Self Editing Academy on May 11, 2026") + row("Self Editing Academy on May 11, 2026") + row("Hedgie-a-Thon 2026 on May 08, 2026");
+    expect(countProductsText(text, "The Ready Writer")).toEqual({ datedLines: 3, distinctTitles: 2, titleFound: false, textLength: text.length });
+    expect(countProductsText(text, "Hedgie-a-Thon 2026")).toMatchObject({ titleFound: true });
+    expect(countProductsText("", "The Ready Writer")).toEqual({ datedLines: 0, distinctTitles: 0, titleFound: false, textLength: 0 });
+  });
+
+  it("the capture prints counts-only diagnostics for a contact with no line, and the tab state", async () => {
+    const pages: Record<string, { text: string; tabClicked: boolean }> = {
+      "c-1": { text: nav + row("Self Editing Academy on May 11, 2026") + row("Hedgie-a-Thon 2026 on May 08, 2026"), tabClicked: true },
+      "c-2": { text: nav, tabClicked: false },
+      "c-3": { text: row("The Ready Writer on October 31, 2026"), tabClicked: true },
+    };
+    const out = await captureGrantDates({ title: "The Ready Writer", contactIds: ["c-1", "c-2", "c-3"], readProductsText: async (id) => pages[id] });
+    expect(out.dates).toEqual([{ contactId: "c-3", grantedOn: "2026-10-31" }]);
+    expect(out.diagnostics).toEqual([
+      { contactId: "c-1", tabClicked: true, datedLines: 2, distinctTitles: 2, titleFound: false, textLength: pages["c-1"].text.length },
+      { contactId: "c-2", tabClicked: false, datedLines: 0, distinctTitles: 0, titleFound: false, textLength: nav.length },
+    ]);
+    const text = formatGrantDatesTotals(false, out, null);
+    expect(text).toContain(`contact c-1: Products tab found and clicked, 2 lines like "<product> on <date>", 2 distinct products, course title among them: no, page text ${pages["c-1"].text.length} characters`);
+    expect(text).toContain("contact c-2: Products tab NOT found, 0 lines");
+    expect(text).not.toMatch(/Self Editing|Hedgie/);
+  });
+
+  it("waits for the lines to appear after the click, then reads them; gives up with the last text when they never do", async () => {
+    let t = 0;
+    const clock = { sleep: async (ms: number) => void (t += ms), now: () => t };
+    const frames = [nav, nav + "Loading\n", nav + row("Self Editing Academy on May 11, 2026") + row("The Ready Writer on October 31, 2026")];
+    let reads = 0;
+    const text = await readWhenListed(async () => frames[Math.min(reads++, frames.length - 1)], { timeoutMs: 10_000, everyMs: 500, ...clock });
+    expect(reads).toBe(3);
+    expect(t).toBe(1500);
+    expect(readGrantDate(text, "The Ready Writer")).toEqual({ kind: "found", date: "2026-10-31" });
+
+    t = 0;
+    let never = 0;
+    const empty = await readWhenListed(async () => (never++, nav), { timeoutMs: 10_000, everyMs: 500, ...clock });
+    expect(empty).toBe(nav);
+    expect(t).toBe(10_000);
+    expect(readGrantDate(empty, "The Ready Writer")).toEqual({ kind: "not_found" });
   });
 });

@@ -58,24 +58,65 @@ export function parseKajabiDate(text: string): string | null {
   return m ? isoDate(Number(m[3]), MONTHS[m[1].toLowerCase()], Number(m[2])) : null;
 }
 
+export interface DatedEntry {
+  /** The product name before " on <date>", normalised (`normalizeTitle`). */
+  title: string;
+  /** `YYYY-MM-DD`, or null when the words look like a date but are not a real day. */
+  date: string | null;
+}
+
+const ON_DATE_ALL = new RegExp(ON_DATE.source, "giu");
+const LEADING_EDIT = /^(?:\s*edit\b)+/i;
+
 /**
- * The day the product `title` was granted, read from the Products tab's text. A line counts when what stands before
+ * Every "<product> on <Month D, YYYY>" in the page text, in order. The text is read per line (tabs and non-breaking spaces
+ * are spaces); one line may hold several (a wrapper element repeats its child's text, or the list is flattened), so the
+ * product is what stands between the previous date (or the line start) and this one, without the "edit" control's label.
+ */
+export function datedEntries(pageText: string): DatedEntry[] {
+  const out: DatedEntry[] = [];
+  for (const line of pageText.split(/\r?\n/)) {
+    let from = 0;
+    for (const m of line.matchAll(ON_DATE_ALL)) {
+      const before = line.slice(from, m.index).replace(LEADING_EDIT, "");
+      from = m.index + m[0].length;
+      out.push({ title: normalizeTitle(before), date: isoDate(Number(m[3]), MONTHS[m[1].toLowerCase()], Number(m[2])) });
+    }
+  }
+  return out;
+}
+
+/**
+ * The day the product `title` was granted, read from the Products tab's text. An entry counts when what stands before
  * " on <Month D, YYYY>" is the title (case, spacing and edge punctuation aside; a longer name that merely ends with it
- * is another product). Text after the date on the line is ignored. The same day on two lines is one answer; different
- * days are `ambiguous`.
+ * is another product). The same day listed twice (a wrapper and its child) is one answer; different days are `ambiguous`.
  */
 export function readGrantDate(pageText: string, title: string): GrantDateRead {
   const wanted = normalizeTitle(title);
   if (wanted === "") return { kind: "not_found" };
   const dates = new Set<string>();
-  for (const line of pageText.split(/\r?\n/)) {
-    const m = ON_DATE.exec(line);
-    if (!m) continue;
-    if (normalizeTitle(line.slice(0, m.index)) !== wanted) continue;
-    const date = isoDate(Number(m[3]), MONTHS[m[1].toLowerCase()], Number(m[2]));
-    if (date) dates.add(date);
-  }
+  for (const e of datedEntries(pageText)) if (e.title === wanted && e.date) dates.add(e.date);
   if (dates.size === 0) return { kind: "not_found" };
   if (dates.size === 1) return { kind: "found", date: [...dates][0] };
   return { kind: "ambiguous", dates: [...dates].sort() };
+}
+
+/** What a page's text holds, as counts only (no product names): why a title was not found. */
+export interface ProductsTextCounts {
+  /** "<product> on <Month D, YYYY>" entries, repeats included. */
+  datedLines: number;
+  distinctTitles: number;
+  titleFound: boolean;
+  textLength: number;
+}
+
+export function countProductsText(pageText: string, title: string): ProductsTextCounts {
+  const entries = datedEntries(pageText);
+  const wanted = normalizeTitle(title);
+  return {
+    datedLines: entries.length,
+    distinctTitles: new Set(entries.map((e) => e.title)).size,
+    titleFound: wanted !== "" && entries.some((e) => e.title === wanted),
+    textLength: pageText.length,
+  };
 }

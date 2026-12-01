@@ -835,6 +835,7 @@ const capture = (over: Partial<GrantDatesCapture> = {}): GrantDatesCapture => ({
   dates: [{ contactId: "c-1", grantedOn: "2026-10-31" }, { contactId: "c-2", grantedOn: "2026-10-31" }],
   notFound: ["c-3"],
   ambiguous: [],
+  diagnostics: [],
   failed: [],
   failures: [],
   stoppedEarly: false,
