@@ -1,0 +1,222 @@
+# Runs the Playwright scenes a pull request changes, with the page checks (console, accessibility, sideways overflow:
+# tests/demo/checks.ts), so a broken scene or a new page problem shows on the PR instead of the next morning in the
+# nightly `Help screenshots` workflow (docs/product/DEMO_AND_HELP.md, "Page checks").
+#
+# Only for a PR that touches `tests/demo/`: building, starting the database and a browser cost several minutes, which is
+# why the nightly workflow does not run on every PR. Only scene files changed: just those scenes run. Anything else
+# under tests/demo (the seed, the fixtures, the checks, the baseline): every scene, since they all depend on it. Two
+# combinations, as on a weekday night: a phone in light and a desktop in dark. The page checks are compared with the
+# PR's own tests/demo/baseline.json (`pnpm demo:baseline --check`: only pages the run opened count).
+#
+# Not a required check: a path-filtered check that is absent on most PRs can't be required (the PR would wait for it
+# forever). It shows on the PR as a failing check, and the nightly run is still the full picture.
+name: Scene checks
+
+on:
+  pull_request:
+    paths:
+      - "tests/demo/**"
+      - ".github/workflows/scene-checks.yml"
+
+concurrency:
+  group: scene-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Keep in step with ci.yml (tests/lib/supabase-cli-version.test.ts checks package.json against it).
+  SUPABASE_CLI_VERSION: 2.117.0
+  # The Supabase CLI's well-known local demo keys (fixed and public; see ci.yml). Only valid against the
+  # ephemeral local stack this job starts.
+  LOCAL_SUPABASE_URL: http://127.0.0.1:54321
+  LOCAL_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
+  LOCAL_SUPABASE_SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU
+
+jobs:
+  scenes:
+    name: Scenes ${{ matrix.project }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [phone-light, desktop-dark]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2 # the merge commit and its first parent, the base: what the PR changes is the diff between them
+
+      # What to run. The changed scene files only, when that is all the PR changed under tests/demo; otherwise every
+      # scene. A deleted scene is not run (--diff-filter=d); nothing left to run is a pass.
+      - name: Pick the scenes
+        id: pick
+        run: |
+          changed=$(git diff --name-only --diff-filter=d HEAD^1 HEAD -- tests/demo .github/workflows/scene-checks.yml)
+          others=$(echo "$changed" | grep -v '^tests/demo/scenes/.*\.spec\.ts$' || true)
+          specs=$(echo "$changed" | grep '^tests/demo/scenes/.*\.spec\.ts$' || true)
+          if [ -n "$others" ]; then
+            echo "Shared demo files changed, running every scene:"; echo "$others"
+            echo "files=" >> "$GITHUB_OUTPUT"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$specs" ]; then
+            echo "Running the changed scenes:"; echo "$specs"
+            echo "files=$(echo "$specs" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No scene to run."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.pick.outputs.run == 'true'
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.pick.outputs.run == 'true'
+        with:
+          node-version-file: "package.json"
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+        if: steps.pick.outputs.run == 'true'
+
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+        if: steps.pick.outputs.run == 'true'
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      # Authenticated pulls: see the same step in ci.yml.
+      - name: Log in to Docker Hub
+        if: steps.pick.outputs.run == 'true'
+        continue-on-error: true
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Backgrounded so the build below overlaps it; "Wait for local Supabase" blocks until it is up. The
+      # registry and excluded services are explained in ci.yml.
+      - name: Start local Supabase
+        if: steps.pick.outputs.run == 'true'
+        env:
+          SUPABASE_INTERNAL_IMAGE_REGISTRY: docker.io
+        run: |
+          nohup sh -c 'supabase start -x imgproxy -x edge-runtime -x studio -x logflare -x vector; echo $? > /tmp/supabase-start.exit' > /tmp/supabase-start.log 2>&1 &
+          disown
+
+      - name: Production build
+        if: steps.pick.outputs.run == 'true'
+        run: pnpm build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.LOCAL_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.LOCAL_SUPABASE_SERVICE_ROLE_KEY }}
+
+      - name: Wait for local Supabase
+        if: steps.pick.outputs.run == 'true'
+        run: |
+          for i in $(seq 1 180); do
+            [ -f /tmp/supabase-start.exit ] && break
+            sleep 2
+          done
+          if [ "$(cat /tmp/supabase-start.exit 2>/dev/null)" != "0" ]; then
+            echo "supabase start did not finish, or failed"
+            cat /tmp/supabase-start.log
+            exit 1
+          fi
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null -H "apikey: $LOCAL_SUPABASE_SERVICE_ROLE_KEY" "$LOCAL_SUPABASE_URL/rest/v1/" \
+              && curl -sf -o /dev/null -H "apikey: $LOCAL_SUPABASE_SERVICE_ROLE_KEY" "$LOCAL_SUPABASE_URL/auth/v1/health"; then
+              echo "Supabase is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Supabase API gateway did not become reachable in time"
+          cat /tmp/supabase-start.log
+          exit 1
+
+      # An empty database without seed.sql: the only people on screen are the demo's fictional community.
+      - name: Reset to an empty database
+        if: steps.pick.outputs.run == 'true'
+        run: supabase db reset --no-seed
+
+      - name: Start app server
+        if: steps.pick.outputs.run == 'true'
+        run: |
+          pnpm start > /tmp/next-server.log 2>&1 &
+          echo $! > /tmp/next-server.pid
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/admin/events 2>/dev/null) || true
+            if [ -n "$code" ] && [ "$code" != "000" ]; then
+              echo "App server is up (HTTP $code)"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "App server did not become ready in time"
+          cat /tmp/next-server.log
+          exit 1
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.LOCAL_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.LOCAL_SUPABASE_SERVICE_ROLE_KEY }}
+
+      - name: Point the demo at this job's stack
+        if: steps.pick.outputs.run == 'true'
+        run: |
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$LOCAL_SUPABASE_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$LOCAL_SUPABASE_ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$LOCAL_SUPABASE_SERVICE_ROLE_KEY"
+          } > tests/demo/.env.demo
+
+      - name: Cache the Playwright browser
+        if: steps.pick.outputs.run == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install the browser
+        if: steps.pick.outputs.run == 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Seed the demo community
+        if: steps.pick.outputs.run == 'true'
+        run: pnpm demo:seed
+        env:
+          DEMO_APP_URL: http://localhost:3000
+
+      # Not `@published` (reads from the bucket), `@changelog` (the recipe for a changelog entry's screenshots) nor
+      # `@newsletter`, as in the nightly workflow. The file list comes from a step output of this repo's own diff, so
+      # it is passed through the environment, never into the script text.
+      - name: Run the scenes, and check every page they open
+        if: steps.pick.outputs.run == 'true'
+        run: pnpm demo:capture --project="$PROJECT" --grep-invert "@published|@changelog|@newsletter" $FILES
+        env:
+          PROJECT: ${{ matrix.project }}
+          FILES: ${{ steps.pick.outputs.files }}
+          DEMO_APP_URL: http://localhost:3000
+
+      - name: Check the findings against the baseline
+        if: steps.pick.outputs.run == 'true'
+        run: pnpm demo:baseline --check
+
+      - name: Upload the findings
+        if: ${{ !cancelled() && steps.pick.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: scene-findings-${{ matrix.project }}
+          path: |
+            tests/demo/out/**/*.findings.json
+          retention-days: 14
+
+      - name: Stop app server
+        if: always() && steps.pick.outputs.run == 'true'
+        run: kill "$(cat /tmp/next-server.pid)" 2>/dev/null || true
+
+      - name: Stop local Supabase
+        if: always() && steps.pick.outputs.run == 'true'
+        run: supabase stop
