@@ -534,55 +534,77 @@ jobs:
           fi
           pnpm exec tsx scripts/coverage-report.ts --suite unit=coverage/unit --suite db=coverage/db --patch-base "origin/$BASE_REF"
 
-  coverage-badge:
-    name: Coverage badge
-    needs: [test-unit, test-db]
-    # Main only, and nothing depends on it: the deploy does not wait for it and a failure here holds nothing
-    # up. Skipped when the docs-only shortcut skipped the test jobs (the numbers cannot have changed).
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test-unit.result == 'success' && needs.test-db.result == 'success'
+  badges:
+    name: Badges
+    # The README's CI and coverage badges, published to the `badges` branch. Last in the pipeline and main
+    # only; nothing depends on it, so a failure here holds nothing up. `!cancelled()` runs it after a failed
+    # or skipped job but not for a cancelled run (`main` cancels a waiting run when a newer merge lands):
+    # GitHub's own workflow badge shows a cancelled run as "failing", so the CI badge is written here and
+    # only changes on a pass or a failure. Coverage is refreshed only when both test jobs ran and passed
+    # (a docs-only run skips them, and the numbers cannot have changed); the previous files are kept.
+    needs: [changes, check-migrations, test-unit, test-db, push-migrations, deploy, push-slack-manifest, push-vercel-config, push-sentry-config]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
-      group: coverage-badge
+      group: badges
       cancel-in-progress: true
     permissions:
       contents: write # to force-push the badges branch (not main: the main ruleset does not cover it)
+    env:
+      HAS_COVERAGE: ${{ needs.test-unit.result == 'success' && needs.test-db.result == 'success' }}
+      RUN_RESULT: ${{ contains(needs.*.result, 'failure') && 'failing' || 'passing' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: env.HAS_COVERAGE == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - if: env.HAS_COVERAGE == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: "package.json"
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      - if: env.HAS_COVERAGE == 'true'
+        run: pnpm install --frozen-lockfile
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - if: env.HAS_COVERAGE == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: coverage-unit
           path: coverage/unit
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - if: env.HAS_COVERAGE == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: coverage-db
           path: coverage/db
 
-      # Writes the shields.io endpoint files (overall and per area) outside the checkout, then replaces the
-      # `badges` branch with one orphan commit holding just them. The README badges read the files from
+      # Starts from the files already on the `badges` branch, replaces the coverage ones when this run has
+      # new numbers (the shields.io endpoint files, overall and per area), writes `ci.json`, then replaces
+      # the branch with one orphan commit holding just them. The README badges read the files from
       # raw.githubusercontent.com. A force push is fine: the branch has no history worth keeping.
       # The commit also carries a vercel.json that turns Vercel's git deployments off: the branch has
       # none of main's files, so without it every push here started a Preview build that failed.
-      - name: Publish the coverage badges
+      - name: Publish the badges
         run: |
-          pnpm exec tsx scripts/coverage-report.ts --suite unit=coverage/unit --suite db=coverage/db --badges-dir "$RUNNER_TEMP/badges" || true
+          mkdir "$RUNNER_TEMP/badges"
+          git fetch --depth 1 origin badges || true
+          if git rev-parse --verify --quiet origin/badges > /dev/null; then
+            git archive origin/badges | tar -x -C "$RUNNER_TEMP/badges"
+          fi
+          if [ "$HAS_COVERAGE" = "true" ]; then
+            pnpm exec tsx scripts/coverage-report.ts --suite unit=coverage/unit --suite db=coverage/db --badges-dir "$RUNNER_TEMP/badges" || true
+          fi
           test -f "$RUNNER_TEMP/badges/coverage.json"
+          if [ "$RUN_RESULT" = "passing" ]; then color=brightgreen; else color=red; fi
+          printf '{"schemaVersion":1,"label":"CI","message":"%s","color":"%s"}\n' "$RUN_RESULT" "$color" > "$RUNNER_TEMP/badges/ci.json"
           git switch --orphan badges
           cp "$RUNNER_TEMP"/badges/*.json .
           printf '{ "git": { "deploymentEnabled": false } }\n' > vercel.json
           git add ./*.json
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Coverage badges for $GITHUB_SHA"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Badges for $GITHUB_SHA ($RUN_RESULT)"
           git push --force origin badges
 
   push-migrations:
