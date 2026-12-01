@@ -11,14 +11,15 @@ import { buildMemberTimelines, loadTimelineInputs } from "@/lib/membership-timel
 import { AVERAGE_MONTH_MS, computeDollarChurn, computeMemberChurn, type DollarChurn, type MemberChurn, type MemberChurnMonth, type PaidPeriod, type ProgramCohortValue, type RecurringSources } from "@/lib/recurring-revenue";
 import {
   computeRevenueNow,
-  groupPaymentPlans,
   monthlyAmountCents,
   monthsPerInterval,
   productIdsOf,
   runningPaymentPlans,
+  summarizePaymentPlans,
   toRevenueSubscription,
   type PauseCover,
-  type PaymentPlanGroup,
+  type PaymentPlan,
+  type PaymentPlanSummary,
   type RevenueNow,
 } from "@/lib/revenue-metrics";
 import { matchStripeCustomersToMembers } from "@/lib/stripe-customer-owners";
@@ -33,8 +34,8 @@ export interface RevenueInsight {
   memberChurn: { months: MemberChurnMonth[]; trailing: MemberChurn & { from: string; to: string } };
   /** Gross and net dollar churn on monthly recurring value. */
   dollarChurn: DollarChurn;
-  /** Running retreat, course and program payment plans, the same plan held by several people as one group, with their expected end. */
-  paymentPlans: PaymentPlanGroup[];
+  /** Running retreat, course and program payment plans, in total and by the month they end (each plan is on the billing reconciliation's Payment plans tab). */
+  paymentPlans: PaymentPlanSummary;
   /** From what people actually paid. */
   retention: RevenueRetention;
   coverage: PaymentCoverage;
@@ -216,24 +217,8 @@ export async function loadRevenueInsight(
   const dollarChurn = computeDollarChurn({ people, sources, nowMs });
   const memberChurn = computeMemberChurn(movement);
 
-  // Running payment plans, with how many instalments are paid.
-  const paidCounts = new Map<string, number>();
-  for (const p of payments) {
-    const subscriptionId = p.stripe_invoice_id ? subscriptionByInvoice.get(p.stripe_invoice_id) : undefined;
-    if (subscriptionId && p.amount - p.amount_refunded > 0) paidCounts.set(subscriptionId, (paidCounts.get(subscriptionId) ?? 0) + 1);
-  }
-  const offers = new Map(
-    inputs.allOffers.map((o) => [o.kajabi_offer_id, { name: o.name, priceDescription: (o.data as { attributes?: { price_description?: unknown } } | null)?.attributes?.price_description }])
-  );
-  const paymentPlans = groupPaymentPlans(
-    runningPaymentPlans({
-      subscriptions: subscriptionRows,
-      membershipProductIds,
-      productNames: new Map(productRows.map((p) => [p.stripe_product_id, p.name])),
-      offers,
-      paidCounts,
-      nowMs,
-    }),
+  const paymentPlans = summarizePaymentPlans(
+    paymentPlansFrom({ subscriptionRows, payments, subscriptionByInvoice, productRows, offerRows: inputs.allOffers, membershipProductIds, nowMs }),
     ORG_TIMEZONE
   );
 
@@ -261,6 +246,70 @@ export async function loadRevenueInsight(
     coverage,
     names,
   };
+}
+
+/** The running payment plans from rows already read, each with how many instalments are paid (succeeded charges of its invoices). */
+function paymentPlansFrom(input: {
+  subscriptionRows: Awaited<ReturnType<Repos["billing"]["stripeSubscriptionRows"]>>;
+  payments: readonly StripePayment[];
+  subscriptionByInvoice: ReadonlyMap<string, string>;
+  productRows: readonly { stripe_product_id: string; name: string }[];
+  offerRows: readonly { kajabi_offer_id: string; name: string | null; data: unknown }[];
+  membershipProductIds: ReadonlySet<string>;
+  nowMs: number;
+}): PaymentPlan[] {
+  const paidCounts = new Map<string, number>();
+  for (const p of input.payments) {
+    const subscriptionId = p.stripe_invoice_id ? input.subscriptionByInvoice.get(p.stripe_invoice_id) : undefined;
+    if (subscriptionId && p.amount - p.amount_refunded > 0) paidCounts.set(subscriptionId, (paidCounts.get(subscriptionId) ?? 0) + 1);
+  }
+  const offers = new Map(
+    input.offerRows.map((o) => [o.kajabi_offer_id, { name: o.name, priceDescription: (o.data as { attributes?: { price_description?: unknown } } | null)?.attributes?.price_description }])
+  );
+  return runningPaymentPlans({
+    subscriptions: input.subscriptionRows,
+    membershipProductIds: input.membershipProductIds,
+    productNames: new Map(input.productRows.map((p) => [p.stripe_product_id, p.name])),
+    offers,
+    paidCounts,
+    nowMs: input.nowMs,
+  });
+}
+
+/** A running payment plan and whose it is: the member the Stripe customer belongs to (linked, or by email), or none. */
+export interface PaymentPlanRow extends PaymentPlan {
+  memberId: string | null;
+  memberName: string | null;
+}
+
+/**
+ * Every running retreat, course and program payment plan with its member, for the billing reconciliation's Payment
+ * plans tab. Payment data is service role only: call with service repositories after the permission check
+ * (`billing.reconciliation.read`).
+ */
+export async function loadPaymentPlanRows(repos: Pick<Repos, "aliases" | "billing" | "members">): Promise<PaymentPlanRow[]> {
+  const nowMs = clock.now();
+  const [productRows, subscriptionRows, payments, invoiceSubscriptions, offerRows, stripeCustomers, members, emailAliases] = await Promise.all([
+    repos.billing.stripeProductRows(),
+    repos.billing.stripeSubscriptionRows(),
+    repos.billing.succeededStripePayments(),
+    repos.billing.stripeInvoiceSubscriptions(),
+    repos.billing.kajabiOfferRows(),
+    repos.billing.stripeCustomers(),
+    repos.members.list(),
+    repos.aliases.emailAliases(),
+  ]);
+  const membershipNames = new Set<string>(MEMBERSHIP_PRODUCT_NAMES);
+  const membershipProductIds = new Set(productRows.filter((p) => membershipNames.has(p.name)).map((p) => p.stripe_product_id));
+  const subscriptionByInvoice = new Map(invoiceSubscriptions.map((i) => [i.stripe_invoice_id, i.stripe_subscription_id]));
+  const plans = paymentPlansFrom({ subscriptionRows, payments, subscriptionByInvoice, productRows, offerRows, membershipProductIds, nowMs });
+  const memberByCustomer = matchStripeCustomersToMembers({ members, emailAliases, stripeCustomers });
+  const memberById = new Map(members.map((m) => [m.id, m]));
+  return plans.map((p) => {
+    const memberId = memberByCustomer.get(p.customerId) ?? null;
+    const member = memberId ? memberById.get(memberId) : undefined;
+    return { ...p, memberId: member ? member.id : null, memberName: member ? getMemberDisplayName({ name: member.name, display_name: member.displayName }) : null };
+  });
 }
 
 /** Whether each priced Kajabi one-time purchase of the last 24 months has its Stripe payment. */

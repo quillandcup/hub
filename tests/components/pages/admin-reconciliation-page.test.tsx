@@ -18,6 +18,7 @@ vi.mock("@/lib/data/server", () => ({ getServiceRepos: () => repos }));
 
 import BillingReconciliationPage from "@/app/(admin)/admin/hygiene/reconciliation/page";
 import SubscriptionsPage from "@/app/(admin)/admin/hygiene/reconciliation/subscriptions/page";
+import PaymentPlansPage from "@/app/(admin)/admin/hygiene/reconciliation/payment-plans/page";
 import OldBillingReconciliationPage from "@/app/(admin)/admin/hygiene/billing-reconciliation/page";
 
 const ADA = "mbr_AAAAAAAAAAA1";
@@ -275,10 +276,10 @@ describe("reconciliation page, tabs", () => {
     repos = createInMemoryRepos();
   });
 
-  it("offers both tabs to a viewer who holds both permissions, Billing first and selected at the base path", async () => {
+  it("offers every tab to a viewer who holds both permissions, Billing first and selected at the base path", async () => {
     await renderServerRoute(BillingReconciliationPage, { searchParams: Promise.resolve({}) });
     expect(screen.getByRole("heading", { level: 1, name: "Reconciliation" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Billing", "Subscriptions"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Billing", "Payment plans", "Subscriptions"]);
     expect(screen.getByRole("tab", { name: "Billing" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText(/No Stripe invoices are imported yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "← Data Health Dashboard" })).toHaveAttribute("href", "/admin/hygiene");
@@ -306,6 +307,73 @@ describe("reconciliation page, tabs", () => {
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.getByText(/No Stripe invoices are imported yet/)).toBeInTheDocument();
     expect(screen.queryByText("Subscription reconciliation table")).not.toBeInTheDocument();
+  });
+});
+
+describe("reconciliation page, Payment plans tab", () => {
+  useFakeClock(() => Date.parse("2026-05-20T16:00:00Z"));
+  const retreat = (extra: Record<string, unknown> = {}) => ({
+    items: { data: [{ quantity: 1, price: { product: "prod_retreat", unit_amount: 10500, recurring: { interval: "month", interval_count: 1 } } }] },
+    start_date: Date.parse("2026-03-10T15:00:00Z") / 1000,
+    metadata: { kjb_offer_id: "off_plan" },
+    ...extra,
+  });
+  const paid = (i: number, customer: string, subscription: string, at: string) => ({
+    invoice: { stripe_invoice_id: `in_${subscription}_${i}`, stripe_customer_id: customer, stripe_subscription_id: subscription, status: "paid", created_at_stripe: at },
+    charge: { stripe_charge_id: `ch_${subscription}_${i}`, stripe_customer_id: customer, stripe_invoice_id: `in_${subscription}_${i}`, status: "succeeded", amount: 10500, amount_refunded: 0, created_at_stripe: at, data: {} },
+  });
+
+  it("lists each running plan with its member, flags one with no payment since it started, and is guarded by the billing permission", async () => {
+    const payments = [paid(1, "cus_ada", "sub_ada", "2026-03-10T15:00:00Z"), paid(2, "cus_ada", "sub_ada", "2026-04-10T15:00:00Z")];
+    repos = createInMemoryRepos(
+      new InMemoryDataset({
+        members: [
+          { id: ADA, name: "Ada Example", displayName: "Ada E.", email: "ada@example.test", status: "active", stripeCustomerId: "cus_ada" },
+          // Bea's plan is under a second Stripe customer with her email: still hers.
+          { id: BEA, name: "Bea Example", email: "bea@example.test", status: "active" },
+        ],
+        stripeCustomers: [
+          { stripe_customer_id: "cus_ada", email: "ada@example.test" },
+          { stripe_customer_id: "cus_bea_2", email: "bea@example.test" },
+          { stripe_customer_id: "cus_stranger", email: "stranger@example.test" },
+        ],
+        kajabiOffers: [{ kajabi_offer_id: "off_plan", name: "Example Retreat Offer", data: { attributes: { price_description: "4 monthly payments of $105.00 USD" } } }],
+        stripeProducts: [
+          { stripe_product_id: "prod_m", name: "Quill & Cup Membership" },
+          { stripe_product_id: "prod_retreat", name: "Example Retreat Payment Plan" },
+        ],
+        stripeSubscriptions: [
+          { stripe_subscription_id: "sub_ada", stripe_customer_id: "cus_ada", status: "active", created_at_stripe: "2026-03-10T15:00:00Z", pause_collection: null, data: retreat() },
+          { stripe_subscription_id: "sub_bea", stripe_customer_id: "cus_bea_2", status: "past_due", created_at_stripe: "2026-03-10T15:00:00Z", pause_collection: null, data: retreat() },
+          // A plan made in Stripe with no offer and no end, for a customer who matches no member.
+          { stripe_subscription_id: "sub_x", stripe_customer_id: "cus_stranger", status: "active", created_at_stripe: "2026-03-10T15:00:00Z", pause_collection: null, data: retreat({ metadata: {} }) },
+        ],
+        stripeInvoices: payments.map((x) => x.invoice),
+        stripeCharges: payments.map((x) => x.charge),
+      } as never)
+    );
+    await renderServerRoute(PaymentPlansPage, {});
+    expect(guard).toHaveBeenCalledWith("billing.reconciliation.read");
+    expect(screen.getByRole("tab", { name: "Payment plans" })).toHaveAttribute("aria-selected", "true");
+
+    const table = within(screen.getByTestId("payment-plan-rows"));
+    const cells = (rowName: string) => within(table.getByRole("rowheader", { name: rowName }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells("Ada E.")).toEqual(["Example Retreat Payment Plan", "$105.00", "2 of 4", "3/10/2026", "6/10/2026"]);
+    expect(cells("Bea Example")).toEqual(["Example Retreat Payment Plan", "$105.00", "0 of 4, past dueNo payment since it started", "3/10/2026", "6/10/2026"]);
+    expect(cells("No member matched")).toEqual(["Example Retreat Payment Plan", "$105.00", "0 so farNo payment since it started", "3/10/2026", "Not set in Stripe or Kajabi"]);
+    expect(table.getByRole("link", { name: "Ada E." })).toHaveAttribute("href", `/admin/members/${ADA}`);
+    expect(table.getByRole("link", { name: "Bea Example" })).toHaveAttribute("href", `/admin/members/${BEA}`);
+    expect(screen.getByTestId("plans-no-payment")).toHaveTextContent("2 plans have had no payment since they started.");
+    // Flagged plans come first.
+    expect(table.getAllByRole("rowheader").map((r) => r.textContent)).toEqual(["Bea Example", "No member matched", "Ada E."]);
+  });
+
+  it("says so when no plan is running, and links to the totals on Revenue & Churn", async () => {
+    repos = createInMemoryRepos();
+    await renderServerRoute(PaymentPlansPage, {});
+    expect(screen.getByText("No payment plans are running.")).toBeInTheDocument();
+    expect(screen.queryByTestId("plans-no-payment")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Revenue & Churn" })).toHaveAttribute("href", "/admin/insights/revenue");
   });
 });
 
