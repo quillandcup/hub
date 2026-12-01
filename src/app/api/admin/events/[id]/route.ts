@@ -1,5 +1,6 @@
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { createRepos } from "@/lib/data/repos";
+import { getServiceRepos } from "@/lib/data/server";
 import { purchasersOfEvent } from "@/lib/kajabi-event-matching";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { NextRequest, NextResponse } from "next/server";
@@ -55,10 +56,12 @@ export async function GET(
   }
 
   // Who bought a ticket in Kajabi (derived, not stored); the page shows "Purchased" for them. A failure
-  // here only leaves the page showing what was recorded by hand.
+  // here only leaves the page showing what was recorded by hand. Service role after the permission check: a
+  // Stripe product's buyers come from its invoices, which are service role only (a signed-in admin's read is
+  // refused, and the page then showed every attendee as "Not recorded").
   let purchasers = new Set<string>();
   try {
-    purchasers = await purchasersOfEvent(repos, id);
+    purchasers = await purchasersOfEvent(getServiceRepos(), id);
   } catch (error) {
     console.error("Error reading the event's Kajabi purchasers:", error);
   }

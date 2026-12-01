@@ -31,6 +31,7 @@ vi.mock("@/lib/data/repos", async () => ({
   ...(await vi.importActual<typeof import("@/lib/data/repos")>("@/lib/data/repos")),
   createRepos: () => repos,
 }));
+vi.mock("@/lib/data/server", () => ({ getServiceRepos: () => repos }));
 
 import { GET } from "@/app/api/admin/events/[id]/route";
 
