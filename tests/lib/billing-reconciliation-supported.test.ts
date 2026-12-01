@@ -236,7 +236,6 @@ const purchases = (over: Partial<PurchaseReconInput> = {}) =>
     eventLinks: [{ eventId: EV1, offerId: TICKET, purchasedFrom: null, purchasedUntil: null }],
     attendees: [],
     notAttending: [],
-    overrides: [],
     invoices: [],
     charges: [],
     subscriptions: [],
@@ -252,9 +251,9 @@ describe("a supported purchase", () => {
     expect(rows).toEqual([expect.objectContaining({ status: "comped", needsAttention: false, cause: "supported", reason: "No payment is expected: Comped, in exchange for editing a member's book." })]);
   });
 
-  it("covers a course granted free in Kajabi (a VIP grant in exchange for course feedback) instead of asking for an override", () => {
+  it("covers a course granted free in Kajabi (a VIP grant in exchange for course feedback) instead of asking who paid", () => {
     const vip = { purchases: [purchase("kp_vip", 1, COURSE, { amountCents: 0 })], offers: [{ offerId: COURSE, name: "Seed Launch VIP", priceText: null, kind: "course" as const }] };
-    expect(rowsFor(purchases(vip), 1).map((r) => r.status)).toEqual(["granted_no_override"]);
+    expect(rowsFor(purchases(vip), 1).map((r) => r.status)).toEqual(["granted_not_recorded"]);
     const rows = rowsFor(purchases({ ...vip, supported: [supportedPurchase(1, { kajabiPurchaseId: "kp_vip", phrase: "Comped, in exchange for significant course feedback" })] }), 1);
     expect(rows).toEqual([expect.objectContaining({ status: "comped", needsAttention: false, reason: "No payment is expected: Comped, in exchange for significant course feedback." })]);
   });

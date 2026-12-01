@@ -17,6 +17,9 @@ vi.mock("@/lib/admin-auth", () => ({
 const cache = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
 vi.mock("next/cache", () => cache);
 vi.mock("@/lib/analytics/server", () => ({ withAction: async (_action: string, run: () => Promise<unknown>) => run() }));
+// A membership period makes its member active: the cached status is recomputed after every write.
+const status = vi.hoisted(() => ({ recompute: vi.fn(async (_repos: unknown, _memberId: string) => "active" as string | null) }));
+vi.mock("@/lib/member-status", () => ({ recomputeMemberStatus: status.recompute }));
 
 // The signed-in person's own repositories: the writes go through them so the audit log names the person.
 let own: InMemoryDataset;
@@ -35,6 +38,8 @@ beforeEach(() => {
   admin.result = { ok: true, user: { id: STAFF } };
   admin.permissions = [];
   cache.revalidatePath.mockClear();
+  status.recompute.mockReset();
+  status.recompute.mockResolvedValue("active");
 });
 
 // 2026-05-20 12:00 Eastern (EDT).
@@ -59,6 +64,22 @@ describe("the supported access actions", () => {
     expect(rows()).toEqual([expect.objectContaining({ member_id: ADA, covers: "membership", starts_on: "2026-03-01", ends_on: null, kind: "comped", in_exchange_for: "hosting the spring retreat", created_by: STAFF })]);
     expect(cache.revalidatePath).toHaveBeenCalledWith(`/admin/members/${ADA}`, "layout");
     expect(cache.revalidatePath).toHaveBeenCalledWith("/admin/hygiene/reconciliation", "layout");
+  });
+
+  it("recompute the member's cached status after each write, and still save when that fails", async () => {
+    const { id } = (await addSupportedAccess(ADA, period)) as { id: string };
+    expect(status.recompute).toHaveBeenLastCalledWith(expect.anything(), ADA);
+    await updateSupportedAccess(id, { ...period, inExchangeFor: null });
+    await endSupportedAccess(id);
+    expect(status.recompute).toHaveBeenCalledTimes(3);
+
+    status.recompute.mockRejectedValue(new Error("status read failed"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await deleteSupportedAccess(id)).toEqual({ ok: true });
+    expect(rows()).toEqual([]);
+    expect(errors).toHaveBeenCalledWith("[supported-access] status recompute failed:", "status read failed");
+    expect(cache.revalidatePath).toHaveBeenCalledWith(`/admin/members/${ADA}`, "layout");
+    errors.mockRestore();
   });
 
   it("refuse a gift with no giver, a giver who is not a member, and an unknown member", async () => {

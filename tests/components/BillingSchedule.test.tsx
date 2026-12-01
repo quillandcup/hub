@@ -75,10 +75,10 @@ describe("BillingSchedule", () => {
   });
 
   it("says granted for a purchase with no price", () => {
-    const granted: PurchaseSchedule = { ...schedule([row("a", "2026-02-09", "granted_no_override", { cause: "granted", needsAttention: true })]), key: "k2", purchase: { purchaseId: "p2", offerName: "Craft Course", priceText: null, day: "2026-02-09", amountCents: 0, quantity: null, granted: true, status: "active" } };
+    const granted: PurchaseSchedule = { ...schedule([row("a", "2026-02-09", "granted_not_recorded", { cause: "granted", needsAttention: true })]), key: "k2", purchase: { purchaseId: "p2", offerName: "Craft Course", priceText: null, day: "2026-02-09", amountCents: 0, quantity: null, granted: true, status: "active" } };
     render(<BillingSchedule schedules={[granted]} />);
     expect(screen.getByText("Granted 2026-02-09 · active")).toBeInTheDocument();
-    expect(screen.getByText("Granted, no override on record: 1")).toBeInTheDocument();
+    expect(screen.getByText("Granted, nobody recorded as paying: 1")).toBeInTheDocument();
   });
 
   it("shows everything when nothing needs a look, and says nothing needs one when filtered to none", async () => {

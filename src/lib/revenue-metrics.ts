@@ -43,7 +43,7 @@ export interface RevenueNow {
   /** Customers whose membership is paused with neither a hiatus nor a program, but comped or given supported access in the Hub. */
   coveredPausedMembers: number;
   coveredPausedMrrCents: number;
-  /** Customers whose membership is paused with neither a hiatus, a program, a comp, supported access nor a gift in the Hub today: worth a look. */
+  /** Customers whose membership is paused with neither a hiatus, a program, a comp nor supported access in the Hub today: worth a look. */
   unexplainedPausedMembers: number;
   unexplainedPausedMrrCents: number;
   /** Running subscriptions for other products (retreat, course and program payment plans). */
@@ -56,7 +56,7 @@ export interface RevenueNow {
 }
 
 /** Why the Hub expects no payment for a paused membership that is neither a hiatus nor a program. */
-export type PauseCover = "comp" | "supported" | "gift";
+export type PauseCover = "comp" | "supported";
 
 const asObject = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -190,7 +190,7 @@ export function toRevenueSubscription(row: SubscriptionRowInput, membershipProdu
  * The figures for now. Why a membership is paused comes from the Hub, by the Stripe customers of its members:
  * `onHiatusNow` (a hiatus covers today; it wins, as on the membership timeline) and `inProgramNow` (a program that
  * includes membership covers today). A pause with neither is covered when `coveredNow` has a reason for it (a comp,
- * supported access, a gift), and unexplained when it has none: the billing reconciliation lists those people. A
+ * supported access), and unexplained when it has none: the billing reconciliation lists those people. A
  * customer with a charged and a paused subscription is paying.
  */
 export function computeRevenueNow(

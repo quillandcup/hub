@@ -14,17 +14,6 @@ export type HiatusWindow = Pick<HiatusRow, "id" | "start_date" | "end_date" | "r
 /** A hiatus with its member, for scans over every member. */
 export type HiatusOfMember = Pick<HiatusRow, "id" | "member_id" | "start_date" | "end_date">;
 
-/** An admin's grant of membership (gift, special, direct Stripe) that no Kajabi stint backs (`member_status_overrides`). */
-export type StatusOverrideRow = Row<"member_status_overrides">;
-export type NewStatusOverride = Insert<"member_status_overrides">;
-export type StatusOverridePatch = Update<"member_status_overrides">;
-/** What a membership timeline needs of an override. */
-export type StatusOverrideWindow = Pick<StatusOverrideRow, "id" | "override_type" | "reason" | "starts_at" | "expires_at">;
-/** An override with the member it is for (null when the member no longer exists). */
-export type StatusOverrideWithMember = StatusOverrideRow & {
-  member: { id: string; name: string; display_name: string | null; email: string } | null;
-};
-
 /** A legacy correction of when a member first joined (`member_join_date_overrides`). */
 export type JoinDateOverrideRow = Row<"member_join_date_overrides">;
 export type JoinDateOverride = Pick<JoinDateOverrideRow, "member_id" | "first_joined_at">;
@@ -38,24 +27,17 @@ export type ProfileOverrideStoredRow = Row<"member_profile_overrides">;
 export type ProfileOverrideRow = ProfileOverrideFields & Pick<ProfileOverrideStoredRow, "member_id">;
 
 const HIATUS_WINDOW_COLUMNS = "id, start_date, end_date, reason, notes";
-const OVERRIDE_WINDOW_COLUMNS = "id, override_type, reason, starts_at, expires_at";
-const OVERRIDE_WITH_MEMBER = "*, member:members(id, name, display_name, email)";
 const PROFILE_COLUMNS = "member_id, bio, instagram_url, facebook_url, twitter_url, photo_path";
 
 
 /** Ordered by a text key, then by id (see `byKeyThenId`). */
 const byKey = <T extends { id: string }>(key: (row: T) => string, descending = false) => byKeyThenId(key, (row: T) => row.id, descending);
 
-/** PostgREST returns a to-one embed as an object, though callers have also met it as a one-item array. */
-function one<T>(embed: T | T[] | null | undefined): T | null {
-  return (Array.isArray(embed) ? embed[0] : embed) ?? null;
-}
-
 /**
- * What the Hub stores by hand about a member's status and profile: hiatus windows, status overrides
- * (gift, special, direct Stripe), legacy join-date corrections and the profile fields the member
- * edits (`member_hiatus_history`, `member_status_overrides`, `member_join_date_overrides`,
- * `member_profile_overrides`). Local data: these tables are the source of truth, not reprocessed;
+ * What the Hub stores by hand about a member's status and profile: hiatus windows, legacy join-date
+ * corrections and the profile fields the member edits (`member_hiatus_history`,
+ * `member_join_date_overrides`, `member_profile_overrides`). Membership someone else paid for is
+ * supported access (`src/lib/data/supported-access.ts`); the old status overrides are retired. Local data: these tables are the source of truth, not reprocessed;
  * the members processing reads them to derive `members.status` and the tenure fields. Every method
  * throws on a database error; scans are paginated.
  */
@@ -74,22 +56,8 @@ export interface MemberStatusRepository {
   updateHiatus(id: string, patch: HiatusPatch): Promise<HiatusRow>;
   deleteHiatus(id: string): Promise<void>;
 
-  // --- status overrides ---
-  /** A member's status overrides, latest start first. */
-  statusOverridesOf(memberId: string): Promise<StatusOverrideWindow[]>;
-  /** Every status override as stored, oldest first. Paginated. */
-  allStatusOverrides(): Promise<StatusOverrideRow[]>;
-  /** Every status override with its member, newest first. Paginated. */
-  statusOverridesWithMember(): Promise<StatusOverrideWithMember[]>;
-  /** Creates an override and returns it with its member. */
-  createStatusOverride(override: NewStatusOverride): Promise<StatusOverrideWithMember>;
-  /** Changes an override and returns it with its member. Throws when there is no such override. */
-  updateStatusOverride(id: string, patch: StatusOverridePatch): Promise<StatusOverrideWithMember>;
-  deleteStatusOverride(id: string): Promise<void>;
-
-  // --- both ---
-  /** Moves every hiatus and status override of one member to another (a member merge). */
-  reassignMember(fromMemberId: string, toMemberId: string): Promise<void>;
+  /** Moves every hiatus of one member to another (a member merge). */
+  reassignHiatuses(fromMemberId: string, toMemberId: string): Promise<void>;
 
   // --- join dates ---
   /** Every legacy join-date correction, ordered by member. Paginated. */
@@ -167,55 +135,9 @@ export class SupabaseMemberStatusRepository implements MemberStatusRepository {
     if (error) throw new Error(error.message);
   }
 
-  async statusOverridesOf(memberId: string) {
-    const { data, error } = await this.db
-      .from("member_status_overrides")
-      .select(OVERRIDE_WINDOW_COLUMNS)
-      .eq("member_id", memberId)
-      .order("starts_at", { ascending: false })
-      .order("id");
+  async reassignHiatuses(fromMemberId: string, toMemberId: string) {
+    const { error } = await this.db.from("member_hiatus_history").update({ member_id: toMemberId }).eq("member_id", fromMemberId);
     if (error) throw new Error(error.message);
-    return data ?? [];
-  }
-
-  async allStatusOverrides() {
-    return fetchAllRows<StatusOverrideRow>(
-      (from, to) => this.db.from("member_status_overrides").select("*").order("created_at").order("id").range(from, to),
-    );
-  }
-
-  async statusOverridesWithMember() {
-    const rows = await fetchAllRows<StatusOverrideWithMemberRow>(
-      (from, to) =>
-        this.db.from("member_status_overrides").select(OVERRIDE_WITH_MEMBER).order("created_at", { ascending: false }).order("id").range(from, to),
-    );
-    return rows.map(withOneMember);
-  }
-
-  async createStatusOverride(override: NewStatusOverride) {
-    const { data, error } = await this.db.from("member_status_overrides").insert(override).select(OVERRIDE_WITH_MEMBER).single();
-    if (error) throw new Error(error.message);
-    return withOneMember(data);
-  }
-
-  async updateStatusOverride(id: string, patch: StatusOverridePatch) {
-    const { data, error } = await this.db.from("member_status_overrides").update(patch).eq("id", id).select(OVERRIDE_WITH_MEMBER).single();
-    if (error) throw new Error(error.message);
-    return withOneMember(data);
-  }
-
-  async deleteStatusOverride(id: string) {
-    const { error } = await this.db.from("member_status_overrides").delete().eq("id", id);
-    if (error) throw new Error(error.message);
-  }
-
-  async reassignMember(fromMemberId: string, toMemberId: string) {
-    const results = await Promise.all([
-      this.db.from("member_hiatus_history").update({ member_id: toMemberId }).eq("member_id", fromMemberId),
-      this.db.from("member_status_overrides").update({ member_id: toMemberId }).eq("member_id", fromMemberId),
-    ]);
-    const failed = results.find((r) => r.error);
-    if (failed?.error) throw new Error(failed.error.message);
   }
 
   async joinDateOverrides() {
@@ -272,14 +194,6 @@ export class SupabaseMemberStatusRepository implements MemberStatusRepository {
   }
 }
 
-type StatusOverrideWithMemberRow = StatusOverrideRow & {
-  member: NonNullable<StatusOverrideWithMember["member"]> | NonNullable<StatusOverrideWithMember["member"]>[] | null;
-};
-
-function withOneMember(row: StatusOverrideWithMemberRow): StatusOverrideWithMember {
-  return { ...row, member: one(row.member) };
-}
-
 /** In-memory twin over an `InMemoryDataset`. */
 export class InMemoryMemberStatusRepository implements MemberStatusRepository {
   constructor(private readonly data: InMemoryDataset) {}
@@ -290,15 +204,6 @@ export class InMemoryMemberStatusRepository implements MemberStatusRepository {
 
   private memberExists(id: string | null | undefined) {
     return id == null || this.data.members.some((m) => m.id === id);
-  }
-
-  private memberOf(id: string | null) {
-    const m = id == null ? undefined : this.data.members.find((x) => x.id === id);
-    return m ? { id: m.id, name: m.name, display_name: m.displayName ?? null, email: m.email ?? "" } : null;
-  }
-
-  private withMember(row: StatusOverrideRow): StatusOverrideWithMember {
-    return { ...row, member: this.memberOf(row.member_id) };
   }
 
   async hiatusesOf(memberId: string) {
@@ -339,52 +244,8 @@ export class InMemoryMemberStatusRepository implements MemberStatusRepository {
     this.data.memberHiatuses = this.data.memberHiatuses.filter((h) => h.id !== id);
   }
 
-  async statusOverridesOf(memberId: string) {
-    return this.data.memberStatusOverrides
-      .filter((o) => o.member_id === memberId)
-      .sort(byKey((o) => o.starts_at, true))
-      .map(({ id, override_type, reason, starts_at, expires_at }) => ({ id, override_type, reason, starts_at, expires_at }));
-  }
-
-  async allStatusOverrides() {
-    return [...this.data.memberStatusOverrides].sort(byKey((o) => o.created_at)).map((o) => ({ ...o }));
-  }
-
-  async statusOverridesWithMember() {
-    return [...this.data.memberStatusOverrides].sort(byKey((o) => o.created_at, true)).map((o) => this.withMember(o));
-  }
-
-  async createStatusOverride(override: NewStatusOverride) {
-    if (!this.memberExists(override.member_id)) throw new Error("violates foreign key constraint on member_id");
-    const row: StatusOverrideRow = {
-      id: crypto.randomUUID(),
-      created_at: this.now(),
-      updated_at: this.now(),
-      created_by: null,
-      expires_at: null,
-      member_id: null,
-      notes: null,
-      starts_at: this.now(),
-      ...(stripUndefined(override) as NewStatusOverride),
-    };
-    this.data.memberStatusOverrides.push(row);
-    return this.withMember(row);
-  }
-
-  async updateStatusOverride(id: string, patch: StatusOverridePatch) {
-    const row = this.data.memberStatusOverrides.find((o) => o.id === id);
-    if (!row) throw new Error("JSON object requested, multiple (or no) rows returned");
-    Object.assign(row, stripUndefined(patch), { updated_at: this.now() });
-    return this.withMember(row);
-  }
-
-  async deleteStatusOverride(id: string) {
-    this.data.memberStatusOverrides = this.data.memberStatusOverrides.filter((o) => o.id !== id);
-  }
-
-  async reassignMember(fromMemberId: string, toMemberId: string) {
+  async reassignHiatuses(fromMemberId: string, toMemberId: string) {
     for (const h of this.data.memberHiatuses) if (h.member_id === fromMemberId) h.member_id = toMemberId;
-    for (const o of this.data.memberStatusOverrides) if (o.member_id === fromMemberId) o.member_id = toMemberId;
   }
 
   async joinDateOverrides() {

@@ -18,7 +18,6 @@ const CONFIRM_BASELINE: Record<string, number> = {
   "src/app/(admin)/admin/hosts/HostsClient.tsx": 3,
   "src/app/(admin)/admin/hygiene/ProcessOrphanedButton.tsx": 1,
   "src/app/(admin)/admin/hygiene/ProcessOrphanedMeetingsButton.tsx": 1,
-  "src/app/(admin)/admin/member-overrides/MemberOverridesClient.tsx": 1,
   "src/app/(admin)/admin/members/[id]/MemberIdentityPanel.tsx": 2,
   "src/app/(admin)/admin/members/[id]/MemberTimelinePanel.tsx": 1,
   "src/app/(admin)/admin/mentorship/MatchesPanel.tsx": 1,

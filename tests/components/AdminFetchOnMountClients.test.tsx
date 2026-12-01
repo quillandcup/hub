@@ -9,7 +9,6 @@ vi.mock("next/link", () => ({
 import EventsClient from "@/app/(admin)/admin/events/EventsClient";
 import EventDetailClient from "@/app/(admin)/admin/events/[slug]/EventDetailClient";
 import ImportPhotosClient from "@/app/(admin)/admin/events/[slug]/import-photos/ImportPhotosClient";
-import MemberOverridesClient from "@/app/(admin)/admin/member-overrides/MemberOverridesClient";
 import ProgramsClient from "@/app/(admin)/admin/programs/ProgramsClient";
 import ProgramDetailClient from "@/app/(admin)/admin/programs/[id]/ProgramDetailClient";
 import ReconciliationClient from "@/app/(admin)/admin/hygiene/reconciliation/ReconciliationClient";
@@ -50,17 +49,6 @@ describe("admin pages that fetch on mount", () => {
     render(<EventDetailClient eventId="evt_1" />);
     expect(await screen.findByText("Event gone")).toBeInTheDocument();
     expect(fetchFn).toHaveBeenCalledWith("/api/admin/events/evt_1");
-    expect(fetchFn).toHaveBeenCalledWith("/api/members");
-  });
-
-  it("MemberOverridesClient loads overrides and the member list", async () => {
-    const fetchFn = mockFetch({
-      "/api/member-overrides": { body: { overrides: [] } },
-      "/api/members": { body: { members: [] } },
-    });
-    render(<MemberOverridesClient />);
-    await waitFor(() => expect(screen.queryByText("Loading...")).not.toBeInTheDocument());
-    expect(fetchFn).toHaveBeenCalledWith("/api/member-overrides");
     expect(fetchFn).toHaveBeenCalledWith("/api/members");
   });
 
@@ -120,40 +108,19 @@ describe("admin pages that fetch on mount", () => {
     expect(await screen.findByText("Picker unavailable")).toBeInTheDocument();
   });
 
-  it("MemberOverridesClient sorts the Member column by display name", async () => {
-    const override = (id: string, name: string, display_name: string) => ({
-      member_id: id, created_at: "2026-01-01", override_type: "gift", reason: "r", starts_at: "2026-01-01",
-      expires_at: null, notes: null, id: `ovr_${id}`,
-      member: { id, name, display_name, email: `${id}@example.test` },
-    });
-    mockFetch({
-      "/api/member-overrides": {
-        body: { overrides: [override("m1", "Aaa Example", "Zed E"), override("m2", "Zzz Example", "Abe E")] },
-      },
-      "/api/members": { body: { members: [] } },
-    });
-    render(<MemberOverridesClient />);
-    await screen.findByText("Zed E");
-    fireEvent.click(screen.getByText("Member"));
-    const rows = screen.getAllByRole("row").slice(1).map((r) => r.textContent ?? "");
-    expect(rows[0]).toContain("Abe E");
-    expect(rows[1]).toContain("Zed E");
-  });
-
   it("ReconciliationClient sorts every Member column by display name and shows the legal name only when it differs", async () => {
     const zed = { member_name: "Aaa Example", member_display_name: "Zed E" };
     const abe = { member_name: "Zzz Example", member_display_name: "Abe E" };
     const same = { member_name: "Mid Example", member_display_name: null };
     const rec = (id: string, n: object) => ({
       member_id: id, member_email: `${id}@example.test`, expected_kajabi_state: "active",
-      actual_kajabi_state: "inactive", stripe_state: "none", override_id: null, override_type: null,
-      override_reason: null, override_notes: null, override_starts_at: null, override_expires_at: null,
+      actual_kajabi_state: "inactive", stripe_state: "none", covered_by: null, covered_label: null,
       is_on_hiatus: false, has_discrepancy: true, ...n,
     });
     mockFetch({
       "/api/analyze/subscription-reconciliation": {
         body: {
-          summary: { total_members: 3, active_in_stripe: 0, paused_in_stripe: 0, active_in_kajabi: 0, total_overrides: 0, discrepancies: 3 },
+          summary: { total_members: 3, active_in_stripe: 0, paused_in_stripe: 0, active_in_kajabi: 0, supported_now: 0, discrepancies: 3 },
           members: [rec("m1", zed), rec("m2", abe), rec("m3", same)],
           metadata: { kajabi_import_timestamp: null, stripe_import_timestamp: null },
         },
@@ -199,5 +166,40 @@ describe("admin pages that fetch on mount", () => {
       const link = within(table).getAllByRole("link", { name: /Zed E/ })[0];
       expect(link).toHaveAttribute("href", "/admin/members/m1");
     }
+  });
+  it("ReconciliationClient shows what explains access (supported access, a membership paid in Stripe) and links to record supported access", async () => {
+    const rec = (id: string, name: string, extra: object) => ({
+      member_id: id, member_name: name, member_display_name: null, member_email: `${id}@example.test`, expected_kajabi_state: "active",
+      actual_kajabi_state: "inactive", stripe_state: "paying", covered_by: null, covered_label: null, is_on_hiatus: false, has_discrepancy: true, ...extra,
+    });
+    mockFetch({
+      "/api/analyze/subscription-reconciliation": {
+        body: {
+          summary: { total_members: 3, active_in_stripe: 1, paused_in_stripe: 0, active_in_kajabi: 0, supported_now: 1, discrepancies: 3 },
+          members: [
+            rec("m1", "Ada Example", { covered_by: "supported", covered_label: "Comped, in exchange for hosting" }),
+            rec("m2", "Bea Example", { covered_by: "direct_stripe", covered_label: "Paid in Stripe" }),
+            rec("m3", "Cy Example", {}),
+          ],
+          metadata: { kajabi_import_timestamp: null, stripe_import_timestamp: null },
+        },
+      },
+      "/api/analyze/slack-reconciliation": { body: { total_in_slack: 0, members_in_slack: [] } },
+      "/api/analyze/stripe-orphans": { body: { total_active_subscriptions: 0, orphans: [] } },
+      "/api/analyze/kajabi-grants": { body: { grants: [] } },
+      "/api/analyze/zoom-access": { body: { matched_inactive: [] } },
+    });
+    render(<ReconciliationClient />);
+    expect(await screen.findByText("Comped, in exchange for hosting")).toBeInTheDocument();
+    expect(screen.getByText("Paid in Stripe")).toBeInTheDocument();
+    expect(screen.getByText("Supported access")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Record supported access →" })).toHaveAttribute("href", "/admin/members/m3");
+    expect(screen.queryByText(/override/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Supported or Stripe"));
+    const table = screen.getByText("Supported or Stripe").closest("table") as HTMLElement;
+    const order = within(table).getAllByRole("row").slice(1).map((r) => r.textContent ?? "");
+    expect(order[0]).toContain("Comped");
+    expect(order[1]).toContain("Paid in Stripe");
   });
 });

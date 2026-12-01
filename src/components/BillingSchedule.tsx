@@ -35,10 +35,8 @@ export const STATUS_CLASS: Record<RowStatus, string> = {
   gifted: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
   comped: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
   transferred: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
-  granted_no_payment: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
   granted_paid_stripe: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
-  granted_no_override: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
-  paid_override_missing: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  granted_not_recorded: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
   invoice_overdue: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
   scholarship: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
 };

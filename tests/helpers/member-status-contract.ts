@@ -7,7 +7,7 @@ export type MemberStatusContractContext = {
   members: readonly { id: string; name: string; email: string }[];
   /** An auth user id (what `updated_by` and `created_by` point at). */
   userId: string;
-  /** A row id (hiatus, override) nothing has. */
+  /** A row id (a hiatus) nothing has. */
   missingId: string;
   /** A member id nothing has. */
   missingMemberId: string;
@@ -92,85 +92,17 @@ export function defineMemberStatusContract(name: string, setup: () => MemberStat
       });
     });
 
-    describe("status overrides", () => {
-      it("creates an override with its member, changes it and deletes it", async () => {
-        const created = await ctx.repo().createStatusOverride({
-          member_id: ctx.members[ada].id,
-          override_type: "gift",
-          reason: "Thank you",
-          starts_at: "2026-01-01T00:00:00Z",
-          created_by: ctx.userId,
-        });
-        expect(created).toMatchObject({
-          member_id: ctx.members[ada].id,
-          override_type: "gift",
-          reason: "Thank you",
-          notes: null,
-          expires_at: null,
-          created_by: ctx.userId,
-          member: { id: ctx.members[ada].id, name: ctx.members[ada].name, display_name: "Ada E.", email: ctx.members[ada].email },
-        });
-
-        const changed = await ctx.repo().updateStatusOverride(created.id, { override_type: "special", notes: "Lifetime", expires_at: "2027-01-01T00:00:00Z" });
-        expect(changed).toMatchObject({ id: created.id, override_type: "special", reason: "Thank you", notes: "Lifetime", member: { id: ctx.members[ada].id } });
-        expect(new Date(changed.expires_at!).toISOString()).toBe("2027-01-01T00:00:00.000Z");
-        await expect(ctx.repo().updateStatusOverride(ctx.missingId, { notes: "x" })).rejects.toThrow();
-
-        await ctx.repo().deleteStatusOverride(created.id);
-        expect((await ctx.repo().allStatusOverrides()).some((o) => o.id === created.id)).toBe(false);
-        await ctx.repo().deleteStatusOverride(created.id); // already gone
-      });
-
-      it("keeps a value only given as undefined at its default", async () => {
-        const created = await ctx.repo().createStatusOverride({ member_id: ctx.members[bo].id, override_type: "gift", reason: "r", notes: undefined, starts_at: undefined, expires_at: undefined });
-        expect(created.notes).toBeNull();
-        expect(created.expires_at).toBeNull();
-        expect(typeof created.starts_at).toBe("string");
-        const same = await ctx.repo().updateStatusOverride(created.id, { notes: undefined, reason: "changed" });
-        expect(same).toMatchObject({ reason: "changed", notes: null });
-      });
-
-      it("lists a member's overrides latest start first", async () => {
-        const repo = ctx.repo();
-        const early = await repo.createStatusOverride({ member_id: ctx.members[ada].id, override_type: "gift", reason: "early", starts_at: "2026-01-01T00:00:00Z" });
-        const late = await repo.createStatusOverride({ member_id: ctx.members[ada].id, override_type: "special", reason: "late", starts_at: "2026-06-01T00:00:00Z" });
-        await repo.createStatusOverride({ member_id: ctx.members[bo].id, override_type: "gift", reason: "other", starts_at: "2026-03-01T00:00:00Z" });
-
-        const list = await repo.statusOverridesOf(ctx.members[ada].id);
-        expect(list.map((o) => o.id)).toEqual([late.id, early.id]);
-        expect(Object.keys(list[0]).sort()).toEqual(["expires_at", "id", "override_type", "reason", "starts_at"]);
-        expect(await repo.statusOverridesOf(ctx.members[cy].id)).toEqual([]);
-      });
-
-      it("scans every override, oldest first as stored and newest first with members", async () => {
-        const repo = ctx.repo();
-        const older = await repo.createStatusOverride({ member_id: ctx.members[ada].id, override_type: "gift", reason: "older", created_at: "2026-01-01T00:00:00Z" });
-        const newer = await repo.createStatusOverride({ member_id: ctx.members[bo].id, override_type: "gift", reason: "newer", created_at: "2026-02-01T00:00:00Z" });
-
-        const stored = (await repo.allStatusOverrides()).filter((o) => o.id === older.id || o.id === newer.id);
-        expect(stored.map((o) => o.id)).toEqual([older.id, newer.id]);
-        expect(stored[0]).not.toHaveProperty("member");
-
-        const withMembers = (await repo.statusOverridesWithMember()).filter((o) => o.id === older.id || o.id === newer.id);
-        expect(withMembers.map((o) => o.id)).toEqual([newer.id, older.id]);
-        expect(withMembers[0].member).toEqual({ id: ctx.members[bo].id, name: ctx.members[bo].name, display_name: null, email: ctx.members[bo].email });
-      });
-    });
-
-    it("moves every hiatus and override of one member to another", async () => {
+    it("moves every hiatus of one member to another", async () => {
       const repo = ctx.repo();
       const hiatus = await repo.createHiatus({ member_id: ctx.members[ada].id, start_date: "2026-01-01" });
-      const override = await repo.createStatusOverride({ member_id: ctx.members[ada].id, override_type: "gift", reason: "r" });
       const staying = await repo.createHiatus({ member_id: ctx.members[cy].id, start_date: "2026-02-01" });
 
-      await repo.reassignMember(ctx.members[ada].id, ctx.members[bo].id);
+      await repo.reassignHiatuses(ctx.members[ada].id, ctx.members[bo].id);
 
       expect((await repo.hiatusById(hiatus.id))?.member_id).toBe(ctx.members[bo].id);
-      expect((await repo.statusOverridesOf(ctx.members[bo].id)).map((o) => o.id)).toEqual([override.id]);
       expect(await repo.hiatusesOf(ctx.members[ada].id)).toEqual([]);
-      expect(await repo.statusOverridesOf(ctx.members[ada].id)).toEqual([]);
       expect((await repo.hiatusById(staying.id))?.member_id).toBe(ctx.members[cy].id);
-      await repo.reassignMember(ctx.members[ada].id, ctx.members[bo].id); // nothing left to move
+      await repo.reassignHiatuses(ctx.members[ada].id, ctx.members[bo].id); // nothing left to move
     });
 
     it("lists legacy join-date corrections", async () => {

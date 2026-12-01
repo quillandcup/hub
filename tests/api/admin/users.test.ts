@@ -268,7 +268,7 @@ describe('Admin Users API', () => {
     const res = await apiFetch(`${base}/api/admin/users/${testUserId}`, {
       method: 'PATCH',
       headers: { ...getTestAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roles: [], features: ['member_overrides'] }),
+      body: JSON.stringify({ roles: [], features: ['hedgieversaries'] }),
     })
 
     expect(res.ok).toBe(true)
@@ -279,7 +279,7 @@ describe('Admin Users API', () => {
     ])
 
     expect(held ?? []).toEqual([])
-    expect((rows ?? []).map((r) => r.feature_key)).toEqual(['member_overrides'])
+    expect((rows ?? []).map((r) => r.feature_key)).toEqual(['hedgieversaries'])
   })
 
   // ── PATCH memberId ────────────────────────────────────────────────────────

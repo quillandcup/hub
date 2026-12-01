@@ -2,16 +2,21 @@
  * Every member's membership timeline at once, for counts over the whole community (the Revenue & Churn page). The
  * same inputs and engine as one member's (`memberStatusTimeline` in `src/lib/member-status.ts`): the Kajabi membership
  * stints (`buildMembershipStints`, with Stripe's trial dates), hiatuses, cohorts of programs that include membership,
- * and status overrides, swept by `buildMembershipTimeline`. Read in one batch of repository calls, not per member.
+ * and the coverage no Kajabi stint backs (supported access periods, membership subscriptions made directly in Stripe:
+ * `src/lib/membership-coverage.ts`), swept by `buildMembershipTimeline`. Read in one batch of repository calls, not per
+ * member.
  *
  * Kajabi customers are matched to members by email, through the member's email aliases (each Kajabi email resolves
- * to its canonical email, which is the member's), as the one-member path does.
+ * to its canonical email, which is the member's), as the one-member path does; Stripe customers the same way.
  */
 import type { Repos } from "@/lib/data/repos";
-import type { KajabiCustomerRef, KajabiOfferRow, KajabiPurchaseSummary } from "@/lib/data/billing";
+import type { KajabiCustomerRef, KajabiOfferRow, KajabiPurchaseSummary, StripeCustomerRef, StripeSubscriptionRow } from "@/lib/data/billing";
 import type { Member } from "@/lib/data/members";
 import type { MembershipWindow } from "@/lib/data/programs";
-import type { HiatusOfMember, StatusOverrideRow } from "@/lib/data/member-status-overrides";
+import type { HiatusOfMember } from "@/lib/data/member-status-overrides";
+import type { SupportedAccess } from "@/lib/supported-access";
+import { directStripeWindowsByCustomer, supportedMembershipWindows, type CoverageWindow } from "@/lib/membership-coverage";
+import { coverageToday, membershipProductIds } from "@/lib/membership-coverage-loader";
 import { buildAliasMap, resolveEmail } from "@/lib/email-aliases";
 import { buildMembershipStints, fetchStripeTrialInfoByEmail, type StripeTrialInfo } from "@/lib/kajabi/membership-history";
 import { buildMembershipTimeline } from "@/lib/membership-timeline";
@@ -29,7 +34,14 @@ export interface TimelineInputs {
   hiatuses: HiatusOfMember[];
   /** Cohorts of programs that include membership. */
   programWindows: MembershipWindow[];
-  overrides: Pick<StatusOverrideRow, "member_id" | "override_type" | "reason" | "starts_at" | "expires_at">[];
+  /** Supported access rows (only the membership periods count). */
+  supported: SupportedAccess[];
+  /** Stripe customers (matched to members by email) and their subscriptions, for memberships made directly in Stripe. */
+  stripeCustomers: Pick<StripeCustomerRef, "stripe_customer_id" | "email">[];
+  stripeSubscriptions: Pick<StripeSubscriptionRow, "stripe_customer_id" | "status" | "created_at_stripe" | "canceled_at" | "pause_collection" | "data">[];
+  membershipProductIds: ReadonlySet<string>;
+  /** The Eastern day the direct Stripe windows are read for (a paused one covers up to it). */
+  today: string;
 }
 
 const groupBy = <T>(rows: readonly T[], key: (row: T) => string | null | undefined) => {
@@ -41,7 +53,7 @@ const groupBy = <T>(rows: readonly T[], key: (row: T) => string | null | undefin
   return map;
 };
 
-/** Every member's timeline from rows already read. Dates of a day (hiatuses, cohorts, overrides) begin at Eastern midnight. */
+/** Every member's timeline from rows already read. Dates of a day (hiatuses, cohorts, coverage) begin at Eastern midnight. */
 export function buildMemberTimelines(input: TimelineInputs): PersonTimeline[] {
   const aliasMap = buildAliasMap(input.emailAliases);
   const customersByEmail = groupBy(input.kajabiCustomers, (c) => (c.email ? resolveEmail(c.email, aliasMap) : null));
@@ -49,7 +61,15 @@ export function buildMemberTimelines(input: TimelineInputs): PersonTimeline[] {
   const offerMap = new Map(input.offers.map((o) => [o.kajabi_offer_id, { name: o.name, data: o.data as never, trial_period_days: o.trial_period_days }]));
   const hiatusesByMember = groupBy(input.hiatuses, (h) => h.member_id);
   const programsByMember = groupBy(input.programWindows, (w) => w.memberId);
-  const overridesByMember = groupBy(input.overrides, (o) => o.member_id);
+  const supportedByMember = groupBy(input.supported, (s) => s.memberId);
+  const directByCustomer = directStripeWindowsByCustomer(input.stripeSubscriptions, input.membershipProductIds, input.today);
+  const directByEmail = new Map<string, CoverageWindow[]>();
+  for (const c of input.stripeCustomers) {
+    const windows = directByCustomer.get(c.stripe_customer_id);
+    if (!windows || !c.email) continue;
+    const email = resolveEmail(c.email, aliasMap);
+    directByEmail.set(email, [...(directByEmail.get(email) ?? []), ...windows]);
+  }
 
   return input.members.map((member) => {
     const email = resolveEmail(member.email, aliasMap);
@@ -64,7 +84,7 @@ export function buildMemberTimelines(input: TimelineInputs): PersonTimeline[] {
       stints,
       (hiatusesByMember.get(member.id) ?? []).map((h) => ({ id: h.id, start_date: h.start_date, end_date: h.end_date, reason: null, notes: null })),
       (programsByMember.get(member.id) ?? []).map((w) => ({ starts_at: w.startsAt, expires_at: w.expiresAt, reason: null })),
-      (overridesByMember.get(member.id) ?? []).map((o) => ({ override_type: o.override_type, reason: o.reason, starts_at: o.starts_at, expires_at: o.expires_at })),
+      [...supportedMembershipWindows(supportedByMember.get(member.id) ?? []), ...(directByEmail.get(email) ?? [])],
       { dayStart: easternDayStart }
     );
     return { memberId: member.id, staff: !!member.staffRole, segments };
@@ -73,21 +93,39 @@ export function buildMemberTimelines(input: TimelineInputs): PersonTimeline[] {
 
 /** Reads every member's timeline inputs in one batch (each read pages past 1000 rows). Service role repositories. */
 export async function loadTimelineInputs(
-  repos: Pick<Repos, "aliases" | "billing" | "members" | "memberStatus" | "programs">
+  repos: Pick<Repos, "aliases" | "billing" | "members" | "memberStatus" | "programs" | "supportedAccess">
 ): Promise<Omit<TimelineInputs, "members"> & { members: Member[]; allOffers: KajabiOfferRow[] }> {
-  const [members, emailAliases, kajabiCustomers, offerRows, hiatuses, programWindows, overrides] = await Promise.all([
+  const [members, emailAliases, kajabiCustomers, offerRows, hiatuses, programWindows, supported, stripeCustomers, stripeSubscriptions, productIds] = await Promise.all([
     repos.members.list(),
     repos.aliases.emailAliases(),
     repos.billing.kajabiCustomers(),
     repos.billing.kajabiOfferRows(),
     repos.memberStatus.allHiatuses(),
     repos.programs.membershipEnrollmentWindows(),
-    repos.memberStatus.allStatusOverrides(),
+    repos.supportedAccess.all(),
+    repos.billing.stripeCustomers(),
+    repos.billing.stripeSubscriptionRows(),
+    membershipProductIds(repos),
   ]);
   const offers = offerRows.filter((o) => (o.data as { attributes?: { subscription?: boolean } } | null)?.attributes?.subscription === true && isMembershipOffer(o.name ?? ""));
   const [purchases, stripeTrialInfo] = await Promise.all([
     offers.length > 0 ? repos.billing.kajabiPurchases({ offerIds: offers.map((o) => o.kajabi_offer_id) }) : Promise.resolve([]),
     fetchStripeTrialInfoByEmail(repos, emailAliases),
   ]);
-  return { members, emailAliases, kajabiCustomers, purchases, offers, stripeTrialInfo, hiatuses, programWindows, overrides, allOffers: offerRows };
+  return {
+    members,
+    emailAliases,
+    kajabiCustomers,
+    purchases,
+    offers,
+    stripeTrialInfo,
+    hiatuses,
+    programWindows,
+    supported,
+    stripeCustomers,
+    stripeSubscriptions,
+    membershipProductIds: productIds,
+    today: coverageToday(),
+    allOffers: offerRows,
+  };
 }

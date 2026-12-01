@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
 
-// The hiatus and status-override routes over the in-memory repositories: the answers and the
+// The hiatus routes over the in-memory repositories: the answers and the
 // side effect (the cached status is recomputed) on success, and the 500 with the database's message
 // when the repository throws.
 
@@ -18,8 +18,9 @@ vi.mock("@/lib/supabase/api-auth", () => ({
 const recompute = vi.fn(async () => null);
 vi.mock("@/lib/member-status", () => ({ recomputeMemberStatus: (...args: unknown[]) => recompute(...(args as [])) }));
 
-import { GET as listOverrides } from "@/app/api/member-overrides/route";
-import { PATCH as patchOverride, DELETE as deleteOverride } from "@/app/api/member-overrides/[id]/route";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { SITE_PAGES } from "@/lib/site-pages";
 import { DELETE as deleteHiatus, PATCH as patchHiatus } from "@/app/api/member-hiatus/[id]/route";
 
 const ADA = "mbr_AAAAAAAAAAA1";
@@ -32,41 +33,14 @@ beforeEach(() => {
   repos = createInMemoryRepos(new InMemoryDataset({ members: [{ id: ADA, name: "Ada Example", email: "ada@example.test" }] }));
 });
 
-describe("member status override routes", () => {
-  it("lists overrides with their member", async () => {
-    await repos.memberStatus.createStatusOverride({ member_id: ADA, override_type: "gift", reason: "Thanks" });
-    const { overrides } = await (await listOverrides(new NextRequest("http://localhost/api/member-overrides"))).json();
-    expect(overrides).toHaveLength(1);
-    expect(overrides[0].member).toMatchObject({ id: ADA, name: "Ada Example" });
-  });
-
-  it("answers a failed read with a 500 and the database's message", async () => {
-    vi.spyOn(repos.memberStatus, "statusOverridesWithMember").mockRejectedValue(new Error("read failed"));
-    const res = await listOverrides(new NextRequest("http://localhost/api/member-overrides"));
-    expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: "read failed" });
-  });
-
-  it("answers a change to an override that is not there with a 500, as the database's no-row error did", async () => {
-    const res = await patchOverride(json({ reason: "x" }), ctx("00000000-0000-4000-8000-000000000000"));
-    expect(res.status).toBe(500);
-  });
-
-  it("changes and deletes an override", async () => {
-    const created = await repos.memberStatus.createStatusOverride({ member_id: ADA, override_type: "gift", reason: "Thanks" });
-    const changed = await patchOverride(json({ reason: "Thanks a lot" }), ctx(created.id));
-    expect((await changed.json()).override).toMatchObject({ reason: "Thanks a lot", member: { id: ADA } });
-
-    const deleted = await deleteOverride(json({}, "DELETE"), ctx(created.id));
-    expect(await deleted.json()).toEqual({ success: true });
-    expect(await repos.memberStatus.allStatusOverrides()).toEqual([]);
-  });
-
-  it("answers a failed delete with a 500 and the database's message", async () => {
-    vi.spyOn(repos.memberStatus, "deleteStatusOverride").mockRejectedValue(new Error("delete failed"));
-    const res = await deleteOverride(json({}, "DELETE"), ctx("x"));
-    expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: "delete failed" });
+describe("retired status override routes", () => {
+  // Status overrides were replaced by supported access and the Stripe-derived status (src/lib/membership-coverage.ts):
+  // nothing serves or links to them any more.
+  it("has no API, admin page or navigation entry", () => {
+    for (const path of ["src/app/api/member-overrides", "src/app/(admin)/admin/member-overrides", "src/components/MemberOverrideForm.tsx"]) {
+      expect(existsSync(resolve(process.cwd(), path)), path).toBe(false);
+    }
+    expect(SITE_PAGES.some((page) => page.href.includes("member-overrides"))).toBe(false);
   });
 });
 

@@ -4,11 +4,11 @@ import { apiFetch } from '../../helpers/api-fetch'
 
 /**
  * /api/process/members stores members.inactive_periods: the dated stretches with no active coverage.
- * Coverage is Kajabi stints plus program-cohort enrollments plus gift / direct Stripe overrides
- * (the same notion of "active" as the admin membership timeline), so a gap before a program or a
- * gift is found even though no later Kajabi stint closes it. Reprocessing writes the same value.
+ * Coverage is Kajabi stints plus program-cohort enrollments plus supported access periods and
+ * memberships paid directly in Stripe (the same notion of "active" as the admin membership timeline),
+ * so a gap before a program or a comped period is found even though no later Kajabi stint closes it. Reprocessing writes the same value.
  */
-describe('Inactive periods count program cohorts and gifts as active during reprocessing', () => {
+describe('Inactive periods count program cohorts and supported access as active during reprocessing', () => {
   const supabase = getTestSupabaseAdminClient()
   const ts = Date.now()
   const now = Date.now()
@@ -96,12 +96,13 @@ describe('Inactive periods count program cohorts and gifts as active during repr
       .select('id')
       .single()
     await supabase.from('member_program_enrollments').insert({ member_id: program!.id, cohort_id: cohort!.id })
-    await supabase.from('member_status_overrides').insert({
+    await supabase.from('supported_access').insert({
       member_id: gift!.id,
-      override_type: 'gift',
-      reason: 'gaps test',
-      starts_at: daysAgo(50),
-      expires_at: daysAhead(50),
+      covers: 'membership',
+      kind: 'comped',
+      note: 'gaps test',
+      starts_on: dateOnly(daysAgo(50)),
+      ends_on: dateOnly(daysAhead(50)),
     })
 
     await reprocess()

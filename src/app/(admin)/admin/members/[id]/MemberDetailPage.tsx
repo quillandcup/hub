@@ -21,6 +21,7 @@ import { ADMIN_NOTE_EDIT_MINUTES } from "@/lib/config";
 import { getUserTimezonePreference } from "@/lib/timezone";
 import { startSudo } from "@/app/actions/sudo";
 import { fetchMembershipHistory } from "@/lib/kajabi/membership-history";
+import { loadMemberCoverage } from "@/lib/membership-coverage-loader";
 import {
   computeMemberEngagementMetrics,
   type EngagementActivityRow,
@@ -55,7 +56,7 @@ export function memberTabMetadata(tab: MemberTabId) {
  * /admin/members/<id>/<tab> route with that tab open. Every tab's data loads here, so switching
  * tabs is instant. Callers have already run requirePermission() for the tab.
  * A community manager sees the profile read-only: no sudo, merge, split, remove, notes, billing links or
- * override reasons, (each a staff feature, `can()` below).
+ * supported access, (each a permission, `can()` below).
  */
 export default async function MemberDetailPage({
   id,
@@ -147,16 +148,14 @@ export default async function MemberDetailPage({
     reason: e.programName,
   }));
 
-  // Fetch status overrides (gift/direct_stripe/special — see
-  // reprocess_members_atomic Step 4) — these force status='active' but,
-  // unlike a real Kajabi stint, produce no membership-history row of their
-  // own, so without this the timeline shows a gap during an active gifted
-  // membership (e.g. a lifetime membership granted in exchange for an
-  // acquisition).
-  const statusOverrides = await createRepos(supabase).memberStatus.statusOverridesOf(id);
-
   // Fetch Kajabi membership history — query all customer IDs across primary + alias emails
   const allEmails = [member.email, ...(emailAliases || []).map((a: any) => a.alias_email)];
+
+  // Membership no Kajabi stint backs (supported access periods, memberships made directly in Stripe:
+  // src/lib/membership-coverage.ts). It makes a member active but has no membership-history row of its
+  // own, so without it the timeline shows a gap during a comped or gifted membership. Supported access
+  // is admin and assistant only, Stripe service role only: read after the permission check.
+  const otherCoverage = can("members.supported_access.read") ? await loadMemberCoverage(createRepos(createServiceRoleClient()), id, allEmails) : [];
   const kajabiCustomers = await createRepos(supabase).billing.kajabiCustomers({ emails: allEmails });
 
   const customerIds = kajabiCustomers.map((c) => c.kajabi_customer_id).filter(Boolean);
@@ -362,8 +361,8 @@ export default async function MemberDetailPage({
           }}
           userTimezonePreference={userTimezone}
           membershipHistory={membershipHistory}
-          programOverrides={can("member.status_overrides") ? programOverrides : []}
-          statusOverrides={can("member.status_overrides") ? statusOverrides : []}
+          programOverrides={can("members.supported_access.read") ? programOverrides : []}
+          otherCoverage={otherCoverage}
           earnedBadges={earnedBadges}
           eventSlugs={eventSlugs}
           awardableBadgeTypes={awardableBadgeTypes}

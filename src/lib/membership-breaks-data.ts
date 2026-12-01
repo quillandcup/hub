@@ -13,7 +13,7 @@ import {
   type MemberState,
 } from "@/lib/membership-breaks";
 
-type BreaksRepos = Pick<Repos, "aliases" | "billing" | "members" | "memberStatus" | "programs">;
+type BreaksRepos = Pick<Repos, "aliases" | "billing" | "members" | "memberStatus" | "programs" | "supportedAccess">;
 
 export interface MemberWithBreaks {
   memberId: string;

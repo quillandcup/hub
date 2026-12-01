@@ -62,6 +62,35 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "member-overrides-retired",
+    date: "2026-12-01",
+    audience: "staff",
+    category: "improved",
+    title: "Comped members and members who pay in Stripe count as members on their own",
+    summary: "The Member Overrides page is gone. A comped or gifted membership period recorded as supported access, or a membership paid directly in Stripe, now makes someone an active member by itself.",
+    body: [
+      "Member Overrides was a separate list where staff marked people as members when Kajabi didn't know they were: a gift, a special case, or someone paying through Stripe directly. Keeping it in step by hand was easy to forget, so it has been replaced.",
+      "- **Comped or gifted.** Record it as supported access on the member's Transactions tab. A membership period covering today makes her active right away, and it counts toward her Hedgieversary and her membership timeline. The existing gift was moved there as comped, with its note.",
+      "- **Paying directly in Stripe.** Nothing to record. A membership subscription set up in Stripe rather than through Kajabi makes her active while it runs and isn't paused. Her timeline shows it as \"Paid in Stripe\".",
+      "- **Subscription reconciliation.** The Override column is now Supported or Stripe: it shows what explains her access (the supported access, or Paid in Stripe), or links to her page to record supported access.",
+      "- **Granted purchases.** A purchase given for free in Kajabi with a Stripe payment found is fine; with no payment and nothing recorded, it asks you to record who paid.",
+      "Admins only.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "membership-coverage",
+    date: "2026-12-01",
+    audience: "engineering",
+    category: "improved",
+    title: "Membership no Kajabi purchase shows comes from supported access and Stripe, not status overrides",
+    summary: "Status overrides are retired: supported access periods and membership subscriptions made directly in Stripe are the coverage every membership reader uses.",
+    body: `\`member_status_overrides\` was a hand-kept list that made someone active when Kajabi didn't. Its gift and special rows are now comped \`supported_access\` periods, and \`direct_stripe\` is derived from Bronze: a membership-product subscription with no Kajabi metadata that is live and unpaused makes its member active.
+
+- **Rule.** Anything that asks "was she a member then" reads \`src/lib/membership-coverage.ts\` windows beside the Kajabi stints, hiatuses and program cohorts: the members processing, \`reprocess_members_atomic\` Step 4, the timeline, tenure, arrivals and Revenue & Churn.
+- **Hooks.** \`loadMemberCoverage\` (one member), \`directStripeWindowsByCustomer\` and \`supportedMembershipWindows\` (batches); a supported access write recomputes the cached status.
+- **Detail.** \`docs/architecture/BILLING_RECONCILIATION.md\`, "Membership paid directly in Stripe".`,
+  },
+  {
     slug: "billing-reconciliation-payment-belongs-to-member",
     date: "2026-11-30",
     audience: "staff",

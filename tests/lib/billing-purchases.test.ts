@@ -55,7 +55,6 @@ const base = (over: Partial<PurchaseReconInput> = {}): PurchaseReconInput => ({
   ],
   attendees: [],
   notAttending: [],
-  overrides: [],
   invoices: [],
   charges: [],
   subscriptions: [],
@@ -328,44 +327,20 @@ describe("a payment with no purchase on record", () => {
 
 describe("granted purchases (no price)", () => {
   const granted = (extra: Partial<ReconKajabiPurchase> = {}) => purchase("pg", 1, "2026-02-01T15:00:00Z", { amountCents: 0, ...extra });
-  const override = (type: string) => [{ memberId: M(1), type, reason: "Paid by check", startsAt: null, expiresAt: null }];
 
-  it("with a gift override expects no payment and says why", () => {
-    const schedules = buildPurchaseSchedules(base({ purchases: [granted()], overrides: override("gift"), attendees: [attendee(1)] }));
-    expect(statuses(schedules, 1)).toEqual(["granted_no_payment"]);
-    expect(schedules[0].rows[0].reason).toContain("gift (Paid by check)");
+  it("shows a Stripe payment matched to the grant under it, explained, with no look needed", () => {
+    const schedules = buildPurchaseSchedules(base({ purchases: [granted()], charges: [charge("ch_1", 1, "2026-02-01T15:00:00Z")], attendees: [attendee(1)] }));
+    expect(statuses(schedules, 1)).toEqual(["granted_paid_stripe"]);
+    expect(attention(schedules, 1)).toEqual([]);
+    expect(schedules[0].rows[0].reason).toContain("Granted in Kajabi and paid in Stripe.");
     expect(schedules[0].purchase?.granted).toBe(true);
   });
 
-  it("with a direct-Stripe override shows the Stripe payment under the granted purchase", () => {
-    const schedules = buildPurchaseSchedules(base({ purchases: [granted()], overrides: override("direct_stripe"), charges: [charge("ch_1", 1, "2026-02-01T15:00:00Z")], attendees: [attendee(1)] }));
-    expect(statuses(schedules, 1)).toEqual(["granted_paid_stripe"]);
-    expect(attention(schedules, 1)).toEqual([]);
-  });
-
-  it("with a direct-Stripe override but no payment needs a look", () => {
-    const schedules = buildPurchaseSchedules(base({ purchases: [granted()], overrides: override("direct_stripe") }));
-    expect(attention(schedules, 1)).toEqual(["missing_payment"]);
-  });
-
-  it("with no override on record needs a look", () => {
+  it("with no payment and nobody recorded as paying needs a look, and says to record supported access", () => {
     const schedules = buildPurchaseSchedules(base({ purchases: [granted()] }));
-    expect(attention(schedules, 1)).toEqual(["granted_no_override"]);
-  });
-
-  it("with a payment and no direct-Stripe override asks staff to record one", () => {
-    const schedules = buildPurchaseSchedules(base({ purchases: [granted()], charges: [charge("ch_1", 1, "2026-02-01T15:00:00Z")], attendees: [attendee(1)] }));
-    expect(attention(schedules, 1)).toEqual(["paid_override_missing"]);
-  });
-
-  it("with a gift override and a payment flags the payment as unexpected", () => {
-    const schedules = buildPurchaseSchedules(base({ purchases: [granted()], overrides: override("gift"), charges: [charge("ch_1", 1, "2026-02-01T15:00:00Z")], attendees: [attendee(1)] }));
-    expect(attention(schedules, 1)).toEqual(["unexpected"]);
-  });
-
-  it("ignores an override that is not in force on the purchase day", () => {
-    const schedules = buildPurchaseSchedules(base({ purchases: [granted()], overrides: [{ memberId: M(1), type: "gift", reason: null, startsAt: null, expiresAt: "2026-01-31" }] }));
-    expect(attention(schedules, 1)).toEqual(["granted_no_override"]);
+    expect(attention(schedules, 1)).toEqual(["granted_not_recorded"]);
+    expect(schedules[0].rows[0]).toMatchObject({ cause: "granted", expectedAmountCents: null });
+    expect(schedules[0].rows[0].reason).toContain("record it as supported access");
   });
 });
 

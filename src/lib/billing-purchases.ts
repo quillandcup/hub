@@ -45,9 +45,9 @@ import type { SupportKind } from "@/lib/supported-access";
  * other), or their ticket went to someone (gifted) or to another event (transferred). A retreat can be paid in
  * parts: payments are listed, never summed to a guessed total.
  *
- * A purchase of 0 is a grant. It is often our workaround for a gift, a comp or a payment taken directly in
- * Stripe, so the member's status override says what to expect (`member_status_overrides`: gift and special expect
- * no payment, direct_stripe expects Stripe payments); with none on record it needs a look.
+ * A purchase of 0 is a grant. It is often our workaround for access someone else paid for, or for a payment taken
+ * directly in Stripe. A Stripe payment matched to it explains it (`granted_paid_stripe`); supported access recorded for
+ * the purchase (below) explains it too; with neither it needs a look (`granted_not_recorded`): record who paid.
  *
  * A supported purchase (`supported_access`: Quill & Cup or another member paid) expects no payment: with none it is
  * `comped` or `gifted` (its kind) and needs no look; a payment kept on it is `unexplained_payment`. It is found by the Kajabi purchase id, or,
@@ -129,16 +129,6 @@ export interface ReconNotAttending {
   note: string | null;
 }
 
-/** A row of `member_status_overrides`. */
-export interface ReconOverride {
-  memberId: string;
-  type: "gift" | "special" | "direct_stripe" | string;
-  reason: string | null;
-  /** Days (YYYY-MM-DD); open ends are null. */
-  startsAt: string | null;
-  expiresAt: string | null;
-}
-
 /** A purchase someone else paid for (`supported_access`), by Kajabi purchase id or event, with who paid (the row status it gives) and in a few words. */
 export interface ReconSupportedPurchase {
   memberId: string;
@@ -157,7 +147,6 @@ export interface PurchaseReconInput {
   eventLinks: ReconEventLink[];
   attendees: ReconAttendee[];
   notAttending: ReconNotAttending[];
-  overrides: ReconOverride[];
   invoices: ReconInvoice[];
   charges: ReconCharge[];
   subscriptions: ReconSubscription[];
@@ -319,9 +308,6 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
   const txOfSub = (sub: ReconSubscription): ScheduleTransaction[] =>
     transactionsOf(input.invoices.filter((i) => i.stripeSubscriptionId === sub.stripeSubscriptionId && i.status !== "draft" && i.status !== "void"), chargesByInvoice, chargeById);
 
-  const overrideAt = (memberId: string, day: string) =>
-    input.overrides.find((o) => o.memberId === memberId && (o.startsAt === null || o.startsAt.slice(0, 10) <= day) && (o.expiresAt === null || o.expiresAt.slice(0, 10) >= day)) ?? null;
-
   // ---- one block per purchase.
   const blocks: Block[] = [];
   for (const p of purchases) {
@@ -429,9 +415,6 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
     const { purchase, payments } = block;
     const day = purchase ? dayOf(purchase) : (payments[0]?.day ?? input.today);
     const granted = purchase !== null && purchase.amountCents === 0;
-    const override = granted ? overrideAt(block.memberId, day) : null;
-    const direct = override?.type === "direct_stripe";
-    const why = override ? ` Override on record: ${override.type === "direct_stripe" ? "paid directly in Stripe" : override.type}${override.reason ? ` (${override.reason})` : ""}.` : "";
     const cancelled = purchase?.deactivatedAt != null;
     const cover = purchase ? coverOf(block.memberId, purchase, block.eventId) : undefined;
 
@@ -448,23 +431,14 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
     }
 
     if (granted) {
+      // A Stripe payment matched to the grant explains it; with none, nobody has said who paid.
       if (payments.length === 0) {
         block.rows.push(
-          !override
-            ? noPaymentRow(block, "granted_no_override", "Granted in Kajabi with no price, and no gift, comp or direct-Stripe override on record for the member: record which it is.", true, "granted")
-            : direct
-              ? noPaymentRow(block, "missing_payment", `Granted in Kajabi and paid directly in Stripe, but no Stripe payment was found.${why}`, true, "granted")
-              : noPaymentRow(block, "granted_no_payment", `Granted in Kajabi, so no payment is expected.${why}`, false, "granted")
+          noPaymentRow(block, "granted_not_recorded", "Granted in Kajabi with no price, and no Stripe payment or supported access on record: if someone else paid, record it as supported access on the member's page.", true, "granted")
         );
       }
       for (const tx of payments) {
-        block.rows.push(
-          direct
-            ? paymentRow(tx, { status: "granted_paid_stripe", reason: `${txReason(tx, transactionStatus(tx))} Granted in Kajabi and paid in Stripe, explained by the override.${why}`, cause: "granted" })
-            : override
-              ? paymentRow(tx, { status: "unexpected", reason: `${txReason(tx, transactionStatus(tx))} Granted in Kajabi with a ${override.type} override, which expects no payment.`, needsAttention: true, cause: "granted" })
-              : paymentRow(tx, { status: "paid_override_missing", reason: `${txReason(tx, transactionStatus(tx))} Granted in Kajabi but paid in Stripe: record a direct-Stripe override for the member.`, needsAttention: true, cause: "granted" })
-        );
+        block.rows.push(paymentRow(tx, { status: "granted_paid_stripe", reason: `${txReason(tx, transactionStatus(tx))} Granted in Kajabi and paid in Stripe.`, cause: "granted" }));
       }
       continue;
     }

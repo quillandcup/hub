@@ -104,7 +104,8 @@ describe("Revenue & Churn page", () => {
           sub("sub_bea", "cus_bea"),
           sub("sub_cora", "cus_cora", { pause_collection: { behavior: "keep_as_draft" } }),
           sub("sub_dot", "cus_dot", { pause_collection: { behavior: "keep_as_draft" } }),
-          sub("sub_eve", "cus_eve", { pause_collection: { behavior: "void" } }),
+          // Made by Kajabi (its metadata): not a membership paid directly in Stripe.
+          sub("sub_eve", "cus_eve", { pause_collection: { behavior: "void" }, data: { ...item("prod_m", 4700), metadata: { kjb_offer_id: "off_m" } } }),
           sub("sub_plan", "cus_bea", { data: item("prod_retreat", 10500) }),
         ],
       } as never)

@@ -110,29 +110,32 @@ describe("buildMembershipTimeline", () => {
     expect(segments.map((s) => s.state)).toEqual(["active", "gap", "hiatus"]);
   });
 
-  it("lets a gift override alone (no real subscription) explain an active period", () => {
+  it("lets a supported access period alone (no real subscription) explain an active period, with who paid and why", () => {
     const segments = buildMembershipTimeline(
       [],
       [],
       [],
-      [{ override_type: "gift", reason: "Lifetime gift", starts_at: "2024-01-01", expires_at: null }]
+      [{ start: "2024-01-01", end: null, label: "Comped, in exchange for hosting", source: "supported" }]
     );
 
     expect(segments).toHaveLength(1);
-    expect(segments[0]).toMatchObject({ state: "active", endDate: null, reasonTags: ["Gift"] });
+    expect(segments[0]).toMatchObject({ state: "active", endDate: null, reasonTags: ["Comped, in exchange for hosting"] });
   });
 
-  it("never lets a 'special' override grant active status on its own, but still annotates whatever segment it overlaps", () => {
+  it("lists other coverage after a Kajabi stint, once, and ends it on the first day it no longer covers", () => {
     const segments = buildMembershipTimeline(
+      [{ created_at_kajabi: new Date(2024, 0, 1).toISOString(), derived_end_at: new Date(2024, 5, 1).toISOString() }],
       [],
       [],
-      [],
-      [{ override_type: "special", reason: "VIP discount", starts_at: "2024-01-01", expires_at: "2024-03-01" }]
+      [
+        { start: "2024-03-01", end: "2024-09-01", label: "Paid in Stripe", source: "direct_stripe" },
+        { start: "2024-04-01", end: "2024-05-01", label: "Paid in Stripe", source: "direct_stripe" },
+      ]
     );
 
-    expect(segments).toHaveLength(1);
-    expect(segments[0].state).toBe("gap");
-    expect(segments[0].reasonTags).toEqual(["Special"]);
+    const oldestFirst = [...segments].reverse();
+    expect(oldestFirst.map((s) => s.reasonTags)).toEqual([["Membership"], ["Membership", "Paid in Stripe"], ["Paid in Stripe"]]);
+    expect(oldestFirst.at(-1)?.endDate?.getTime()).toBe(new Date(2024, 8, 1).getTime());
   });
 
   it("returns nothing for a member with no history at all", () => {

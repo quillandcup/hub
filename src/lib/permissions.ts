@@ -24,7 +24,6 @@ export const PERMISSIONS = {
   "members.read": "The member list and a member's page (profile, attendance, Slack)",
   "members.write": "Change a member's record, hiatus or external status; move aliases",
   "members.network.read": "The member network graph",
-  "members.overrides.manage": "Member overrides (comped access and similar)",
   "members.at_risk.read": "The At-Risk Members list",
   "members.supported_access.read": "Who paid for a member's access when they did not (comped by Quill & Cup, or gifted by another member)",
   "members.supported_access.write": "Record, change, end and delete a member's supported access",
@@ -43,7 +42,6 @@ export const PERMISSIONS = {
   "member.transactions_tab": "A member's Transactions tab (Stripe invoices and charges)",
   "member.record_history": "The record history of any entity",
   "member.push_devices": "A member's push devices",
-  "member.status_overrides": "A member's status overrides",
   "member.alias_admin": "Administer a member's aliases",
 
   // Prickles and Hedgie Care
@@ -197,7 +195,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     "member.activity_tab_limited",
   ],
   // Marketing: landing pages, outreach, email and announcements, and conversion and retention numbers in aggregate.
-  // No members area (list, pages, notes, contact data, merges, overrides, sudo), no changelog, no data export.
+  // No members area (list, pages, notes, contact data, merges, supported access, sudo), no changelog, no data export.
   conversion_specialist: [
     "staff.access",
     "pages.read",

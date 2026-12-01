@@ -169,7 +169,7 @@ export default async function RevenuePage() {
           </h2>
           <ul className="list-disc pl-5 space-y-1">
             <li>
-              A member is active while she has the membership, a gift, or a program that includes membership (The Ready
+              A member is active while she has the membership (through Kajabi or paid directly in Stripe), supported access (comped or gifted), or a program that includes membership (The Ready
               Writer, the Self-Editing Academy). Moving from the membership into such a program, and back, is not leaving.
             </li>
             <li>
@@ -202,7 +202,7 @@ export default async function RevenuePage() {
             <li>
               A paused Stripe membership is either a hiatus or a program that includes membership; which one comes from the
               Hub&apos;s hiatuses and program enrollments. One with neither is explained by a membership comp (in the billing
-              reconciliation), supported access or a gift when the Hub records one; the rest are counted here and listed by
+              reconciliation) or supported access when the Hub records one; the rest are counted here and listed by
               person in the billing reconciliation. Revenue is each subscription&apos;s current price per month (a yearly plan
               counts a twelfth), after a lasting discount.
             </li>

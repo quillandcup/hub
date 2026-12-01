@@ -111,7 +111,7 @@ describe("every staff route checks a permission", () => {
   // API folders that hold only staff routes (the others mix in webhooks, cron and member routes with their own checks).
   const STAFF_API_DIRS = [
     "admin", "import", "process", "reconcile", "analyze", "reports", "badge-types", "member-badges", "member-hiatus",
-    "member-overrides", "prickle-types", "prickle-schedules", "prickle-schedule-locks", "zoom", "aliases", "data-hygiene",
+    "prickle-types", "prickle-schedules", "prickle-schedule-locks", "zoom", "aliases", "data-hygiene",
   ];
   const routes = walk("src/app/api").filter((f) => f.endsWith("/route.ts") && STAFF_API_DIRS.includes(f.split("/")[3]));
 

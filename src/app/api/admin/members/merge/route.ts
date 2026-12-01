@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
       createRepos(supabase).badges.moveAwards(secondaryId, primaryId),
       createRepos(supabase).mentorship.moveMemberRecords(secondaryId, primaryId),
       createRepos(supabase).activities.reassign(secondaryId, primaryId),
-      createRepos(supabase).memberStatus.reassignMember(secondaryId, primaryId),
+      createRepos(supabase).memberStatus.reassignHiatuses(secondaryId, primaryId),
       // Who paid for their access (cascades on delete), and the gifts the secondary gave (SET NULL on delete).
       createRepos(supabase).supportedAccess.moveMember(secondaryId, primaryId),
       // prickles.host (not host_id) -- a wrong column name here used to fail silently, and deleting

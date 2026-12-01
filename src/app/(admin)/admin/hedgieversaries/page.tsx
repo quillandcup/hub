@@ -32,7 +32,7 @@ export default async function HedgieversariesPage() {
   // Only current members (active or on_hiatus) with a real first join date —
   // cancelled former members and leads don't get a Hedgieversary to
   // celebrate here.
-  // (members and member_status_overrides can each grow past Supabase's 1000-row cap: both are paginated.)
+  // (members and member_hiatus_history can each grow past Supabase's 1000-row cap: both are paginated.)
   const repos = createRepos(supabase);
   const [members, hiatusHistory] = await Promise.all([repos.members.tenureOf(["active", "on_hiatus"]).then((rows) => rows.filter((m) => m.firstJoinedAt !== null)), repos.memberStatus.allHiatuses()]);
 

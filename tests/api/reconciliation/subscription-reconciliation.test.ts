@@ -8,8 +8,8 @@ import { apiFetch } from '../../helpers/api-fetch'
  * Tests the key business logic:
  * 1. Kajabi matching by email (not stale kajabi_id)
  * 2. Stripe subscription filtered to membership products only
- * 3. Gift override makes paused Stripe → expected=active
- * 4. Paused Stripe with no override → expected=inactive
+ * 3. Supported access makes paused Stripe → expected=active
+ * 4. Paused Stripe with no supported access → expected=inactive
  * 5. Discrepancy detection: paying Stripe + inactive Kajabi
  * 6. Discrepancy detection: expected active + inactive Kajabi
  */
@@ -192,26 +192,28 @@ describe('Subscription Reconciliation', () => {
       },
     ], { onConflict: 'stripe_subscription_id' })
 
-    // -- Gift override for the paused member --
-    const { data: override } = await supabase
-      .from('member_status_overrides')
+    // -- Supported access (comped, open-ended) for the paused member --
+    const { data: supported, error: supportedError } = await supabase
+      .from('supported_access')
       .insert({
         member_id: memberIds[emails.pausedGift],
-        override_type: 'gift',
-        reason: '180 program',
-        notes: 'Test override',
+        covers: 'membership',
+        starts_on: '2020-01-01',
+        kind: 'comped',
+        in_exchange_for: 'a program',
       })
       .select('id')
       .single()
+    expect(supportedError).toBeNull()
 
-    overrideId = override!.id
+    overrideId = supported!.id
   })
 
   afterAll(async () => {
-    // Clean up overrides
-    await supabase.from('member_status_overrides').delete().eq('id', overrideId)
+    // Clean up supported access
+    await supabase.from('supported_access').delete().eq('id', overrideId)
 
-    // Clean up members (cascades to overrides)
+    // Clean up members (cascades to supported access)
     await supabase.from('members').delete().ilike('email', `recon-%-${ts}@example.com`)
 
     // Clean up Bronze data
@@ -254,26 +256,27 @@ describe('Subscription Reconciliation', () => {
     expect(member.has_discrepancy).toBe(false)
   })
 
-  it('reports paused Stripe + gift override as expected=active', async () => {
+  it('reports paused Stripe + supported access as expected=active', async () => {
     const members = await fetchReconciliation()
     const member = findMember(members, emails.pausedGift)
 
     expect(member, 'paused gift member not found in results').toBeTruthy()
     expect(member.stripe_state).toBe('paused')
-    expect(member.override_type).toBe('gift')
+    expect(member.covered_by).toBe('supported')
+    expect(member.covered_label).toBe('Comped, in exchange for a program')
     expect(member.expected_kajabi_state).toBe('active')
     // Kajabi is active, so no discrepancy
     expect(member.actual_kajabi_state).toBe('active')
     expect(member.has_discrepancy).toBe(false)
   })
 
-  it('reports paused Stripe with no override as expected=inactive', async () => {
+  it('reports paused Stripe with no supported access as expected=inactive', async () => {
     const members = await fetchReconciliation()
     const member = findMember(members, emails.pausedNoOverride)
 
     expect(member, 'paused no-override member not found in results').toBeTruthy()
     expect(member.stripe_state).toBe('paused')
-    expect(member.override_type).toBeNull()
+    expect(member.covered_by).not.toBe('supported')
     expect(member.expected_kajabi_state).toBe('inactive')
     // Kajabi is active but expected inactive → discrepancy
     expect(member.actual_kajabi_state).toBe('active')
@@ -308,14 +311,14 @@ describe('Subscription Reconciliation', () => {
     expect(member.has_discrepancy).toBe(true)
   })
 
-  it('includes override count in summary', async () => {
+  it('counts the members with supported access today in the summary', async () => {
     const response = await apiFetch(
       `${getTestApiBaseUrl()}/api/analyze/subscription-reconciliation`,
       { headers: getTestAuthHeaders() }
     )
     const body = await response.json()
 
-    // Summary should reflect at least the 1 override we created
-    expect(body.summary.total_overrides).toBeGreaterThanOrEqual(1)
+    // Summary should reflect at least the 1 supported period we created
+    expect(body.summary.supported_now).toBeGreaterThanOrEqual(1)
   })
 })
