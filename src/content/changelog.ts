@@ -62,6 +62,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "breaks-and-returns",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "improved",
+    title: "Breaks & Returns: who cancelled or went on hiatus, and who came back",
+    summary: "The Resubscriptions page is now Breaks & Returns, with a tab for cancellations and one for hiatuses, and rates counted against everyone who was ever a member, not only those still here.",
+    body: [
+      "Resubscriptions showed how many current members had once cancelled and come back. Counting only the people who stayed made it look higher than it is, and it counted a hiatus where the subscription was also cancelled as a resubscription. Breaks & Returns, under Analytics, replaces it; old links still work.",
+      "- **All breaks, at the top.** How many people have ever been a member, how many took a break of either kind, how many of today's members have, and how many came back.",
+      "- **Cancellations and Hiatuses tabs.** For each: the share of all members ever and of current members, how many came back and how many came back and then left, the typical time away, and a chart of breaks and returns by month.",
+      "- **Who.** Each member who took one, with every break and how it ended, linked to their page.",
+      "Breaks are read from each member's membership timeline, the same one Revenue & Churn uses. A hiatus counts once even when the subscription was cancelled during it, and time away of under two weeks is not counted as a break.",
+    ].join("\n\n"),
+  },
+  {
     slug: "revenue-and-churn",
     date: "2026-11-30",
     audience: "staff",

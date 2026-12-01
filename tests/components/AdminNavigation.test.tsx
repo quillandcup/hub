@@ -137,7 +137,7 @@ describe("AdminNavigation by role (the sidebar shows what the role's permissions
   it("shows a conversion specialist the landing pages and outreach, and nothing of the members area, the changelog or the data tools", () => {
     const hrefs = hrefsFor("conversion_specialist");
     expect(hrefs).toEqual(expect.arrayContaining(["/dashboard", "/admin/pages", "/admin/outreach"]));
-    for (const hidden of ["/admin", "/admin/members", "/admin/members/network", "/admin/changelog", "/admin/users", "/admin/at-risk", "/admin/care", "/admin/stats", "/admin/media", "/admin/data/import", "/admin/hygiene", "/admin/activity", "/admin/member-overrides", "/admin/insights/resubscriptions"]) {
+    for (const hidden of ["/admin", "/admin/members", "/admin/members/network", "/admin/changelog", "/admin/users", "/admin/at-risk", "/admin/care", "/admin/stats", "/admin/media", "/admin/data/import", "/admin/hygiene", "/admin/activity", "/admin/member-overrides", "/admin/insights/breaks"]) {
       expect(hrefs, hidden).not.toContain(hidden);
     }
   });

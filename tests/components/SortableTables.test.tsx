@@ -24,7 +24,7 @@ import UnmatchedEventsTable from '@/app/(admin)/admin/data/prickle-types/Unmatch
 import MissingStripeTable from '@/app/(admin)/admin/hygiene/missing-member-data/MissingStripeTable'
 import PrickleTypesTable from '@/app/(admin)/admin/data/prickle-types/PrickleTypesTable'
 import AliasesTable from '@/app/(admin)/admin/data/aliases/AliasesTable'
-import ResubscribingMembersTable from '@/app/(admin)/admin/insights/resubscriptions/ResubscribingMembersTable'
+import BreakMembersTable from '@/app/(admin)/admin/insights/breaks/BreakMembersTable'
 import type { WorkQueueItem } from '@/lib/admin-work-queue'
 import type { PrickleScheduleRow } from '@/lib/prickle-schedule'
 
@@ -212,23 +212,24 @@ describe('server-page tables extracted into sortable client components', () => {
     expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Bramble', 'Acorn'])
   })
 
-  it('ResubscribingMembersTable sorts by latest rejoin, date-aware', async () => {
-    const member = (name: string, rejoins: string[]) => ({
-      memberId: name,
+  it('BreakMembersTable sorts by latest break, date-aware', async () => {
+    const member = (name: string, starts: string[]) => ({
+      memberId: `mbr_${name}`,
       memberName: name,
-      memberEmail: `${name.toLowerCase()}@example.com`,
-      isCurrentlyActive: true,
-      resubscriptions: rejoins.map((r) => ({ resubscribedAt: r, cancelledAt: '2020-01-01T00:00:00Z', gapDays: 30 })),
+      memberRealName: null,
+      state: 'active' as const,
+      breaks: starts.map((startedOn) => ({ kind: 'cancellation' as const, startedOn, returnedOn: '2026-06-01', outcome: 'returned' as const, days: 30 })),
     })
     render(
-      <ResubscribingMembersTable
-        members={[member('Acorn', ['2025-03-01T00:00:00Z']), member('Bramble', ['2024-01-01T00:00:00Z', '2026-02-01T00:00:00Z'])]}
+      <BreakMembersTable
+        kind="cancellation"
+        members={[member('Acorn', ['2025-03-01']), member('Bramble', ['2024-01-01', '2026-02-01'])]}
       />
     )
-    await userEvent.click(screen.getByText('History (latest rejoin)'))
     const names = () => screen.getAllByRole('link').map((l) => l.textContent)
-    expect(names()).toEqual(['Acorn', 'Bramble'])
-    await userEvent.click(screen.getByText('History (latest rejoin)'))
+    // Latest break first by default.
     expect(names()).toEqual(['Bramble', 'Acorn'])
+    await userEvent.click(screen.getByText('History (latest first)'))
+    expect(names()).toEqual(['Acorn', 'Bramble'])
   })
 })

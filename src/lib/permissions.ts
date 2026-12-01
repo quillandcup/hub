@@ -86,7 +86,7 @@ export const PERMISSIONS = {
   "analytics.usage.read": "Feature usage, the explorer and the Wheel of Wonder",
   "analytics.community.read": "Community Stats",
   "analytics.engagement.read": "Slack Engagement",
-  "analytics.resubscriptions.read": "Resubscriptions (names members)",
+  "analytics.resubscriptions.read": "Breaks & Returns: who cancelled or went on hiatus and who came back (names members)",
   "analytics.prickles.read": "Prickle Insights",
   "analytics.revenue.read": "Revenue & Churn: paying members, membership revenue per month and who left (names members, shows payment data)",
   "analytics.cohorts.read": "Conversion and retention cohorts in aggregate or de-identified form (no surface yet; reserved)",

@@ -56,7 +56,7 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 
 <!-- START api-routes generated: run `pnpm docs:api-routes` to update, don't edit by hand -->
 
-181 routes.
+180 routes.
 
 | Path | Methods | Who may call it |
 |---|---|---|
@@ -121,7 +121,6 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/aliases/slack` | POST | `admin` |
 | `/api/analyze/kajabi-grants` | GET | `admin` |
 | `/api/analyze/kajabi-stripe-comparison` | GET | `admin` |
-| `/api/analyze/resubscriptions` | GET | `admin` |
 | `/api/analyze/slack-reconciliation` | GET | `admin` |
 | `/api/analyze/stripe-orphans` | GET | `admin` |
 | `/api/analyze/subscription-reconciliation` | GET | `admin` |
