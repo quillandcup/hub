@@ -20,7 +20,7 @@ describe("MemberAttendanceView (admin member page)", () => {
       <MemberAttendanceView
         member={{ id: "mbr_AAAAAAAAAAA1" }}
         attendanceRecords={[
-          record("a1", { id: "mbr_AAAAAAAAAAA2", name: "Laura May Best", display_name: "Bestie" }),
+          record("a1", { id: "mbr_AAAAAAAAAAA2", name: "Rosa May Fenwick", display_name: "Booker" }),
           record("a2", { id: "mbr_AAAAAAAAAAA3", name: "Ann Example", display_name: null }),
         ]}
         userTimezonePreference="America/New_York"
@@ -30,9 +30,9 @@ describe("MemberAttendanceView (admin member page)", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "List" }));
 
-    expect(screen.getAllByRole("link", { name: "Bestie" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Booker" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Ann Example" }).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Laura May Best")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rosa May Fenwick")).not.toBeInTheDocument();
   });
 
   it("sorts the list by the host's display name", async () => {

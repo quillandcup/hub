@@ -26,20 +26,20 @@ describe("KajabiClient.updateContact", () => {
       { ok: true, json: { access_token: "token-123", expires_in: 3600 } },
       {
         ok: true,
-        json: { data: { id: "456", type: "contacts", attributes: { name: "Erica Haraldsen" } } },
+        json: { data: { id: "456", type: "contacts", attributes: { name: "Wren Bramblewood" } } },
       },
     ]);
 
     const client = new KajabiClient("client-id", "client-secret", "site-id");
-    const result = await client.updateContact("456", { name: "Erica Haraldsen" });
+    const result = await client.updateContact("456", { name: "Wren Bramblewood" });
 
-    expect(result.attributes.name).toBe("Erica Haraldsen");
+    expect(result.attributes.name).toBe("Wren Bramblewood");
 
     const patchCall = fetchMock.mock.calls[1];
     expect(patchCall[0]).toBe("https://api.kajabi.com/v1/contacts/456");
     expect(patchCall[1].method).toBe("PATCH");
     expect(JSON.parse(patchCall[1].body)).toEqual({
-      data: { type: "contacts", id: "456", attributes: { name: "Erica Haraldsen" } },
+      data: { type: "contacts", id: "456", attributes: { name: "Wren Bramblewood" } },
     });
   });
 

@@ -108,12 +108,12 @@ describe("retired feature flags: pages render for a member with no feature previ
 
   it("Prickle Picker lists members by display name", async () => {
     useFakeSupabase({
-      member_directory: { data: [{ id: "member-laura", name: "Laura May Best", display_name: "Bestie" }, ...OTHER_MEMBERS] },
+      member_directory: { data: [{ id: "member-rosa", name: "Rosa May Fenwick", display_name: "Booker" }, ...OTHER_MEMBERS] },
     });
     await renderServerPage(MyPricklesPage, myPricklesProps("find"));
     const wizard = within(screen.getByRole("tabpanel")).getByTestId("prickle-wizard");
-    expect(wizard).toHaveTextContent("Bestie");
-    expect(wizard).not.toHaveTextContent("Laura May Best");
+    expect(wizard).toHaveTextContent("Booker");
+    expect(wizard).not.toHaveTextContent("Rosa May Fenwick");
   });
 
   it("Wheel of Wonder renders the wheel with the confirmed-connection count", async () => {

@@ -38,7 +38,7 @@ Describes the priority rules that match Zoom attendees to members, all implement
 
 2. **Alias Match**
    - Case-insensitive match on configured alias
-   - Flexible: `member13-display`, `bestie`, `BESTIE` all match the same alias
+   - Flexible: `member13-display`, `booker`, `BOOKER` all match the same alias
    - Confidence: HIGH
    - Example: `member13-display` → Member 13
 
@@ -69,7 +69,7 @@ Names are normalized by:
 - Trimming leading/trailing whitespace
 
 Examples:
-- `"L. M. member13-display's Name!"` → `"l m besties name"`
+- `"L. M. member13-display's Name!"` → `"l m bookers name"`
 - `"  Feya  Rose  "` → `"feya rose"`
 
 ## Usage

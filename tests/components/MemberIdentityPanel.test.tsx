@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh }),
 }));
 
-const aliases = [{ id: "alias-1", alias: "Edy Hackett", source: "admin", active: true }];
+const aliases = [{ id: "alias-1", alias: "Ivy Larkspur", source: "admin", active: true }];
 
 beforeEach(() => {
   refresh.mockReset();
@@ -20,27 +20,27 @@ describe("MemberIdentityPanel", () => {
   it("saves the legal name with the keep-as-pen-name checkbox on by default", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ member: { name: "Erica Haraldsen", display_name: "Edy Hackett" }, aliases }),
+      json: async () => ({ member: { name: "Wren Bramblewood", display_name: "Ivy Larkspur" }, aliases }),
     });
     vi.stubGlobal("fetch", fetchMock);
 
     render(
       <MemberIdentityPanel
         memberId="member-1"
-        name="Edy Hackett"
+        name="Ivy Larkspur"
         displayName={null}
         hasKajabiId={true}
-        email="edy@example.com"
+        email="ivy@example.com"
         emailAliases={[]}
         nameAliases={[]}
       />
     );
 
-    const input = screen.getByDisplayValue("Edy Hackett");
+    const input = screen.getByDisplayValue("Ivy Larkspur");
     // The name field has a name of its own for a screen reader, as the email fields do.
     expect(screen.getByRole("textbox", { name: "Name" })).toBe(input);
     await userEvent.clear(input);
-    await userEvent.type(input, "Erica Haraldsen");
+    await userEvent.type(input, "Wren Bramblewood");
 
     const checkbox = await screen.findByRole("checkbox");
     expect(checkbox).toBeChecked();
@@ -54,7 +54,7 @@ describe("MemberIdentityPanel", () => {
       )
     );
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body).toEqual({ name: "Erica Haraldsen", keepOldNameAsPenName: true });
+    expect(body).toEqual({ name: "Wren Bramblewood", keepOldNameAsPenName: true });
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
@@ -67,18 +67,18 @@ describe("MemberIdentityPanel", () => {
     render(
       <MemberIdentityPanel
         memberId="member-1"
-        name="Edy Hackett"
+        name="Ivy Larkspur"
         displayName={null}
         hasKajabiId={true}
-        email="edy@example.com"
+        email="ivy@example.com"
         emailAliases={[]}
         nameAliases={[]}
       />
     );
 
-    const input = screen.getByDisplayValue("Edy Hackett");
+    const input = screen.getByDisplayValue("Ivy Larkspur");
     await userEvent.clear(input);
-    await userEvent.type(input, "Erica Haraldsen");
+    await userEvent.type(input, "Wren Bramblewood");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText("Kajabi is down")).toBeInTheDocument();
@@ -88,24 +88,24 @@ describe("MemberIdentityPanel", () => {
   it("sets a pen name as the default display name", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ member: { name: "Erica Haraldsen", display_name: "Edy Hackett" }, aliases }),
+      json: async () => ({ member: { name: "Wren Bramblewood", display_name: "Ivy Larkspur" }, aliases }),
     });
     vi.stubGlobal("fetch", fetchMock);
 
     render(
       <MemberIdentityPanel
         memberId="member-1"
-        name="Erica Haraldsen"
+        name="Wren Bramblewood"
         displayName={null}
         hasKajabiId={true}
-        email="edy@example.com"
+        email="ivy@example.com"
         emailAliases={[]}
         nameAliases={aliases}
       />
     );
 
     // The accessible name starts with the words on the button (WCAG 2.5.3, Label in Name): the pen name and where it came from.
-    const useButton = screen.getByRole("button", { name: "Edy Hackett admin added: use as the default pen name" });
+    const useButton = screen.getByRole("button", { name: "Ivy Larkspur admin added: use as the default pen name" });
     expect(useButton.getAttribute("aria-label")).toContain((useButton.textContent ?? "").trim());
     await userEvent.click(useButton);
 
@@ -116,23 +116,23 @@ describe("MemberIdentityPanel", () => {
       )
     );
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body).toEqual({ displayName: "Edy Hackett" });
+    expect(body).toEqual({ displayName: "Ivy Larkspur" });
   });
 
   it("clears the default pen name via 'Use legal name instead'", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ member: { name: "Erica Haraldsen", display_name: null }, aliases }),
+      json: async () => ({ member: { name: "Wren Bramblewood", display_name: null }, aliases }),
     });
     vi.stubGlobal("fetch", fetchMock);
 
     render(
       <MemberIdentityPanel
         memberId="member-1"
-        name="Erica Haraldsen"
-        displayName="Edy Hackett"
+        name="Wren Bramblewood"
+        displayName="Ivy Larkspur"
         hasKajabiId={true}
-        email="edy@example.com"
+        email="ivy@example.com"
         emailAliases={[]}
         nameAliases={aliases}
       />
@@ -147,17 +147,17 @@ describe("MemberIdentityPanel", () => {
   it("adds a new pen name", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ member: { name: "Erica Haraldsen", display_name: null }, aliases }),
+      json: async () => ({ member: { name: "Wren Bramblewood", display_name: null }, aliases }),
     });
     vi.stubGlobal("fetch", fetchMock);
 
     render(
       <MemberIdentityPanel
         memberId="member-1"
-        name="Erica Haraldsen"
+        name="Wren Bramblewood"
         displayName={null}
         hasKajabiId={true}
-        email="edy@example.com"
+        email="ivy@example.com"
         emailAliases={[]}
         nameAliases={[]}
       />
@@ -178,16 +178,16 @@ describe("MemberIdentityPanel", () => {
     render(
       <MemberIdentityPanel
         memberId="member-1"
-        name="Erica Haraldsen"
+        name="Wren Bramblewood"
         displayName={null}
         hasKajabiId={true}
-        email="edy@example.com"
+        email="ivy@example.com"
         emailAliases={[]}
         nameAliases={aliases}
       />
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Remove pen name Edy Hackett" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove pen name Ivy Larkspur" }));
 
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith("/api/admin/aliases/alias-1", expect.objectContaining({ method: "DELETE" }))
@@ -204,10 +204,10 @@ describe("MemberIdentityPanel", () => {
     return render(
       <MemberIdentityPanel
         memberId="member-1"
-        name="Erica Haraldsen"
+        name="Wren Bramblewood"
         displayName={null}
         hasKajabiId={true}
-        email="erica@example.com"
+        email="wren@example.com"
         emailAliases={emailAliases}
         nameAliases={[]}
         {...props}
@@ -224,7 +224,7 @@ describe("MemberIdentityPanel", () => {
   it("shows the member's email and their other emails with source and state", () => {
     renderWithEmails();
 
-    expect(screen.getByDisplayValue("erica@example.com")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("wren@example.com")).toBeInTheDocument();
     expect(screen.getByText("old@example.com")).toBeInTheDocument();
     expect(screen.getByText(/previous email/)).toBeInTheDocument();
     expect(screen.getByText(/inactive/)).toBeInTheDocument();
@@ -247,21 +247,21 @@ describe("MemberIdentityPanel", () => {
     const saveEmail = screen.getByRole("button", { name: "Save email" });
     expect(saveEmail).toBeDisabled();
 
-    const input = screen.getByDisplayValue("erica@example.com");
+    const input = screen.getByDisplayValue("wren@example.com");
     await userEvent.clear(input);
-    await userEvent.type(input, "erica.new@example.com");
+    await userEvent.type(input, "wren.new@example.com");
     await userEvent.click(saveEmail);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: "erica.new@example.com" });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: "wren.new@example.com" });
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
   it("treats a case-only change as no change", async () => {
     renderWithEmails();
-    const input = screen.getByDisplayValue("erica@example.com");
+    const input = screen.getByDisplayValue("wren@example.com");
     await userEvent.clear(input);
-    await userEvent.type(input, "Erica@Example.com");
+    await userEvent.type(input, "Wren@Example.com");
     expect(screen.getByRole("button", { name: "Save email" })).toBeDisabled();
   });
 
@@ -304,7 +304,7 @@ describe("MemberIdentityPanel", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Make primary: old@example.com" }));
     expect(await screen.findByText(/already has a sign-in account/)).toBeInTheDocument();
-    expect(screen.getByDisplayValue("erica@example.com")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("wren@example.com")).toBeInTheDocument();
   });
 
   describe("when Kajabi already has another contact with the address", () => {
@@ -405,19 +405,19 @@ describe("MemberIdentityPanel", () => {
     render(
       <MemberIdentityPanel
         memberId="member-1"
-        name="Erica Haraldsen"
-        displayName="Edy Hackett"
+        name="Wren Bramblewood"
+        displayName="Ivy Larkspur"
         hasKajabiId={true}
-        email="edy@example.com"
+        email="ivy@example.com"
         emailAliases={[]}
         nameAliases={[
-          { id: "alias-1", alias: "Edy Hackett", source: "admin", active: true },
+          { id: "alias-1", alias: "Ivy Larkspur", source: "admin", active: true },
           { id: "alias-2", alias: "Old Zoom Name", source: "zoom", active: false },
         ]}
       />
     );
 
-    expect(screen.queryByRole("button", { name: "Reactivate pen name Edy Hackett" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reactivate pen name Ivy Larkspur" })).not.toBeInTheDocument();
     // An inactive name can't be picked as the default: its chip is disabled, and Reactivate is the way back.
     expect(screen.getByText("Old Zoom Name").closest("button")).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Reactivate pen name Old Zoom Name" }));

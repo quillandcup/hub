@@ -112,14 +112,14 @@ describe("buildHedgieversaryQueue", () => {
   // total_active_months matches elapsed time exactly (continuously active,
   // no cancel/resubscribe gaps), so it doesn't shift the milestone date.
   const members: MemberInput[] = [
-    { id: "m1", name: "Julie Hykes", first_joined_at: "2023-08-29", total_active_months: 36 },
+    { id: "m1", name: "Juniper Wexley", first_joined_at: "2023-08-29", total_active_months: 36 },
   ];
 
   it("surfaces a reached, not-yet-completed milestone", () => {
     const hiatusWindows = new Map<string, HiatusWindow[]>();
     const result = buildHedgieversaryQueue(members, hiatusWindows, NO_COMPLETIONS, NOW);
     expect(result).toEqual([
-      { queueType: "hedgieversary", memberId: "m1", memberName: "Julie Hykes", occurrenceKey: "36", deadline: "2026-08-29", label: "3-Year" },
+      { queueType: "hedgieversary", memberId: "m1", memberName: "Juniper Wexley", occurrenceKey: "36", deadline: "2026-08-29", label: "3-Year" },
     ]);
   });
 
@@ -152,7 +152,7 @@ describe("buildHedgieversaryQueue", () => {
     ]);
     const result = buildHedgieversaryQueue(members, hiatusWindows, completed, NOW);
     expect(result).toEqual([
-      { queueType: "hedgieversary", memberId: "m1", memberName: "Julie Hykes", occurrenceKey: "36", deadline: "2026-08-29", label: "3-Year" },
+      { queueType: "hedgieversary", memberId: "m1", memberName: "Juniper Wexley", occurrenceKey: "36", deadline: "2026-08-29", label: "3-Year" },
     ]);
   });
 
@@ -191,7 +191,7 @@ describe("buildHedgieversaryQueue", () => {
     const gappyMember: MemberInput[] = [
       {
         id: "m3",
-        name: "Stephanie Johnson",
+        name: "Posy Thistlewood",
         first_joined_at: "2023-08-29",
         total_active_months: 3,
         inactive_periods: [{ start: "2023-10-01", end: "2026-07-01" }],
@@ -199,7 +199,7 @@ describe("buildHedgieversaryQueue", () => {
     ];
     const result = buildHedgieversaryQueue(gappyMember, new Map(), NO_COMPLETIONS, NOW, 120, 0);
     expect(result).toEqual([
-      { queueType: "hedgieversary", memberId: "m3", memberName: "Stephanie Johnson", occurrenceKey: "6", deadline: "2026-11-29", label: "6-Month" },
+      { queueType: "hedgieversary", memberId: "m3", memberName: "Posy Thistlewood", occurrenceKey: "6", deadline: "2026-11-29", label: "6-Month" },
     ]);
   });
 });

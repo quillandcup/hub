@@ -19,7 +19,7 @@ const prickle = (id: string, hostId: string | null, day: number) => ({
 
 const dataset = new InMemoryDataset({
   members: [
-    { id: "mbr_AAAAAAAAAAA1", name: "Laura May Best", displayName: "Bestie" },
+    { id: "mbr_AAAAAAAAAAA1", name: "Rosa May Fenwick", displayName: "Booker" },
     { id: "mbr_AAAAAAAAAAA2", name: "Ann Example", displayName: null },
   ],
   prickleTypes: [EVENT_TYPE],
@@ -33,6 +33,6 @@ describe("fetchUpcomingEventPrickles", () => {
   it("names hosts by display name, falling back to the legal name, or none", async () => {
     const events = await fetchUpcomingEventPrickles(repos, NOW);
 
-    expect(events.map((e) => e.hostName)).toEqual(["Bestie", "Ann Example", null]);
+    expect(events.map((e) => e.hostName)).toEqual(["Booker", "Ann Example", null]);
   });
 });

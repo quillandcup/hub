@@ -10,8 +10,8 @@ const entries = [
     occurrenceCount: 31,
     lastSeenAt: '2026-07-01T16:41:44.244006+00:00',
     candidates: [
-      { id: 'm1', name: 'Jenn Powell', email: 'jenniferpowellwrites@gmail.com' },
-      { id: 'm2', name: 'Jenn McGeehan', email: 'jenn@jennmcgeehan.com' },
+      { id: 'm1', name: 'Jenn Alder', email: 'jenn.alder@example.com' },
+      { id: 'm2', name: 'Jenn Marlowe', email: 'jenn@marlowe.example.com' },
     ],
   },
   {
@@ -71,8 +71,8 @@ describe('AmbiguousNamesResolver', () => {
 
     expect(screen.getByText('"Jenn"')).toBeInTheDocument()
     expect(screen.getByText(/31 occurrences/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Jenn Powell' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Jenn McGeehan' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Jenn Alder' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Jenn Marlowe' })).toBeInTheDocument()
 
     expect(screen.getByText('"Sam"')).toBeInTheDocument()
     expect(screen.getByText('unresolved ambiguous names')).toBeInTheDocument()
@@ -86,7 +86,7 @@ describe('AmbiguousNamesResolver', () => {
 
     render(<AmbiguousNamesResolver entries={entries} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Jenn Powell' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Jenn Alder' }))
 
     expect(global.fetch).toHaveBeenCalledWith(
       '/api/zoom/resolve-ambiguous',
@@ -135,7 +135,7 @@ describe('AmbiguousNamesResolver', () => {
 
     render(<AmbiguousNamesResolver entries={entries} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Jenn Powell' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Jenn Alder' }))
 
     await waitFor(() => {
       expect(screen.getByText('Something went wrong')).toBeInTheDocument()
