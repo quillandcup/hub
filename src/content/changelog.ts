@@ -62,6 +62,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "revenue-and-churn",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "new",
+    title: "Revenue & Churn: membership numbers you can trust",
+    summary: "A new Revenue & Churn page shows who is really paying for the membership, what it brings in each month, and who left, with members on hiatus counted apart rather than as paying.",
+    body: [
+      "Stripe's own figures count members on hiatus as if they were paying, and event payment plans as membership, so they look higher than what comes in. The new page, under Analytics, counts them apart.",
+      "- **Now.** Paying members and what they bring in a month, the members on hiatus with what their plans list, and Stripe's figure beside them with a sentence on why it differs.",
+      "- **Each month.** For the last twelve months and this one: who was paying on the first, who joined, who left while paying and who left from a hiatus or a trial, and the churn rate with its counts next to it, so a month where two people left out of fifty doesn't look like a crisis.",
+      "- **Changing plans isn't leaving.** Someone who cancels and starts a new subscription within two weeks counts as a plan switch, not as someone who left and someone new.",
+      "- **Who left.** Open a month to see who left, linked to their page.",
+      "These are Stripe subscription figures before fees and expenses, not profit and loss. Admins only.",
+    ].join("\n\n"),
+  },
+  {
     slug: "billing-reconciliation-event-stripe-products",
     date: "2026-11-30",
     audience: "staff",

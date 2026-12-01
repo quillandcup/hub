@@ -59,6 +59,8 @@ export type StripeProductWithData = Pick<StripeProductRow, "stripe_product_id" |
 export type StripeSubscriptionStatus = Pick<StripeSubscriptionRow, "stripe_customer_id" | "status">;
 export type StripeSubscriptionDetail = Pick<StripeSubscriptionRow, "stripe_subscription_id" | "stripe_customer_id" | "status" | "created_at_stripe" | "canceled_at" | "data">;
 /** What the trial and conversion dates are read from. */
+/** Whether an invoice was collected: its subscription, status, what was paid and when it was made (no raw record). */
+export type StripeInvoiceOutcome = Pick<StripeInvoiceRow, "stripe_invoice_id" | "stripe_subscription_id" | "status" | "amount_paid" | "created_at_stripe">;
 export type StripeSubscriptionTrial = Pick<StripeSubscriptionRow, "stripe_subscription_id" | "stripe_customer_id" | "created_at_stripe" | "canceled_at" | "data">;
 
 /** Seeds for the in-memory twin: the key columns, anything else a test names (the rest default). */
@@ -163,6 +165,8 @@ export interface BillingRepository {
   stripeInvoicesByCustomers(filter?: StripeBillingFilter): Promise<Map<string, StripeInvoiceRow[]>>;
   /** The invoices whose (first line's) product is one of these, whoever the customer is, oldest first. Chunked and paged. */
   stripeInvoicesForProducts(productIds: string[]): Promise<StripeInvoiceRow[]>;
+  /** The invoices of some products without their raw record (status, amount paid, subscription), oldest first (then by id). Chunked and paged. */
+  stripeInvoiceOutcomesForProducts(productIds: string[]): Promise<StripeInvoiceOutcome[]>;
   /** Charges, oldest created first (then by id), narrowed by the filter. Pages past 1000 rows. */
   stripeCharges(filter?: StripeBillingFilter): Promise<StripeChargeRow[]>;
   /** Charges Kajabi made for these offers, whoever the Stripe customer is, oldest first. The offer id is in the charge's metadata as `kjb_offer_id` or, in Kajabi's newer shape, `platform_product_ID` (`src/lib/kajabi-charge-metadata.ts`). Chunked and paged. */
@@ -525,6 +529,20 @@ export class SupabaseBillingRepository implements BillingRepository {
   async stripeInvoicesForProducts(productIds: string[]) {
     const rows = await inChunks(productIds, (part) =>
       fetchAllRows<StripeInvoiceRow>((from, to) => this.invoices.select("*").in("stripe_product_id", part).order("created_at_stripe").order("stripe_invoice_id").range(from, to))
+    );
+    return byCreatedThenId(rows, (r) => r.stripe_invoice_id);
+  }
+
+  async stripeInvoiceOutcomesForProducts(productIds: string[]) {
+    const rows = await inChunks(productIds, (part) =>
+      fetchAllRows<StripeInvoiceOutcome>((from, to) =>
+        this.invoices
+          .select("stripe_invoice_id, stripe_subscription_id, status, amount_paid, created_at_stripe")
+          .in("stripe_product_id", part)
+          .order("created_at_stripe")
+          .order("stripe_invoice_id")
+          .range(from, to)
+      )
     );
     return byCreatedThenId(rows, (r) => r.stripe_invoice_id);
   }
@@ -1063,6 +1081,11 @@ export class InMemoryBillingRepository implements BillingRepository {
       this.invoiceRows().filter((r) => r.stripe_product_id !== null && wanted.has(r.stripe_product_id)),
       (r) => r.stripe_invoice_id
     );
+  }
+
+  async stripeInvoiceOutcomesForProducts(productIds: string[]) {
+    const invoices = await this.stripeInvoicesForProducts(productIds);
+    return invoices.map(({ stripe_invoice_id, stripe_subscription_id, status, amount_paid, created_at_stripe }) => ({ stripe_invoice_id, stripe_subscription_id, status, amount_paid, created_at_stripe }));
   }
 
   async stripeCharges(filter: StripeBillingFilter = {}) {
