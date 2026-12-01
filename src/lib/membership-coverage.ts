@@ -1,6 +1,6 @@
 /**
  * Membership that no Kajabi stint backs, from the two first-class sources that replaced the old status overrides
- * (`member_status_overrides`, kept only until its contract migration):
+ * (`member_status_overrides`, dropped in 20271206100000):
  *
  * - **Supported access** (`supported_access`, kind comped, gifted or scholarship): a membership period someone else paid
  *   for. The member is a member for every Eastern day of the period, both ends included.

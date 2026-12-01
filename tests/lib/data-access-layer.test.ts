@@ -173,9 +173,8 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   stripe_invoices: [],
   stripe_charges: [],
   subscription_history: [],
-  // Hiatus, status overrides, join-date corrections and the member-edited profile fields (MemberStatusRepository): every query is moved.
+  // Hiatus, join-date corrections and the member-edited profile fields (MemberStatusRepository): every query is moved.
   member_hiatus_history: [],
-  member_status_overrides: [],
   member_join_date_overrides: [],
   member_profile_overrides: [],
   // Members' bookshelves (BookRepository, src/lib/data/books.ts): every query is moved (src/lib/data/media.ts reads it for the library's usage list, inside src/lib/data/).
