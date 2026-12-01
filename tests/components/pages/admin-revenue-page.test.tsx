@@ -122,15 +122,12 @@ describe("Revenue & Churn page", () => {
     expect(screen.getByTestId("unexplained-pauses")).toHaveTextContent("The membership figures above leave out 1 paused membership ($47.00 a month listed) with no hiatus, program or comp recorded.");
     expect(within(screen.getByTestId("unexplained-pauses")).getByRole("link", { name: "See who in the billing reconciliation →" })).toHaveAttribute("href", "/admin/hygiene/reconciliation");
     expect(screen.queryByText(/Eve Example/)).not.toBeInTheDocument();
-    // A plan made in Stripe with no end and no Kajabi offer: how many are paid so far, no total.
+    // A plan made in Stripe with no end and no Kajabi offer: counted, but nothing known still to come. No plan or person is named here.
     const plans = within(screen.getByTestId("payment-plans"));
-    expect(within(plans.getByRole("rowheader", { name: "3 Month Payment Plan for Example Retreat" }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent)).toEqual([
-      "1",
-      "$105.00",
-      "0 so far",
-      "1/9/2025",
-      "Not set in Stripe or Kajabi",
-    ]);
+    expect(screen.getByTestId("payment-plans")).toHaveTextContent("1 payment plan running, $105.00 a month, with $0.00 still to come (not counting 1 plan with no known number of instalments).");
+    expect(within(plans.getByRole("rowheader", { name: "Not set in Stripe or Kajabi" }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent)).toEqual(["1", "$105.00", "—"]);
+    expect(plans.getByRole("link", { name: "See each plan →" })).toHaveAttribute("href", "/admin/hygiene/reconciliation/payment-plans");
+    expect(screen.queryByText(/3 Month Payment Plan for Example Retreat/)).not.toBeInTheDocument();
 
     const monthByMonth = within(screen.getByRole("region", { name: "Month by month" }));
     const april = monthByMonth.getByRole("rowheader", { name: "April 2026" }).closest("tr") as HTMLElement;
@@ -147,7 +144,7 @@ describe("Revenue & Churn page", () => {
     expect(screen.getByRole("link", { name: "Ada E." })).toHaveAttribute("href", `/admin/members/${ADA}`);
   });
 
-  it("shows gross and net churn in members and dollars, names nobody for a pause, and lists payment plans by plan with their expected end", async () => {
+  it("shows gross and net churn in members and dollars, names nobody for a pause, and sums payment plans by the month they end", async () => {
     const EVE = "mbr_AAAAAAAAAAA5";
     // Monthly membership charges on the 9th, each through an invoice of the subscription.
     const monthly = (subscription: string, customer: string, from: string, count: number) =>
@@ -204,7 +201,7 @@ describe("Revenue & Churn page", () => {
           sub("sub_dot", "cus_dot", { pause_collection: { behavior: "void" } }),
           sub("sub_eve", "cus_eve", { pause_collection: { behavior: "void" } }),
           sub("sub_plan", "cus_ada", { data: { ...item("prod_retreat", 10500), start_date: Date.parse("2026-03-10T15:00:00Z") / 1000, metadata: { kjb_offer_id: "off_plan" } } }),
-          // Cora bought the same retreat plan the same day: one row, two people.
+          // Cora bought the same retreat plan the same day: two plans, no names.
           sub("sub_plan_cora", "cus_cora", { data: { ...item("prod_retreat", 10500), start_date: Date.parse("2026-03-10T18:00:00Z") / 1000, metadata: { kjb_offer_id: "off_plan" } } }),
         ],
         stripeInvoices: billed.map((b) => b.invoice),
@@ -240,16 +237,12 @@ describe("Revenue & Churn page", () => {
     expect(screen.queryByText(/Eve Example/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Dot Example|Eve Example/ })).not.toBeInTheDocument();
 
-    // The retreat plan, held by two people: one row, $210 a month, two and none of four instalments paid, the last expected in June.
+    // The retreat plan, held by two people: $210 a month; two and none of four instalments paid, so six ($630) still to come, the last in June.
     const plans = within(screen.getByTestId("payment-plans"));
+    expect(screen.getByTestId("payment-plans")).toHaveTextContent("2 payment plans running, $210.00 a month, with $630.00 still to come.");
     expect(plans.getAllByRole("rowheader")).toHaveLength(1);
-    expect(within(plans.getByRole("rowheader", { name: "Example Retreat Payment Plan" }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent)).toEqual([
-      "2",
-      "$210.00 ($105.00 each)",
-      "0–2 of 4",
-      "3/10/2026",
-      "6/10/2026",
-    ]);
+    expect(within(plans.getByRole("rowheader", { name: "June 2026" }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent)).toEqual(["2", "$210.00", "$630.00"]);
+    expect(screen.queryByText(/Example Retreat Payment Plan/)).not.toBeInTheDocument();
   });
 
   it("shows net revenue retention, lifetime value and whether payments are all in Stripe, from what members paid", async () => {

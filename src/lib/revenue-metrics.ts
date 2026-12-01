@@ -331,78 +331,46 @@ export function runningPaymentPlans(input: {
   return plans.sort((a, b) => endOf(a) - endOf(b) || (a.subscriptionId < b.subscriptionId ? -1 : 1));
 }
 
-/** The running payment plans of one kind: the same plan, price, start month and expected end month, however many people hold it. */
-export interface PaymentPlanGroup {
-  key: string;
-  name: string | null;
-  /** The price a month of one plan. */
+/** What the running payment plans add up to, for an overview: no plan or person on its own. */
+export interface PaymentPlanSummary {
+  running: number;
+  /** What they bring in a month together. */
   monthlyCents: number;
-  /** How many people (Stripe customers) hold it, and how many plans (subscriptions) that is. */
-  people: number;
-  plans: number;
-  /** What all of them bring in a month. */
-  totalMonthlyCents: number;
-  /** The earliest start and latest expected end (ISO); `sameStartDay`/`sameEndDay` when every plan agrees on the day. */
-  startedAt: string | null;
-  sameStartDay: boolean;
-  endsAt: string | null;
-  sameEndDay: boolean;
-  /** The fewest and most instalments paid across the plans, and how many there are in all (null when unknown). */
-  paidMin: number;
-  paidMax: number;
-  instalments: number | null;
-  /** How many of the plans Stripe has past due. */
+  /** The instalments not paid yet on plans whose total is known, at each plan's price (past-due ones included). */
+  stillToComeCents: number;
+  /** Plans whose number of instalments is unknown: their remainder is not in `stillToComeCents`. */
+  unknownTotal: number;
+  /** Plans Stripe has past due. */
   pastDue: number;
+  /** By the Eastern month the plans are expected to end (`YYYY-MM`, null when unknown), soonest first, unknown last. */
+  byEndMonth: { month: string | null; plans: number; monthlyCents: number; stillToComeCents: number }[];
 }
 
-/**
- * Groups running payment plans that are the same plan bought around the same time: same name, price a month, number
- * of instalments, and start and expected end month (in `timeZone`). Plans are per subscription and show no person, so
- * two people on one plan would otherwise read as a duplicate row. Keeps the order of the input (by expected end).
- */
-export function groupPaymentPlans(plans: readonly PaymentPlan[], timeZone: string): PaymentPlanGroup[] {
-  const month = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit" });
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
-  const monthOf = (iso: string | null) => (iso ? month.format(new Date(iso)) : "");
-  const dayOf = (iso: string | null) => (iso ? day.format(new Date(iso)) : "");
-  const groups = new Map<string, { group: PaymentPlanGroup; customers: Set<string>; startDays: Set<string>; endDays: Set<string> }>();
+/** The running payment plans in total and by the month they are expected to end, in `timeZone`. */
+export function summarizePaymentPlans(plans: readonly PaymentPlan[], timeZone: string): PaymentPlanSummary {
+  const monthFormat = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit" });
+  const remainingOf = (p: PaymentPlan) => (p.instalments === null ? 0 : Math.max(0, p.instalments - p.paid) * p.monthlyCents);
+  const byMonth = new Map<string | null, PaymentPlanSummary["byEndMonth"][number]>();
   for (const p of plans) {
-    const key = [p.name ?? "", p.monthlyCents, p.instalments ?? "", monthOf(p.startedAt), monthOf(p.endsAt)].join("\u0000");
-    let entry = groups.get(key);
-    if (!entry) {
-      entry = {
-        group: { key, name: p.name, monthlyCents: p.monthlyCents, people: 0, plans: 0, totalMonthlyCents: 0, startedAt: p.startedAt, sameStartDay: true, endsAt: p.endsAt, sameEndDay: true, paidMin: p.paid, paidMax: p.paid, instalments: p.instalments, pastDue: 0 },
-        customers: new Set(),
-        startDays: new Set(),
-        endDays: new Set(),
-      };
-      groups.set(key, entry);
-    }
-    const { group } = entry;
-    entry.customers.add(p.customerId);
-    entry.startDays.add(dayOf(p.startedAt));
-    entry.endDays.add(dayOf(p.endsAt));
-    group.plans += 1;
-    group.people = entry.customers.size;
-    group.totalMonthlyCents += p.monthlyCents;
-    if (p.startedAt && (!group.startedAt || p.startedAt < group.startedAt)) group.startedAt = p.startedAt;
-    if (p.endsAt && (!group.endsAt || p.endsAt > group.endsAt)) group.endsAt = p.endsAt;
-    group.sameStartDay = entry.startDays.size === 1;
-    group.sameEndDay = entry.endDays.size === 1;
-    group.paidMin = Math.min(group.paidMin, p.paid);
-    group.paidMax = Math.max(group.paidMax, p.paid);
-    if (p.pastDue) group.pastDue += 1;
+    const month = p.endsAt ? monthFormat.format(new Date(p.endsAt)) : null;
+    const entry = byMonth.get(month) ?? { month, plans: 0, monthlyCents: 0, stillToComeCents: 0 };
+    entry.plans += 1;
+    entry.monthlyCents += p.monthlyCents;
+    entry.stillToComeCents += remainingOf(p);
+    byMonth.set(month, entry);
   }
-  return [...groups.values()].map((e) => e.group);
+  return {
+    running: plans.length,
+    monthlyCents: plans.reduce((sum, p) => sum + p.monthlyCents, 0),
+    stillToComeCents: plans.reduce((sum, p) => sum + remainingOf(p), 0),
+    unknownTotal: plans.filter((p) => p.instalments === null).length,
+    pastDue: plans.filter((p) => p.pastDue).length,
+    byEndMonth: [...byMonth.values()].sort((a, b) => (a.month === null ? 1 : b.month === null ? -1 : a.month.localeCompare(b.month))),
+  };
 }
 
-/**
- * The instalments paid, in plain words: "6 of 10", "5–6 of 10" when the plans of a group differ, "4 so far" when the
- * total is unknown, and "past due" (or "1 past due" in a group of several) when Stripe says an instalment is owed.
- */
-export function paidLabel(group: Pick<PaymentPlanGroup, "paidMin" | "paidMax" | "instalments" | "pastDue" | "plans">): string {
-  const paid = group.paidMin === group.paidMax ? String(group.paidMin) : `${group.paidMin}–${group.paidMax}`;
-  const base = group.instalments === null ? `${paid} so far` : `${paid} of ${group.instalments}`;
-  if (group.pastDue === 0) return base;
-  return `${base}, ${group.plans === 1 ? "past due" : `${group.pastDue} past due`}`;
+/** The instalments paid, in plain words: "6 of 10", "4 so far" when the total is unknown, and ", past due" when Stripe says one is owed. */
+export function paidLabel(plan: Pick<PaymentPlan, "paid" | "instalments" | "pastDue">): string {
+  const base = plan.instalments === null ? `${plan.paid} so far` : `${plan.paid} of ${plan.instalments}`;
+  return plan.pastDue ? `${base}, past due` : base;
 }

@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   computeRevenueNow,
-  groupPaymentPlans,
   instalmentsOf,
   instalmentsUntil,
   isCollectionPaused,
@@ -9,6 +8,7 @@ import {
   paidLabel,
   productIdsOf,
   runningPaymentPlans,
+  summarizePaymentPlans,
   toRevenueSubscription,
   type PaymentPlan,
   type RevenueSubscription,
@@ -265,7 +265,7 @@ describe("instalmentsUntil", () => {
   });
 });
 
-describe("groupPaymentPlans", () => {
+describe("summarizePaymentPlans", () => {
   const p = (id: string, extra: Partial<PaymentPlan> = {}): PaymentPlan => ({
     subscriptionId: id,
     customerId: `cus_${id}`,
@@ -280,50 +280,47 @@ describe("groupPaymentPlans", () => {
   });
   const TZ = "America/New_York";
 
-  it("makes two people on the same plan one row, with the total a month", () => {
-    const groups = groupPaymentPlans([p("a"), p("b", { startedAt: "2026-05-08T22:27:00Z", endsAt: "2027-02-08T22:27:00Z" }), p("c", { name: "Example Retreat Balance", monthlyCents: 10000, instalments: null, paid: 4 })], TZ);
-    expect(groups).toHaveLength(2);
-    expect(groups[0]).toMatchObject({ name: "Example Academy: Guided Path", people: 2, plans: 2, monthlyCents: 10500, totalMonthlyCents: 21000, startedAt: "2026-05-08T19:18:00Z", sameStartDay: true, endsAt: "2027-02-08T22:27:00Z", sameEndDay: true, paidMin: 6, paidMax: 6, instalments: 10, pastDue: 0 });
-    expect(groups[1]).toMatchObject({ name: "Example Retreat Balance", people: 1, totalMonthlyCents: 10000, instalments: null });
-  });
-
-  it("keeps apart plans that differ in price or start month, and spans the days and payments of one that started on different days", () => {
-    const groups = groupPaymentPlans(
+  it("adds up the plans, what is still to come, and groups them by the Eastern month they end", () => {
+    const summary = summarizePaymentPlans(
       [
-        p("a", { startedAt: "2026-05-02T15:00:00Z", endsAt: "2027-02-02T15:00:00Z", paid: 5, pastDue: true }),
-        p("b", { startedAt: "2026-05-20T15:00:00Z", endsAt: "2027-02-20T15:00:00Z" }),
-        p("c", { monthlyCents: 9900 }),
-        p("d", { startedAt: "2026-06-08T15:00:00Z", endsAt: "2027-03-08T15:00:00Z" }),
-        // One person holding two of the same plan: one person, two plans, both counted in the total.
-        p("e", { customerId: "cus_a", startedAt: "2026-05-03T15:00:00Z", endsAt: "2027-02-03T15:00:00Z" }),
+        p("a"),
+        // Two people on the same plan count as two plans: the summary names nobody.
+        p("b"),
+        p("c", { monthlyCents: 6700, paid: 5, instalments: 6, endsAt: "2026-11-18T12:00:00Z" }),
+        // Past due, nothing paid: all seven instalments are still to come.
+        p("d", { monthlyCents: 15400, paid: 0, instalments: 7, pastDue: true, endsAt: "2027-03-20T15:15:14Z" }),
+        // The total is unknown: counted as running, not in what is still to come.
+        p("e", { monthlyCents: 4000, paid: 3, instalments: null, endsAt: null }),
+        // Paid more than its total (a retried charge): nothing still to come, never negative.
+        p("f", { monthlyCents: 1000, paid: 4, instalments: 3, endsAt: "2027-02-01T03:00:00Z" }),
       ],
       TZ
     );
-    expect(groups.map((g) => [g.monthlyCents, g.people, g.plans, g.totalMonthlyCents])).toEqual([
-      [10500, 2, 3, 31500],
-      [9900, 1, 1, 9900],
-      [10500, 1, 1, 10500],
+    expect(summary).toMatchObject({ running: 6, monthlyCents: 10500 * 2 + 6700 + 15400 + 4000 + 1000, unknownTotal: 1, pastDue: 1 });
+    expect(summary.stillToComeCents).toBe(4 * 10500 * 2 + 6700 + 7 * 15400);
+    expect(summary.byEndMonth).toEqual([
+      { month: "2026-11", plans: 1, monthlyCents: 6700, stillToComeCents: 6700 },
+      // 03:00 UTC on February 1 is still January 31 in Eastern time.
+      { month: "2027-01", plans: 1, monthlyCents: 1000, stillToComeCents: 0 },
+      { month: "2027-02", plans: 2, monthlyCents: 21000, stillToComeCents: 84000 },
+      { month: "2027-03", plans: 1, monthlyCents: 15400, stillToComeCents: 107800 },
+      { month: null, plans: 1, monthlyCents: 4000, stillToComeCents: 0 },
     ]);
-    expect(groups[0]).toMatchObject({ startedAt: "2026-05-02T15:00:00Z", sameStartDay: false, endsAt: "2027-02-20T15:00:00Z", sameEndDay: false, paidMin: 5, paidMax: 6, pastDue: 1 });
   });
 
-  it("groups by the Eastern month: a plan started late on April 30 Eastern is April's, not May's", () => {
-    const groups = groupPaymentPlans([p("a", { startedAt: "2026-05-01T03:30:00Z", endsAt: null, instalments: null }), p("b", { startedAt: "2026-05-01T04:30:00Z", endsAt: null, instalments: null })], TZ);
-    expect(groups).toHaveLength(2);
-    expect(groupPaymentPlans([], TZ)).toEqual([]);
+  it("is all zeros with no plans", () => {
+    expect(summarizePaymentPlans([], TZ)).toEqual({ running: 0, monthlyCents: 0, stillToComeCents: 0, unknownTotal: 0, pastDue: 0, byEndMonth: [] });
   });
 });
 
 describe("paidLabel", () => {
-  const g = { paidMin: 6, paidMax: 6, instalments: 10 as number | null, pastDue: 0, plans: 1 };
   it("says how many of how many, or how many so far when the total is unknown", () => {
-    expect(paidLabel(g)).toBe("6 of 10");
-    expect(paidLabel({ ...g, paidMin: 4, paidMax: 4, instalments: null })).toBe("4 so far");
-    expect(paidLabel({ ...g, paidMin: 0, paidMax: 0, instalments: null })).toBe("0 so far");
-    expect(paidLabel({ ...g, paidMin: 5, plans: 2 })).toBe("5–6 of 10");
+    expect(paidLabel({ paid: 6, instalments: 10, pastDue: false })).toBe("6 of 10");
+    expect(paidLabel({ paid: 4, instalments: null, pastDue: false })).toBe("4 so far");
+    expect(paidLabel({ paid: 0, instalments: null, pastDue: false })).toBe("0 so far");
   });
-  it("says when Stripe has a plan past due", () => {
-    expect(paidLabel({ ...g, paidMin: 0, paidMax: 0, instalments: 7, pastDue: 1 })).toBe("0 of 7, past due");
-    expect(paidLabel({ ...g, paidMin: 5, plans: 2, pastDue: 1 })).toBe("5–6 of 10, 1 past due");
+  it("says when Stripe has the plan past due", () => {
+    expect(paidLabel({ paid: 0, instalments: 7, pastDue: true })).toBe("0 of 7, past due");
+    expect(paidLabel({ paid: 2, instalments: null, pastDue: true })).toBe("2 so far, past due");
   });
 });

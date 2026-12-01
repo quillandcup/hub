@@ -3,9 +3,11 @@ import Link from "next/link";
 import { Tabs, type TabPanel } from "@/components/Tabs";
 import { loadAcknowledgements } from "@/lib/billing-acknowledgements-loader";
 import { loadBillingOverview } from "@/lib/billing-reconciliation-loader";
+import { loadPaymentPlanRows } from "@/lib/revenue-metrics-loader";
 import { getServiceRepos } from "@/lib/data/server";
 import { can, type Actor } from "@/lib/permissions";
 import BillingOverview from "./BillingOverview";
+import PaymentPlansTable from "./PaymentPlansTable";
 import ReconciliationClient from "./ReconciliationClient";
 import {
   RECONCILIATION_BASE_PATH,
@@ -77,15 +79,17 @@ function SubscriptionsPanel() {
 }
 
 /**
- * The Reconciliation page (src/lib/tab-routes.ts): Billing at the base path, Subscriptions at /subscriptions. Shared by
- * both routes, which have already run requirePermission for their own tab and pass the viewer it returned. Only the
+ * The Reconciliation page (src/lib/tab-routes.ts): Billing at the base path, Payment plans at /payment-plans,
+ * Subscriptions at /subscriptions. Shared by the routes, which have already run requirePermission for their own tab and pass the viewer it returned. Only the
  * tabs the viewer holds the permission for are offered (the route's own always is); with one, there is no tab strip.
- * Both panels are rendered, since a tab click switches on the client without a server round trip.
+ * Every visible panel is rendered, since a tab click switches on the client without a server round trip.
  */
 export default async function ReconciliationPage({ tab, viewer, billing = {} }: { tab: ReconciliationTab; viewer: Actor; billing?: BillingParams }) {
   const visible = RECONCILIATION_TABS.filter((id) => id === tab || can(viewer, RECONCILIATION_TAB_PERMISSIONS[id]));
   const content: Record<ReconciliationTab, ReactNode> = {
     billing: visible.includes("billing") ? <BillingPanel>{await loadBillingTab(viewer, billing)}</BillingPanel> : null,
+    // Payment data is service role only, read after the route's permission check (the tab is offered only with it).
+    "payment-plans": visible.includes("payment-plans") ? <PaymentPlansTable plans={await loadPaymentPlanRows(getServiceRepos())} /> : null,
     subscriptions: <SubscriptionsPanel />,
   };
   const tabs: TabPanel<ReconciliationTab>[] = visible.map((id) => ({

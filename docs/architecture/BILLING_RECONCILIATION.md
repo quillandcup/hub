@@ -1,6 +1,6 @@
 # Billing reconciliation
 
-> **Status:** living. **Last reviewed:** 2026-11-30. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-01. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Staff need to see where what Stripe billed disagrees with what the Hub expects, so they can fix Stripe or the Hub. The unit is **one member's purchase**: a schedule of the days a payment is expected, lined up against the Stripe transactions, with a status per day. It never changes Stripe; what staff know that the Hub does not is recorded as supported access when someone else paid (see "Supported access") or as an acknowledgement (see "Acknowledging a row").
 
@@ -12,7 +12,7 @@ Staff need to see where what Stripe billed disagrees with what the Hub expects, 
 | The loader: reads inputs through the repositories (`loadMemberSchedules` for one member, `loadBillingOverview` for everyone) | `src/lib/billing-reconciliation-loader.ts` |
 | One member's view: a "Flat list" / "Group by product" switch on the Transactions tab (permission `member.transactions_tab`; the choice is remembered in the browser); grouped is the Billing schedule | `src/components/BillingSchedule.tsx`, `src/app/(admin)/admin/members/[id]/` |
 | Who paid when the member did not (`supported_access`): the "Supported access" section of the member's Transactions tab (permissions `members.supported_access.read` and `.write`), and "Cover with supported access…" or "Record as comped or gifted…" on rows that need a look | `src/lib/supported-access.ts`, `src/components/SupportedAccessPanel.tsx`, `src/components/SupportedAccessForm.tsx`, `src/app/(admin)/admin/members/[id]/supported-access-actions.ts` |
-| The overview, the Billing tab of the Reconciliation page (`/admin/hygiene/reconciliation`; the Subscriptions tab beside it is the Kajabi/Stripe access check): one table row per schedule row that needs a look (see "The overview page"); permission `billing.reconciliation.read`, admin only; marking rows is `billing.reconciliation.acknowledge` | `src/app/(admin)/admin/hygiene/reconciliation/`, `src/lib/billing-issues.ts`, `src/lib/billing-issue-totals.ts` (the open-issue figure the data health card shows) |
+| The overview, the Billing tab of the Reconciliation page (`/admin/hygiene/reconciliation`; beside it, the Payment plans tab lists each running retreat, course and program payment plan with its member and how far it is paid, flagging one with no payment since it started (`docs/architecture/REVENUE_INSIGHT.md`, "Payment plans"), and the Subscriptions tab is the Kajabi/Stripe access check): one table row per schedule row that needs a look (see "The overview page"); permission `billing.reconciliation.read`, admin only; marking rows is `billing.reconciliation.acknowledge` | `src/app/(admin)/admin/hygiene/reconciliation/`, `src/lib/billing-issues.ts`, `src/lib/billing-issue-totals.ts` (the open-issue figure the data health card shows) |
 
 Payment data is service role only (Bronze), so both entry points check the permission first and read through `getServiceRepos()`.
 

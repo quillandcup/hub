@@ -7,7 +7,7 @@ import { formatDateInZone } from "@/lib/formatters";
 import { formatCents } from "@/lib/member-transactions";
 import { GAP_GRACE_DAYS, type MovementMonth, type TrailingChurn } from "@/lib/membership-movement";
 import type { DollarChurn, DollarMovement, MemberChurn, MemberChurnMonth } from "@/lib/recurring-revenue";
-import { paidLabel, type PaymentPlanGroup, type RevenueNow } from "@/lib/revenue-metrics";
+import type { PaymentPlanSummary, RevenueNow } from "@/lib/revenue-metrics";
 import { loadRevenueInsight } from "@/lib/revenue-metrics-loader";
 import type { PaymentCoverage, RevenueRetention } from "@/lib/revenue-retention";
 
@@ -24,9 +24,6 @@ const percent = (rate: number | null) => (rate === null ? "—" : `${(rate * 100
 /** "November 2026" for `2026-11`. */
 const monthLabel = (month: string) =>
   new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-15T12:00:00Z`));
-
-/** "May 2026" for an instant, in Eastern time. */
-const monthOfInstant = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: ORG_TIMEZONE }).format(new Date(iso));
 
 /** "May 1, 2025" for `2025-05`. */
 const firstOf = (month: string) =>
@@ -87,7 +84,7 @@ export default async function RevenuePage() {
             {`Stripe counts every active subscription as recurring revenue, so its figure also includes the paused memberships (${money(now.hiatusMrrCents + now.programPausedMrrCents + now.coveredPausedMrrCents + now.unexplainedPausedMrrCents)}: on hiatus, covered by a program, or comped), which are not charged, and the retreat, course and program payment plans (${money(now.paymentPlanMrrCents)}), which end on their own.`}
           </p>
           <UnexplainedPauses now={now} />
-          <PaymentPlans plans={paymentPlans} />
+          <PaymentPlans summary={paymentPlans} />
         </section>
 
         <ChurnSection memberChurn={memberChurn} dollarChurn={dollarChurn} trailing={trailing} />
@@ -312,37 +309,42 @@ function UnexplainedPauses({ now }: { now: RevenueNow }) {
   );
 }
 
-/** The running payment plans with their expected end, one row per plan however many people hold it. */
-function PaymentPlans({ plans }: { plans: PaymentPlanGroup[] }) {
-  if (plans.length === 0) return null;
-  const day = (iso: string | null, same: boolean, none: string) => (!iso ? none : same ? formatDateInZone(iso, ORG_TIMEZONE) : monthOfInstant(iso));
+/** The running payment plans in total and by the month they end; each plan, with whose it is, is on the billing reconciliation's Payment plans tab. */
+function PaymentPlans({ summary }: { summary: PaymentPlanSummary }) {
+  if (summary.running === 0) return null;
+  const unknown = summary.unknownTotal > 0 ? ` (not counting ${plural(summary.unknownTotal, "plan")} with no known number of instalments)` : "";
+  const pastDue = summary.pastDue > 0 ? ` ${plural(summary.pastDue, "plan is", "plans are")} past due.` : "";
   return (
-    <div className="overflow-x-auto" data-testid="payment-plans">
-      <table className="w-full text-sm">
-        <caption className="text-left text-sm font-medium text-slate-700 dark:text-slate-300 pb-2">Payment plans running (not counted as recurring revenue)</caption>
-        <thead className="bg-slate-50 dark:bg-slate-800/50 text-left text-xs text-slate-500 dark:text-slate-400">
-          <tr>
-            <th scope="col" className="px-4 py-2 font-medium">Plan</th>
-            <th scope="col" className="px-4 py-2 font-medium text-right">People</th>
-            <th scope="col" className="px-4 py-2 font-medium text-right">A month</th>
-            <th scope="col" className="px-4 py-2 font-medium text-right">Instalments paid</th>
-            <th scope="col" className="px-4 py-2 font-medium text-right">Started</th>
-            <th scope="col" className="px-4 py-2 font-medium text-right">Expected to end</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
-          {plans.map((p) => (
-            <tr key={p.key}>
-              <th scope="row" className="px-4 py-2 text-left font-medium text-slate-700 dark:text-slate-200">{p.name ?? "A plan with no product name"}</th>
-              <td className="px-4 py-2 text-right">{p.people}</td>
-              <td className="px-4 py-2 text-right">{p.plans === 1 ? money(p.monthlyCents) : `${money(p.totalMonthlyCents)} (${money(p.monthlyCents)} each)`}</td>
-              <td className="px-4 py-2 text-right">{paidLabel(p)}</td>
-              <td className="px-4 py-2 text-right">{day(p.startedAt, p.sameStartDay, "—")}</td>
-              <td className="px-4 py-2 text-right">{day(p.endsAt, p.sameEndDay, "Not set in Stripe or Kajabi")}</td>
+    <div className="space-y-2" data-testid="payment-plans">
+      <p className="text-sm text-slate-700 dark:text-slate-300">
+        {`${plural(summary.running, "payment plan")} running, ${money(summary.monthlyCents)} a month, with ${money(summary.stillToComeCents)} still to come${unknown}.${pastDue} `}
+        <Link href="/admin/hygiene/reconciliation/payment-plans" className="underline text-plum-600 hover:text-plum-700 dark:text-plum-400">
+          See each plan →
+        </Link>
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <caption className="text-left text-sm font-medium text-slate-700 dark:text-slate-300 pb-2">When the payment plan money stops (not counted as recurring revenue)</caption>
+          <thead className="bg-slate-50 dark:bg-slate-800/50 text-left text-xs text-slate-500 dark:text-slate-400">
+            <tr>
+              <th scope="col" className="px-4 py-2 font-medium">Last instalment</th>
+              <th scope="col" className="px-4 py-2 font-medium text-right">Plans</th>
+              <th scope="col" className="px-4 py-2 font-medium text-right">A month</th>
+              <th scope="col" className="px-4 py-2 font-medium text-right">Still to come</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+            {summary.byEndMonth.map((m) => (
+              <tr key={m.month ?? "unknown"}>
+                <th scope="row" className="px-4 py-2 text-left font-medium text-slate-700 dark:text-slate-200">{m.month ? monthLabel(m.month) : "Not set in Stripe or Kajabi"}</th>
+                <td className="px-4 py-2 text-right">{m.plans}</td>
+                <td className="px-4 py-2 text-right">{money(m.monthlyCents)}</td>
+                <td className="px-4 py-2 text-right">{m.month ? money(m.stillToComeCents) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
