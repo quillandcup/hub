@@ -135,20 +135,20 @@ export default function EventDetailsCard({
 
   return (
     <section className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4">
         <h2 className="text-lg font-semibold">Details</h2>
         {!editing && (
-          <div className="flex gap-4">
-            <Link href={`/admin/prickles/${prickleId}`} className="text-plum-600 dark:text-plum-400 hover:underline text-sm">
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link href={`/admin/prickles/${prickleId}`} className="text-plum-600 dark:text-plum-400 hover:underline text-sm whitespace-nowrap">
               View prickle
             </Link>
-            <button type="button" disabled={removing} onClick={onToggleRemoved} className="text-plum-600 dark:text-plum-400 hover:underline text-sm disabled:opacity-50">
+            <button type="button" disabled={removing} onClick={onToggleRemoved} className="text-plum-600 dark:text-plum-400 hover:underline text-sm whitespace-nowrap disabled:opacity-50">
               {event.deleted_at ? "Add back to Events" : "Remove from Events"}
             </button>
             <button
               type="button"
               onClick={() => setForm({ ...event, starts_at: when.startDate, ends_at: when.endDate, start_clock: when.startClock, end_clock: when.endClock })}
-              className="text-plum-600 dark:text-plum-400 hover:underline text-sm"
+              className="text-plum-600 dark:text-plum-400 hover:underline text-sm whitespace-nowrap"
             >
               Edit
             </button>
