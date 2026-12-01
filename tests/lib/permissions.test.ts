@@ -86,6 +86,8 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "analytics.engagement.read": ["community_manager"],
   "analytics.resubscriptions.read": ["community_manager"],
   "analytics.prickles.read": [],
+  // Revenue is as sensitive as the billing reconciliation (payment data, names who left): the admin and the assistant only.
+  "analytics.revenue.read": [],
   "analytics.cohorts.read": ["conversion_specialist"],
   "data.export": [],
   "data.pipeline.run": [],
@@ -253,7 +255,7 @@ describe("the conversion specialist", () => {
     for (const path of ["/admin", "/admin/pages", "/admin/pages/new", "/admin/pages/some-page", "/admin/pages/some-page/preview", "/admin/pages/design", "/admin/pages/templates", "/admin/outreach", "/admin/outreach/prospects"]) {
       expect(mayOpenAdminPath("conversion_specialist", path), path).toBe(true);
     }
-    for (const path of ["/admin/members", "/admin/members/mbr_x", "/admin/members/network", "/admin/changelog", "/admin/changelog/some-entry", "/admin/users", "/admin/stats", "/admin/care", "/admin/activity", "/admin/data/import", "/admin/insights/resubscriptions", "/admin/media", "/admin/new-unlisted-page"]) {
+    for (const path of ["/admin/members", "/admin/members/mbr_x", "/admin/members/network", "/admin/changelog", "/admin/changelog/some-entry", "/admin/users", "/admin/stats", "/admin/care", "/admin/activity", "/admin/data/import", "/admin/insights/resubscriptions", "/admin/insights/revenue", "/admin/media", "/admin/new-unlisted-page"]) {
       expect(mayOpenAdminPath("conversion_specialist", path), path).toBe(false);
     }
   });
@@ -354,6 +356,7 @@ describe("which admin page needs which permission", () => {
       "/admin/activity",
       "/admin/analytics",
       "/admin/insights/prickles",
+      "/admin/insights/revenue",
       "/admin/members/network",
       "/admin/members/network/anything",
       "/admin/members/mbr_AAAAAAAAAAA1/account",

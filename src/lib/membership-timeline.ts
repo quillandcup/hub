@@ -101,11 +101,17 @@ function sameTags(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((t, i) => t === b[i]);
 }
 
+/**
+ * `dayStart` turns a DATE column (a hiatus, a cohort, an override) into the instant its day begins. The default is
+ * midnight in the host's zone, which is what the member page renders; a caller that counts by Eastern day (the
+ * Revenue & Churn page) passes Eastern midnight so the result doesn't depend on the server's zone.
+ */
 export function buildMembershipTimeline(
   membershipHistory: MembershipStintInput[],
   hiatusHistory: HiatusInput[],
   programOverrides: ProgramEnrollmentInput[] = [],
-  statusOverrides: StatusOverrideInput[] = []
+  statusOverrides: StatusOverrideInput[] = [],
+  { dayStart = parseDateOnly }: { dayStart?: (dateOnly: string) => Date } = {}
 ): TimelineSegment[] {
   const coverages: Coverage[] = [];
 
@@ -120,8 +126,8 @@ export function buildMembershipTimeline(
 
   for (const h of hiatusHistory) {
     coverages.push({
-      start: parseDateOnly(h.start_date).getTime(),
-      end: h.end_date ? parseDateOnly(h.end_date).getTime() : null,
+      start: dayStart(h.start_date).getTime(),
+      end: h.end_date ? dayStart(h.end_date).getTime() : null,
       kind: "hiatus",
       label: h.reason ?? "",
       hiatusId: h.id,
@@ -132,8 +138,8 @@ export function buildMembershipTimeline(
 
   for (const p of programOverrides) {
     coverages.push({
-      start: parseDateOnly(p.starts_at).getTime(),
-      end: p.expires_at ? parseDateOnly(p.expires_at).getTime() : null,
+      start: dayStart(p.starts_at).getTime(),
+      end: p.expires_at ? dayStart(p.expires_at).getTime() : null,
       kind: "program",
       label: p.reason ?? "Program",
     });
@@ -141,8 +147,8 @@ export function buildMembershipTimeline(
 
   for (const s of statusOverrides) {
     coverages.push({
-      start: parseDateOnly(s.starts_at).getTime(),
-      end: s.expires_at ? parseDateOnly(s.expires_at).getTime() : null,
+      start: dayStart(s.starts_at).getTime(),
+      end: s.expires_at ? dayStart(s.expires_at).getTime() : null,
       kind: ACTIVE_OVERRIDE_TYPES.has(s.override_type) ? "activeOverride" : "annotation",
       label: OVERRIDE_TYPE_LABEL[s.override_type] ?? s.override_type,
     });

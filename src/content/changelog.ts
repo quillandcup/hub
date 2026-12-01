@@ -62,6 +62,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "revenue-and-churn",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "new",
+    title: "Revenue & Churn: membership numbers you can trust",
+    summary: "A new Revenue & Churn page shows who is really paying for the membership and what it brings in, and how many members joined, left and came back each month, without counting a hiatus or a move into The Ready Writer as leaving.",
+    body: [
+      "Stripe's own figures count paused memberships as if they were paying, and retreat and course payment plans as membership, so they look higher than what comes in. The new page, under Analytics, counts them apart.",
+      "- **Now.** Who pays for the membership and what that brings in a month; memberships paused for a hiatus and those paused because a program such as The Ready Writer includes the membership; payment plans running; and Stripe's figure beside them, with a sentence on why it differs. A paused membership with neither a hiatus nor a program recorded is flagged as worth a look.",
+      "- **Each month.** For the last twelve months and this one, from each member's membership timeline: active and on hiatus on the 1st, who joined, left and came back, and who went on or came back from a hiatus.",
+      "- **Churn over the last year.** Members who left over the last twelve months against the average number active, with the counts next to it, so one or two departures don't look like a crisis.",
+      "- **What isn't leaving.** A hiatus, moving into a program that includes the membership and back, a retreat payment plan ending, or a break of under two weeks.",
+      "- **Who left and came back.** Open a month to see them, linked to their page.",
+      "Money figures are Stripe subscription prices before fees and expenses, not profit and loss. Admins only.",
+    ].join("\n\n"),
+  },
+  {
     slug: "billing-reconciliation-event-stripe-products",
     date: "2026-11-30",
     audience: "staff",

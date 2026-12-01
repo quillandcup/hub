@@ -88,6 +88,7 @@ export const PERMISSIONS = {
   "analytics.engagement.read": "Slack Engagement",
   "analytics.resubscriptions.read": "Resubscriptions (names members)",
   "analytics.prickles.read": "Prickle Insights",
+  "analytics.revenue.read": "Revenue & Churn: paying members, membership revenue per month and who left (names members, shows payment data)",
   "analytics.cohorts.read": "Conversion and retention cohorts in aggregate or de-identified form (no surface yet; reserved)",
 
   // Data and system
