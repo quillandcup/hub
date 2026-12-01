@@ -1,4 +1,6 @@
+import { ORG_TIMEZONE } from "@/lib/config";
 import { resolveMatchDate } from "@/lib/kajabi-cohort-matching";
+import { zonedTimeToUtc } from "@/lib/prickle-schedules";
 
 /**
  * Who can open which course (docs/product/COURSES.md, `course_access`). Pure.
@@ -12,10 +14,11 @@ import { resolveMatchDate } from "@/lib/kajabi-cohort-matching";
  * so buying again after access ended gives access again.
  *
  * A holder gets access only when the member has no active purchase of the course (the purchase
- * already says when their access runs). Kajabi does not say when an offer was granted, so a
- * holder's start is the day the Hub first saw them holding it, or the course's launch if later;
- * on a lifetime course it does not matter, on a timed one it is the best the data allows
- * (docs/product/COURSES.md, "Access", and docs/TODO.md, "Real grant dates for held offers").
+ * already says when their access runs). Kajabi's API does not say when an offer was granted, so a
+ * holder's start is the day it was granted when the capture has read it from Kajabi's admin
+ * (`granted_on`, the start of that day in the org's timezone), else the day the Hub first saw them
+ * holding it; never earlier than the course's launch. On a lifetime course it does not matter
+ * (docs/product/COURSES.md, "Access from held offers").
  */
 
 export interface AccessRow {
@@ -40,6 +43,8 @@ export interface HolderIn {
   member_id: string;
   /** When the Hub first saw this holder. */
   first_seen_at: string;
+  /** The day the offer was granted (a calendar date, `YYYY-MM-DD`), when captured from Kajabi's admin; wins over `first_seen_at`. */
+  granted_on?: string | null;
 }
 
 export interface GrantIn {
@@ -142,7 +147,7 @@ export function computeCourseAccess(input: CourseAccessInput): AccessRow[] {
   for (const course of input.courses) {
     for (const h of input.holders ?? []) {
       if (!course.offerIds.has(h.kajabi_offer_id) || purchased.has(`${h.member_id}|${course.id}`)) continue;
-      const seen = new Date(h.first_seen_at);
+      const seen = h.granted_on ? zonedTimeToUtc(h.granted_on, "00:00", ORG_TIMEZONE) : new Date(h.first_seen_at);
       const launch = course.launchAt ? new Date(course.launchAt) : null;
       const start = (launch && launch.getTime() > seen.getTime() ? launch : seen).toISOString();
       consider({

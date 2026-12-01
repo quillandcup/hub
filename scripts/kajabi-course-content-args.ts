@@ -18,6 +18,10 @@ export interface ContentArgs {
   comments: boolean;
   /** Responses mode: capture every member's past submission of the course's quizzes (and their uploaded files) into Bronze instead of lesson content. */
   responses: boolean;
+  /** Grant-dates mode: read the real day each grant-only holder of the course was given the offer from their Kajabi contact page, and send it to the Hub. */
+  grantDates: boolean;
+  /** With --grant-dates: also do a lifetime course (by default only timed courses, where the start date matters). */
+  all: boolean;
   /** Also look for the course's hero banner on its admin product page. Off by default: it isn't there (docs/TODO.md, "Course Hero Image"). */
   hero: boolean;
   concurrency: number;
@@ -37,6 +41,8 @@ export const CONTENT_USAGE = [
   "  --progress      with --course: capture every student's per-lesson progress (roster and one report per student) into Bronze instead of lesson content",
   "  --comments      with --course: capture every lesson's comments and replies (read from its member page, pressing Show More) into Bronze instead of lesson content",
   "  --responses     with --course: capture every past quiz submission (the Results tab and each submission's answers, files copied into storage) into Bronze instead of lesson content",
+  "  --grant-dates   with --course: for the holders who were granted the offer (no purchase), read the day it was granted from their Kajabi contact page (Products tab) and send it to the Hub; a timed course only unless --all",
+  "  --all           with --grant-dates: also a lifetime course (whose start date does not change anything)",
   "  --skip-drafts   leave draft lessons out (they are captured by default; staff preview them)",
   "  --hero          also look for the course's hero banner (experimental; the admin product page doesn't carry it)",
   "  --probe         instead of capturing, open this Kajabi admin page and print the paths and field names of the JSON it loads while you click around (no values; --seconds sets how long, default 90)",
@@ -47,7 +53,7 @@ export const CONTENT_USAGE = [
 
 const VALUE_FLAGS = ["course", "lesson", "env", "concurrency", "profile", "probe", "seconds"] as const;
 // include-drafts is the old opt-in, now the default; still accepted so existing commands keep working.
-const BOOLEAN_FLAGS = ["apply", "skip-drafts", "include-drafts", "headless", "hero", "progress", "comments", "responses"] as const;
+const BOOLEAN_FLAGS = ["apply", "skip-drafts", "include-drafts", "headless", "hero", "progress", "comments", "responses", "grant-dates", "all"] as const;
 
 export function parseContentArgs(argv: readonly string[]): ParsedContentArgs {
   const values: Partial<Record<(typeof VALUE_FLAGS)[number], string>> = {};
@@ -94,6 +100,16 @@ export function parseContentArgs(argv: readonly string[]): ParsedContentArgs {
       return { ok: false, error: "--responses captures quiz responses only; --hero and the draft options are for lesson content" };
     }
   }
+  if (flags.has("all") && !flags.has("grant-dates")) return { ok: false, error: "--all is for --grant-dates" };
+  if (flags.has("grant-dates")) {
+    if (!values.course) return { ok: false, error: "--grant-dates needs --course <kajabi-course-id>" };
+    if (flags.has("progress") || flags.has("comments") || flags.has("responses")) {
+      return { ok: false, error: "Give one of --progress, --comments, --responses or --grant-dates, not several" };
+    }
+    if (flags.has("hero") || flags.has("skip-drafts") || flags.has("include-drafts")) {
+      return { ok: false, error: "--grant-dates reads grant dates only; --hero and the draft options are for lesson content" };
+    }
+  }
   if (values.probe && (values.course || values.lesson)) return { ok: false, error: "--probe takes a page, not --course or --lesson" };
   if (!values.probe && !values.course && !values.lesson) return { ok: false, error: "Give --course, --lesson or --probe" };
   if (values.seconds !== undefined && !values.probe) return { ok: false, error: "--seconds is for --probe" };
@@ -130,6 +146,8 @@ export function parseContentArgs(argv: readonly string[]): ParsedContentArgs {
     progress: flags.has("progress"),
     comments: flags.has("comments"),
     responses: flags.has("responses"),
+    grantDates: flags.has("grant-dates"),
+    all: flags.has("all"),
     hero: flags.has("hero"),
     concurrency,
     headless: flags.has("headless"),

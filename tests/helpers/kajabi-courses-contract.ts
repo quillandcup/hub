@@ -395,6 +395,36 @@ export function defineKajabiCoursesContract(name: string, setup: () => KajabiCou
       expect(instant(back.fetched_at)).toBe(T2);
     });
 
+    it("sets the real grant day of live holders only, and keeps it through a restore", async () => {
+      const repo = ctx.repo();
+      const offer = ctx.unique("offer");
+      const other = ctx.unique("offer");
+      const [a, b, c] = [ctx.unique("contact-a"), ctx.unique("contact-b"), ctx.unique("contact-c")];
+      await repo.upsertOfferHolders([a, b, c].map((contact) => ({ offer_kajabi_id: offer, contact_kajabi_id: contact, fetched_at: T1, first_seen_at: T1 })));
+      await repo.upsertOfferHolders([{ offer_kajabi_id: other, contact_kajabi_id: a, fetched_at: T1, first_seen_at: T1 }]);
+      await repo.softDeleteOfferHolders(offer, [c], T2);
+
+      await repo.setOfferHolderGrantedOn([
+        { offer_kajabi_id: offer, contact_kajabi_id: a, granted_on: "2026-10-31" },
+        { offer_kajabi_id: offer, contact_kajabi_id: b, granted_on: "2026-10-31" },
+        { offer_kajabi_id: offer, contact_kajabi_id: c, granted_on: "2026-10-31" }, // revoked: left alone
+      ]);
+      const day = async (o: string, contact: string) => (await repo.offerHolders([o])).find((h) => h.contact_kajabi_id === contact)!.granted_on;
+      expect(await day(offer, a)).toBe("2026-10-31");
+      expect(await day(offer, b)).toBe("2026-10-31");
+      expect(await day(offer, c)).toBeNull();
+      expect(await day(other, a)).toBeNull();
+
+      await repo.setOfferHolderGrantedOn([{ offer_kajabi_id: offer, contact_kajabi_id: b, granted_on: "2026-11-02" }]);
+      expect(await day(offer, b)).toBe("2026-11-02");
+
+      // the sync's own writes (a restore, a refetch) do not carry the day, so they keep it
+      await repo.softDeleteOfferHolders(offer, [a], T2);
+      await repo.upsertOfferHolders([{ offer_kajabi_id: offer, contact_kajabi_id: a, fetched_at: T2, deleted_at: null }]);
+      expect(await day(offer, a)).toBe("2026-10-31");
+      await repo.setOfferHolderGrantedOn([]);
+    });
+
     it("reads every holder of an offer past 1,000, and writes the same holder twice as one row", async () => {
       const repo = ctx.repo();
       const offer = ctx.unique("big");

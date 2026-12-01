@@ -1,6 +1,6 @@
 # Kajabi API integration
 
-> **Status:** living. **Last reviewed:** 2026-11-30. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-01. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 How the Hub reads from and writes to Kajabi through its API, and how access is set up. The Kajabi API is the only source of Kajabi data for the Hub's regular sync. Members, purchases, offers and course structure are read from it. Two CSV uploads still exist for other purposes; see "CSV uploads" below.
 
@@ -26,7 +26,7 @@ There is one Kajabi account, so the values live in `.env.shared` and go to Verce
 
 - **Nightly.** The Vercel cron in `vercel.json` calls `/api/reconcile/members` at 3:00 AM UTC; it runs the same sync as below and pings its Checkly heartbeat when it succeeds (`src/lib/cron-heartbeats.ts`). `src/app/api/reconcile/README.md` describes the reconcile jobs together.
 - **By hand.** An admin runs the Kajabi API import from `/admin/data/import` (`KajabiApiImportForm`, `POST /api/import/kajabi`, admin only). The route (`maxDuration` 300) fetches the four resources in parallel, writes Bronze, triggers member processing, and then syncs the courses: course structure, then who holds each course offer in Kajabi (one `GET /v1/contacts?filter[has_offer_id]=` per live course offer, about 20 requests, after the contacts are fresh because holders are matched by the contact's email), then the access of the published courses. A courses problem, including a failed holders fetch (`offerHoldersError`), is reported in the `courses` part of the result but never fails the member sync, and a failed fetch removes no access. The nightly job runs this same route inside its own 300 second budget, so the extra requests (about a minute at worst, with a time budget that skips the rest to the next night) are covered, and its Checkly heartbeat still pings only when the whole sync succeeds.
-- **Offer holders alone.** `POST /api/import/kajabi-offer-holders` with `{ "dryRun": true }` (the default) returns counts only and stores nothing; `{ "dryRun": false }` stores (`docs/product/COURSES.md`, "Access from held offers"). Use the dry run before the first real run.
+- **Offer holders alone.** `POST /api/import/kajabi-offer-holders` with `{ "dryRun": true }` (the default) returns counts only and stores nothing; `{ "dryRun": false }` stores (`docs/product/COURSES.md`, "Access from held offers"). Use the dry run before the first real run. Kajabi does not return when an offer was granted, so a holder with no purchase starts from the day the Hub first saw them until the grant day is captured from Kajabi's admin (`npm run courses:content -- --course <id> --grant-dates`, `docs/product/COURSES.md`, "Access from held offers"); the sync itself never writes or clears that day.
 - **Courses alone.** `POST /api/import/kajabi-courses` (optionally `{ "courseIds": [...] }`) imports course structure without the member sync.
 
 Every response lists what was fetched and written. Kajabi's calls go through `outboundFetch` (`docs/infrastructure/OUTBOUND_REQUESTS.md`).

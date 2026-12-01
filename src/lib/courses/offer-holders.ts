@@ -89,6 +89,31 @@ export async function loadHolderMatcher(repos: Pick<Repos, "aliases" | "members"
   return buildHolderMatcher(aliases, memberIdByEmail);
 }
 
+/**
+ * Who has an active (not deactivated) purchase of each offer, by canonical address (an alias resolves to its
+ * member's address, so a buyer under another address still counts as a buyer). Holders outside these sets hold
+ * the offer by grant only.
+ */
+export async function activeBuyersByOffer(
+  repos: Pick<Repos, "billing">,
+  offerIds: string[],
+  matcher: HolderMatcher
+): Promise<Map<string, Set<string>>> {
+  const purchases = await repos.billing.kajabiPurchases({ offerIds });
+  const customerIds = [...new Set(purchases.filter((p) => !p.deactivated_at && p.kajabi_customer_id).map((p) => p.kajabi_customer_id!))];
+  const customers = await repos.billing.kajabiCustomers({ customerIds });
+  const emailOfCustomer = new Map(customers.flatMap((c) => (c.email ? [[c.kajabi_customer_id, matcher.canonical(c.email)] as const] : [])));
+  const buyersByOffer = new Map<string, Set<string>>();
+  for (const p of purchases) {
+    if (p.deactivated_at || !p.kajabi_customer_id || !p.kajabi_offer_id) continue;
+    const email = emailOfCustomer.get(p.kajabi_customer_id);
+    if (!email) continue;
+    if (!buyersByOffer.has(p.kajabi_offer_id)) buyersByOffer.set(p.kajabi_offer_id, new Set());
+    buyersByOffer.get(p.kajabi_offer_id)!.add(email);
+  }
+  return buyersByOffer;
+}
+
 export interface OfferHolderCounts {
   /** Distinct contacts Kajabi lists (counted by address for a course). */
   holders: number;
@@ -133,6 +158,8 @@ export interface OfferHolderCourseResult extends OfferHolderCounts {
   timedAndAffected: boolean;
   /** Offers of the course whose fetch failed. */
   failedOffers: number;
+  /** On a timed course: grant-only holders (not removed) whose real grant day (`granted_on`) is not captured yet, so their access runs from the day the Hub first saw them. Always 0 on a lifetime course. */
+  grantOnlyWithoutDate: number;
 }
 
 export interface OfferHoldersSummary {
@@ -140,7 +167,7 @@ export interface OfferHoldersSummary {
   offers: OfferHolderOfferResult[];
   courses: OfferHolderCourseResult[];
   /** Counts over all offers (a person holding two offers counts twice here; see `courses` for people). */
-  totals: { offers: number; failedOffers: number; added: number; restored: number; revoked: number };
+  totals: { offers: number; failedOffers: number; added: number; restored: number; revoked: number; grantOnlyWithoutDate: number };
 }
 
 const emptyCounts = (): OfferHolderCounts => ({ holders: 0, grantOnly: 0, grantOnlyMatched: 0, matched: 0, keptWithNoMember: 0, ambiguous: 0, removed: 0, contactNotSynced: 0 });
@@ -195,25 +222,12 @@ export async function importOfferHolders(
     if (e) emailOfContact.set(c.kajabi_contact_id, e);
   }
   const emails = [...new Set(emailOfContact.values())];
-  const [existing, removedSet, matcher, purchases] = await Promise.all([
+  const [existing, removedSet, matcher] = await Promise.all([
     kc.offerHolders(offerIds),
     kc.removedEmails(emails),
     loadHolderMatcher(repos, emails),
-    repos.billing.kajabiPurchases({ offerIds }),
   ]);
-
-  // Who has an active purchase of each offer, by canonical address.
-  const customerIds = [...new Set(purchases.filter((p) => !p.deactivated_at && p.kajabi_customer_id).map((p) => p.kajabi_customer_id!))];
-  const customers = await repos.billing.kajabiCustomers({ customerIds });
-  const emailOfCustomer = new Map(customers.flatMap((c) => (c.email ? [[c.kajabi_customer_id, matcher.canonical(c.email)] as const] : [])));
-  const buyersByOffer = new Map<string, Set<string>>();
-  for (const p of purchases) {
-    if (p.deactivated_at || !p.kajabi_customer_id || !p.kajabi_offer_id) continue;
-    const email = emailOfCustomer.get(p.kajabi_customer_id);
-    if (!email) continue;
-    if (!buyersByOffer.has(p.kajabi_offer_id)) buyersByOffer.set(p.kajabi_offer_id, new Set());
-    buyersByOffer.get(p.kajabi_offer_id)!.add(email);
-  }
+  const buyersByOffer = await activeBuyersByOffer(repos, offerIds, matcher);
 
   const storedByOffer = new Map<string, Map<string, (typeof existing)[number]>>();
   for (const row of existing) {
@@ -223,7 +237,8 @@ export async function importOfferHolders(
 
   const offerResults: OfferHolderOfferResult[] = [];
   // Per course, by canonical address, so a person holding two offers counts once.
-  const courseHolders = new Map<string, Map<string, { grantOnly: boolean; kind: "member" | "unmatched" | "ambiguous" | "removed" | "notSynced" }>>();
+  // `dated`: a stored holder row of the person has the real grant day (`granted_on`).
+  const courseHolders = new Map<string, Map<string, { grantOnly: boolean; dated: boolean; kind: "member" | "unmatched" | "ambiguous" | "removed" | "notSynced" }>>();
   // Two uniform batches: a new holder carries `first_seen_at`, a restored one must not (an upsert would overwrite it).
   const toAdd: NewKajabiOfferHolder[] = [];
   const toRestore: NewKajabiOfferHolder[] = [];
@@ -277,9 +292,13 @@ export async function importOfferHolders(
         if (!courseHolders.has(courseId)) courseHolders.set(courseId, new Map());
         const people = courseHolders.get(courseId)!;
         const prior = people.get(canonical);
+        const dated = !!stored.get(contactId)?.granted_on;
         // A person is grant-only for the course unless an active purchase of any of its offers covers them.
-        if (!prior) people.set(canonical, { grantOnly, kind });
-        else prior.grantOnly = prior.grantOnly && grantOnly;
+        if (!prior) people.set(canonical, { grantOnly, dated, kind });
+        else {
+          prior.grantOnly = prior.grantOnly && grantOnly;
+          prior.dated = prior.dated || dated;
+        }
       }
 
       if (removed) continue; // never stored
@@ -310,13 +329,17 @@ export async function importOfferHolders(
   const silver = new Map((await repos.courses.courses({ source: "kajabi" })).map((c) => [c.source_key, c]));
   const courseResults: OfferHolderCourseResult[] = courses.map((c) => {
     const counts = emptyCounts();
+    let withoutDate = 0;
     for (const person of courseHolders.get(c.kajabi_id)?.values() ?? []) {
       counts.holders++;
       if (person.kind === "removed") {
         counts.removed++;
         continue;
       }
-      if (person.grantOnly) counts.grantOnly++;
+      if (person.grantOnly) {
+        counts.grantOnly++;
+        if (!person.dated) withoutDate++;
+      }
       if (person.kind === "member") {
         counts.matched++;
         if (person.grantOnly) counts.grantOnlyMatched++;
@@ -335,6 +358,7 @@ export async function importOfferHolders(
       accessDuration,
       timed,
       timedAndAffected: timed && counts.grantOnlyMatched > 0,
+      grantOnlyWithoutDate: timed ? withoutDate : 0,
       failedOffers: [...(offersByCourse.get(c.kajabi_id) ?? [])].filter((id) => errors.has(id)).length,
       ...counts,
     };
@@ -350,6 +374,7 @@ export async function importOfferHolders(
       added: offerResults.reduce((n, o) => n + o.added, 0),
       restored: offerResults.reduce((n, o) => n + o.restored, 0),
       revoked: offerResults.reduce((n, o) => n + o.revoked, 0),
+      grantOnlyWithoutDate: courseResults.reduce((n, c) => n + c.grantOnlyWithoutDate, 0),
     },
   };
 }

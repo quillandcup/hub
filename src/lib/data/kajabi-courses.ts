@@ -173,6 +173,8 @@ export interface KajabiCourseRepository {
   upsertOfferHolders(rows: NewKajabiOfferHolder[]): Promise<void>;
   /** Marks holders of one offer as no longer holding it. */
   softDeleteOfferHolders(offerKajabiId: string, contactKajabiIds: string[], at: string): Promise<void>;
+  /** Sets `granted_on` of live holders (one date per (offer, contact)) and nothing else; soft-deleted rows are left alone. Grouped by offer and date, so it is a few writes, not one per holder. */
+  setOfferHolderGrantedOn(rows: { offer_kajabi_id: string; contact_kajabi_id: string; granted_on: string }[]): Promise<void>;
 
   // --- Product Progress report ---
   /** Every stored row of a course's report, soft-deleted ones included, by email. */
@@ -222,6 +224,17 @@ export interface KajabiCourseRepository {
 
 const OUTLINE_COLUMNS =
   "kajabi_id, course_kajabi_id, module_kajabi_id, position, title, publishing_option, video_media_id, video_source, video_duration_seconds, content_fetched_at, fetched_at";
+
+/** Groups (offer, contact, date) rows into one write per offer and date: [offer, date, contacts]. */
+function groupGrantedOn(rows: { offer_kajabi_id: string; contact_kajabi_id: string; granted_on: string }[]): [string, string, string[]][] {
+  const groups = new Map<string, [string, string, string[]]>();
+  for (const r of rows) {
+    const key = `${r.offer_kajabi_id}|${r.granted_on}`;
+    if (!groups.has(key)) groups.set(key, [r.offer_kajabi_id, r.granted_on, []]);
+    groups.get(key)![2].push(r.contact_kajabi_id);
+  }
+  return [...groups.values()];
+}
 
 export class SupabaseKajabiCourseRepository implements KajabiCourseRepository {
   constructor(private readonly db: Db) {}
@@ -451,6 +464,20 @@ export class SupabaseKajabiCourseRepository implements KajabiCourseRepository {
     for (const batch of chunk(contactKajabiIds, ID_CHUNK)) {
       const { error } = await this.bronze.from("kajabi_offer_holders").update({ deleted_at: at }).eq("offer_kajabi_id", offerKajabiId).in("contact_kajabi_id", batch);
       if (error) throw new Error(`kajabi_offer_holders soft-delete failed: ${error.message}`);
+    }
+  }
+
+  async setOfferHolderGrantedOn(rows: { offer_kajabi_id: string; contact_kajabi_id: string; granted_on: string }[]) {
+    for (const [offerId, date, contacts] of groupGrantedOn(rows)) {
+      for (const batch of chunk(contacts, ID_CHUNK)) {
+        const { error } = await this.bronze
+          .from("kajabi_offer_holders")
+          .update({ granted_on: date })
+          .eq("offer_kajabi_id", offerId)
+          .in("contact_kajabi_id", batch)
+          .is("deleted_at", null);
+        if (error) throw new Error(`kajabi_offer_holders granted_on update failed: ${error.message}`);
+      }
     }
   }
 
@@ -863,7 +890,7 @@ export class InMemoryKajabiCourseRepository implements KajabiCourseRepository {
       if (existing) Object.assign(existing, changes);
       else {
         const now = new Date().toISOString();
-        this.data.kajabiOfferHolders.push({ deleted_at: null, fetched_at: now, first_seen_at: now, ...row });
+        this.data.kajabiOfferHolders.push({ deleted_at: null, fetched_at: now, first_seen_at: now, granted_on: null, ...row });
       }
     }
   }
@@ -871,6 +898,13 @@ export class InMemoryKajabiCourseRepository implements KajabiCourseRepository {
   async softDeleteOfferHolders(offerKajabiId: string, contactKajabiIds: string[], at: string) {
     const wanted = new Set(contactKajabiIds);
     for (const h of this.data.kajabiOfferHolders) if (h.offer_kajabi_id === offerKajabiId && wanted.has(h.contact_kajabi_id)) h.deleted_at = at;
+  }
+
+  async setOfferHolderGrantedOn(rows: { offer_kajabi_id: string; contact_kajabi_id: string; granted_on: string }[]) {
+    for (const r of rows) {
+      const h = this.data.kajabiOfferHolders.find((x) => x.offer_kajabi_id === r.offer_kajabi_id && x.contact_kajabi_id === r.contact_kajabi_id);
+      if (h && h.deleted_at === null) h.granted_on = r.granted_on;
+    }
   }
 
   async productProgress(courseKajabiId: string) {

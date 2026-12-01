@@ -212,6 +212,24 @@ describe("importOfferHolders", () => {
     const summary = await importOfferHolders(repos, fetching({ [OFFER_TIMED]: ["c-bea", "c-ada"] }), { dryRun: true, now: T1 });
     expect(summary.courses.find((c) => c.kajabiId === COURSE_TIMED)).toMatchObject({ timed: true, grantOnly: 2, grantOnlyMatched: 2, timedAndAffected: true });
   });
+
+  it("counts the grant-only holders of a timed course that still have no real grant day, and none on a lifetime course", async () => {
+    const { repos } = world();
+    const both = fetching({ [OFFER_TIMED]: ["c-bea", "c-cy"], [OFFER_LIFE]: ["c-bea", "c-stranger"] });
+    const before = await importOfferHolders(repos, both, { dryRun: false, now: T1 });
+    expect(before.courses.find((c) => c.kajabiId === COURSE_TIMED)).toMatchObject({ grantOnly: 2, grantOnlyWithoutDate: 2 });
+    expect(before.courses.find((c) => c.kajabiId === COURSE_LIFETIME)).toMatchObject({ grantOnly: 2, grantOnlyWithoutDate: 0 });
+    expect(before.totals.grantOnlyWithoutDate).toBe(2);
+
+    // bea's real day is captured (on the timed course's offer only): she no longer counts, and a sync keeps her day
+    await repos.kajabiCourses.setOfferHolderGrantedOn([{ offer_kajabi_id: OFFER_TIMED, contact_kajabi_id: "c-bea", granted_on: "2026-10-31" }]);
+    const after = await importOfferHolders(repos, both, { dryRun: true, now: T2 });
+    expect(after.courses.find((c) => c.kajabiId === COURSE_TIMED)).toMatchObject({ grantOnlyWithoutDate: 1 });
+    expect(after.totals.grantOnlyWithoutDate).toBe(1);
+    await importOfferHolders(repos, both, { dryRun: false, now: T2 });
+    const stored = await repos.kajabiCourses.offerHolders([OFFER_TIMED]);
+    expect(stored.find((h) => h.contact_kajabi_id === "c-bea")!.granted_on).toBe("2026-10-31");
+  });
 });
 
 describe("course access from held offers", () => {
@@ -243,6 +261,26 @@ describe("course access from held offers", () => {
     const [open] = await repos.courseProgress.accessOfCourses([SILVER_TIMED]);
     expect(new Date(open.starts_at).toISOString()).toBe(T1().toISOString());
     expect(new Date(open.ends_at!).toISOString()).toBe("2028-01-05T10:00:00.000Z");
+  });
+
+  it("starts a held offer on the day it was granted (the org's start of that day) when it is known, never before the course opens", async () => {
+    const { repos } = world();
+    await importOfferHolders(repos, fetching({ [OFFER_TIMED]: ["c-bea", "c-cy"] }), { dryRun: false, now: T1 });
+    // bea: granted 31 October 2026 (daylight time: midnight in New York is 04:00 UTC). cy: granted before the course opened.
+    await repos.kajabiCourses.setOfferHolderGrantedOn([
+      { offer_kajabi_id: OFFER_TIMED, contact_kajabi_id: "c-bea", granted_on: "2026-10-31" },
+      { offer_kajabi_id: OFFER_TIMED, contact_kajabi_id: "c-cy", granted_on: "2026-01-15" },
+    ]);
+    await rebuildCourseAccess(repos, [{ ...timed, launch_at: "2026-06-01T00:00:00.000Z" }]);
+    const byMember = new Map((await repos.courseProgress.accessOfCourses([SILVER_TIMED])).map((r) => [r.member_id, r]));
+    expect(new Date(byMember.get(BEA)!.starts_at).toISOString()).toBe("2026-10-31T04:00:00.000Z");
+    expect(new Date(byMember.get(BEA)!.ends_at!).toISOString()).toBe("2027-10-31T04:00:00.000Z");
+    expect(new Date(byMember.get(CY)!.starts_at).toISOString()).toBe("2026-06-01T00:00:00.000Z");
+
+    // a later launch still wins over the real day
+    await rebuildCourseAccess(repos, [{ ...timed, launch_at: "2027-03-01T00:00:00.000Z" }]);
+    const [first] = (await repos.courseProgress.accessOfCourses([SILVER_TIMED])).filter((r) => r.member_id === BEA);
+    expect(new Date(first.starts_at).toISOString()).toBe("2027-03-01T00:00:00.000Z");
   });
 
   it("takes access away when Kajabi revokes the offer, but not when a fetch fails", async () => {

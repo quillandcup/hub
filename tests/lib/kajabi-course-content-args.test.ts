@@ -12,6 +12,8 @@ describe("parseContentArgs", () => {
       progress: false,
       comments: false,
       responses: false,
+      grantDates: false,
+      all: false,
       hero: false,
       probe: null,
       concurrency: 2,
@@ -31,6 +33,19 @@ describe("parseContentArgs", () => {
       concurrency: 4,
       headless: true,
     });
+  });
+
+  it("--grant-dates needs a course, takes --all and --apply, and excludes the other modes", () => {
+    expect(parseContentArgs(["--course", "123", "--grant-dates"])).toMatchObject({ ok: true, grantDates: true, all: false, apply: false, scope: { courseId: "123" } });
+    expect(parseContentArgs(["--course", "123", "--grant-dates", "--all", "--apply", "--env", ".env.prod"])).toMatchObject({ ok: true, grantDates: true, all: true, apply: true, envFile: ".env.prod" });
+    expect(parseContentArgs(["--grant-dates"])).toMatchObject({ ok: false, error: expect.stringContaining("--grant-dates needs --course") });
+    expect(parseContentArgs(["--lesson", "5", "--grant-dates"])).toMatchObject({ ok: false });
+    expect(parseContentArgs(["--course", "1", "--all"])).toMatchObject({ ok: false, error: expect.stringContaining("--all is for --grant-dates") });
+    for (const other of ["--progress", "--comments", "--responses"]) {
+      expect(parseContentArgs(["--course", "1", "--grant-dates", other])).toMatchObject({ ok: false, error: expect.stringContaining("not several") });
+    }
+    expect(parseContentArgs(["--course", "1", "--grant-dates", "--hero"])).toMatchObject({ ok: false, error: expect.stringContaining("--grant-dates reads grant dates only") });
+    expect(parseContentArgs(["--course", "1", "--grant-dates", "--skip-drafts"])).toMatchObject({ ok: false });
   });
 
   it("--responses needs a course and excludes the other modes", () => {
