@@ -31,7 +31,7 @@ import type { SupportKind } from "@/lib/supported-access";
 const PURCHASE_TYPES = ["membership", "program", "course", "event", "other"] as const;
 export type PurchaseType = (typeof PURCHASE_TYPES)[number];
 
-export const ROW_STATUSES = ["paid", "refunded", "missed", "failed", "open", "unpaid_behind", "unpaid_earlier", "charged_when_not_expected", "unexpected", "not_expected", "hub_stripe_disagree", "paused_short", "hiatus_confirmed", "hiatus_mismatch", "unrecorded_gap", "gap_short", "missing_payment", "unexplained_payment", "forfeited", "marked_not_attending", "gifted", "comped", "transferred", "granted_no_payment", "granted_paid_stripe", "granted_no_override", "paid_override_missing", "invoice_overdue", "scholarship"] as const;
+export const ROW_STATUSES = ["paid", "refunded", "missed", "failed", "open", "unpaid_behind", "unpaid_earlier", "charged_when_not_expected", "unexpected", "not_expected", "hub_stripe_disagree", "paused_short", "hiatus_confirmed", "hiatus_mismatch", "unrecorded_gap", "gap_short", "missing_payment", "unexplained_payment", "forfeited", "marked_not_attending", "gifted", "comped", "transferred", "granted_paid_stripe", "granted_not_recorded", "invoice_overdue", "scholarship"] as const;
 export type RowStatus = (typeof ROW_STATUSES)[number];
 
 export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
@@ -58,10 +58,8 @@ export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
   gifted: "Gifted",
   comped: "Comped",
   transferred: "Transferred",
-  granted_no_payment: "Granted, no payment",
   granted_paid_stripe: "Granted, paid in Stripe",
-  granted_no_override: "Granted, no override on record",
-  paid_override_missing: "Paid in Stripe, override missing",
+  granted_not_recorded: "Granted, nobody recorded as paying",
   invoice_overdue: "Invoice overdue",
   scholarship: "Scholarship",
 };

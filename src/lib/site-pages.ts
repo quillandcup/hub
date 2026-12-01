@@ -178,7 +178,6 @@ export const SITE_PAGES: SitePage[] = [
   admin({ title: "Compliance", href: "/admin/compliance", section: "System", nav: { icon: "📋" }, keywords: ["gdpr", "pci", "wcag", "accessibility", "standards", "certification", "open items", "privacy law"] }),
   admin({ title: "Slack Channels", href: "/admin/data/slack-channels", section: "System", nav: { icon: "🔒" }, keywords: ["restricted", "privacy"] }),
   admin({ title: "Prickle Types", href: "/admin/data/prickle-types", section: "System", nav: { icon: "🏷️" } }),
-  admin({ title: "Member Overrides", href: "/admin/member-overrides", section: "System", nav: { icon: "🎁" }, feature: "member_overrides" }),
   admin({ title: "Prickle Zoom Link", href: "/admin/prickle-join", section: "Accountability", nav: { icon: "🔗" }, keywords: ["zoom", "passcode", "password", "join link", "room"] }),
   admin({ title: "Previews", href: "/admin/previews", section: "Developer", nav: { icon: "🧩" }, keywords: ["segments", "feature flags", "rollout"] }),
   admin({ title: "Feedback", href: "/admin/feedback", section: "Developer", nav: { icon: "💬" } }),

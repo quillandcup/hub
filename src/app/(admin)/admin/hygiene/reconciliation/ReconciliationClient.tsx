@@ -1,7 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
-import MemberOverrideForm from "@/components/MemberOverrideForm";
+import { useCallback, useEffect, useState } from "react";
 import { SortableTh } from "@/components/SortableTh";
 import { useDataTable } from "@/lib/hooks/useDataTable";
 import type { SortValue } from "@/lib/hooks/useTableSort";
@@ -16,7 +15,7 @@ interface ReconciliationSummary {
   active_in_stripe: number;
   paused_in_stripe: number;
   active_in_kajabi: number;
-  total_overrides: number;
+  supported_now: number;
   discrepancies: number;
 }
 
@@ -28,12 +27,9 @@ interface MemberReconciliation {
   expected_kajabi_state: string;
   actual_kajabi_state: string;
   stripe_state: string;
-  override_id: string | null;
-  override_type: string | null;
-  override_reason: string | null;
-  override_notes: string | null;
-  override_starts_at: string | null;
-  override_expires_at: string | null;
+  /** What explains access Kajabi has no purchase for: supported access today, or a membership made directly in Stripe. */
+  covered_by: "supported" | "direct_stripe" | null;
+  covered_label: string | null;
   is_on_hiatus: boolean;
   has_discrepancy: boolean;
 }
@@ -102,7 +98,7 @@ function LegalName({ name, displayName }: { name: string; displayName?: string |
   return <div className="text-xs text-gray-500 dark:text-gray-400">{name}</div>;
 }
 
-type MemberSortColumn = "member" | "expected" | "actual" | "stripe" | "slack" | "override" | "status";
+type MemberSortColumn = "member" | "expected" | "actual" | "stripe" | "slack" | "covered" | "status";
 type OrphanSortColumn = "name" | "email" | "since";
 type GrantSortColumn = "member" | "offer" | "amount" | "granted";
 type ZoomSortColumn = "member" | "prickles";
@@ -148,7 +144,6 @@ export default function ReconciliationClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filterDiscrepancies, setFilterDiscrepancies] = useState(true);
-  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
 
   // Sort hooks live above the loading/error early returns (rules of hooks).
   const memberSortValue = useCallback(
@@ -164,8 +159,8 @@ export default function ReconciliationClient() {
           return m.stripe_state;
         case "slack":
           return slackData?.members_in_slack.includes(m.member_id) ? 1 : 0;
-        case "override":
-          return m.override_type ?? (m.is_on_hiatus ? "hiatus" : null);
+        case "covered":
+          return m.covered_label ?? (m.is_on_hiatus ? "hiatus" : null);
         case "status":
           // Ascending puts mismatches first.
           return m.has_discrepancy ||
@@ -218,11 +213,6 @@ export default function ReconciliationClient() {
       setError(err.message);
     }
   }, []);
-
-  const handleOverrideSaved = () => {
-    setEditingMemberId(null);
-    fetchReconciliation();
-  };
 
   const fetchSlackData = useCallback(async () => {
     try {
@@ -304,20 +294,6 @@ export default function ReconciliationClient() {
   }
 
 
-  // A member actively paying in Stripe (stripe_state: "paying") whose Kajabi-derived
-  // status isn't active and who has no override yet — same discrepancy shape as
-  // a member on an ad-hoc Kajabi Payments subscription (docs/TODO.md "Ad-hoc
-  // Kajabi Payments subscriptions aren't reconciled at all"). Suggests
-  // 'direct_stripe' instead of making staff type it out each time.
-  const suggestedOverride = (m: MemberReconciliation) =>
-    !m.override_type && m.stripe_state === "paying" && m.actual_kajabi_state !== "active"
-      ? {
-          type: "direct_stripe" as const,
-          reason: "Active Stripe subscription not reflected in Kajabi purchase data",
-        }
-      : null;
-
-
   return (
     <div className="p-8">
       <div className="mb-6">
@@ -364,9 +340,9 @@ export default function ReconciliationClient() {
         </div>
         <div className="p-4 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded">
           <div className="text-2xl font-bold text-mist-600 dark:text-mist-400">
-            {data.summary.total_overrides}
+            {data.summary.supported_now}
           </div>
-          <div className="text-sm text-gray-600 dark:text-gray-400">Overrides</div>
+          <div className="text-sm text-gray-600 dark:text-gray-400">Supported access</div>
         </div>
         {slackData && (
           <div className="p-4 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded">
@@ -445,11 +421,11 @@ export default function ReconciliationClient() {
                 />
               )}
               <SortableTh
-                label="Override"
+                label="Supported or Stripe"
                 className={HEADER_CLASS}
-                active={memberSort.sortColumn === "override"}
+                active={memberSort.sortColumn === "covered"}
                 direction={memberSort.sortDirection}
-                onClick={() => memberSort.handleSort("override")}
+                onClick={() => memberSort.handleSort("covered")}
               />
               <SortableTh
                 label="Status"
@@ -473,10 +449,9 @@ export default function ReconciliationClient() {
             ) : (
               memberSort.rows.map((member) => {
                 const inSlack = memberSlackSet.has(member.member_id);
-                const isEditing = editingMemberId === member.member_id;
                 return (
-                  <Fragment key={member.member_id}>
                   <tr
+                    key={member.member_id}
                     className={`hover:bg-gray-50 dark:hover:bg-slate-800 ${
                       hasDiscrepancy(member) ? "bg-red-50 dark:bg-red-950/20" : ""
                     }`}
@@ -545,33 +520,16 @@ export default function ReconciliationClient() {
                       </td>
                     )}
                     <td className="px-4 py-3">
-                      {member.override_type ? (
-                        <div>
-                          <span
-                            className={`px-2 py-1 text-xs rounded font-medium ${
-                              member.override_type === "gift"
-                                ? "bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300"
-                                : member.override_type === "direct_stripe"
-                                ? "bg-mist-100 dark:bg-mist-900/40 text-mist-800 dark:text-mist-300"
-                                : "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300"
-                            }`}
-                          >
-                            {member.override_type}
-                          </span>
-                          {member.override_reason && (
-                            <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                              {member.override_reason}
-                            </div>
-                          )}
-                          <button
-                            onClick={() =>
-                              setEditingMemberId(editingMemberId === member.member_id ? null : member.member_id)
-                            }
-                            className="mt-1 text-xs text-plum-600 dark:text-plum-400 hover:underline"
-                          >
-                            {editingMemberId === member.member_id ? "Cancel" : "Edit"}
-                          </button>
-                        </div>
+                      {member.covered_label ? (
+                        <span
+                          className={`px-2 py-1 text-xs rounded font-medium ${
+                            member.covered_by === "supported"
+                              ? "bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300"
+                              : "bg-mist-100 dark:bg-mist-900/40 text-mist-800 dark:text-mist-300"
+                          }`}
+                        >
+                          {member.covered_label}
+                        </span>
                       ) : member.is_on_hiatus ? (
                         <div>
                           <span className="px-2 py-1 text-xs rounded font-medium bg-yellow-100 dark:bg-yellow-900/40 text-yellow-800 dark:text-yellow-300">
@@ -586,31 +544,15 @@ export default function ReconciliationClient() {
                             </a>
                           </div>
                         </div>
-                      ) : suggestedOverride(member) ? (
-                        <div>
-                          <span className="px-2 py-1 text-xs rounded font-medium bg-mist-50 dark:bg-mist-950/40 text-mist-700 dark:text-mist-300 border border-mist-200 dark:border-mist-800">
-                            ⚡ Suggested: direct_stripe
-                          </span>
-                          <button
-                            onClick={() =>
-                              setEditingMemberId(editingMemberId === member.member_id ? null : member.member_id)
-                            }
-                            className="block mt-1 text-xs text-plum-600 dark:text-plum-400 hover:underline"
-                          >
-                            {editingMemberId === member.member_id ? "Cancel" : "Review & apply"}
-                          </button>
-                        </div>
                       ) : (
                         <div>
                           <span className="text-gray-400 dark:text-gray-500 text-sm">None</span>
-                          <button
-                            onClick={() =>
-                              setEditingMemberId(editingMemberId === member.member_id ? null : member.member_id)
-                            }
+                          <a
+                            href={`/admin/members/${member.member_id}`}
                             className="block mt-1 text-xs text-plum-600 dark:text-plum-400 hover:underline"
                           >
-                            {isEditing ? "Cancel" : "Add override"}
-                          </button>
+                            Record supported access →
+                          </a>
                         </div>
                       )}
                     </td>
@@ -624,35 +566,6 @@ export default function ReconciliationClient() {
                       )}
                     </td>
                   </tr>
-                  {isEditing && (
-                    <tr className="bg-plum-50/50 dark:bg-plum-950/10">
-                      <td colSpan={slackData ? 7 : 6} className="px-4 py-4">
-                        <div className="max-w-md">
-                          <MemberOverrideForm
-                            memberId={member.member_id}
-                            memberName={shownName(member.member_name, member.member_display_name)}
-                            existing={
-                              member.override_id
-                                ? {
-                                    id: member.override_id,
-                                    override_type: member.override_type as "gift" | "special" | "direct_stripe",
-                                    reason: member.override_reason ?? "",
-                                    notes: member.override_notes,
-                                    starts_at: member.override_starts_at ?? new Date().toISOString(),
-                                    expires_at: member.override_expires_at,
-                                  }
-                                : null
-                            }
-                            suggestedType={suggestedOverride(member)?.type}
-                            suggestedReason={suggestedOverride(member)?.reason}
-                            onSaved={handleOverrideSaved}
-                            onCancel={() => setEditingMemberId(null)}
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                  </Fragment>
                 );
               })
             )}

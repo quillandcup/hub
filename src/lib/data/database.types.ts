@@ -9321,6 +9321,10 @@ export type Database = {
         Args: { p_from_lesson: string; p_to_lesson: string }
         Returns: string
       }
+      copy_status_overrides_to_supported_access: {
+        Args: never
+        Returns: number
+      }
       count_activity_feed: {
         Args: {
           p_actor_user_id?: string

@@ -1,6 +1,6 @@
 import { clock } from "@/lib/clock";
 import { buildOtherProductSchedules, isOverdue } from "@/lib/billing-other-products";
-import { buildPurchaseSchedules, type ReconOffer, type ReconOverride, type ReconSupportedPurchase } from "@/lib/billing-purchases";
+import { buildPurchaseSchedules, type ReconOffer, type ReconSupportedPurchase } from "@/lib/billing-purchases";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { supportPhrase, type SupportedAccess } from "@/lib/supported-access";
 import { countUnrecognisedKajabiMetadata, kajabiOfferIdOf } from "@/lib/kajabi-charge-metadata";
@@ -161,7 +161,7 @@ const attributeOf = (data: unknown, key: string): unknown => ((data as { attribu
 /**
  * The event, program and course purchases of some members, each lined up with its Stripe payments
  * (`buildPurchaseSchedules`). Reads, in parallel: the offers and what they map to, the Kajabi purchases of those
- * offers, the events with their attendees, marks and offer links, the status overrides, and the Stripe charges and
+ * offers, the events with their attendees, marks and offer links, and the Stripe charges and
  * subscriptions that carry those offers' ids. Each counts only for the member its Stripe customer belongs to
  * (`ownersOfStripeCustomers`: linked, or by the member's emails, since the buyer's Kajabi email is not always the
  * Stripe customer's), never for another member who bought the same offer that day. The invoices of a payment plan's
@@ -171,14 +171,13 @@ export async function loadPurchaseSchedules(
   repos: Repos,
   scope: PurchaseScope
 ): Promise<{ schedules: PurchaseSchedule[]; purchases: number; /** The Stripe products linked to an event: their invoices are the event's, never an "other" product's. */ eventProductIds: Set<string> }> {
-  const [coverage, offerRows, events, links, tickets, marks, overrideRows, productLinkRows] = await Promise.all([
+  const [coverage, offerRows, events, links, tickets, marks, productLinkRows] = await Promise.all([
     loadOfferCoverage(repos),
     repos.billing.kajabiOfferRows(),
     repos.events.listWithPhotoCounts(),
     repos.events.linkedOffers(),
     repos.events.ticketRecords(),
     repos.events.notAttendingMarks(),
-    repos.memberStatus.allStatusOverrides(),
     repos.events.linkedStripeProducts(),
   ]);
   const eventById = new Map(events.map((e) => [e.id, e]));
@@ -252,7 +251,6 @@ export async function loadPurchaseSchedules(
   const subscriptions = [...new Map([...planSubscriptions, ...productSubscriptions].map((s) => [s.stripe_subscription_id, s])).values()];
   const productNames = new Map(productRefs.map((p) => [p.stripe_product_id, p.name]));
 
-  const day = (value: string | null) => (value ? value.slice(0, 10) : null);
   const schedules = buildPurchaseSchedules({
     today: scope.today,
     members,
@@ -262,7 +260,6 @@ export async function loadPurchaseSchedules(
     eventLinks: links.flatMap((l) => (eventById.has(l.event_id) ? [{ eventId: l.event_id, offerId: l.kajabi_offer_id, purchasedFrom: l.purchased_from, purchasedUntil: l.purchased_until }] : [])),
     attendees: tickets.map((t) => ({ eventId: t.event_id, memberId: t.member_id, source: t.ticket_source, giverId: t.ticket_giver_id, fromEventId: t.ticket_from_event_id })),
     notAttending: marks.map((m) => ({ eventId: m.event_id, memberId: m.member_id, reason: m.reason, note: m.note })),
-    overrides: overrideRows.map((o): ReconOverride => ({ memberId: o.member_id ?? "", type: o.override_type, reason: o.reason, startsAt: day(o.starts_at), expiresAt: day(o.expires_at) })),
     invoices: invoices.map(toReconInvoice),
     charges: charges.map(toReconCharge),
     subscriptions: subscriptions.map(toReconSubscription).filter((s): s is ReconSubscription => s !== null),

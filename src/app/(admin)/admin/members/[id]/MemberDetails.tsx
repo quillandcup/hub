@@ -29,6 +29,7 @@ import RemoveMemberPanel from "./RemoveMemberPanel";
 import { useTimeZone } from "@/components/Timezone";
 import type { AdminMember } from "@/lib/data/members";
 import type { StaffFeature } from "@/lib/staff-access";
+import type { CoverageWindow } from "@/lib/membership-coverage";
 
 /** The member as the page shows them: the admin view plus the engagement numbers computed for this page. */
 export type MemberView = AdminMember & {
@@ -59,7 +60,8 @@ interface MemberDetailsProps {
   userTimezonePreference?: string; // User's timezone preference from profile
   membershipHistory: any[];
   programOverrides?: { id: string; starts_at: string; expires_at: string | null; reason: string | null }[];
-  statusOverrides?: { id: string; override_type: string; reason: string | null; starts_at: string; expires_at: string | null }[];
+  /** Supported access periods and direct Stripe memberships, for the timeline (src/lib/membership-coverage.ts). */
+  otherCoverage?: CoverageWindow[];
   earnedBadges: EarnedBadge[];
   /** The address of each event an earned badge is linked to, by event id. */
   eventSlugs?: Record<string, string>;
@@ -98,7 +100,7 @@ export default function MemberDetails({
   userTimezonePreference = "browser",
   membershipHistory,
   programOverrides = [],
-  statusOverrides = [],
+  otherCoverage = [],
   earnedBadges,
   eventSlugs,
   awardableBadgeTypes,
@@ -154,12 +156,12 @@ export default function MemberDetails({
           <StatItem label="Status">
             <div className="flex flex-col gap-0.5">
               <MemberStatusBadge status={status} />
-              {statusOverrides.length > 0 && (
+              {otherCoverage.some((w) => w.source === "supported") && (
                 <Link
-                  href="/admin/member-overrides"
+                  href={`/admin/members/${member.id}/transactions#supported-access-heading`}
                   className="text-xs text-plum-600 hover:text-plum-700 dark:text-plum-400 dark:hover:text-plum-300 hover:underline"
                 >
-                  Status Overrides
+                  Supported access
                 </Link>
               )}
             </div>
@@ -260,7 +262,7 @@ export default function MemberDetails({
             hiatusHistory={hiatusHistory}
             membershipHistory={membershipHistory}
             programOverrides={programOverrides}
-            statusOverrides={statusOverrides}
+            otherCoverage={otherCoverage}
             readOnly={!can("member.timeline_edit")}
           />
 

@@ -15,6 +15,8 @@ import { INSTAGRAM_CUSTOM_FIELD_HANDLE, resolveInstagramUrl, toSocialUrl } from 
 import { applyProfileOverride, type ProfileOverride } from "@/lib/member-profile-overrides";
 import { pickStripeCustomerByEmail } from "@/lib/stripe-customer-link";
 import { attendanceMatchInputsChanged } from "@/lib/processing/attendance";
+import { directStripeWindowsByCustomer, isLiveDirectStripeMembership, supportedMembershipWindows } from "@/lib/membership-coverage";
+import { coverageToday, membershipProductIds } from "@/lib/membership-coverage-loader";
 
 // toSocialUrl, the "Instagram Handle" custom-field handle, and the Instagram
 // precedence (custom field first, socials.instagram as fallback) live in
@@ -73,7 +75,8 @@ export async function POST(request: NextRequest) {
       joinDateOverrides,
       profileOverrides,
       enrollmentWindows,
-      statusOverrides,
+      supportedRows,
+      membershipStripeProductIds,
     ] = await Promise.all([
       createRepos(supabase).billing.kajabiContactRows() as Promise<any[]>,
       createRepos(supabase).billing.kajabiCustomerRows() as Promise<any[]>,
@@ -89,7 +92,8 @@ export async function POST(request: NextRequest) {
       createRepos(supabase).memberStatus.joinDateOverrides(),
       createRepos(supabase).memberStatus.profileOverrides(),
       createRepos(supabase).programs.allEnrollmentWindows(),
-      createRepos(supabase).memberStatus.allStatusOverrides(),
+      createRepos(supabase).supportedAccess.all(),
+      membershipProductIds(createRepos(supabase)),
     ]);
 
     // Email alias resolution. Aliases point at a member (member_id); each
@@ -132,7 +136,7 @@ export async function POST(request: NextRequest) {
       join_date_overrides_count: joinDateOverrides?.length || 0,
       profile_overrides_count: profileOverrides?.length || 0,
       enrollment_windows_count: enrollmentWindows.length,
-      status_overrides_count: statusOverrides.length,
+      supported_access_count: supportedRows.length,
     });
 
     // STEP 2: Build lookup maps
@@ -155,8 +159,9 @@ export async function POST(request: NextRequest) {
       hiatusWindowsByEmail.set(email, windows);
     }
 
-    // Active coverage that no Kajabi stint backs, for the dated gaps (computeInactiveGaps): program
-    // cohort windows and gift / direct Stripe overrides, the same notion of "active" as the admin
+    // Active coverage that no Kajabi stint backs, for the dated gaps (computeInactiveGaps) and tenure:
+    // program cohort windows, supported access membership periods and membership subscriptions made
+    // directly in Stripe (src/lib/membership-coverage.ts), the same notion of "active" as the admin
     // membership timeline. Keyed by the member's email after this run, like hiatus windows.
     const otherCoverageByEmail = new Map<string, ActiveWindow[]>();
     const addCoverage = (memberId: string, window: ActiveWindow) => {
@@ -169,10 +174,25 @@ export async function POST(request: NextRequest) {
     for (const enrollment of enrollmentWindows) {
       addCoverage(enrollment.memberId, { start: enrollment.startsAt, end: enrollment.expiresAt });
     }
-    for (const override of statusOverrides) {
-      if (override.override_type !== "gift" && override.override_type !== "direct_stripe") continue;
-      if (!override.member_id) continue;
-      addCoverage(override.member_id, { start: override.starts_at, end: override.expires_at });
+    for (const row of supportedRows) {
+      for (const window of supportedMembershipWindows([row])) addCoverage(row.memberId, window);
+    }
+    // A membership subscription made directly in Stripe (no Kajabi purchase behind it): its windows
+    // are coverage, and a live one that is not paused makes its member active below. Matched to the
+    // member by the Stripe customer's email (through the aliases), so another member's customer
+    // never counts.
+    const directWindowsByCustomer = directStripeWindowsByCustomer(stripeSubscriptions ?? [], membershipStripeProductIds, coverageToday());
+    const customerEmailById = new Map<string, string>();
+    for (const c of stripeCustomers ?? []) if (c.email) customerEmailById.set(c.stripe_customer_id, resolveEmail(c.email));
+    for (const [customerId, windows] of directWindowsByCustomer) {
+      const email = customerEmailById.get(customerId);
+      if (!email) continue;
+      otherCoverageByEmail.set(email, [...(otherCoverageByEmail.get(email) ?? []), ...windows]);
+    }
+    const liveDirectStripeEmails = new Set<string>();
+    for (const sub of stripeSubscriptions ?? []) {
+      const email = customerEmailById.get(sub.stripe_customer_id);
+      if (email && isLiveDirectStripeMembership(sub, membershipStripeProductIds)) liveDirectStripeEmails.add(email);
     }
 
     // Legacy join-date corrections (member_join_date_overrides — see that
@@ -300,7 +320,8 @@ export async function POST(request: NextRequest) {
         // its trial window never converted, so it doesn't count toward
         // "cancelled" — that person is still a "lead".
         let status: "lead" | "active" | "on_hiatus" | "cancelled";
-        if (activePurchase) {
+        if (activePurchase || liveDirectStripeEmails.has(email)) {
+          // A live membership paid directly in Stripe counts as much as Kajabi's (hiatus still wins, in the SQL).
           status = "active";
         } else {
           const hadRealSubscription = contactPurchases.some(p =>
@@ -341,8 +362,8 @@ export async function POST(request: NextRequest) {
             ? joinDateOverride
             : tenure.mostRecentJoinedAt;
 
-        // total_active_months: the union of the Kajabi stints, program-cohort and gift / direct
-        // Stripe coverage and, with a join-date override, everything since the override, minus
+        // total_active_months: the union of the Kajabi stints, program-cohort, supported access and
+        // direct Stripe coverage and, with a join-date override, everything since the override, minus
         // hiatus (computeTotalActiveMonths). Time two sources cover counts once. The SQL step in
         // reprocess_members_atomic only keeps this from going below the longest program window.
         const totalActiveMonths = computeTotalActiveMonths(
@@ -498,15 +519,15 @@ export async function POST(request: NextRequest) {
 
     // NOTE: We deliberately do NOT early-return when allMembers is empty
     // (e.g. Kajabi/staff Bronze sources are both empty). reprocess_members_atomic's
-    // override-application steps (gift/direct_stripe, hiatus, program-cohort —
+    // Local-data steps (supported access, hiatus, program-cohort —
     // Steps 4-4d) run directly against the existing `members` table and don't
     // depend on new_data containing anything; Steps 1-3 simply become no-ops
     // when new_data is []. An early return here used to skip the RPC call
-    // entirely, which silently skipped override application too — a hiatus or
-    // gift override could never take effect in a run where Bronze happened to
+    // entirely, which silently skipped those steps too — a hiatus or
+    // supported access period could never take effect in a run where Bronze happened to
     // be empty (this is exactly what the reprocessability tests for
-    // member_hiatus_history/member_status_overrides/program cohorts exercise:
-    // no Kajabi contact, so nothing but the override step should touch status).
+    // member_hiatus_history/supported_access/program cohorts exercise:
+    // no Kajabi contact, so nothing but those steps should touch status).
 
     const staffCount = allMembers.filter(m => m.staff_role !== null).length;
     const staffWithPurchases = allMembers.filter(m => m.staff_role !== null && m.status === 'active').length;
@@ -566,8 +587,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Counted from the members table after reprocess_members_atomic, so hiatus,
-    // gift overrides and program-cohort enrollments (applied inside the RPC)
-    // are reflected -- the in-memory allMembers list is pre-override.
+    // supported access and program-cohort enrollments (applied inside the RPC)
+    // are reflected -- the in-memory allMembers list is before those steps.
     const statuses = ["active", "on_hiatus", "cancelled", "lead"] as const;
     const statusCounts = await createRepos(supabase).members.countsByStatus();
     const statusBreakdown: Record<(typeof statuses)[number], number> = {

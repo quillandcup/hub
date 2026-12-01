@@ -1,5 +1,7 @@
 // Reconciles a member's overlapping data sources (Kajabi membership stints,
-// hiatuses, program-cohort enrollments, status overrides) into a single flat,
+// hiatuses, program-cohort enrollments, and the membership no Kajabi stint
+// backs: supported access periods and membership subscriptions made directly
+// in Stripe, src/lib/membership-coverage.ts) into a single flat,
 // chronological, non-overlapping sequence of "what was true" segments.
 //
 // Why this exists: hiatuses happen *during* membership stints, not
@@ -17,23 +19,20 @@
 //
 // State priority at any instant (highest wins, mirrors reprocess_members_atomic):
 //   1. hiatus            — a member on hiatus is not counted active, full stop
-//   2. active            — a real Kajabi stint, OR a gift/direct_stripe
-//                           override, OR a program-cohort enrollment
+//   2. active            — a real Kajabi stint, OR other coverage (supported
+//                           access, a direct Stripe membership), OR a
+//                           program-cohort enrollment
 //   3. gap                — none of the above cover this instant
 //
-// "special" status overrides don't grant active status on their own (see
-// reprocess_members_atomic Step 4), so they never change the state, but
-// they're still surfaced as an annotation on whatever segment they overlap
-// so the record isn't lost.
-//
-// Date handling: hiatus, program-cohort, and status-override dates are all
-// DATE columns (calendar days with no real time-of-day), so they're parsed
-// with parseDateOnly to avoid `new Date("2026-07-21")`'s UTC-midnight
+// Date handling: hiatus, program-cohort and other-coverage dates are all
+// calendar days with no real time-of-day, so they're parsed with `dayStart`
+// (parseDateOnly by default) to avoid `new Date("2026-07-21")`'s UTC-midnight
 // parsing rendering as the previous day in timezones behind UTC. Membership
 // stints are TIMESTAMPTZ — real instants (actual Kajabi purchase
 // timestamps) — so they're parsed as-is.
 
 import { parseDateOnly } from "@/lib/member-tenure";
+import type { CoverageWindow } from "@/lib/membership-coverage";
 
 export type TimelineSegmentState = "active" | "hiatus" | "gap";
 
@@ -56,32 +55,17 @@ export interface ProgramEnrollmentInput {
   reason: string | null; // program name
 }
 
-export interface StatusOverrideInput {
-  override_type: string;
-  reason: string | null;
-  starts_at: string;
-  expires_at: string | null;
-}
-
 export interface TimelineSegment {
   state: TimelineSegmentState;
   startDate: Date;
   endDate: Date | null; // null = ongoing (open-ended)
-  reasonTags: string[]; // e.g. ["Membership"], ["Membership", "180 Program"], ["Gift"]
+  reasonTags: string[]; // e.g. ["Membership"], ["Membership", "180 Program"], ["Comped"]
   hiatus?: { id: string; reason: string | null; notes: string | null };
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-const ACTIVE_OVERRIDE_TYPES = new Set(["gift", "direct_stripe"]);
-
-export const OVERRIDE_TYPE_LABEL: Record<string, string> = {
-  gift: "Gift",
-  direct_stripe: "Direct Stripe",
-  special: "Special",
-};
-
-type CoverageKind = "membership" | "hiatus" | "activeOverride" | "program" | "annotation";
+type CoverageKind = "membership" | "hiatus" | "other" | "program";
 
 interface Coverage {
   start: number;
@@ -102,7 +86,8 @@ function sameTags(a: string[], b: string[]): boolean {
 }
 
 /**
- * `dayStart` turns a DATE column (a hiatus, a cohort, an override) into the instant its day begins. The default is
+ * `otherCoverage` is the membership no Kajabi stint backs (`src/lib/membership-coverage.ts`); each window's `end` is the
+ * first day it does not cover. `dayStart` turns a day (a hiatus, a cohort, a coverage window) into the instant its day begins. The default is
  * midnight in the host's zone, which is what the member page renders; a caller that counts by Eastern day (the
  * Revenue & Churn page) passes Eastern midnight so the result doesn't depend on the server's zone.
  */
@@ -110,7 +95,7 @@ export function buildMembershipTimeline(
   membershipHistory: MembershipStintInput[],
   hiatusHistory: HiatusInput[],
   programOverrides: ProgramEnrollmentInput[] = [],
-  statusOverrides: StatusOverrideInput[] = [],
+  otherCoverage: readonly CoverageWindow[] = [],
   { dayStart = parseDateOnly }: { dayStart?: (dateOnly: string) => Date } = {}
 ): TimelineSegment[] {
   const coverages: Coverage[] = [];
@@ -145,12 +130,12 @@ export function buildMembershipTimeline(
     });
   }
 
-  for (const s of statusOverrides) {
+  for (const w of otherCoverage) {
     coverages.push({
-      start: dayStart(s.starts_at).getTime(),
-      end: s.expires_at ? dayStart(s.expires_at).getTime() : null,
-      kind: ACTIVE_OVERRIDE_TYPES.has(s.override_type) ? "activeOverride" : "annotation",
-      label: OVERRIDE_TYPE_LABEL[s.override_type] ?? s.override_type,
+      start: dayStart(w.start).getTime(),
+      end: w.end ? dayStart(w.end).getTime() : null,
+      kind: "other",
+      label: w.label,
     });
   }
 
@@ -172,9 +157,8 @@ export function buildMembershipTimeline(
     const probe = start; // half-open interval [start, end) — start is always covered by anything spanning this slice
     const hiatusCov = coverages.find((c) => c.kind === "hiatus" && coversInstant(c, probe));
     const membershipCovs = coverages.filter((c) => c.kind === "membership" && coversInstant(c, probe));
-    const activeOverrideCovs = coverages.filter((c) => c.kind === "activeOverride" && coversInstant(c, probe));
+    const otherCovs = coverages.filter((c) => c.kind === "other" && coversInstant(c, probe));
     const programCovs = coverages.filter((c) => c.kind === "program" && coversInstant(c, probe));
-    const annotationCovs = coverages.filter((c) => c.kind === "annotation" && coversInstant(c, probe));
 
     let state: TimelineSegmentState;
     const reasonTags: string[] = [];
@@ -183,18 +167,15 @@ export function buildMembershipTimeline(
     if (hiatusCov) {
       state = "hiatus";
       hiatus = { id: hiatusCov.hiatusId!, reason: hiatusCov.hiatusReason ?? null, notes: hiatusCov.hiatusNotes ?? null };
-    } else if (membershipCovs.length > 0 || activeOverrideCovs.length > 0 || programCovs.length > 0) {
+    } else if (membershipCovs.length > 0 || otherCovs.length > 0 || programCovs.length > 0) {
       state = "active";
+      // A Kajabi stint is the primary reason; other coverage and programs follow it.
       if (membershipCovs.length > 0) reasonTags.push("Membership");
-      else for (const o of activeOverrideCovs) reasonTags.push(o.label);
-      // Programs (and, if membership already explains it, overrides too) are
-      // secondary context, not restated as the primary reason.
-      if (membershipCovs.length > 0) for (const o of activeOverrideCovs) reasonTags.push(o.label);
+      for (const o of otherCovs) if (!reasonTags.includes(o.label)) reasonTags.push(o.label);
       for (const p of programCovs) reasonTags.push(p.label);
     } else {
       state = "gap";
     }
-    for (const a of annotationCovs) reasonTags.push(a.label);
 
     rawSegments.push({
       state,

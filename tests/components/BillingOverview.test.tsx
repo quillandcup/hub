@@ -89,7 +89,7 @@ const schedules = (): PurchaseSchedule[] => [
     row("cy:charged", "charged_when_not_expected", { cause: "hiatus", expectedDate: "2026-05-20", transactions: [tx("in_c1", "2026-05-20", { invoiceStatus: "paid", keptCents: 4700, attempts: 1 })] }),
     row("cy:disagree", "hub_stripe_disagree", { cause: "hiatus" }),
   ]),
-  eventSchedule(ADA, [row("ada:event", "missing_payment", { expectedDate: "2026-02-01", expectedAmountCents: 50000 }), row("ada:granted", "granted_no_override", { cause: "granted" })]),
+  eventSchedule(ADA, [row("ada:event", "missing_payment", { expectedDate: "2026-02-01", expectedAmountCents: 50000 }), row("ada:granted", "granted_not_recorded", { cause: "granted" })]),
 ];
 
 const issueTable = () => screen.getAllByRole("table")[0];

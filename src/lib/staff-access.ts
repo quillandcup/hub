@@ -24,7 +24,7 @@ export const STAFF_FEATURES = [
   "member.transactions_tab",
   "member.record_history",
   "member.push_devices",
-  "member.status_overrides",
+  "members.supported_access.read",
   "member.alias_admin",
   "members.bulk_merge",
   "prickle.edit",

@@ -4,6 +4,7 @@ import { useState } from "react";
 import RecordHistoryButton from "@/components/RecordHistoryButton";
 import { useRouter } from "next/navigation";
 import { buildMembershipTimeline, type TimelineSegment } from "@/lib/membership-timeline";
+import type { CoverageWindow } from "@/lib/membership-coverage";
 
 interface HiatusRow {
   id: string;
@@ -25,24 +26,17 @@ interface ProgramOverrideRow {
   reason: string | null;
 }
 
-// A member_status_overrides row ('gift', 'direct_stripe', or 'special' —
-// see reprocess_members_atomic Step 4). Unlike a real Kajabi stint, this
-// produces no membership-history row of its own, so without surfacing it
-// here the timeline shows a gap during an active gifted/comped membership.
-interface StatusOverrideRow {
-  id: string;
-  override_type: string;
-  reason: string | null;
-  starts_at: string;
-  expires_at: string | null;
-}
-
 interface MemberTimelinePanelProps {
   memberId: string;
   hiatusHistory: HiatusRow[];
   membershipHistory: any[];
   programOverrides?: ProgramOverrideRow[];
-  statusOverrides?: StatusOverrideRow[];
+  /**
+   * Membership no Kajabi stint backs: supported access periods (with who paid and what it was in exchange for) and
+   * membership subscriptions made directly in Stripe (src/lib/membership-coverage.ts). Without them the timeline
+   * would show a gap during a comped or gifted membership.
+   */
+  otherCoverage?: CoverageWindow[];
   /** Show the timeline without the controls that change it (a community manager's view). */
   readOnly?: boolean;
 }
@@ -71,7 +65,7 @@ export default function MemberTimelinePanel({
   hiatusHistory,
   membershipHistory,
   programOverrides = [],
-  statusOverrides = [],
+  otherCoverage = [],
   readOnly = false,
 }: MemberTimelinePanelProps) {
   const router = useRouter();
@@ -99,7 +93,7 @@ export default function MemberTimelinePanel({
     membershipHistory,
     hiatusHistory,
     programOverrides,
-    statusOverrides
+    otherCoverage
   );
 
   const resetForm = () => {

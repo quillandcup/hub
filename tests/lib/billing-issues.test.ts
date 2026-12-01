@@ -163,8 +163,7 @@ describe("groups", () => {
     expect(issueGroupOf("membership", { status: "unrecorded_gap", cause: "gap" })).toBe("hiatus");
     expect(issueGroupOf("membership", { status: "hub_stripe_disagree", cause: "hiatus" })).toBe("disagree");
     expect(issueGroupOf("event", { status: "missing_payment", cause: "event" })).toBe("purchases");
-    expect(issueGroupOf("course", { status: "granted_no_override", cause: "granted" })).toBe("purchases");
-    expect(issueGroupOf("event", { status: "paid_override_missing", cause: "granted" })).toBe("purchases");
+    expect(issueGroupOf("course", { status: "granted_not_recorded", cause: "granted" })).toBe("purchases");
     expect(issueGroupOf("event", { status: "unexplained_payment", cause: "event" })).toBe("purchases");
     expect(issueGroupOf("membership", { status: "unexpected", cause: null })).toBe("unexpected");
     expect(issueGroupOf("event", { status: "unexpected", cause: "granted" })).toBe("unexpected");

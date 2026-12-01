@@ -103,7 +103,6 @@ const base = (over: Partial<PurchaseReconInput> = {}): PurchaseReconInput => ({
   ],
   attendees: [],
   notAttending: [],
-  overrides: [],
   invoices: [],
   charges: [],
   subscriptions: [],

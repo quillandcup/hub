@@ -7,6 +7,8 @@ import { clock } from "@/lib/clock";
 import { easternDay } from "@/lib/billing-reconciliation";
 import { getRepos } from "@/lib/data/server";
 import { isId } from "@/lib/ids";
+import { recomputeMemberStatus } from "@/lib/member-status";
+import type { Repos } from "@/lib/data/repos";
 import { cleanSupportedInput, supportedInputError, type SupportedAccessInput } from "@/lib/supported-access";
 
 export type SupportedAccessResult = { ok: true; id?: string } | { ok: false; error: string };
@@ -34,7 +36,17 @@ async function validated(memberId: string, raw: unknown): Promise<{ input: Suppo
   return { input };
 }
 
-const refresh = (memberId: string) => {
+/**
+ * After a write: a membership period makes its member active (src/lib/membership-coverage.ts), so the cached
+ * `members.status` is recomputed at once rather than at the next members reprocess. A failure there is logged, not
+ * reported: the row is saved, and the reprocess corrects the status.
+ */
+const refresh = async (repos: Repos, memberId: string) => {
+  try {
+    await recomputeMemberStatus(repos, memberId);
+  } catch (error) {
+    console.error("[supported-access] status recompute failed:", error instanceof Error ? error.message : error);
+  }
   revalidatePath(memberPath(memberId), "layout");
   revalidatePath(RECONCILIATION, "layout");
 };
@@ -47,7 +59,7 @@ async function addImpl(userId: string, memberId: string, raw: unknown): Promise<
     const checked = await validated(memberId, raw);
     if ("error" in checked) return { ok: false, error: checked.error };
     const id = await repos.supportedAccess.add(memberId, checked.input, userId);
-    refresh(memberId);
+    await refresh(repos, memberId);
     return { ok: true, id };
   } catch (error) {
     console.error("[supported-access] add failed:", error instanceof Error ? error.message : error);
@@ -64,7 +76,7 @@ async function updateImpl(id: string, raw: unknown): Promise<SupportedAccessResu
     const checked = await validated(existing.memberId, raw);
     if ("error" in checked) return { ok: false, error: checked.error };
     await repos.supportedAccess.update(id, checked.input);
-    refresh(existing.memberId);
+    await refresh(repos, existing.memberId);
     return { ok: true, id };
   } catch (error) {
     console.error("[supported-access] update failed:", error instanceof Error ? error.message : error);
@@ -83,7 +95,7 @@ async function endImpl(id: string): Promise<SupportedAccessResult> {
     if (existing.startsOn > day) return { ok: false, error: "It hasn't started yet. Delete it instead." };
     if (existing.endsOn !== null && existing.endsOn <= day) return { ok: false, error: `It already ended on ${existing.endsOn}.` };
     await repos.supportedAccess.end(id, day);
-    refresh(existing.memberId);
+    await refresh(repos, existing.memberId);
     return { ok: true, id };
   } catch (error) {
     console.error("[supported-access] end failed:", error instanceof Error ? error.message : error);
@@ -98,7 +110,7 @@ async function deleteImpl(id: string): Promise<SupportedAccessResult> {
     const existing = await repos.supportedAccess.byId(id);
     if (!existing) return { ok: true };
     await repos.supportedAccess.remove(id);
-    refresh(existing.memberId);
+    await refresh(repos, existing.memberId);
     return { ok: true };
   } catch (error) {
     console.error("[supported-access] delete failed:", error instanceof Error ? error.message : error);

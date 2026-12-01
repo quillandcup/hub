@@ -158,7 +158,7 @@ export function ageInDays(day: string | null, today: string): number | null {
 }
 
 const UNPAID: ReadonlySet<RowStatus> = new Set(["unpaid_behind", "unpaid_earlier", "invoice_overdue"]);
-const PAID_BUT_WRONG: ReadonlySet<RowStatus> = new Set(["charged_when_not_expected", "unexpected", "unexplained_payment", "paid_override_missing"]);
+const PAID_BUT_WRONG: ReadonlySet<RowStatus> = new Set(["charged_when_not_expected", "unexpected", "unexplained_payment"]);
 
 /**
  * The money behind an issue, in cents, or null when none is known. Unpaid: what was billed and not collected (the

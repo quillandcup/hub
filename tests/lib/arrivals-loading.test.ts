@@ -27,6 +27,22 @@ const purchase = (id: string, customer: string | null, offer: string | null, cre
 });
 const membershipOffer = { kajabi_offer_id: "membership", name: "Membership", data: { attributes: { subscription: true } } };
 const adaCustomer = { kajabi_customer_id: "customer", email: ADA_EMAIL };
+const supported = (id: string, startsOn: string) => ({
+  id,
+  member_id: ADA,
+  covers: "membership",
+  starts_on: startsOn,
+  ends_on: null,
+  kajabi_purchase_id: null,
+  event_id: null,
+  kind: "comped",
+  giver_member_id: null,
+  in_exchange_for: null,
+  note: null,
+  created_by: null,
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+});
 
 /** A world where Ada bought a membership on Oct 8; `over` replaces whole tables. */
 let repos: Repos;
@@ -149,14 +165,23 @@ describe("arrival loading", () => {
     expect(await load()).toEqual([]);
   });
 
-  it("does not rematch an existing gifted member, but ignores future overrides and courses", async () => {
-    const dataset = world({
-      memberStatusOverrides: [
-        { id: "mso_AAAAAAAAAAA1", member_id: ADA, override_type: "gift", reason: "gift", starts_at: "2026-01-01", expires_at: null, notes: null, created_at: "2026-01-01T00:00:00Z", created_by: null, updated_at: "2026-01-01T00:00:00Z" },
-        { id: "mso_AAAAAAAAAAA2", member_id: ADA, override_type: "gift", reason: "future", starts_at: "2027-01-01", expires_at: null, notes: null, created_at: "2026-01-01T00:00:00Z", created_by: null, updated_at: "2026-01-01T00:00:00Z" },
-      ],
-    });
+  it("does not rematch a member whose membership was already comped (supported access)", async () => {
+    world({ supportedAccess: [supported("supa_AAAAAAAAAAA1", "2026-01-01")] });
+    expect(await load()).toEqual([]);
+  });
+
+  it("ignores supported access and courses that begin with or after the arrival", async () => {
+    const dataset = world({ supportedAccess: [supported("supa_AAAAAAAAAAA2", "2026-10-08")] });
     enroll(dataset, ADA, "2026-01-01", "2026-12-01", { name: "Course", includes: false });
+    expect(await load()).toEqual([expect.objectContaining({ memberId: ADA })]);
+  });
+
+  it("does not rematch a member who was already paying directly in Stripe", async () => {
+    world({
+      stripeProducts: [{ stripe_product_id: "prod_m", name: "Quill & Cup Membership" }],
+      stripeCustomers: [{ stripe_customer_id: "cus_ada", email: ADA_EMAIL }],
+      stripeSubscriptions: [{ stripe_subscription_id: "sub_ada", stripe_customer_id: "cus_ada", status: "active", created_at_stripe: "2026-03-01T16:00:00Z", data: { items: { data: [{ price: { product: "prod_m" } }] } } }],
+    });
     expect(await load()).toEqual([]);
   });
 

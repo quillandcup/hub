@@ -20,12 +20,13 @@ export const SILVER_DEPENDENCIES: Record<string, TableDependencies> = {
     bronze: [
       'kajabi_contacts', 'kajabi_customers', 'kajabi_purchases', 'kajabi_offers',
       'slack_users',       // avatars
-      'stripe_customers',  // trial-conversion dates
+      'stripe_customers',  // trial-conversion dates, memberships paid directly in Stripe
+      'stripe_subscriptions', 'stripe_products',
     ],
     local: [
       'member_email_aliases', 'member_profile_overrides', 'staff',
       'member_hiatus_history', 'member_join_date_overrides',
-      'member_status_overrides', 'member_program_enrollments',
+      'supported_access', 'member_program_enrollments',
     ],
     silver: [],
     processingScope: 'full'  // Entity state, no date scoping

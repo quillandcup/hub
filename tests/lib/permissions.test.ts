@@ -32,7 +32,6 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "members.read": ["community_manager"],
   "members.write": [],
   "members.network.read": [],
-  "members.overrides.manage": [],
   "members.at_risk.read": ["community_manager"],
   "members.bulk_merge": [],
   "member.sudo": [],
@@ -49,7 +48,6 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "member.transactions_tab": [],
   "member.record_history": [],
   "member.push_devices": [],
-  "member.status_overrides": [],
   "member.alias_admin": [],
   "calendar.read": ["community_manager"],
   "prickles.read": ["community_manager"],
@@ -226,11 +224,11 @@ describe("the conversion specialist", () => {
     }
   });
 
-  it("has no members area: no list, page, notes, contact data, merge, override or sudo", () => {
+  it("has no members area: no list, page, notes, contact data, merge, supported access or sudo", () => {
     const membersArea = ALL_PERMISSIONS.filter((p) => p.startsWith("member.") || p.startsWith("members."));
     expect(membersArea.length).toBeGreaterThan(15);
     for (const permission of membersArea) expect(can(specialist, permission), permission).toBe(false);
-    for (const permission of ["member.sudo", "member.merge", "member.split", "member.remove", "member.notes_write", "members.overrides.manage", "member.account_tab"] as const) {
+    for (const permission of ["member.sudo", "member.merge", "member.split", "member.remove", "member.notes_write", "members.supported_access.write", "member.account_tab"] as const) {
       expect(can(specialist, permission), permission).toBe(false);
     }
   });

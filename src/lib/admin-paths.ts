@@ -50,7 +50,6 @@ const ADMIN_PAGE_PERMISSIONS: ReadonlyArray<readonly [RegExp, Permission]> = [
   [/^\/admin\/insights\/revenue(\/|$)/, "analytics.revenue.read"],
   [/^\/admin\/insights\/slack-engagement(\/|$)/, "analytics.engagement.read"],
   [/^\/admin\/media(\/|$)/, "media.manage"],
-  [/^\/admin\/member-overrides(\/|$)/, "members.overrides.manage"],
   [/^\/admin\/members\/network(\/|$)/, "members.network.read"],
   [/^\/admin\/members\/[^/]+\/(account|identity|notifications)$/, "member.account_tab"],
   [/^\/admin\/members\/[^/]+\/transactions$/, "member.transactions_tab"],

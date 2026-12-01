@@ -63,7 +63,7 @@ export type StripeProductWithData = Pick<StripeProductRow, "stripe_product_id" |
 export type StripeSubscriptionStatus = Pick<StripeSubscriptionRow, "stripe_customer_id" | "status">;
 export type StripeSubscriptionDetail = Pick<StripeSubscriptionRow, "stripe_subscription_id" | "stripe_customer_id" | "status" | "created_at_stripe" | "canceled_at" | "data">;
 /** What the trial and conversion dates are read from. */
-export type StripeSubscriptionTrial = Pick<StripeSubscriptionRow, "stripe_subscription_id" | "stripe_customer_id" | "created_at_stripe" | "canceled_at" | "data">;
+export type StripeSubscriptionTrial = Pick<StripeSubscriptionRow, "stripe_subscription_id" | "stripe_customer_id" | "status" | "created_at_stripe" | "canceled_at" | "pause_collection" | "data">;
 
 /** Seeds for the in-memory twin: the key columns, anything else a test names (the rest default). */
 export type KajabiContactSeed = Pick<KajabiContactRow, "kajabi_contact_id"> & Partial<KajabiContactRow>;
@@ -155,7 +155,7 @@ export interface BillingRepository {
   stripeSubscriptionRows(): Promise<StripeSubscriptionRow[]>;
   /** Every subscription with this status, with its raw record. */
   stripeSubscriptionsWithStatus(status: string): Promise<StripeSubscriptionDetail[]>;
-  /** These customers' subscriptions: when created and canceled, and the raw record (trial dates). Chunked. */
+  /** These customers' subscriptions: status, when created and canceled, the pause, and the raw record (trial dates). Chunked. */
   stripeSubscriptionsByCustomers(stripeCustomerIds: string[]): Promise<StripeSubscriptionTrial[]>;
   /** When the newest subscription was imported, or null when none was. */
   lastStripeSubscriptionImportAt(): Promise<string | null>;
@@ -469,7 +469,7 @@ export class SupabaseBillingRepository implements BillingRepository {
     const rows = await inChunks(stripeCustomerIds, (part) =>
       fetchAllRows<StripeSubscriptionTrial & { stripe_subscription_id: string }>((from, to) =>
         this.subscriptions
-            .select("stripe_subscription_id, stripe_customer_id, created_at_stripe, canceled_at, data")
+            .select("stripe_subscription_id, stripe_customer_id, status, created_at_stripe, canceled_at, pause_collection, data")
             .in("stripe_customer_id", part)
             .order("stripe_subscription_id")
             .range(from, to)
@@ -990,7 +990,7 @@ export class InMemoryBillingRepository implements BillingRepository {
     const wanted = new Set(stripeCustomerIds);
     return sortByKey(this.subscriptionRows(), (r) => r.stripe_subscription_id)
       .filter((s) => wanted.has(s.stripe_customer_id))
-      .map(({ stripe_subscription_id, stripe_customer_id, created_at_stripe, canceled_at, data }) => ({ stripe_subscription_id, stripe_customer_id, created_at_stripe, canceled_at, data }));
+      .map(({ stripe_subscription_id, stripe_customer_id, status, created_at_stripe, canceled_at, pause_collection, data }) => ({ stripe_subscription_id, stripe_customer_id, status, created_at_stripe, canceled_at, pause_collection, data }));
   }
 
   async lastStripeSubscriptionImportAt() {

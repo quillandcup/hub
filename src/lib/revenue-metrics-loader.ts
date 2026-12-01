@@ -143,7 +143,7 @@ export function buildRecurringSources(input: {
  * Reads what the Revenue & Churn page shows, in one batch: the Stripe subscriptions (for now), every member's
  * membership timeline inputs (for the months), the succeeded Stripe payments with their customers and the
  * subscriptions they billed (for revenue), the Kajabi purchases (to check payments are in Stripe), and the comps,
- * supported access and gifts (to explain paused memberships). Payment data is service role only: call with service
+ * supported access (to explain paused memberships). Payment data is service role only: call with service
  * repositories after the permission check (`analytics.revenue.read`).
  */
 export async function loadRevenueInsight(
@@ -169,12 +169,9 @@ export async function loadRevenueInsight(
   const onHiatus = inputs.hiatuses.filter((h) => covers({ startsAt: h.start_date, expiresAt: h.end_date }, nowMs)).map((h) => h.member_id);
   const customersOf = (ids: Iterable<string>) => new Set([...ids].flatMap((id) => memberById.get(id)?.stripeCustomerId ?? []));
 
-  // Why a paused membership needs no payment, when the Hub says: a membership comp, supported access, a gift.
+  // Why a paused membership needs no payment, when the Hub says: a membership comp, or supported access.
   const today = dayFormat.format(new Date(nowMs));
   const coverByMember = new Map<string, PauseCover>();
-  for (const o of inputs.overrides) {
-    if (o.member_id && o.override_type === "gift" && Date.parse(o.starts_at) <= nowMs && (!o.expires_at || Date.parse(o.expires_at) > nowMs)) coverByMember.set(o.member_id, "gift");
-  }
   for (const s of supported) {
     if (s.covers === "membership" && (!s.startsOn || s.startsOn <= today) && (!s.endsOn || s.endsOn >= today)) coverByMember.set(s.memberId, "supported");
   }

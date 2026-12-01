@@ -6,8 +6,9 @@ import { fetchMembershipHistory } from "@/lib/kajabi/membership-history";
 import { isMembershipOffer } from "@/lib/membership";
 import { buildMembershipTimeline, type TimelineSegment } from "@/lib/membership-timeline";
 import { fetchTrialWindows, pickTrialWindow } from "@/lib/trial-window";
+import { loadMemberCoverage } from "@/lib/membership-coverage-loader";
 
-type ArrivalsRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs">;
+type ArrivalsRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs" | "supportedAccess">;
 
 // Who just arrived: the new members who each get a big sister. Nobody types a start date. An
 // arrival is found in the data:
@@ -147,32 +148,30 @@ async function programCandidates(repos: ArrivalsRepos, sinceDate: string, today:
 
 /**
  * Was this member already a member the day before `arrivedOn`? Built from the same sources as their
- * membership timeline (Kajabi stints, hiatuses, programs that include membership, gift and direct
- * Stripe overrides), leaving out whatever began on or after the arrival itself, which is the
+ * membership timeline (Kajabi stints, hiatuses, programs that include membership, supported access
+ * periods and direct Stripe memberships), leaving out whatever began on or after the arrival itself, which is the
  * arrival and not a reason they were already here.
  */
 async function wasAlreadyMember(repos: ArrivalsRepos, c: Candidate): Promise<boolean> {
   const cutoff = dayMs(c.arrivedOn) - MS_PER_DAY;
-  const [aliasRows, hiatusRows, enrollments, overrideRows] = await Promise.all([
+  const [aliasRows, hiatusRows, enrollments] = await Promise.all([
     repos.aliases.emailsOf(c.memberId),
     repos.memberStatus.hiatusesOf(c.memberId),
     repos.programs.enrollmentsOf(c.memberId),
-    repos.memberStatus.statusOverridesOf(c.memberId),
   ]);
 
   const emails = [c.email, ...aliasRows.map((a) => a.alias_email)];
   const kajabiCustomers = await repos.billing.kajabiCustomers({ emails });
   const customerIds = kajabiCustomers.map((k) => k.kajabi_customer_id).filter((id): id is string => !!id);
-  const stints = (await fetchMembershipHistory(repos, customerIds, createRepos(createServiceRoleClient()))).filter(
-    (s) => Date.parse(s.created_at_kajabi) < cutoff
-  );
+  const [history, coverage] = await Promise.all([fetchMembershipHistory(repos, customerIds, createRepos(createServiceRoleClient())), loadMemberCoverage(repos, c.memberId, emails)]);
+  const stints = history.filter((s) => Date.parse(s.created_at_kajabi) < cutoff);
 
   const programs = enrollments
     .filter((e) => e.includesMembership && dayMs(e.startsAt) < cutoff)
     .map((e) => ({ starts_at: e.startsAt, expires_at: e.expiresAt, reason: e.programName }));
-  const overrides = overrideRows.filter((o) => dayMs(o.starts_at) < cutoff);
+  const otherCoverage = coverage.filter((w) => dayMs(w.start) < cutoff);
 
-  const segments = buildMembershipTimeline(stints, hiatusRows, programs, overrides);
+  const segments = buildMembershipTimeline(stints, hiatusRows, programs, otherCoverage);
   return wasMemberAt(segments, cutoff);
 }
 
