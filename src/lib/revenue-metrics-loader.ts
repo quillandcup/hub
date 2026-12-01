@@ -1,7 +1,8 @@
 import { clock } from "@/lib/clock";
 import { ORG_TIMEZONE } from "@/lib/config";
 import type { Repos } from "@/lib/data/repos";
-import type { StripePayment, StripeSubscriptionRow } from "@/lib/data/billing";
+import type { StripeInvoiceRow, StripePayment, StripeSubscriptionRow } from "@/lib/data/billing";
+import { toPlanInvoice, type PlanInvoice } from "@/lib/payment-plan-standing";
 import type { MembershipWindow } from "@/lib/data/programs";
 import { kajabiOfferIdOf } from "@/lib/kajabi-charge-metadata";
 import { MEMBERSHIP_PRODUCT_NAMES } from "@/lib/membership";
@@ -13,6 +14,7 @@ import {
   computeRevenueNow,
   monthlyAmountCents,
   monthsPerInterval,
+  isRunningPaymentPlan,
   productIdsOf,
   runningPaymentPlans,
   summarizePaymentPlans,
@@ -215,7 +217,7 @@ export async function loadRevenueInsight(
   const memberChurn = computeMemberChurn(movement);
 
   const paymentPlans = summarizePaymentPlans(
-    paymentPlansFrom({ subscriptionRows, payments, subscriptionByInvoice, productRows, offerRows: inputs.allOffers, membershipProductIds, nowMs }),
+    paymentPlansFrom({ subscriptionRows, invoices: await planInvoiceRows(repos, subscriptionRows, membershipProductIds), productRows, offerRows: inputs.allOffers, membershipProductIds, nowMs }),
     ORG_TIMEZONE
   );
 
@@ -245,20 +247,27 @@ export async function loadRevenueInsight(
   };
 }
 
-/** The running payment plans from rows already read, each with how many instalments are paid (succeeded charges of its invoices). */
+type SubscriptionRows = Awaited<ReturnType<Repos["billing"]["stripeSubscriptionRows"]>>;
+
+/** The invoices of the running payment plans' customers (a handful of customers, so a narrow read). */
+async function planInvoiceRows(repos: Pick<Repos, "billing">, subscriptionRows: SubscriptionRows, membershipProductIds: ReadonlySet<string>): Promise<StripeInvoiceRow[]> {
+  const customerIds = [...new Set(subscriptionRows.filter((row) => isRunningPaymentPlan(row, membershipProductIds)).map((row) => row.stripe_customer_id))];
+  return customerIds.length === 0 ? [] : repos.billing.stripeInvoices({ customerIds });
+}
+
+/** The running payment plans from rows already read, each with where it stands (paid up or behind) from its invoices. */
 function paymentPlansFrom(input: {
-  subscriptionRows: Awaited<ReturnType<Repos["billing"]["stripeSubscriptionRows"]>>;
-  payments: readonly StripePayment[];
-  subscriptionByInvoice: ReadonlyMap<string, string>;
+  subscriptionRows: SubscriptionRows;
+  invoices: readonly StripeInvoiceRow[];
   productRows: readonly { stripe_product_id: string; name: string }[];
   offerRows: readonly { kajabi_offer_id: string; name: string | null; data: unknown }[];
   membershipProductIds: ReadonlySet<string>;
   nowMs: number;
 }): PaymentPlan[] {
-  const paidCounts = new Map<string, number>();
-  for (const p of input.payments) {
-    const subscriptionId = p.stripe_invoice_id ? input.subscriptionByInvoice.get(p.stripe_invoice_id) : undefined;
-    if (subscriptionId && p.amount - p.amount_refunded > 0) paidCounts.set(subscriptionId, (paidCounts.get(subscriptionId) ?? 0) + 1);
+  const invoicesBySubscription = new Map<string, PlanInvoice[]>();
+  for (const row of input.invoices) {
+    if (!row.stripe_subscription_id) continue;
+    invoicesBySubscription.set(row.stripe_subscription_id, [...(invoicesBySubscription.get(row.stripe_subscription_id) ?? []), toPlanInvoice(row)]);
   }
   const offers = new Map(
     input.offerRows.map((o) => [o.kajabi_offer_id, { name: o.name, priceDescription: (o.data as { attributes?: { price_description?: unknown } } | null)?.attributes?.price_description }])
@@ -268,7 +277,8 @@ function paymentPlansFrom(input: {
     membershipProductIds: input.membershipProductIds,
     productNames: new Map(input.productRows.map((p) => [p.stripe_product_id, p.name])),
     offers,
-    paidCounts,
+    invoicesBySubscription,
+    today: dayFormat.format(new Date(input.nowMs)),
     nowMs: input.nowMs,
   });
 }
@@ -286,11 +296,9 @@ export interface PaymentPlanRow extends PaymentPlan {
  */
 export async function loadPaymentPlanRows(repos: Pick<Repos, "aliases" | "billing" | "members">): Promise<PaymentPlanRow[]> {
   const nowMs = clock.now();
-  const [productRows, subscriptionRows, payments, invoiceSubscriptions, offerRows, stripeCustomers, members, emailAliases] = await Promise.all([
+  const [productRows, subscriptionRows, offerRows, stripeCustomers, members, emailAliases] = await Promise.all([
     repos.billing.stripeProductRows(),
     repos.billing.stripeSubscriptionRows(),
-    repos.billing.succeededStripePayments(),
-    repos.billing.stripeInvoiceSubscriptions(),
     repos.billing.kajabiOfferRows(),
     repos.billing.stripeCustomers(),
     repos.members.list(),
@@ -298,8 +306,8 @@ export async function loadPaymentPlanRows(repos: Pick<Repos, "aliases" | "billin
   ]);
   const membershipNames = new Set<string>(MEMBERSHIP_PRODUCT_NAMES);
   const membershipProductIds = new Set(productRows.filter((p) => membershipNames.has(p.name)).map((p) => p.stripe_product_id));
-  const subscriptionByInvoice = new Map(invoiceSubscriptions.map((i) => [i.stripe_invoice_id, i.stripe_subscription_id]));
-  const plans = paymentPlansFrom({ subscriptionRows, payments, subscriptionByInvoice, productRows, offerRows, membershipProductIds, nowMs });
+  const invoices = await planInvoiceRows(repos, subscriptionRows, membershipProductIds);
+  const plans = paymentPlansFrom({ subscriptionRows, invoices, productRows, offerRows, membershipProductIds, nowMs });
   const memberByCustomer = matchStripeCustomersToMembers({ members, emailAliases, stripeCustomers });
   const memberById = new Map(members.map((m) => [m.id, m]));
   return plans.map((p) => {

@@ -5,7 +5,7 @@ import {
   instalmentsUntil,
   isCollectionPaused,
   monthlyAmountCents,
-  paidLabel,
+  planStandingSummary,
   productIdsOf,
   runningPaymentPlans,
   summarizePaymentPlans,
@@ -13,6 +13,7 @@ import {
   type PaymentPlan,
   type RevenueSubscription,
 } from "@/lib/revenue-metrics";
+import type { PlanInvoice, PlanStanding } from "@/lib/payment-plan-standing";
 
 const NOW = Date.parse("2026-11-20T17:00:00Z");
 
@@ -185,6 +186,24 @@ describe("instalmentsOf", () => {
   });
 });
 
+const paidInvoice = (id: string, subscription: string, createdAt: string): PlanInvoice => ({
+  stripeInvoiceId: id,
+  stripeCustomerId: `cus_${subscription}`,
+  stripeSubscriptionId: subscription,
+  stripeProductId: "prod_retreat",
+  status: "paid",
+  amountDueCents: 10500,
+  amountPaidCents: 10500,
+  amountRemainingCents: 0,
+  currency: "usd",
+  createdAt,
+  attemptCount: 1,
+  stripeChargeId: null,
+  dueAt: null,
+  collectionMethod: "charge_automatically",
+  nextPaymentAttemptAt: null,
+});
+
 describe("runningPaymentPlans", () => {
   const plan = (id: string, extra: Record<string, unknown> = {}, row: Record<string, unknown> = {}) => ({
     stripe_subscription_id: id,
@@ -199,7 +218,8 @@ describe("runningPaymentPlans", () => {
     membershipProductIds: new Set(["prod_m"]),
     productNames: new Map([["prod_retreat", "Example Retreat Payment Plan"]]),
     offers: new Map([["off_plan", { name: "Example Retreat Offer", priceDescription: "6 monthly payments of $105.00 USD" }]]),
-    paidCounts: new Map([["sub_kajabi", 4]]),
+    invoicesBySubscription: new Map([["sub_kajabi", ["2026-06-18", "2026-07-18", "2026-08-18", "2026-09-18"].map((day, i) => paidInvoice(`in_k${i}`, "sub_kajabi", `${day}T12:00:00Z`))]]),
+    today: "2026-11-20",
     nowMs: NOW,
   };
 
@@ -217,12 +237,15 @@ describe("runningPaymentPlans", () => {
         membershipRow({ stripe_subscription_id: "sub_m", created_at_stripe: null }),
       ],
     });
-    expect(plans.map((p) => [p.subscriptionId, p.endsAt, p.paid, p.instalments, p.pastDue])).toEqual([
-      ["sub_kajabi", "2026-11-18T12:00:00.000Z", 4, 6, false],
+    expect(plans.map((p) => [p.subscriptionId, p.endsAt, p.paid, p.due, p.instalments, p.standing.kind])).toEqual([
+      // Four invoices paid; the October and November billing days have no invoice: two due by the calendar.
+      ["sub_kajabi", "2026-11-18T12:00:00.000Z", 4, 6, 6, "behind"],
       // No Kajabi offer: the count comes from cancel_at, one instalment a month from May 8 until before February 1 (May to January).
-      ["sub_cancel", "2027-02-01T12:00:00.000Z", 0, 9, false],
-      ["sub_open", null, 0, null, true],
+      // Nothing invoiced: May to November came due by the calendar.
+      ["sub_cancel", "2027-02-01T12:00:00.000Z", 0, 7, 9, "none_paid"],
+      ["sub_open", null, 0, 7, null, "none_paid"],
     ]);
+    expect(plans[0].standing).toMatchObject({ owedCents: 2 * 10500, inferred: 2, oldestDueDay: "2026-10-18", collection: "no_invoice" });
     expect(plans[0]).toMatchObject({ name: "Example Retreat Payment Plan", monthlyCents: 10500, startedAt: "2026-06-18T12:00:00.000Z", customerId: "cus_sub_kajabi" });
   });
 
@@ -237,9 +260,29 @@ describe("runningPaymentPlans", () => {
           cancel_at: Date.parse("2027-04-12T19:16:43Z") / 1000,
         }),
       ],
-      paidCounts: new Map([["sub_ronda", 4]]),
+      invoicesBySubscription: new Map([["sub_ronda", ["2026-08-12", "2026-09-12", "2026-10-12", "2026-11-12"].map((day, i) => paidInvoice(`in_r${i}`, "sub_ronda", `${day}T19:20:00Z`))]]),
     });
-    expect(plans[0]).toMatchObject({ paid: 4, instalments: 8, endsAt: "2027-04-12T19:16:43.000Z", startedAt: "2026-08-12T19:07:23.000Z" });
+    expect(plans[0]).toMatchObject({ paid: 4, due: 4, instalments: 8, endsAt: "2027-04-12T19:16:43.000Z", startedAt: "2026-08-12T19:07:23.000Z" });
+    expect(plans[0].standing.kind).toBe("paid_up");
+  });
+
+  it("leaves a paused plan's calendar alone and reads a trial's end as the first billing day", () => {
+    const plans = runningPaymentPlans({
+      ...base,
+      subscriptions: [
+        plan("sub_paused", {}, { pause_collection: { behavior: "void" } }),
+        plan("sub_trial", { trial_end: Date.parse("2026-10-08T15:00:00Z") / 1000, metadata: { kjb_offer_id: "off_plan" } }),
+      ],
+      invoicesBySubscription: new Map([
+        ["sub_trial", [{ ...paidInvoice("in_t0", "sub_trial", "2026-05-08T15:00:00Z"), amountDueCents: 0, amountPaidCents: 0 }, paidInvoice("in_t1", "sub_trial", "2026-10-08T15:05:00Z")]],
+      ]),
+    });
+    const of = (id: string) => plans.find((p) => p.subscriptionId === id)!;
+    // Paused: nothing inferred, nothing invoiced, nothing due.
+    expect(of("sub_paused").standing).toMatchObject({ kind: "nothing_due", due: 0 });
+    // The $0 trial invoice is not an instalment; October was paid, November has no invoice yet.
+    expect(of("sub_trial")).toMatchObject({ paid: 1, due: 2, instalments: 6 });
+    expect(of("sub_trial").standing).toMatchObject({ kind: "behind", owedCents: 10500, oldestDueDay: "2026-11-08" });
   });
 
   it("names a plan by its Kajabi offer when the product has no name, and is empty with no plans", () => {
@@ -265,6 +308,21 @@ describe("instalmentsUntil", () => {
   });
 });
 
+const standing = (extra: Partial<PlanStanding> = {}): PlanStanding => ({
+  kind: "paid_up",
+  paid: 6,
+  due: 6,
+  missed: 0,
+  owedCents: 0,
+  inferred: 0,
+  oldestDueDay: null,
+  collection: null,
+  nextAttemptDay: null,
+  waiting: null,
+  extraOpen: { invoices: 0, cents: 0 },
+  ...extra,
+});
+
 describe("summarizePaymentPlans", () => {
   const p = (id: string, extra: Partial<PaymentPlan> = {}): PaymentPlan => ({
     subscriptionId: id,
@@ -274,8 +332,9 @@ describe("summarizePaymentPlans", () => {
     startedAt: "2026-05-08T19:18:00Z",
     endsAt: "2027-02-08T19:18:00Z",
     paid: 6,
+    due: 6,
     instalments: 10,
-    pastDue: false,
+    standing: standing(),
     ...extra,
   });
   const TZ = "America/New_York";
@@ -286,9 +345,9 @@ describe("summarizePaymentPlans", () => {
         p("a"),
         // Two people on the same plan count as two plans: the summary names nobody.
         p("b"),
-        p("c", { monthlyCents: 6700, paid: 5, instalments: 6, endsAt: "2026-11-18T12:00:00Z" }),
+        p("c", { monthlyCents: 6700, paid: 5, instalments: 6, standing: standing({ kind: "behind", paid: 5, due: 6, missed: 1, owedCents: 6700 }), endsAt: "2026-11-18T12:00:00Z" }),
         // Past due, nothing paid: all seven instalments are still to come.
-        p("d", { monthlyCents: 15400, paid: 0, instalments: 7, pastDue: true, endsAt: "2027-03-20T15:15:14Z" }),
+        p("d", { monthlyCents: 15400, paid: 0, instalments: 7, standing: standing({ kind: "none_paid", paid: 0, due: 4, missed: 4, owedCents: 4 * 15400 }), endsAt: "2027-03-20T15:15:14Z" }),
         // The total is unknown: counted as running, not in what is still to come.
         p("e", { monthlyCents: 4000, paid: 3, instalments: null, endsAt: null }),
         // Paid more than its total (a retried charge): nothing still to come, never negative.
@@ -296,7 +355,8 @@ describe("summarizePaymentPlans", () => {
       ],
       TZ
     );
-    expect(summary).toMatchObject({ running: 6, monthlyCents: 10500 * 2 + 6700 + 15400 + 4000 + 1000, unknownTotal: 1, pastDue: 1 });
+    expect(summary).toMatchObject({ running: 6, monthlyCents: 10500 * 2 + 6700 + 15400 + 4000 + 1000, unknownTotal: 1, behind: 2, missedPayments: 5, owedCents: 6700 + 4 * 15400, paidUp: 4 });
+    expect(planStandingSummary(summary)).toBe("2 plans are behind: 5 payments, $683.00 owed. 4 are paid up.");
     expect(summary.stillToComeCents).toBe(4 * 10500 * 2 + 6700 + 7 * 15400);
     expect(summary.byEndMonth).toEqual([
       { month: "2026-11", plans: 1, monthlyCents: 6700, stillToComeCents: 6700 },
@@ -309,18 +369,15 @@ describe("summarizePaymentPlans", () => {
   });
 
   it("is all zeros with no plans", () => {
-    expect(summarizePaymentPlans([], TZ)).toEqual({ running: 0, monthlyCents: 0, stillToComeCents: 0, unknownTotal: 0, pastDue: 0, byEndMonth: [] });
+    expect(summarizePaymentPlans([], TZ)).toEqual({ running: 0, monthlyCents: 0, stillToComeCents: 0, unknownTotal: 0, behind: 0, missedPayments: 0, owedCents: 0, paidUp: 0, byEndMonth: [] });
   });
 });
 
-describe("paidLabel", () => {
-  it("says how many of how many, or how many so far when the total is unknown", () => {
-    expect(paidLabel({ paid: 6, instalments: 10, pastDue: false })).toBe("6 of 10");
-    expect(paidLabel({ paid: 4, instalments: null, pastDue: false })).toBe("4 so far");
-    expect(paidLabel({ paid: 0, instalments: null, pastDue: false })).toBe("0 so far");
-  });
-  it("says when Stripe has the plan past due", () => {
-    expect(paidLabel({ paid: 0, instalments: 7, pastDue: true })).toBe("0 of 7, past due");
-    expect(paidLabel({ paid: 2, instalments: null, pastDue: true })).toBe("2 so far, past due");
+describe("planStandingSummary", () => {
+  it("says who is behind and by how much, then how many are paid up", () => {
+    expect(planStandingSummary({ behind: 1, missedPayments: 1, owedCents: 6700, paidUp: 1 })).toBe("1 plan is behind: 1 payment, $67.00 owed. 1 is paid up.");
+    expect(planStandingSummary({ behind: 3, missedPayments: 4, owedCents: 82600, paidUp: 0 })).toBe("3 plans are behind: 4 payments, $826.00 owed.");
+    expect(planStandingSummary({ behind: 0, missedPayments: 0, owedCents: 0, paidUp: 5 })).toBe("All 5 are paid up.");
+    expect(planStandingSummary({ behind: 0, missedPayments: 0, owedCents: 0, paidUp: 1 })).toBe("It is paid up.");
   });
 });

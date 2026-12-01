@@ -62,6 +62,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "payment-plans-paid-up-or-behind",
+    date: "2026-12-01",
+    audience: "staff",
+    category: "improved",
+    title: "Payment plans say who is paid up and who is behind, and by how much",
+    summary: "Each retreat, course and program payment plan now says plainly whether the person is paid up or behind, how many payments are missing and how much is owed, with the plans that need chasing first.",
+    body: [
+      "The Payment plans tab of Reconciliation showed how many instalments were paid, such as 5 of 6, which hid whether any were overdue. Each plan now has a Status, the first thing after the name.",
+      "- **Paid up or behind.** \"Paid up\", or \"Behind: 1 payment, $67.00\" with the date the oldest one was due and how Stripe is collecting it: invoice emailed and not paid, card charge failed (and whether Stripe will try again), or not attempted yet. \"No payment yet\" when nothing has been paid at all.",
+      "- **Paid, due so far and in all.** Three numbers side by side, so the plan's total is never read as what is due.",
+      "- **What needs chasing first.** Plans that owe come first, the most owed first, and one line above the table adds them up: how many plans are behind, how many payments, how much.",
+      "- **A payment Stripe should have asked for.** When the plan's schedule says an instalment is due and Stripe has no invoice for it, it is counted as owed too.",
+      "- **An extra open invoice.** When a plan has a second unpaid invoice for a month that was paid, it is not counted as owed; the plan says to void it in Stripe.",
+      "Revenue & Churn's payment plan summary uses the same numbers and links to the tab. A first instalment made free by a coupon now counts as paid, so a plan that looked one short no longer does. Admins only.",
+    ].join("\n\n"),
+  },
+  {
     slug: "member-overrides-retired",
     date: "2026-12-01",
     audience: "staff",

@@ -12,6 +12,7 @@
  *   subscriptions too, and Stripe counts them in MRR, but they are instalments that end by design.
  */
 import type { Json } from "@/lib/data/database.types";
+import { planStanding, type PlanInvoice, type PlanStanding } from "@/lib/payment-plan-standing";
 
 /** The statuses Stripe counts in MRR and active subscribers. */
 const LIVE_STATUSES = new Set(["active", "past_due"]);
@@ -240,11 +241,12 @@ export interface PaymentPlan {
   startedAt: string | null;
   /** When it is expected to end (ISO): Stripe's `cancel_at`, else the last of the instalments the Kajabi offer describes; null when neither says. */
   endsAt: string | null;
-  /** Instalments paid so far, and how many there are in all (null when unknown). */
+  /** Instalments paid so far, how many have come due, and how many there are in all (null when unknown). */
   paid: number;
+  due: number;
   instalments: number | null;
-  /** Stripe has it past due: an instalment is owed and not paid. */
-  pastDue: boolean;
+  /** Paid up or behind, and by how much (`src/lib/payment-plan-standing.ts`). */
+  standing: PlanStanding;
 }
 
 /** "6 monthly payments of $67.00 USD" → 6, from a Kajabi offer's price description. */
@@ -277,6 +279,11 @@ export function instalmentsUntil(anchorMs: number, cancelAtMs: number, intervalM
   return n;
 }
 
+/** A live subscription that is not the membership: a retreat, course or program payment plan. */
+export function isRunningPaymentPlan(row: Pick<SubscriptionRowInput, "status" | "data">, membershipProductIds: ReadonlySet<string>): boolean {
+  return LIVE_STATUSES.has(row.status) && !productIdsOf(row.data).some((id) => membershipProductIds.has(id));
+}
+
 /**
  * The running payment plans (live subscriptions that are not the membership), with their expected end: Stripe's
  * `cancel_at` when set, else the start plus one interval for each instalment after the first that the Kajabi offer's
@@ -289,14 +296,15 @@ export function runningPaymentPlans(input: {
   productNames: ReadonlyMap<string, string>;
   /** Kajabi offers by id: name and price description. */
   offers: ReadonlyMap<string, { name: string | null; priceDescription: unknown }>;
-  /** How many payments each subscription has had. */
-  paidCounts: ReadonlyMap<string, number>;
+  /** Each subscription's invoices. */
+  invoicesBySubscription: ReadonlyMap<string, readonly PlanInvoice[]>;
+  /** Today, an Eastern day (YYYY-MM-DD). */
+  today: string;
   nowMs: number;
 }): PaymentPlan[] {
   const plans = input.subscriptions.flatMap((row) => {
-    if (!LIVE_STATUSES.has(row.status)) return [];
+    if (!isRunningPaymentPlan(row, input.membershipProductIds)) return [];
     const products = productIdsOf(row.data);
-    if (products.some((id) => input.membershipProductIds.has(id))) return [];
     const data = asObject(row.data) ?? {};
     const offerId = asObject(data.metadata)?.kjb_offer_id ?? asObject(data.metadata)?.platform_product_ID;
     const offer = typeof offerId === "string" ? input.offers.get(offerId) : undefined;
@@ -313,17 +321,33 @@ export function runningPaymentPlans(input: {
     const instalments = instalmentsOf(offer?.priceDescription) ?? (cancelAt !== null && anchorMs !== null ? instalmentsUntil(anchorMs, cancelAt * 1000, interval) : null);
     const endsMs = cancelAt !== null ? cancelAt * 1000 : startMs !== null && instalments !== null ? addMonths(startMs, (instalments - 1) * interval) : null;
     const name = products.map((id) => input.productNames.get(id)).find((n) => !!n) ?? offer?.name ?? null;
+    const monthlyCents = monthlyAmountCents(row.data, input.nowMs);
+    const trialEnd = asNumber(data.trial_end);
+    const standing = planStanding(
+      input.invoicesBySubscription.get(row.stripe_subscription_id) ?? [],
+      {
+        anchorAt: anchorMs !== null ? new Date(anchorMs).toISOString() : null,
+        trialEndsAt: trialEnd !== null ? new Date(trialEnd * 1000).toISOString() : null,
+        intervalMonths: interval,
+        paused: isCollectionPaused(row.pause_collection),
+        instalmentCents: Math.round(monthlyCents * interval),
+        instalments,
+        collectionMethod: typeof data.collection_method === "string" ? data.collection_method : null,
+      },
+      input.today
+    );
     return [
       {
         subscriptionId: row.stripe_subscription_id,
         customerId: row.stripe_customer_id,
         name,
-        monthlyCents: monthlyAmountCents(row.data, input.nowMs),
+        monthlyCents,
         startedAt: startMs !== null ? new Date(startMs).toISOString() : null,
         endsAt: endsMs !== null ? new Date(endsMs).toISOString() : null,
-        paid: input.paidCounts.get(row.stripe_subscription_id) ?? 0,
+        paid: standing.paid,
+        due: standing.due,
         instalments,
-        pastDue: row.status === "past_due",
+        standing,
       },
     ];
   });
@@ -340,8 +364,12 @@ export interface PaymentPlanSummary {
   stillToComeCents: number;
   /** Plans whose number of instalments is unknown: their remainder is not in `stillToComeCents`. */
   unknownTotal: number;
-  /** Plans Stripe has past due. */
-  pastDue: number;
+  /** Plans with missed payments (behind, or nothing paid), how many payments they missed, and what they owe. */
+  behind: number;
+  missedPayments: number;
+  owedCents: number;
+  /** Plans with nothing owed (paid up, nothing due yet, or finished). */
+  paidUp: number;
   /** By the Eastern month the plans are expected to end (`YYYY-MM`, null when unknown), soonest first, unknown last. */
   byEndMonth: { month: string | null; plans: number; monthlyCents: number; stillToComeCents: number }[];
 }
@@ -364,13 +392,22 @@ export function summarizePaymentPlans(plans: readonly PaymentPlan[], timeZone: s
     monthlyCents: plans.reduce((sum, p) => sum + p.monthlyCents, 0),
     stillToComeCents: plans.reduce((sum, p) => sum + remainingOf(p), 0),
     unknownTotal: plans.filter((p) => p.instalments === null).length,
-    pastDue: plans.filter((p) => p.pastDue).length,
+    behind: plans.filter((p) => p.standing.missed > 0).length,
+    missedPayments: plans.reduce((sum, p) => sum + p.standing.missed, 0),
+    owedCents: plans.reduce((sum, p) => sum + p.standing.owedCents, 0),
+    paidUp: plans.filter((p) => p.standing.missed === 0).length,
     byEndMonth: [...byMonth.values()].sort((a, b) => (a.month === null ? 1 : b.month === null ? -1 : a.month.localeCompare(b.month))),
   };
 }
 
-/** The instalments paid, in plain words: "6 of 10", "4 so far" when the total is unknown, and ", past due" when Stripe says one is owed. */
-export function paidLabel(plan: Pick<PaymentPlan, "paid" | "instalments" | "pastDue">): string {
-  const base = plan.instalments === null ? `${plan.paid} so far` : `${plan.paid} of ${plan.instalments}`;
-  return plan.pastDue ? `${base}, past due` : base;
+/**
+ * The plans behind and paid up in one sentence, the same on the Payment plans tab and Revenue & Churn: "3 plans are
+ * behind: 4 payments, $826.00 owed. 2 are paid up." Paid up means nothing owed (nothing due yet and finished count).
+ */
+export function planStandingSummary(summary: Pick<PaymentPlanSummary, "behind" | "missedPayments" | "owedCents" | "paidUp">): string {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(summary.owedCents / 100);
+  if (summary.behind === 0) return summary.paidUp === 1 ? "It is paid up." : `All ${summary.paidUp} are paid up.`;
+  const behind = `${n(summary.behind, "plan is", "plans are")} behind: ${n(summary.missedPayments, "payment", "payments")}, ${dollars} owed.`;
+  return summary.paidUp === 0 ? behind : `${behind} ${summary.paidUp} ${summary.paidUp === 1 ? "is" : "are"} paid up.`;
 }

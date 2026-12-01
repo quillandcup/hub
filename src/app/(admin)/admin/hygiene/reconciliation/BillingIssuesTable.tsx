@@ -7,7 +7,7 @@ import Tooltip from "@/components/Tooltip";
 import { DataTablePager } from "@/components/DataTablePager";
 import { DataTableSearch } from "@/components/DataTableSearch";
 import { SortableTh } from "@/components/SortableTh";
-import { STATUS_CLASS } from "@/components/BillingSchedule";
+import { STATUS_CLASS } from "@/components/billing-status-class";
 import TableKeyboardNav from "@/components/TableKeyboardNav";
 import { useDataTable } from "@/lib/hooks/useDataTable";
 import BillingAcknowledge from "@/components/BillingAcknowledge";

@@ -126,6 +126,8 @@ describe("Revenue & Churn page", () => {
     // A plan made in Stripe with no end and no Kajabi offer: counted, but nothing known still to come. No plan or person is named here.
     const plans = within(screen.getByTestId("payment-plans"));
     expect(screen.getByTestId("payment-plans")).toHaveTextContent("1 payment plan running, $105.00 a month, with $0.00 still to come (not counting 1 plan with no known number of instalments).");
+    // No invoice since it started in January 2025: every monthly billing day to May 9, 2026 is owed by the calendar.
+    expect(screen.getByTestId("payment-plans-standing")).toHaveTextContent("1 plan is behind: 17 payments, $1,785.00 owed.");
     expect(within(plans.getByRole("rowheader", { name: "Not set in Stripe or Kajabi" }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent)).toEqual(["1", "$105.00", "—"]);
     expect(plans.getByRole("link", { name: "See each plan →" })).toHaveAttribute("href", "/admin/hygiene/reconciliation/payment-plans");
     expect(screen.queryByText(/3 Month Payment Plan for Example Retreat/)).not.toBeInTheDocument();
@@ -241,6 +243,8 @@ describe("Revenue & Churn page", () => {
     // The retreat plan, held by two people: $210 a month; two and none of four instalments paid, so six ($630) still to come, the last in June.
     const plans = within(screen.getByTestId("payment-plans"));
     expect(screen.getByTestId("payment-plans")).toHaveTextContent("2 payment plans running, $210.00 a month, with $630.00 still to come.");
+    // The same calculation as the Payment plans tab: Ada's May instalment has no invoice (1), Cora has paid none of March to May (3).
+    expect(screen.getByTestId("payment-plans-standing")).toHaveTextContent("2 plans are behind: 4 payments, $420.00 owed.");
     expect(plans.getAllByRole("rowheader")).toHaveLength(1);
     expect(within(plans.getByRole("rowheader", { name: "June 2026" }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent)).toEqual(["2", "$210.00", "$630.00"]);
     expect(screen.queryByText(/Example Retreat Payment Plan/)).not.toBeInTheDocument();
