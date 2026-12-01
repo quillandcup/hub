@@ -13,7 +13,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = extensions, public;
 
-SELECT plan(23);
+SELECT plan(26);
 
 INSERT INTO auth.users (id, instance_id, aud, role, email) VALUES
   ('00000000-0000-4000-a000-0000000d02a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'kq-alice@example.test'),
@@ -64,6 +64,15 @@ INSERT INTO payload VALUES ('changed', $json$
     {"source_key": "q1a", "label": "Great", "is_correct": false}, {"source_key": "q1b", "label": "Fine", "is_correct": true}]}
 ]}
 $json$);
+-- Kajabi's type "Checkboxes" with no right answer marked (a non-graded question): the question now allows several picks.
+INSERT INTO payload VALUES ('flipped', $json$
+{"source_key": "1573355", "passing_percent": 80, "hide_answers": false, "questions": [
+  {"source_key": "q2", "prompt": "Which are true?", "allows_multiple": false, "options": [
+    {"source_key": "q2a", "label": "A", "is_correct": false}, {"source_key": "q2c", "label": "Both B and C, in fact", "is_correct": true}]},
+  {"source_key": "q1", "prompt": "How do you feel today?", "allows_multiple": true, "graded": false, "options": [
+    {"source_key": "q1a", "label": "Great", "is_correct": false}, {"source_key": "q1b", "label": "Fine", "is_correct": false}]}
+]}
+$json$);
 
 -- First sync, as the service role (the database owner here).
 INSERT INTO result SELECT 'first_sync', public.sync_imported_quiz('les_AAAAAAAAKqL1', (SELECT body FROM payload WHERE name = 'first'));
@@ -103,6 +112,12 @@ INSERT INTO result SELECT 'changed_questions', to_jsonb(array_agg(prompt ORDER B
 INSERT INTO result SELECT 'changed_options', to_jsonb(array_agg(o.label ORDER BY q.position, o.position)) FROM public.quiz_options o JOIN public.quiz_questions q ON q.id = o.question_id WHERE q.quiz_id = (SELECT quiz FROM ids);
 INSERT INTO result SELECT 'question_kept_id', to_jsonb((SELECT id FROM public.quiz_questions WHERE quiz_id = (SELECT quiz FROM ids) AND source_key = 'q1') = (SELECT q1 FROM ids));
 INSERT INTO result SELECT 'attempt_survives', to_jsonb((SELECT count(*) FROM public.quiz_attempts WHERE id = 'qatt_AAAAAAAAKq01') * 10 + (SELECT count(*) FROM public.quiz_attempt_answers WHERE attempt_id = 'qatt_AAAAAAAAKq01'));
+
+-- Syncing again with question 1 now multiple-answer updates the column in place, and the attempt's pick on it is kept.
+INSERT INTO result SELECT 'flipped_before', to_jsonb(allows_multiple) FROM public.quiz_questions WHERE id = (SELECT q1 FROM ids);
+INSERT INTO result SELECT 'flipped_sync', public.sync_imported_quiz('les_AAAAAAAAKqL1', (SELECT body FROM payload WHERE name = 'flipped'));
+INSERT INTO result SELECT 'flipped_after', to_jsonb(allows_multiple::text || ':' || graded::text) FROM public.quiz_questions WHERE id = (SELECT q1 FROM ids);
+INSERT INTO result SELECT 'flipped_attempt', to_jsonb(cardinality(selected_option_ids)) FROM public.quiz_attempt_answers WHERE attempt_id = 'qatt_AAAAAAAAKq01' AND question_id = (SELECT q1 FROM ids);
 
 -- A lesson that isn't Kajabi's, and one that isn't there, are skipped.
 INSERT INTO result SELECT 'hub_skipped', public.sync_imported_quiz('les_AAAAAAAAKqL2', (SELECT body FROM payload WHERE name = 'first'));
@@ -153,6 +168,9 @@ SELECT is((SELECT value FROM result WHERE label = 'changed_quiz_row'), '"80:fals
 SELECT is((SELECT value FROM result WHERE label = 'changed_questions'), '["Which are true?", "How do you feel today?"]'::jsonb, 'questions are updated in place and in Kajabi''s new order, the dropped one gone');
 SELECT is((SELECT value FROM result WHERE label = 'changed_options'), '["A", "Both B and C, in fact", "Great", "Fine"]'::jsonb, 'options too, the dropped one gone');
 SELECT is((SELECT value FROM result WHERE label = 'attempt_survives'), '11'::jsonb, 'a member''s attempt stays, with the answer to the question that stayed (the dropped one''s answer went)');
+SELECT is((SELECT value FROM result WHERE label = 'flipped_before'), 'false'::jsonb, 'question 1 starts as a single-answer question');
+SELECT is((SELECT value FROM result WHERE label = 'flipped_after'), '"true:false"'::jsonb, 'a re-sync makes it multiple-answer (and not graded), in place');
+SELECT is((SELECT value FROM result WHERE label = 'flipped_attempt'), '1'::jsonb, 'and the attempt''s stored pick on it is kept');
 SELECT is((SELECT value FROM result WHERE label = 'hub_skipped'), '{"status": "skipped", "questions": 0, "options": 0, "removed_questions": 0}'::jsonb, 'a Hub-owned lesson is skipped');
 SELECT is((SELECT value FROM result WHERE label = 'missing_skipped'), '{"status": "skipped", "questions": 0, "options": 0, "removed_questions": 0}'::jsonb, 'and so is a lesson that isn''t there');
 SELECT is((SELECT value FROM result WHERE label = 'admin_cannot_sync'), 'true'::jsonb, 'a signed-in admin can''t call the sync');

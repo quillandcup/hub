@@ -96,6 +96,42 @@ describe("parseKajabiQuiz", () => {
     expect(q.allowsMultiple).toBe(true);
   });
 
+  describe("the question's Kajabi type decides whether several answers can be picked", () => {
+    const answers = (right: number[]) => [1, 2, 3].map((n) => ({ id: n, text: `answer ${n}`, correct: right.includes(n) }));
+    const read = (extra: Record<string, unknown>, right: number[]) => {
+      const q = parseKajabiQuiz([{ questions: [{ id: 1, text: "Pick", answers: answers(right), ...extra }] }])!.questions[0];
+      return { multiple: q.allowsMultiple, graded: q.graded, right: q.options.filter((o) => o.isCorrect).length };
+    };
+
+    it("makes a checkboxes question multiple-answer with no right answer marked, and keeps it ungraded when Kajabi says so", () => {
+      expect(read({ question_type: "checkboxes", graded: false }, [])).toEqual({ multiple: true, graded: false, right: 0 });
+    });
+    it("makes a checkboxes question multiple-answer with one or two right answers, which stay marked", () => {
+      expect(read({ question_type: "checkboxes" }, [1, 3])).toEqual({ multiple: true, graded: true, right: 2 });
+      expect(read({ question_type: "checkboxes" }, [2])).toEqual({ multiple: true, graded: true, right: 1 });
+    });
+    it("tolerates the spelling and case of the type, and the field it sits in", () => {
+      for (const type of ["checkbox", "Checkboxes", "check_boxes", "multiple_select", "CHECKBOXES"]) expect(read({ question_type: type }, []).multiple).toBe(true);
+      expect(read({ questionType: "checkboxes" }, []).multiple).toBe(true);
+      expect(read({ type: "checkboxes" }, []).multiple).toBe(true);
+    });
+    it("keeps a multiple-choice question single-answer with one or no right answer, multiple with several", () => {
+      expect(read({ question_type: "multiple_choice" }, [2]).multiple).toBe(false);
+      expect(read({ question_type: "multiple_choice", graded: false }, []).multiple).toBe(false);
+      expect(read({ question_type: "multiple_choice" }, [1, 2]).multiple).toBe(true);
+    });
+    it("falls back to the right answers when the type is unknown or missing", () => {
+      expect(read({ question_type: "something_new" }, [1, 2]).multiple).toBe(true);
+      expect(read({}, [1, 2]).multiple).toBe(true);
+      expect(read({ question_type: "something_new" }, [1]).multiple).toBe(false);
+      expect(read({}, []).multiple).toBe(false);
+    });
+    it("carries a checkboxes question's flag into what the Silver step stores", () => {
+      const { quiz } = importedQuizOf("9", parseKajabiQuiz([{ questions: [{ id: 1, text: "Pick", question_type: "checkboxes", graded: false, answers: answers([]) }] }])!);
+      expect(quiz.questions[0]).toMatchObject({ allowsMultiple: true, graded: false });
+    });
+  });
+
   it("never guesses a right answer: a question whose answers carry no flag is kept, marked unscored, and said so", () => {
     const doc = { questions: [{ id: 1, text: "Open question?", answers: [{ id: 11, text: "a" }, { id: 12, text: "b" }] }] };
     const parsed = parseKajabiQuiz([doc])!;
