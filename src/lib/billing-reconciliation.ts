@@ -17,7 +17,8 @@ import type { SupportKind } from "@/lib/supported-access";
  * Boundary rule for hiatuses and programs that include membership: a billing day strictly inside the
  * window is not expected (a payment there is flagged); the window's first and last day are neither
  * expected nor flagged (the first is the cycle that started it, the last the one that resumes billing),
- * so neither edge is ever reported.
+ * so neither edge is ever reported. An unpaid invoice (open or uncollectible) strictly inside is not owed:
+ * it is `not_expected`, never part of an unpaid run; on an edge day it is owed unless a supported period covers it.
  *
  * Supported membership periods (`supported_access`, someone else paid: Quill & Cup or another member) reuse that rule for
  * payments, and cover every day of the period for what is owed: a billing day on any day from the first to the last
@@ -627,8 +628,17 @@ function rollUpUnpaid(rows: DraftRow[], unpaidRows: Set<DraftRow>, txs: Schedule
  * it needs no look. Its reason says what Stripe still shows, since an open invoice there may be worth voiding.
  */
 function coveredUnpaid(tx: ScheduleTransaction, cover: ReconSupportedWindow): Pick<ScheduleRow, "status" | "reason" | "needsAttention" | "cause"> {
-  const state = tx.invoiceStatus === "uncollectible" ? "was written off as uncollectible" : "is unpaid in Stripe";
-  return { status: cover.kind, reason: `${money(tx.billedCents)} invoiced on ${tx.day} ${state}, and nothing is owed: ${cover.phrase}.`, needsAttention: false, cause: "supported" };
+  return { status: cover.kind, reason: `${money(tx.billedCents)} invoiced on ${tx.day} ${unpaidState(tx)}, and nothing is owed: ${cover.phrase}.`, needsAttention: false, cause: "supported" };
+}
+
+const unpaidState = (tx: ScheduleTransaction) => (tx.invoiceStatus === "uncollectible" ? "was written off as uncollectible" : "is unpaid in Stripe");
+
+/**
+ * An unpaid invoice (open or uncollectible) on a day strictly inside a hiatus or a program that includes membership:
+ * no payment was expected, so nothing is owed and it is never part of an unpaid run. `why` completes "the member was ...".
+ */
+function notOwedUnpaid(tx: ScheduleTransaction, why: string, cause: "hiatus" | "program"): Pick<ScheduleRow, "status" | "reason" | "needsAttention" | "cause"> {
+  return { status: "not_expected", reason: `${money(tx.billedCents)} invoiced on ${tx.day} ${unpaidState(tx)}, and nothing is owed: the member was ${why}.`, needsAttention: false, cause };
 }
 
 // ---------------------------------------------------------------- the membership schedule
@@ -742,6 +752,10 @@ function buildMembershipSchedule(
         rows.push({ ...base, ...coveredUnpaid(e.tx, e.cover), transactions: [e.tx] });
         continue;
       }
+      if (status === "unpaid" && e.zone === "inside") {
+        rows.push({ ...base, ...notOwedUnpaid(e.tx, e.zoneReason as string, e.zoneReason === "on hiatus" ? "hiatus" : "program"), transactions: [e.tx] });
+        continue;
+      }
       const supportedPaid = status === "paid" && e.tx.keptCents > 0 && e.cover !== null && strictlyInside(e.date, e.cover);
       const pausePaid = status === "paid" && e.tx.keptCents > 0 && e.zone !== "inside" && !supportedPaid && paidWhilePaused(e.tx.day);
       const flagged = (status === "paid" && e.zone === "inside" && e.tx.keptCents > 0) || pausePaid || supportedPaid;
@@ -806,6 +820,11 @@ function buildMembershipSchedule(
     const cover = hiatus || program ? undefined : supported.find((p) => touches(tx.day, p));
     if (status === "unpaid" && cover) {
       rows.push({ expectedDate: null, expectedAmountCents: null, month: monthOf(tx.day), currency: lastPaidAmount(tx.day, null)?.currency ?? "usd", ...coveredUnpaid(tx, cover), transactions: [tx] });
+      continue;
+    }
+    if (status === "unpaid" && (hiatus || program)) {
+      const why = hiatus ? `on hiatus (${hiatus.startDate} to ${hiatus.endDate ?? "no end date"})` : "in a program that includes membership";
+      rows.push({ expectedDate: null, expectedAmountCents: null, month: monthOf(tx.day), currency: lastPaidAmount(tx.day, null)?.currency ?? "usd", ...notOwedUnpaid(tx, why, hiatus ? "hiatus" : "program"), transactions: [tx] });
       continue;
     }
     const supportedPaid = status === "paid" && tx.keptCents > 0 && cover !== undefined && strictlyInside(tx.day, cover);
