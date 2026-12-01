@@ -398,7 +398,7 @@ export default function EventsClient() {
         </form>
       )}
 
-      <div className="border border-gray-200 dark:border-slate-700 rounded overflow-hidden">
+      <div className="border border-gray-200 dark:border-slate-700 rounded overflow-x-auto">
       <TableKeyboardNav table={table} label="Events">
         <table className="w-full">
           <thead className="bg-gray-50 dark:bg-slate-800">
