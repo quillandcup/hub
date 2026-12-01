@@ -25,8 +25,8 @@ export const PERMISSIONS = {
   "members.write": "Change a member's record, hiatus or external status; move aliases",
   "members.network.read": "The member network graph",
   "members.at_risk.read": "The At-Risk Members list",
-  "members.supported_access.read": "Who paid for a member's access when they did not (comped by Quill & Cup, or gifted by another member)",
-  "members.supported_access.write": "Record, change, end and delete a member's supported access",
+  "members.sponsored_access.read": "Who paid for a member's access when they did not (comped by Quill & Cup, or gifted by another member)",
+  "members.sponsored_access.write": "Record, change, end and delete a member's sponsored access",
   "members.bulk_merge": "Bulk merge from the member list",
   "member.sudo": "Act as a member (sudo)",
   "member.merge": "Merge two member records",
@@ -195,7 +195,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     "member.activity_tab_limited",
   ],
   // Marketing: landing pages, outreach, email and announcements, and conversion and retention numbers in aggregate.
-  // No members area (list, pages, notes, contact data, merges, supported access, sudo), no changelog, no data export.
+  // No members area (list, pages, notes, contact data, merges, sponsored access, sudo), no changelog, no data export.
   conversion_specialist: [
     "staff.access",
     "pages.read",

@@ -38,7 +38,7 @@ async function loadBillingTab(viewer: Actor, params: BillingParams) {
       acknowledgements={acks}
       staff={staff}
       canAcknowledge={can(viewer, "billing.reconciliation.acknowledge")}
-      canSupport={can(viewer, "members.supported_access.write")}
+      canSponsor={can(viewer, "members.sponsored_access.write")}
     />
   );
 }

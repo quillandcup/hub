@@ -453,7 +453,7 @@ const ENTITY_LABELS: Record<string, string> = {
   mentorship: "Big Sister match",
   care_engagement: "care plan",
   billing_acknowledgement: "billing acknowledgement",
-  supported_access: "supported access",
+  sponsored_access: "sponsored access",
   landing_page: "page",
   landing_page_template: "template",
   landing_site_template: "site design",
@@ -667,7 +667,7 @@ function specialAuditPhrase(row: ActivityFeedRow): string | null {
     if (row.event_type === "update" && fields.revoked_at) return `undid the acknowledgement of ${who} billing row`;
   }
   // Who paid for a member's access (comped or gifted). What staff typed (the note, what it was in exchange for) is redacted and never shown.
-  if (row.entity_type === "supported_access") {
+  if (row.entity_type === "sponsored_access") {
     const who = row.member_name ? `${row.member_name}'s` : "a member's";
     if (row.event_type === "insert") {
       const covers = fields.covers?.new;
@@ -676,10 +676,10 @@ function specialAuditPhrase(row: ActivityFeedRow): string | null {
       const kind = paidBy === "gifted" ? "gifted by another member" : paidBy === "scholarship" ? "a scholarship" : "comped";
       return `recorded ${who} ${what} as ${kind}`;
     }
-    if (row.event_type === "delete") return `removed supported access from ${who} record`;
+    if (row.event_type === "delete") return `removed sponsored access from ${who} record`;
     const keys = Object.keys(fields);
-    if (keys.length === 1 && keys[0] === "ends_on") return `ended ${who} supported membership on ${formatValue(fields.ends_on?.new)}`;
-    return `changed ${who} supported access`;
+    if (keys.length === 1 && keys[0] === "ends_on") return `ended ${who} sponsored membership on ${formatValue(fields.ends_on?.new)}`;
+    return `changed ${who} sponsored access`;
   }
   if (row.entity_type === "calendar_feed") {
     if (row.event_type === "insert") return "created their calendar link";

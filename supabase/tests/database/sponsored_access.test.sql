@@ -1,4 +1,4 @@
--- pgTAP tests for 20271203000000_supported_access.sql (who paid for a member's access):
+-- pgTAP tests for the sponsored_access table (20271207100000_sponsored_access_name.sql: who paid for a member's access):
 --   * admins read, add, change and delete; a community manager, a member and a signed-out visitor see and change nothing
 --   * the checks: what a row covers, who paid (scholarship reserved), dates in order, a membership period has a first day and
 --     no purchase, a purchase has a reference, an event id only on an event, the giver is someone else
@@ -50,36 +50,36 @@ SET LOCAL ROLE authenticated;
 
 -- Dana (admin).
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-00000005b0a3", "email": "supa-dana@example.test", "role": "authenticated"}', true);
-SELECT pg_temp.try('admin_adds_period', $$INSERT INTO public.supported_access (id, member_id, covers, starts_on, ends_on, kind, in_exchange_for, note, created_by)
+SELECT pg_temp.try('admin_adds_period', $$INSERT INTO public.sponsored_access (id, member_id, covers, starts_on, ends_on, kind, in_exchange_for, note, created_by)
   VALUES ('supa_AAAAAAAAAs01', 'mbr_AAAAAAAAAs02', 'membership', '2026-06-01', NULL, 'comped', 'hosting a retreat at her home', 'A private note', '00000000-0000-4000-a000-00000005b0a3')$$);
-SELECT pg_temp.try('admin_adds_gift', $$INSERT INTO public.supported_access (id, member_id, covers, kajabi_purchase_id, kind, giver_member_id)
+SELECT pg_temp.try('admin_adds_gift', $$INSERT INTO public.sponsored_access (id, member_id, covers, kajabi_purchase_id, kind, giver_member_id)
   VALUES ('supa_AAAAAAAAAs02', 'mbr_AAAAAAAAAs02', 'course', 'kp_1', 'gifted', 'mbr_AAAAAAAAAs03')$$);
-SELECT pg_temp.try('admin_adds_scholarship', $$INSERT INTO public.supported_access (member_id, covers, kajabi_purchase_id, kind) VALUES ('mbr_AAAAAAAAAs02', 'program', 'kp_2', 'scholarship')$$);
-SELECT pg_temp.try('bad_covers', $$INSERT INTO public.supported_access (member_id, covers, starts_on, kind) VALUES ('mbr_AAAAAAAAAs02', 'boat', '2026-06-01', 'comped')$$);
-SELECT pg_temp.try('bad_kind', $$INSERT INTO public.supported_access (member_id, covers, starts_on, kind) VALUES ('mbr_AAAAAAAAAs02', 'membership', '2026-06-01', 'pirates')$$);
-SELECT pg_temp.try('dates_backwards', $$INSERT INTO public.supported_access (member_id, covers, starts_on, ends_on, kind) VALUES ('mbr_AAAAAAAAAs02', 'membership', '2026-06-01', '2026-05-31', 'comped')$$);
-SELECT pg_temp.try('period_without_start', $$INSERT INTO public.supported_access (member_id, covers, kind) VALUES ('mbr_AAAAAAAAAs02', 'membership', 'comped')$$);
-SELECT pg_temp.try('period_with_purchase', $$INSERT INTO public.supported_access (member_id, covers, starts_on, kajabi_purchase_id, kind) VALUES ('mbr_AAAAAAAAAs02', 'membership', '2026-06-01', 'kp_1', 'comped')$$);
-SELECT pg_temp.try('purchase_without_reference', $$INSERT INTO public.supported_access (member_id, covers, kind) VALUES ('mbr_AAAAAAAAAs02', 'course', 'comped')$$);
-SELECT pg_temp.try('blank_purchase_id', $$INSERT INTO public.supported_access (member_id, covers, kajabi_purchase_id, kind) VALUES ('mbr_AAAAAAAAAs02', 'course', '  ', 'comped')$$);
-SELECT pg_temp.try('own_giver', $$INSERT INTO public.supported_access (member_id, covers, starts_on, kind, giver_member_id) VALUES ('mbr_AAAAAAAAAs02', 'membership', '2026-06-01', 'gifted', 'mbr_AAAAAAAAAs02')$$);
-SELECT pg_temp.try('admin_ends', $$UPDATE public.supported_access SET ends_on = '2026-08-31' WHERE id = 'supa_AAAAAAAAAs01'$$);
-INSERT INTO result SELECT 'admin_sees', to_jsonb(count(*)) FROM public.supported_access WHERE member_id = 'mbr_AAAAAAAAAs02';
+SELECT pg_temp.try('admin_adds_scholarship', $$INSERT INTO public.sponsored_access (member_id, covers, kajabi_purchase_id, kind) VALUES ('mbr_AAAAAAAAAs02', 'program', 'kp_2', 'scholarship')$$);
+SELECT pg_temp.try('bad_covers', $$INSERT INTO public.sponsored_access (member_id, covers, starts_on, kind) VALUES ('mbr_AAAAAAAAAs02', 'boat', '2026-06-01', 'comped')$$);
+SELECT pg_temp.try('bad_kind', $$INSERT INTO public.sponsored_access (member_id, covers, starts_on, kind) VALUES ('mbr_AAAAAAAAAs02', 'membership', '2026-06-01', 'pirates')$$);
+SELECT pg_temp.try('dates_backwards', $$INSERT INTO public.sponsored_access (member_id, covers, starts_on, ends_on, kind) VALUES ('mbr_AAAAAAAAAs02', 'membership', '2026-06-01', '2026-05-31', 'comped')$$);
+SELECT pg_temp.try('period_without_start', $$INSERT INTO public.sponsored_access (member_id, covers, kind) VALUES ('mbr_AAAAAAAAAs02', 'membership', 'comped')$$);
+SELECT pg_temp.try('period_with_purchase', $$INSERT INTO public.sponsored_access (member_id, covers, starts_on, kajabi_purchase_id, kind) VALUES ('mbr_AAAAAAAAAs02', 'membership', '2026-06-01', 'kp_1', 'comped')$$);
+SELECT pg_temp.try('purchase_without_reference', $$INSERT INTO public.sponsored_access (member_id, covers, kind) VALUES ('mbr_AAAAAAAAAs02', 'course', 'comped')$$);
+SELECT pg_temp.try('blank_purchase_id', $$INSERT INTO public.sponsored_access (member_id, covers, kajabi_purchase_id, kind) VALUES ('mbr_AAAAAAAAAs02', 'course', '  ', 'comped')$$);
+SELECT pg_temp.try('own_giver', $$INSERT INTO public.sponsored_access (member_id, covers, starts_on, kind, giver_member_id) VALUES ('mbr_AAAAAAAAAs02', 'membership', '2026-06-01', 'gifted', 'mbr_AAAAAAAAAs02')$$);
+SELECT pg_temp.try('admin_ends', $$UPDATE public.sponsored_access SET ends_on = '2026-08-31' WHERE id = 'supa_AAAAAAAAAs01'$$);
+INSERT INTO result SELECT 'admin_sees', to_jsonb(count(*)) FROM public.sponsored_access WHERE member_id = 'mbr_AAAAAAAAAs02';
 
 -- Cora (community manager) and Carol (a member): see and change nothing.
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-00000005b0a2", "email": "supa-cora@example.test", "role": "authenticated"}', true);
-INSERT INTO result SELECT 'manager_sees', to_jsonb(count(*)) FROM public.supported_access;
-SELECT pg_temp.try('manager_adds', $$INSERT INTO public.supported_access (member_id, covers, starts_on, kind) VALUES ('mbr_AAAAAAAAAs02', 'membership', '2026-06-01', 'comped')$$);
-SELECT pg_temp.try('manager_changes', $$UPDATE public.supported_access SET ends_on = NULL WHERE id = 'supa_AAAAAAAAAs01'$$);
-SELECT pg_temp.try('manager_deletes', $$DELETE FROM public.supported_access WHERE id = 'supa_AAAAAAAAAs01'$$);
+INSERT INTO result SELECT 'manager_sees', to_jsonb(count(*)) FROM public.sponsored_access;
+SELECT pg_temp.try('manager_adds', $$INSERT INTO public.sponsored_access (member_id, covers, starts_on, kind) VALUES ('mbr_AAAAAAAAAs02', 'membership', '2026-06-01', 'comped')$$);
+SELECT pg_temp.try('manager_changes', $$UPDATE public.sponsored_access SET ends_on = NULL WHERE id = 'supa_AAAAAAAAAs01'$$);
+SELECT pg_temp.try('manager_deletes', $$DELETE FROM public.sponsored_access WHERE id = 'supa_AAAAAAAAAs01'$$);
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-00000005b0a1", "email": "supa-carol@example.test", "role": "authenticated"}', true);
-INSERT INTO result SELECT 'member_sees', to_jsonb(count(*)) FROM public.supported_access;
-SELECT pg_temp.try('member_adds', $$INSERT INTO public.supported_access (member_id, covers, starts_on, kind) VALUES ('mbr_AAAAAAAAAs01', 'membership', '2026-06-01', 'comped')$$);
+INSERT INTO result SELECT 'member_sees', to_jsonb(count(*)) FROM public.sponsored_access;
+SELECT pg_temp.try('member_adds', $$INSERT INTO public.sponsored_access (member_id, covers, starts_on, kind) VALUES ('mbr_AAAAAAAAAs01', 'membership', '2026-06-01', 'comped')$$);
 
 RESET ROLE;
 SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claims', '{"role": "anon"}', true);
-SELECT pg_temp.try('anon_reads', 'SELECT * FROM public.supported_access');
+SELECT pg_temp.try('anon_reads', 'SELECT * FROM public.sponsored_access');
 RESET ROLE;
 
 SELECT ok(
@@ -118,7 +118,7 @@ SELECT ok(
 SELECT is((SELECT value FROM result WHERE label = 'anon_reads'), '"42501"'::jsonb, 'signed-out visitors read nothing');
 
 SELECT is(
-  (SELECT ends_on FROM public.supported_access WHERE id = 'supa_AAAAAAAAAs01'),
+  (SELECT ends_on FROM public.sponsored_access WHERE id = 'supa_AAAAAAAAAs01'),
   '2026-08-31'::date,
   'the refused attempts left the row as the admin set it');
 
@@ -126,47 +126,47 @@ SELECT is(
 -- never with what was typed.
 SELECT ok(
   (SELECT count(*) = 1 FROM public.audit_log
-    WHERE entity_type = 'supported_access' AND entity_id = 'supa_AAAAAAAAAs01' AND action = 'insert'
+    WHERE entity_type = 'sponsored_access' AND entity_id = 'supa_AAAAAAAAAs01' AND action = 'insert'
       AND changed_by = '00000000-0000-4000-a000-00000005b0a3' AND actor_kind = 'staff' AND member_id = 'mbr_AAAAAAAAAs02'),
   'the entry names the admin and the member');
 SELECT ok(
   (SELECT NOT (changes::text LIKE '%private note%') AND NOT (changes::text LIKE '%her home%')
      AND changes->'note'->>'new' = '[redacted]' AND changes->'in_exchange_for'->>'new' = '[redacted]'
-   FROM public.audit_log WHERE entity_type = 'supported_access' AND entity_id = 'supa_AAAAAAAAAs01' AND action = 'insert'),
+   FROM public.audit_log WHERE entity_type = 'sponsored_access' AND entity_id = 'supa_AAAAAAAAAs01' AND action = 'insert'),
   'the note and what it was in exchange for are logged as changed and never with their text');
 
 -- A removed giver clears the link and keeps the gift; deleting a row is logged.
 DELETE FROM public.members WHERE id = 'mbr_AAAAAAAAAs03';
 SELECT ok(
-  (SELECT giver_member_id IS NULL AND kind = 'gifted' FROM public.supported_access WHERE id = 'supa_AAAAAAAAAs02'),
+  (SELECT giver_member_id IS NULL AND kind = 'gifted' FROM public.sponsored_access WHERE id = 'supa_AAAAAAAAAs02'),
   'removing the giver clears the link and keeps the row');
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-00000005b0a3", "email": "supa-dana@example.test", "role": "authenticated"}', true);
-SELECT pg_temp.try('admin_deletes', $$DELETE FROM public.supported_access WHERE id = 'supa_AAAAAAAAAs02'$$);
+SELECT pg_temp.try('admin_deletes', $$DELETE FROM public.sponsored_access WHERE id = 'supa_AAAAAAAAAs02'$$);
 RESET ROLE;
 SELECT ok(
   (SELECT value = '1'::jsonb FROM result WHERE label = 'admin_deletes')
-  AND EXISTS (SELECT 1 FROM public.audit_log WHERE entity_type = 'supported_access' AND entity_id = 'supa_AAAAAAAAAs02' AND action = 'delete'),
+  AND EXISTS (SELECT 1 FROM public.audit_log WHERE entity_type = 'sponsored_access' AND entity_id = 'supa_AAAAAAAAAs02' AND action = 'delete'),
   'an admin deletes a row, and the delete is logged');
 
 -- Grants, ids, member data handling.
 SELECT ok(
-  has_table_privilege('authenticated', 'public.supported_access', 'SELECT')
-  AND has_table_privilege('authenticated', 'public.supported_access', 'INSERT')
-  AND has_table_privilege('authenticated', 'public.supported_access', 'UPDATE')
-  AND has_table_privilege('authenticated', 'public.supported_access', 'DELETE')
-  AND NOT has_table_privilege('anon', 'public.supported_access', 'SELECT')
-  AND has_table_privilege('service_role', 'public.supported_access', 'SELECT')
-  AND (SELECT id LIKE 'supa\_%' ESCAPE '\' FROM public.supported_access WHERE kajabi_purchase_id = 'kp_2')
-  AND (obj_description('public.supported_access'::regclass, 'pg_class') ~ '\[id prefix: supa_\]'),
-  'grants: signed-in users (row-level security limits them to admins and assistants) and the service role; nothing for anon; ids carry the supa_ prefix');
+  has_table_privilege('authenticated', 'public.sponsored_access', 'SELECT')
+  AND has_table_privilege('authenticated', 'public.sponsored_access', 'INSERT')
+  AND has_table_privilege('authenticated', 'public.sponsored_access', 'UPDATE')
+  AND has_table_privilege('authenticated', 'public.sponsored_access', 'DELETE')
+  AND NOT has_table_privilege('anon', 'public.sponsored_access', 'SELECT')
+  AND has_table_privilege('service_role', 'public.sponsored_access', 'SELECT')
+  AND (SELECT id LIKE 'spon\_%' ESCAPE '\' FROM public.sponsored_access WHERE kajabi_purchase_id = 'kp_2')
+  AND (obj_description('public.sponsored_access'::regclass, 'pg_class') ~ '\[id prefix: spon_\]'),
+  'grants: signed-in users (row-level security limits them to admins and assistants) and the service role; nothing for anon; new ids carry the spon_ prefix');
 
 DELETE FROM public.members WHERE id = 'mbr_AAAAAAAAAs02';
 SELECT ok(
-  (SELECT count(*) = 0 FROM public.supported_access WHERE member_id = 'mbr_AAAAAAAAAs02')
-  AND EXISTS (SELECT 1 FROM public.member_data_handling WHERE table_name = 'supported_access' AND column_name = 'member_id' AND action = 'delete')
-  AND EXISTS (SELECT 1 FROM public.member_data_handling WHERE table_name = 'supported_access' AND column_name = 'giver_member_id' AND action = 'null'),
+  (SELECT count(*) = 0 FROM public.sponsored_access WHERE member_id = 'mbr_AAAAAAAAAs02')
+  AND EXISTS (SELECT 1 FROM public.member_data_handling WHERE table_name = 'sponsored_access' AND column_name = 'member_id' AND action = 'delete')
+  AND EXISTS (SELECT 1 FROM public.member_data_handling WHERE table_name = 'sponsored_access' AND column_name = 'giver_member_id' AND action = 'null'),
   'removing a member removes their rows; a giver is cleared (member_data_handling)');
 
 SELECT * FROM finish(true);

@@ -12,7 +12,7 @@ import { can } from "@/lib/permissions";
 import { loadMemberSchedules } from "@/lib/billing-reconciliation-loader";
 import { buildTransactions, stripeLookupEmails, type TransactionRow } from "@/lib/member-transactions";
 import { getMemberDisplayName } from "@/lib/member-display-name";
-import { supportablePurchases, type SupportablePurchase, type SupportedAccessView } from "@/lib/supported-access";
+import { sponsorablePurchases, type SponsorablePurchase, type SponsoredAccessView } from "@/lib/sponsored-access";
 import type { Repos } from "@/lib/data/repos";
 
 export type TransactionsResult =
@@ -25,21 +25,21 @@ export type TransactionsResult =
       acknowledgements?: Record<string, AckView>;
       /** The person may mark rows and undo it (`billing.reconciliation.acknowledge`). */
       canAcknowledge?: boolean;
-      /** Who paid for the member's access when they did not; only for staff who may read it (`members.supported_access.read`). */
-      supported?: SupportedAccessView[];
-      /** The member's event, course and program purchases a supported access row can cover. */
-      supportablePurchases?: SupportablePurchase[];
-      /** The person may add, change, end and delete supported access (`members.supported_access.write`). */
-      canEditSupported?: boolean;
+      /** Who paid for the member's access when they did not; only for staff who may read it (`members.sponsored_access.read`). */
+      sponsored?: SponsoredAccessView[];
+      /** The member's event, course and program purchases a sponsored access row can cover. */
+      sponsorablePurchases?: SponsorablePurchase[];
+      /** The person may add, change, end and delete sponsored access (`members.sponsored_access.write`). */
+      canEditSponsored?: boolean;
       /** The member's display name, for the forms. */
       memberName?: string;
       /** Today as an Eastern day. */
       today?: string;
     };
 
-/** The member's supported access as the tab shows it: givers by display name, purchases by their label in the schedules. */
-async function supportedViews(repos: Repos, memberId: string, purchases: SupportablePurchase[]): Promise<SupportedAccessView[]> {
-  const rows = await repos.supportedAccess.ofMember(memberId);
+/** The member's sponsored access as the tab shows it: givers by display name, purchases by their label in the schedules. */
+async function sponsoredViews(repos: Repos, memberId: string, purchases: SponsorablePurchase[]): Promise<SponsoredAccessView[]> {
+  const rows = await repos.sponsoredAccess.ofMember(memberId);
   const giverIds = [...new Set(rows.map((r) => r.giverMemberId).filter((id): id is string => !!id))];
   const givers = giverIds.length > 0 ? await repos.members.byIds(giverIds) : [];
   const names = new Map(givers.map((m) => [m.id, getMemberDisplayName({ name: m.name, display_name: m.displayName })]));
@@ -53,15 +53,15 @@ async function supportedViews(repos: Repos, memberId: string, purchases: Support
   }));
 }
 
-/** What the tab adds about supported access, for whoever may read it. */
-async function supportedPart(auth: Parameters<typeof can>[0], memberId: string, schedules: PurchaseSchedule[]) {
-  if (!can(auth, "members.supported_access.read")) return {};
-  const purchases = supportablePurchases(schedules);
+/** What the tab adds about sponsored access, for whoever may read it. */
+async function sponsoredPart(auth: Parameters<typeof can>[0], memberId: string, schedules: PurchaseSchedule[]) {
+  if (!can(auth, "members.sponsored_access.read")) return {};
+  const purchases = sponsorablePurchases(schedules);
   return {
     today: easternDay(new Date(clock.now()).toISOString()),
-    supported: await supportedViews(getServiceRepos(), memberId, purchases),
-    supportablePurchases: purchases,
-    canEditSupported: can(auth, "members.supported_access.write"),
+    sponsored: await sponsoredViews(getServiceRepos(), memberId, purchases),
+    sponsorablePurchases: purchases,
+    canEditSponsored: can(auth, "members.sponsored_access.write"),
   };
 }
 
@@ -85,7 +85,7 @@ export async function loadMemberTransactions(memberId: string): Promise<Transact
     const byEmail = await billing.stripeCustomers({ emails: stripeLookupEmails([member.email, ...aliases.map((a) => a.alias_email)]) });
     const customerIds = [...new Set([member.stripeCustomerId, ...byEmail.map((c) => c.stripe_customer_id)].filter((c): c is string => !!c))];
     const memberName = getMemberDisplayName({ name: member.name, display_name: member.displayName });
-    if (customerIds.length === 0) return { rows: [], customerCount: 0, schedules: [], memberName, ...(await supportedPart(auth, member.id, [])) };
+    if (customerIds.length === 0) return { rows: [], customerCount: 0, schedules: [], memberName, ...(await sponsoredPart(auth, member.id, [])) };
 
     const [invoices, charges] = await Promise.all([billing.stripeInvoices({ customerIds }), billing.stripeCharges({ customerIds })]);
     const productIds = [...new Set(invoices.map((i) => i.stripe_product_id).filter((p): p is string => !!p))];
@@ -103,7 +103,7 @@ export async function loadMemberTransactions(memberId: string): Promise<Transact
       acknowledgements,
       canAcknowledge: can(auth, "billing.reconciliation.acknowledge"),
       memberName,
-      ...(await supportedPart(auth, member.id, schedules)),
+      ...(await sponsoredPart(auth, member.id, schedules)),
     };
   } catch (error) {
     console.error("[member-transactions] load failed:", error instanceof Error ? error.message : error);

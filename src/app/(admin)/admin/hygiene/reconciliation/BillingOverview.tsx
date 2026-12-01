@@ -32,7 +32,7 @@ export default function BillingOverview({
   acknowledgements = new Map(),
   staff = new Map(),
   canAcknowledge = false,
-  canSupport = false,
+  canSponsor = false,
 }: {
   overview: Overview;
   filter?: string;
@@ -44,8 +44,8 @@ export default function BillingOverview({
   staff?: ReadonlyMap<string, string>;
   /** The person may mark rows and undo it (`billing.reconciliation.acknowledge`). */
   canAcknowledge?: boolean;
-  /** The person may record supported access (`members.supported_access.write`). */
-  canSupport?: boolean;
+  /** The person may record sponsored access (`members.sponsored_access.write`). */
+  canSponsor?: boolean;
 }) {
   if (overview.counts.invoices === 0) {
     return <p className="text-sm text-slate-600 dark:text-slate-400">No Stripe invoices are imported yet, so there is nothing to line up.</p>;
@@ -132,7 +132,7 @@ export default function BillingOverview({
         <BillingIssuesTable
           issues={shown}
           canAcknowledge={canAcknowledge}
-          canSupport={canSupport}
+          canSponsor={canSponsor}
           resetKey={`${filterId ?? ""}|${hubId}`}
           emptyText={settled.rows > 0 && !showAcknowledged ? "Nothing is left to look at." : chosen.group === null && !chosen.legacy && hubId === "all" ? "Every billing day lines up." : "Nothing here."}
         />

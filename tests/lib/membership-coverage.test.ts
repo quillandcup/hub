@@ -9,14 +9,14 @@ import {
   isDirectStripeMembership,
   isLiveDirectStripeMembership,
   isPausedSubscription,
-  supportedLabel,
-  supportedMembershipWindows,
+  sponsoredLabel,
+  sponsoredMembershipWindows,
   type CoverageSubscription,
 } from "@/lib/membership-coverage";
 import { loadMemberCoverage, membershipProductIds } from "@/lib/membership-coverage-loader";
-import type { SupportedAccess } from "@/lib/supported-access";
+import type { SponsoredAccess } from "@/lib/sponsored-access";
 
-// The membership no Kajabi stint backs: supported access periods, and membership subscriptions made directly in Stripe.
+// The membership no Kajabi stint backs: sponsored access periods, and membership subscriptions made directly in Stripe.
 
 const PRODUCTS = new Set(["prod_m"]);
 const items = (product = "prod_m") => ({ items: { data: [{ price: { id: "price_1", product } }] } });
@@ -30,8 +30,8 @@ const sub = (extra: Partial<CoverageSubscription> = {}): CoverageSubscription =>
   ...extra,
 });
 
-const supported = (extra: Partial<SupportedAccess> = {}): SupportedAccess => ({
-  id: "supa_AAAAAAAAAAA1",
+const sponsored = (extra: Partial<SponsoredAccess> = {}): SponsoredAccess => ({
+  id: "spon_AAAAAAAAAAA1",
   memberId: "mbr_AAAAAAAAAAA1",
   covers: "membership",
   startsOn: "2026-01-01",
@@ -100,23 +100,23 @@ describe("a membership paid directly in Stripe", () => {
   });
 });
 
-describe("supported access as coverage", () => {
+describe("sponsored access as coverage", () => {
   it("turns a membership period into a window whose end is the day after its last day, and leaves purchases out", () => {
     expect(
-      supportedMembershipWindows([
-        supported({ endsOn: "2026-03-31", inExchangeFor: "hosting the spring retreat" }),
-        supported({ kind: "gifted", startsOn: "2026-06-01" }),
-        supported({ covers: "event", startsOn: null, eventId: "evt_1" }),
+      sponsoredMembershipWindows([
+        sponsored({ endsOn: "2026-03-31", inExchangeFor: "hosting the spring retreat" }),
+        sponsored({ kind: "gifted", startsOn: "2026-06-01" }),
+        sponsored({ covers: "event", startsOn: null, eventId: "evt_1" }),
       ])
     ).toEqual([
-      { start: "2026-01-01", end: "2026-04-01", label: "Comped, in exchange for hosting the spring retreat", source: "supported" },
-      { start: "2026-06-01", end: null, label: "Gifted", source: "supported" },
+      { start: "2026-01-01", end: "2026-04-01", label: "Comped, in exchange for hosting the spring retreat", source: "sponsored" },
+      { start: "2026-06-01", end: null, label: "Gifted", source: "sponsored" },
     ]);
-    expect(supportedLabel({ kind: "scholarship", inExchangeFor: null })).toBe("Scholarship");
+    expect(sponsoredLabel({ kind: "scholarship", inExchangeFor: null })).toBe("Scholarship");
   });
 
   it("covers the first and last day of the period, and not the day after", () => {
-    const [window] = supportedMembershipWindows([supported({ endsOn: "2026-03-31" })]);
+    const [window] = sponsoredMembershipWindows([sponsored({ endsOn: "2026-03-31" })]);
     expect(coversDay(window, "2025-12-31")).toBe(false);
     expect(coversDay(window, "2026-01-01")).toBe(true);
     expect(coversDay(window, "2026-03-31")).toBe(true);
@@ -135,9 +135,9 @@ describe("loadMemberCoverage", () => {
           { id: ADA, name: "Ada Example", email: "ada@example.test" },
           { id: BEA, name: "Bea Example", email: "bea@example.test" },
         ],
-        supportedAccess: [
-          { id: "supa_AAAAAAAAAAA1", member_id: ADA, covers: "membership", starts_on: "2026-01-01", ends_on: "2026-02-28", kajabi_purchase_id: null, event_id: null, kind: "comped", giver_member_id: null, in_exchange_for: null, note: null, created_by: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
-          { id: "supa_AAAAAAAAAAA2", member_id: BEA, covers: "membership", starts_on: "2026-01-01", ends_on: null, kajabi_purchase_id: null, event_id: null, kind: "comped", giver_member_id: null, in_exchange_for: null, note: null, created_by: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+        sponsoredAccess: [
+          { id: "spon_AAAAAAAAAAA1", member_id: ADA, covers: "membership", starts_on: "2026-01-01", ends_on: "2026-02-28", kajabi_purchase_id: null, event_id: null, kind: "comped", giver_member_id: null, in_exchange_for: null, note: null, created_by: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+          { id: "spon_AAAAAAAAAAA2", member_id: BEA, covers: "membership", starts_on: "2026-01-01", ends_on: null, kajabi_purchase_id: null, event_id: null, kind: "comped", giver_member_id: null, in_exchange_for: null, note: null, created_by: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
         ],
         stripeProducts: [{ stripe_product_id: "prod_m", name: "Quill & Cup Membership" }],
         stripeCustomers: [
@@ -154,16 +154,16 @@ describe("loadMemberCoverage", () => {
   it("reads the member's periods and the direct Stripe memberships under any of her emails, never another member's", async () => {
     const coverage = await loadMemberCoverage(repos(), ADA, ["ada@example.test", "Ada.Old@example.test"], "2026-06-01");
     expect(coverage).toEqual([
-      { start: "2026-01-01", end: "2026-03-01", label: "Comped", source: "supported" },
+      { start: "2026-01-01", end: "2026-03-01", label: "Comped", source: "sponsored" },
       { start: "2026-03-01", end: null, label: DIRECT_STRIPE_LABEL, source: "direct_stripe" },
     ]);
   });
 
   it("reads no Stripe subscriptions for a member with no emails, or when no membership product exists", async () => {
-    expect(await loadMemberCoverage(repos(), ADA, [], "2026-06-01")).toEqual([{ start: "2026-01-01", end: "2026-03-01", label: "Comped", source: "supported" }]);
+    expect(await loadMemberCoverage(repos(), ADA, [], "2026-06-01")).toEqual([{ start: "2026-01-01", end: "2026-03-01", label: "Comped", source: "sponsored" }]);
     const noProducts = repos();
     noProducts.billing.stripeProductsByName = async () => [];
     expect(await membershipProductIds(noProducts)).toEqual(new Set());
-    expect((await loadMemberCoverage(noProducts, ADA, ["ada.old@example.test"], "2026-06-01")).map((w) => w.source)).toEqual(["supported"]);
+    expect((await loadMemberCoverage(noProducts, ADA, ["ada.old@example.test"], "2026-06-01")).map((w) => w.source)).toEqual(["sponsored"]);
   });
 });

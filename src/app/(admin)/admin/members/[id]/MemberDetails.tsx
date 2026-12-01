@@ -60,7 +60,7 @@ interface MemberDetailsProps {
   userTimezonePreference?: string; // User's timezone preference from profile
   membershipHistory: any[];
   programOverrides?: { id: string; starts_at: string; expires_at: string | null; reason: string | null }[];
-  /** Supported access periods and direct Stripe memberships, for the timeline (src/lib/membership-coverage.ts). */
+  /** Sponsored access periods and direct Stripe memberships, for the timeline (src/lib/membership-coverage.ts). */
   otherCoverage?: CoverageWindow[];
   earnedBadges: EarnedBadge[];
   /** The address of each event an earned badge is linked to, by event id. */
@@ -156,12 +156,12 @@ export default function MemberDetails({
           <StatItem label="Status">
             <div className="flex flex-col gap-0.5">
               <MemberStatusBadge status={status} />
-              {otherCoverage.some((w) => w.source === "supported") && (
+              {otherCoverage.some((w) => w.source === "sponsored") && (
                 <Link
-                  href={`/admin/members/${member.id}/transactions#supported-access-heading`}
+                  href={`/admin/members/${member.id}/transactions#sponsored-access-heading`}
                   className="text-xs text-plum-600 hover:text-plum-700 dark:text-plum-400 dark:hover:text-plum-300 hover:underline"
                 >
-                  Supported access
+                  Sponsored access
                 </Link>
               )}
             </div>

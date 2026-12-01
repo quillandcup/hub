@@ -4,20 +4,20 @@ import { useEffect, useState, useTransition } from "react";
 import DatePicker from "@/components/DatePicker";
 import Kbd from "@/components/Kbd";
 import MemberSearch from "@/components/MemberSearch";
-import { addSupportedAccess, updateSupportedAccess } from "@/app/(admin)/admin/members/[id]/supported-access-actions";
+import { addSponsoredAccess, updateSponsoredAccess } from "@/app/(admin)/admin/members/[id]/sponsored-access-actions";
 import {
   IN_EXCHANGE_FOR_MAX,
-  OFFERED_SUPPORT_KINDS,
-  SUPPORT_KIND_LABELS,
+  OFFERED_SPONSOR_KINDS,
+  SPONSOR_KIND_LABELS,
   SUPPORTED_NOTE_MAX,
   COVERS_LABELS,
-  cleanSupportedInput,
-  supportedInputError,
-  type SupportKind,
-  type SupportablePurchase,
-  type SupportedAccessInput,
-  type SupportedAccessView,
-} from "@/lib/supported-access";
+  cleanSponsoredInput,
+  sponsoredInputError,
+  type SponsorKind,
+  type SponsorablePurchase,
+  type SponsoredAccessInput,
+  type SponsoredAccessView,
+} from "@/lib/sponsored-access";
 
 const FIELD = "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
 const LABEL = "block text-sm font-medium text-slate-800 dark:text-slate-200";
@@ -30,16 +30,16 @@ type PickerMember = { id: string; name: string; displayName?: string | null; ema
 /** "membership", or the index of a purchase in `purchases`, as the select's value. */
 const MEMBERSHIP = "membership";
 
-export interface SupportedAccessFormProps {
+export interface SponsoredAccessFormProps {
   memberId: string;
   /** Shown on top: "For Ada E.". */
   memberName?: string;
   /** The row being changed; absent to add one. */
-  existing?: SupportedAccessView | null;
-  /** Starting values for a new row (the reconciliation's "Cover with supported access…" fills the dates). */
-  prefill?: Partial<SupportedAccessInput>;
+  existing?: SponsoredAccessView | null;
+  /** Starting values for a new row (the reconciliation's "Cover with sponsored access…" fills the dates). */
+  prefill?: Partial<SponsoredAccessInput>;
   /** The member's purchases a row can cover; with none, only a membership period can be recorded. */
-  purchases?: SupportablePurchase[];
+  purchases?: SponsorablePurchase[];
   onSaved: () => void;
   onCancel: () => void;
 }
@@ -47,10 +47,10 @@ export interface SupportedAccessFormProps {
 /**
  * Records who paid for a member's access when they did not: a membership period (first day, last day or open-ended) or one
  * of their purchases, comped (Quill & Cup paid) or gifted by another member picked with the member picker (never
- * typed), with what it was in exchange for and a note. The rules are `supportedInputError`, checked here and again by the
- * server action. Docs: docs/architecture/BILLING_RECONCILIATION.md, "Supported access".
+ * typed), with what it was in exchange for and a note. The rules are `sponsoredInputError`, checked here and again by the
+ * server action. Docs: docs/architecture/BILLING_RECONCILIATION.md, "Sponsored access".
  */
-export default function SupportedAccessForm({ memberId, memberName, existing, prefill, purchases = [], onSaved, onCancel }: SupportedAccessFormProps) {
+export default function SponsoredAccessForm({ memberId, memberName, existing, prefill, purchases = [], onSaved, onCancel }: SponsoredAccessFormProps) {
   const start = existing ?? prefill ?? {};
   const purchaseIndex = (covers: string | undefined, kajabiPurchaseId: string | null | undefined, eventId: string | null | undefined) => {
     if (!covers || covers === MEMBERSHIP) return MEMBERSHIP;
@@ -60,7 +60,7 @@ export default function SupportedAccessForm({ memberId, memberName, existing, pr
   const [what, setWhat] = useState(purchaseIndex(start.covers, start.kajabiPurchaseId, start.eventId));
   const [startsOn, setStartsOn] = useState(start.startsOn ?? "");
   const [endsOn, setEndsOn] = useState(start.endsOn ?? "");
-  const [kind, setKind] = useState<SupportKind>(start.kind ?? "comped");
+  const [kind, setKind] = useState<SponsorKind>(start.kind ?? "comped");
   const [giverId, setGiverId] = useState<string | null>(start.giverMemberId ?? null);
   const [giverName, setGiverName] = useState<string | null>(existing?.giverName ?? null);
   const [inExchangeFor, setInExchangeFor] = useState(start.inExchangeFor ?? "");
@@ -83,8 +83,8 @@ export default function SupportedAccessForm({ memberId, memberName, existing, pr
   }, [kind, members.length, memberId]);
 
   const purchase = what === MEMBERSHIP ? null : (purchases[Number(what)] ?? null);
-  const input = (): SupportedAccessInput =>
-    cleanSupportedInput({
+  const input = (): SponsoredAccessInput =>
+    cleanSponsoredInput({
       covers: purchase ? purchase.covers : "membership",
       startsOn,
       endsOn,
@@ -99,21 +99,21 @@ export default function SupportedAccessForm({ memberId, memberName, existing, pr
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const value = input();
-    const problem = supportedInputError(value, memberId);
+    const problem = sponsoredInputError(value, memberId);
     if (problem) {
       setError(problem);
       return;
     }
     setError(null);
     startTransition(async () => {
-      const result = existing ? await updateSupportedAccess(existing.id, value) : await addSupportedAccess(memberId, value);
+      const result = existing ? await updateSponsoredAccess(existing.id, value) : await addSponsoredAccess(memberId, value);
       if (result.ok) onSaved();
       else setError(result.error);
     });
   };
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4" aria-label="Supported access">
+    <form onSubmit={submit} noValidate className="space-y-4" aria-label="Sponsored access">
       {memberName && (
         <p className="text-sm text-slate-600 dark:text-slate-400">
           For <span className="font-medium text-slate-900 dark:text-slate-100">{memberName}</span>. The billing reconciliation expects no payment for what this covers.
@@ -132,29 +132,29 @@ export default function SupportedAccessForm({ memberId, memberName, existing, pr
       </label>
       {what === MEMBERSHIP && (
         <div className="flex flex-wrap gap-4">
-          <DatePicker id="supported-starts-on" label="First day covered" value={startsOn} onChange={setStartsOn} />
+          <DatePicker id="sponsored-starts-on" label="First day covered" value={startsOn} onChange={setStartsOn} />
           <div>
-            <DatePicker id="supported-ends-on" label="Last day covered" value={endsOn} onChange={setEndsOn} min={startsOn || undefined} />
+            <DatePicker id="sponsored-ends-on" label="Last day covered" value={endsOn} onChange={setEndsOn} min={startsOn || undefined} />
             <span className={HINT}>Leave it empty while it goes on.</span>
           </div>
         </div>
       )}
       <label className={LABEL}>
         Who paid
-        <select value={kind} onChange={(e) => setKind(e.target.value as SupportKind)} className={`${FIELD} mt-1`}>
-          {OFFERED_SUPPORT_KINDS.map((s) => (
+        <select value={kind} onChange={(e) => setKind(e.target.value as SponsorKind)} className={`${FIELD} mt-1`}>
+          {OFFERED_SPONSOR_KINDS.map((s) => (
             <option key={s} value={s}>
-              {SUPPORT_KIND_LABELS[s]}
+              {SPONSOR_KIND_LABELS[s]}
             </option>
           ))}
         </select>
       </label>
       {kind === "gifted" && (
         <div>
-          <span className={LABEL} id="supported-giver-label">
+          <span className={LABEL} id="sponsored-giver-label">
             Given by
           </span>
-          <div className="mt-1" aria-labelledby="supported-giver-label">
+          <div className="mt-1" aria-labelledby="sponsored-giver-label">
             <MemberSearch
               members={members}
               selectedMemberId={giverId}

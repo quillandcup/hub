@@ -67,12 +67,12 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "staff",
     category: "improved",
     title: "Comped members and members who pay in Stripe count as members on their own",
-    summary: "The Member Overrides page is gone. A comped or gifted membership period recorded as supported access, or a membership paid directly in Stripe, now makes someone an active member by itself.",
+    summary: "The Member Overrides page is gone. A comped or gifted membership period recorded as sponsored access, or a membership paid directly in Stripe, now makes someone an active member by itself.",
     body: [
       "Member Overrides was a separate list where staff marked people as members when Kajabi didn't know they were: a gift, a special case, or someone paying through Stripe directly. Keeping it in step by hand was easy to forget, so it has been replaced.",
-      "- **Comped or gifted.** Record it as supported access on the member's Transactions tab. A membership period covering today makes her active right away, and it counts toward her Hedgieversary and her membership timeline. The existing gift was moved there as comped, with its note.",
+      "- **Comped or gifted.** Record it as sponsored access on the member's Transactions tab. A membership period covering today makes her active right away, and it counts toward her Hedgieversary and her membership timeline. The existing gift was moved there as comped, with its note.",
       "- **Paying directly in Stripe.** Nothing to record. A membership subscription set up in Stripe rather than through Kajabi makes her active while it runs and isn't paused. Her timeline shows it as \"Paid in Stripe\".",
-      "- **Subscription reconciliation.** The Override column is now Supported or Stripe: it shows what explains her access (the supported access, or Paid in Stripe), or links to her page to record supported access.",
+      "- **Subscription reconciliation.** The Override column is now Sponsored or Stripe: it shows what explains her access (the sponsored access, or Paid in Stripe), or links to her page to record sponsored access.",
       "- **Granted purchases.** A purchase given for free in Kajabi with a Stripe payment found is fine; with no payment and nothing recorded, it asks you to record who paid.",
       "Admins only.",
     ].join("\n\n"),
@@ -82,12 +82,12 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     date: "2026-12-01",
     audience: "engineering",
     category: "improved",
-    title: "Membership no Kajabi purchase shows comes from supported access and Stripe, not status overrides",
-    summary: "Status overrides are retired: supported access periods and membership subscriptions made directly in Stripe are the coverage every membership reader uses.",
-    body: `\`member_status_overrides\` was a hand-kept list that made someone active when Kajabi didn't. Its gift and special rows are now comped \`supported_access\` periods, and \`direct_stripe\` is derived from Bronze: a membership-product subscription with no Kajabi metadata that is live and unpaused makes its member active.
+    title: "Membership no Kajabi purchase shows comes from sponsored access and Stripe, not status overrides",
+    summary: "Status overrides are retired: sponsored access periods and membership subscriptions made directly in Stripe are the coverage every membership reader uses.",
+    body: `\`member_status_overrides\` was a hand-kept list that made someone active when Kajabi didn't. Its gift and special rows are now comped \`sponsored_access\` periods, and \`direct_stripe\` is derived from Bronze: a membership-product subscription with no Kajabi metadata that is live and unpaused makes its member active.
 
 - **Rule.** Anything that asks "was she a member then" reads \`src/lib/membership-coverage.ts\` windows beside the Kajabi stints, hiatuses and program cohorts: the members processing, \`reprocess_members_atomic\` Step 4, the timeline, tenure, arrivals and Revenue & Churn.
-- **Hooks.** \`loadMemberCoverage\` (one member), \`directStripeWindowsByCustomer\` and \`supportedMembershipWindows\` (batches); a supported access write recomputes the cached status.
+- **Hooks.** \`loadMemberCoverage\` (one member), \`directStripeWindowsByCustomer\` and \`sponsoredMembershipWindows\` (batches); a sponsored access write recomputes the cached status.
 - **Detail.** \`docs/architecture/BILLING_RECONCILIATION.md\`, "Membership paid directly in Stripe".`,
   },
   {
@@ -100,7 +100,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     body: [
       "When several members bought the same offer on the same day and some were given it at full price, a member who never paid could show the purchase as paid, with a payment that was really another member's. The same payment could appear on two members' purchases.",
       "- **Her own payments only.** A purchase now takes a payment only from a Stripe customer that is hers: the one linked to her, or one under her email or an email alias.",
-      "- **What changes.** A member who was given the offer now shows Missing payment (or Comped or Gifted once supported access is recorded), and the payment stays with the member who paid. A payment made under an email the Hub doesn't know counts once you map it on Unmatched Stripe Customers.",
+      "- **What changes.** A member who was given the offer now shows Missing payment (or Comped or Gifted once sponsored access is recorded), and the payment stays with the member who paid. A payment made under an email the Hub doesn't know counts once you map it on Unmatched Stripe Customers.",
     ].join("\n\n"),
   },
   {
@@ -169,35 +169,35 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     ].join("\n\n"),
   },
   {
-    slug: "supported-access",
+    slug: "sponsored-access",
     date: "2026-11-30",
     audience: "staff",
     category: "new",
     title: "Record who paid when a member didn't",
-    summary: "A member's Transactions tab has a new Supported access section for when Quill & Cup comped or another member gifted their membership or a purchase, and billing reconciliation stops asking about those payments.",
+    summary: "A member's Transactions tab has a new Sponsored access section for when Quill & Cup comped or another member gifted their membership or a purchase, and billing reconciliation stops asking about those payments.",
     body: [
       "Some members don't pay for what they have: a few months free, a staff membership paused as a form of payment, a year in exchange for hosting a retreat, a course given for free. Until now the only place to say so was a mark on a billing row. Now it has its own record.",
       "- **Who paid.** Comped means Quill & Cup paid. Gifted means another member paid; pick them from the member list. You can add what it was in exchange for (hosting a retreat, editing someone's book) and a note.",
       "- **What it covers.** A membership period, from a first day to a last day or with no end yet, or one of the member's retreat, course or program purchases.",
-      "- **Where.** The Supported access section at the top of a member's Transactions tab. Add, change, end a period today, or delete one recorded by mistake.",
-      "- **From a billing row.** On the Reconciliation page and in a member's grouped view, a membership row that needs a look has Cover with supported access…, which fills in the member and the first unpaid day. In the grouped view, a purchase row has Record as comped or gifted…. Mark as… is still there.",
+      "- **Where.** The Sponsored access section at the top of a member's Transactions tab. Add, change, end a period today, or delete one recorded by mistake.",
+      "- **From a billing row.** On the Reconciliation page and in a member's grouped view, a membership row that needs a look has Cover with sponsored access…, which fills in the member and the first unpaid day. In the grouped view, a purchase row has Record as comped or gifted…. Mark as… is still there.",
       "- **What billing reconciliation does with it.** Inside a covered period no payment is expected, and unpaid invoices show as Comped or Gifted rather than as money owed. The same goes for an unpaid invoice inside a hiatus or a program that includes membership: it shows as Not expected, even where a covered period overlaps. A paused Stripe subscription isn't flagged as a mismatch while a period covers today. A payment taken inside the period is still flagged, since someone else was paying. A covered purchase with no payment shows as Comped or Gifted, not Missing payment, the same as a comped or gifted event ticket.",
-      "- **Merging members.** When you merge a duplicate, its supported access moves to the member you keep, and what it gifted now names the kept member.",
+      "- **Merging members.** When you merge a duplicate, its sponsored access moves to the member you keep, and what it gifted now names the kept member.",
       "Admins only.",
     ].join("\n\n"),
   },
   {
-    slug: "supported-access-table",
+    slug: "sponsored-access-table",
     date: "2026-11-30",
     audience: "engineering",
     category: "new",
-    title: "Supported access: one record of who paid when the member didn't",
+    title: "Sponsored access: one record of who paid when the member didn't",
     summary: "A new table records who paid for a member's access (comped by Quill & Cup or gifted by another member), for a membership period or one purchase, and the billing reconciliation reads it.",
-    body: `Who paid for a member's access used to be spread over status overrides, reconciliation marks and event ticket fields. \`supported_access\` is the one record for it, the way the hiatus history records time away, and the reconciliation treats a covered day or purchase as owing nothing. Its \`kind\` uses Quill & Cup's own words: comped, gifted, and scholarship (reserved for the fund).
+    body: `Who paid for a member's access used to be spread over status overrides, reconciliation marks and event ticket fields. \`sponsored_access\` is the one record for it, the way the hiatus history records time away, and the reconciliation treats a covered day or purchase as owing nothing. Its \`kind\` uses Quill & Cup's own words: comped, gifted, and scholarship (reserved for the fund).
 
-- **Rule.** New code that needs to know who paid reads this table through \`SupportedAccessRepository\`, not the older places. A row is either a membership period (Eastern days, inclusive, open-ended allowed) or one purchase, referenced the way the reconciliation keys purchases (the Kajabi purchase id, or the event for an attendee with no purchase). A period covers every day for what is owed and flags a payment only strictly inside, reusing the hiatus boundary rule.
-- **Hooks.** \`src/lib/supported-access.ts\` (rules and wording), \`supportedInputs\` in \`src/lib/billing-reconciliation-loader.ts\`, the row's kind as its reconciliation status (\`comped\`, \`gifted\`, \`scholarship\`, shared with event tickets), and the permissions \`members.supported_access.read\` and \`.write\`. Row-level security follows them with \`is_assistant()\` beside \`is_admin()\`, the helper for opening an admin table to the assistant, and a member merge moves the rows (\`moveMember\`).
-- **Detail.** \`docs/architecture/BILLING_RECONCILIATION.md\`, "Supported access".`,
+- **Rule.** New code that needs to know who paid reads this table through \`SponsoredAccessRepository\`, not the older places. A row is either a membership period (Eastern days, inclusive, open-ended allowed) or one purchase, referenced the way the reconciliation keys purchases (the Kajabi purchase id, or the event for an attendee with no purchase). A period covers every day for what is owed and flags a payment only strictly inside, reusing the hiatus boundary rule.
+- **Hooks.** \`src/lib/sponsored-access.ts\` (rules and wording), \`sponsoredInputs\` in \`src/lib/billing-reconciliation-loader.ts\`, the row's kind as its reconciliation status (\`comped\`, \`gifted\`, \`scholarship\`, shared with event tickets), and the permissions \`members.sponsored_access.read\` and \`.write\`. Row-level security follows them with \`is_assistant()\` beside \`is_admin()\`, the helper for opening an admin table to the assistant, and a member merge moves the rows (\`moveMember\`).
+- **Detail.** \`docs/architecture/BILLING_RECONCILIATION.md\`, "Sponsored access".`,
   },
   {
     slug: "course-access-from-held-offers",

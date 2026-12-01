@@ -120,7 +120,7 @@ describe("admin pages that fetch on mount", () => {
     mockFetch({
       "/api/analyze/subscription-reconciliation": {
         body: {
-          summary: { total_members: 3, active_in_stripe: 0, paused_in_stripe: 0, active_in_kajabi: 0, supported_now: 0, discrepancies: 3 },
+          summary: { total_members: 3, active_in_stripe: 0, paused_in_stripe: 0, active_in_kajabi: 0, sponsored_now: 0, discrepancies: 3 },
           members: [rec("m1", zed), rec("m2", abe), rec("m3", same)],
           metadata: { kajabi_import_timestamp: null, stripe_import_timestamp: null },
         },
@@ -167,7 +167,7 @@ describe("admin pages that fetch on mount", () => {
       expect(link).toHaveAttribute("href", "/admin/members/m1");
     }
   });
-  it("ReconciliationClient shows what explains access (supported access, a membership paid in Stripe) and links to record supported access", async () => {
+  it("ReconciliationClient shows what explains access (sponsored access, a membership paid in Stripe) and links to record sponsored access", async () => {
     const rec = (id: string, name: string, extra: object) => ({
       member_id: id, member_name: name, member_display_name: null, member_email: `${id}@example.test`, expected_kajabi_state: "active",
       actual_kajabi_state: "inactive", stripe_state: "paying", covered_by: null, covered_label: null, is_on_hiatus: false, has_discrepancy: true, ...extra,
@@ -175,9 +175,9 @@ describe("admin pages that fetch on mount", () => {
     mockFetch({
       "/api/analyze/subscription-reconciliation": {
         body: {
-          summary: { total_members: 3, active_in_stripe: 1, paused_in_stripe: 0, active_in_kajabi: 0, supported_now: 1, discrepancies: 3 },
+          summary: { total_members: 3, active_in_stripe: 1, paused_in_stripe: 0, active_in_kajabi: 0, sponsored_now: 1, discrepancies: 3 },
           members: [
-            rec("m1", "Ada Example", { covered_by: "supported", covered_label: "Comped, in exchange for hosting" }),
+            rec("m1", "Ada Example", { covered_by: "sponsored", covered_label: "Comped, in exchange for hosting" }),
             rec("m2", "Bea Example", { covered_by: "direct_stripe", covered_label: "Paid in Stripe" }),
             rec("m3", "Cy Example", {}),
           ],
@@ -192,12 +192,12 @@ describe("admin pages that fetch on mount", () => {
     render(<ReconciliationClient />);
     expect(await screen.findByText("Comped, in exchange for hosting")).toBeInTheDocument();
     expect(screen.getByText("Paid in Stripe")).toBeInTheDocument();
-    expect(screen.getByText("Supported access")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Record supported access →" })).toHaveAttribute("href", "/admin/members/m3");
+    expect(screen.getByText("Sponsored access")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Record sponsored access →" })).toHaveAttribute("href", "/admin/members/m3");
     expect(screen.queryByText(/override/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Supported or Stripe"));
-    const table = screen.getByText("Supported or Stripe").closest("table") as HTMLElement;
+    fireEvent.click(screen.getByText("Sponsored or Stripe"));
+    const table = screen.getByText("Sponsored or Stripe").closest("table") as HTMLElement;
     const order = within(table).getAllByRole("row").slice(1).map((r) => r.textContent ?? "");
     expect(order[0]).toContain("Comped");
     expect(order[1]).toContain("Paid in Stripe");

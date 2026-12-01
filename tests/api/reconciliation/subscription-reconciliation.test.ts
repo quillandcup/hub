@@ -8,8 +8,8 @@ import { apiFetch } from '../../helpers/api-fetch'
  * Tests the key business logic:
  * 1. Kajabi matching by email (not stale kajabi_id)
  * 2. Stripe subscription filtered to membership products only
- * 3. Supported access makes paused Stripe → expected=active
- * 4. Paused Stripe with no supported access → expected=inactive
+ * 3. Sponsored access makes paused Stripe → expected=active
+ * 4. Paused Stripe with no sponsored access → expected=inactive
  * 5. Discrepancy detection: paying Stripe + inactive Kajabi
  * 6. Discrepancy detection: expected active + inactive Kajabi
  */
@@ -192,9 +192,9 @@ describe('Subscription Reconciliation', () => {
       },
     ], { onConflict: 'stripe_subscription_id' })
 
-    // -- Supported access (comped, open-ended) for the paused member --
-    const { data: supported, error: supportedError } = await supabase
-      .from('supported_access')
+    // -- Sponsored access (comped, open-ended) for the paused member --
+    const { data: sponsored, error: sponsoredError } = await supabase
+      .from('sponsored_access')
       .insert({
         member_id: memberIds[emails.pausedGift],
         covers: 'membership',
@@ -204,16 +204,16 @@ describe('Subscription Reconciliation', () => {
       })
       .select('id')
       .single()
-    expect(supportedError).toBeNull()
+    expect(sponsoredError).toBeNull()
 
-    overrideId = supported!.id
+    overrideId = sponsored!.id
   })
 
   afterAll(async () => {
-    // Clean up supported access
-    await supabase.from('supported_access').delete().eq('id', overrideId)
+    // Clean up sponsored access
+    await supabase.from('sponsored_access').delete().eq('id', overrideId)
 
-    // Clean up members (cascades to supported access)
+    // Clean up members (cascades to sponsored access)
     await supabase.from('members').delete().ilike('email', `recon-%-${ts}@example.com`)
 
     // Clean up Bronze data
@@ -256,13 +256,13 @@ describe('Subscription Reconciliation', () => {
     expect(member.has_discrepancy).toBe(false)
   })
 
-  it('reports paused Stripe + supported access as expected=active', async () => {
+  it('reports paused Stripe + sponsored access as expected=active', async () => {
     const members = await fetchReconciliation()
     const member = findMember(members, emails.pausedGift)
 
     expect(member, 'paused gift member not found in results').toBeTruthy()
     expect(member.stripe_state).toBe('paused')
-    expect(member.covered_by).toBe('supported')
+    expect(member.covered_by).toBe('sponsored')
     expect(member.covered_label).toBe('Comped, in exchange for a program')
     expect(member.expected_kajabi_state).toBe('active')
     // Kajabi is active, so no discrepancy
@@ -270,13 +270,13 @@ describe('Subscription Reconciliation', () => {
     expect(member.has_discrepancy).toBe(false)
   })
 
-  it('reports paused Stripe with no supported access as expected=inactive', async () => {
+  it('reports paused Stripe with no sponsored access as expected=inactive', async () => {
     const members = await fetchReconciliation()
     const member = findMember(members, emails.pausedNoOverride)
 
     expect(member, 'paused no-override member not found in results').toBeTruthy()
     expect(member.stripe_state).toBe('paused')
-    expect(member.covered_by).not.toBe('supported')
+    expect(member.covered_by).not.toBe('sponsored')
     expect(member.expected_kajabi_state).toBe('inactive')
     // Kajabi is active but expected inactive → discrepancy
     expect(member.actual_kajabi_state).toBe('active')
@@ -311,14 +311,14 @@ describe('Subscription Reconciliation', () => {
     expect(member.has_discrepancy).toBe(true)
   })
 
-  it('counts the members with supported access today in the summary', async () => {
+  it('counts the members with sponsored access today in the summary', async () => {
     const response = await apiFetch(
       `${getTestApiBaseUrl()}/api/analyze/subscription-reconciliation`,
       { headers: getTestAuthHeaders() }
     )
     const body = await response.json()
 
-    // Summary should reflect at least the 1 supported period we created
-    expect(body.summary.supported_now).toBeGreaterThanOrEqual(1)
+    // Summary should reflect at least the 1 sponsored period we created
+    expect(body.summary.sponsored_now).toBeGreaterThanOrEqual(1)
   })
 })

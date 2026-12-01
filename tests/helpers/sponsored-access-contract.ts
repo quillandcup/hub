@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import type { SupportedAccessRepository } from "@/lib/data/supported-access";
-import type { SupportedAccessInput } from "@/lib/supported-access";
+import type { SponsoredAccessRepository } from "@/lib/data/sponsored-access";
+import type { SponsoredAccessInput } from "@/lib/sponsored-access";
 
-export type SupportedAccessContractContext = {
-  repo: () => SupportedAccessRepository;
-  /** Three members that exist and have no supported access yet: the member, a giver and another member. */
+export type SponsoredAccessContractContext = {
+  repo: () => SponsoredAccessRepository;
+  /** Three members that exist and have no sponsored access yet: the member, a giver and another member. */
   members: [string, string, string];
   /** An auth user id to record as who added a row. */
   staff: string;
@@ -12,7 +12,7 @@ export type SupportedAccessContractContext = {
   eventId: string;
 };
 
-const period = (extra: Partial<SupportedAccessInput> = {}): SupportedAccessInput => ({
+const period = (extra: Partial<SponsoredAccessInput> = {}): SponsoredAccessInput => ({
   covers: "membership",
   startsOn: "2026-06-01",
   endsOn: "2026-08-31",
@@ -25,14 +25,14 @@ const period = (extra: Partial<SupportedAccessInput> = {}): SupportedAccessInput
   ...extra,
 });
 
-/** Behavior every `SupportedAccessRepository` must have; run against the in-memory twin (unit) and Supabase (db). */
-export function defineSupportedAccessContract(name: string, setup: () => SupportedAccessContractContext) {
-  describe(`${name} (SupportedAccessRepository contract)`, () => {
+/** Behavior every `SponsoredAccessRepository` must have; run against the in-memory twin (unit) and Supabase (db). */
+export function defineSponsoredAccessContract(name: string, setup: () => SponsoredAccessContractContext) {
+  describe(`${name} (SponsoredAccessRepository contract)`, () => {
     it("adds a membership period and reads it back as recorded", async () => {
       const ctx = setup();
       const [ada] = ctx.members;
       const id = await ctx.repo().add(ada, period(), ctx.staff);
-      expect(id).toMatch(/^supa_/);
+      expect(id).toMatch(/^spon_/);
       expect(await ctx.repo().byId(id)).toMatchObject({
         id,
         memberId: ada,

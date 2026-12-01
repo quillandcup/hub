@@ -32,7 +32,7 @@ interface MemberTimelinePanelProps {
   membershipHistory: any[];
   programOverrides?: ProgramOverrideRow[];
   /**
-   * Membership no Kajabi stint backs: supported access periods (with who paid and what it was in exchange for) and
+   * Membership no Kajabi stint backs: sponsored access periods (with who paid and what it was in exchange for) and
    * membership subscriptions made directly in Stripe (src/lib/membership-coverage.ts). Without them the timeline
    * would show a gap during a comped or gifted membership.
    */

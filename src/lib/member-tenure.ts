@@ -63,7 +63,7 @@ export interface MemberTenure {
 // never disagrees with the "Membership History" display) and their hiatus
 // windows (member_hiatus_history).
 //
-// - firstJoinedAt: the earliest stint start or program / supported / direct Stripe coverage start
+// - firstJoinedAt: the earliest stint start or program / sponsored / direct Stripe coverage start
 //   (`otherCoverage`) — unaffected by hiatus.
 // - mostRecentJoinedAt: the latest "rejoin" event, where a rejoin is either
 //   a real cancel/resubscribe gap (detected the same way the existing
@@ -92,7 +92,7 @@ export function computeMemberTenure(
     a.created_at_kajabi.localeCompare(b.created_at_kajabi)
   );
 
-  // Program-cohort, supported access and direct Stripe time counts as being a member, so
+  // Program-cohort, sponsored access and direct Stripe time counts as being a member, so
   // it can move the first-joined date earlier than the first Kajabi stint.
   const firstJoinedAt = [
     toDateOnly(ascending[0].created_at_kajabi),
@@ -109,7 +109,7 @@ export function computeMemberTenure(
   );
 
   const rejoinCandidates: string[] = resubscriptionEvents.map((e) => toDateOnly(e.resubscribedAt));
-  // A return through a program, supported access or direct Stripe: the end of a gap in the merged coverage. A gap shorter
+  // A return through a program, sponsored access or direct Stripe: the end of a gap in the merged coverage. A gap shorter
   // than MIN_RETURN_GAP_DAYS is a handoff (a cohort ending the day before a membership starts),
   // not a return.
   if (otherCoverage.length > 0) {
@@ -154,7 +154,7 @@ export function computeMemberTenure(
 
 // A member's total active months: the time covered by at least one of their
 // Kajabi membership stints, the extra coverage (program-cohort enrollments,
-// supported access periods and direct Stripe memberships, the same windows
+// sponsored access periods and direct Stripe memberships, the same windows
 // computeInactiveGaps reads),
 // and, when there is a join-date override, everything from the override to
 // `asOf` ("continuously active since the real join date"). The coverage is
@@ -249,7 +249,7 @@ export interface MergedInactivePeriod {
 }
 
 // A stretch of non-Kajabi active coverage: a program-cohort enrollment
-// (starts_at to expires_at), a supported access period or a membership
+// (starts_at to expires_at), a sponsored access period or a membership
 // subscription made directly in Stripe (src/lib/membership-coverage.ts). Dates
 // are "YYYY-MM-DD" (or an ISO timestamp, cut to its date); end null means open.
 export interface ActiveWindow {
@@ -263,7 +263,7 @@ const OPEN_END = "9999-12-31";
 // all: Kajabi membership stints (buildMembershipStints in
 // src/lib/kajabi/membership-history.ts, the same definition computeMemberTenure
 // and the "Membership History" display use) plus `otherCoverage` (program
-// enrollments, supported access and direct Stripe memberships: the same notion of "active" as
+// enrollments, sponsored access and direct Stripe memberships: the same notion of "active" as
 // buildMembershipTimeline in src/lib/membership-timeline.ts). Coverage is merged
 // first, so overlapping or touching windows leave no gap, and a gap is only
 // reported when later coverage follows it (no trailing gap). Hiatus is not

@@ -1,6 +1,6 @@
 -- pgTAP tests for retiring the status overrides (20271205100000, contract 20271206100000):
 --   * the old table and its one-off copy function are gone
---   * reprocess_members_atomic Step 4: a supported access membership period covering today (an Eastern day) makes the
+--   * reprocess_members_atomic Step 4: a sponsored access membership period covering today (an Eastern day) makes the
 --     member active; one that is over, a purchase row, or one that has not started does not; a hiatus still wins
 -- Runs in one transaction that is rolled back, so it leaves the shared local DB untouched. Run with `pnpm test:pgtap`.
 BEGIN;
@@ -21,12 +21,12 @@ INSERT INTO public.members (id, name, email, joined_at, status) VALUES
   ('mbr_AAAAAAAAAr06', 'Retire Fay', 'retire-fay@example.test', now(), 'cancelled');
 
 -- Step 4: what makes a member active. Today is an Eastern day.
-INSERT INTO public.supported_access (member_id, covers, starts_on, ends_on, kind) VALUES
+INSERT INTO public.sponsored_access (member_id, covers, starts_on, ends_on, kind) VALUES
   ('mbr_AAAAAAAAAr01', 'membership', '2024-03-01', NULL, 'comped'),
   ('mbr_AAAAAAAAAr02', 'membership', '2025-01-01', '2025-06-30', 'comped'),
   ('mbr_AAAAAAAAAr04', 'membership', (now() AT TIME ZONE public.org_timezone())::date, (now() AT TIME ZONE public.org_timezone())::date, 'gifted'),
   ('mbr_AAAAAAAAAr05', 'membership', (now() AT TIME ZONE public.org_timezone())::date + 1, NULL, 'comped');
-INSERT INTO public.supported_access (member_id, covers, kajabi_purchase_id, kind) VALUES
+INSERT INTO public.sponsored_access (member_id, covers, kajabi_purchase_id, kind) VALUES
   ('mbr_AAAAAAAAAr06', 'course', 'kp_retire_1', 'comped');
 INSERT INTO public.member_hiatus_history (member_id, start_date, reason) VALUES
   ('mbr_AAAAAAAAAr01', (now() AT TIME ZONE public.org_timezone())::date - 1, 'test hiatus');
@@ -36,7 +36,7 @@ SELECT lives_ok($$ SELECT public.reprocess_members_atomic('[]'::jsonb) $$, 'repr
 SELECT is((SELECT status FROM public.members WHERE id = 'mbr_AAAAAAAAAr04'), 'active', 'a period that starts and ends today makes the member active (both ends inclusive)');
 SELECT is((SELECT status FROM public.members WHERE id = 'mbr_AAAAAAAAAr02'), 'cancelled', 'a period that is over does not');
 SELECT is((SELECT status FROM public.members WHERE id = 'mbr_AAAAAAAAAr05'), 'cancelled', 'a period that starts tomorrow does not yet');
-SELECT is((SELECT status FROM public.members WHERE id = 'mbr_AAAAAAAAAr06'), 'cancelled', 'a supported purchase is not membership');
+SELECT is((SELECT status FROM public.members WHERE id = 'mbr_AAAAAAAAAr06'), 'cancelled', 'a sponsored purchase is not membership');
 SELECT is((SELECT status FROM public.members WHERE id = 'mbr_AAAAAAAAAr01'), 'on_hiatus', 'a hiatus still wins over an open-ended comped period');
 
 SELECT * FROM finish(true);

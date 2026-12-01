@@ -56,7 +56,7 @@ export function memberTabMetadata(tab: MemberTabId) {
  * /admin/members/<id>/<tab> route with that tab open. Every tab's data loads here, so switching
  * tabs is instant. Callers have already run requirePermission() for the tab.
  * A community manager sees the profile read-only: no sudo, merge, split, remove, notes, billing links or
- * supported access, (each a permission, `can()` below).
+ * sponsored access, (each a permission, `can()` below).
  */
 export default async function MemberDetailPage({
   id,
@@ -151,11 +151,11 @@ export default async function MemberDetailPage({
   // Fetch Kajabi membership history — query all customer IDs across primary + alias emails
   const allEmails = [member.email, ...(emailAliases || []).map((a: any) => a.alias_email)];
 
-  // Membership no Kajabi stint backs (supported access periods, memberships made directly in Stripe:
+  // Membership no Kajabi stint backs (sponsored access periods, memberships made directly in Stripe:
   // src/lib/membership-coverage.ts). It makes a member active but has no membership-history row of its
-  // own, so without it the timeline shows a gap during a comped or gifted membership. Supported access
+  // own, so without it the timeline shows a gap during a comped or gifted membership. Sponsored access
   // is admin and assistant only, Stripe service role only: read after the permission check.
-  const otherCoverage = can("members.supported_access.read") ? await loadMemberCoverage(createRepos(createServiceRoleClient()), id, allEmails) : [];
+  const otherCoverage = can("members.sponsored_access.read") ? await loadMemberCoverage(createRepos(createServiceRoleClient()), id, allEmails) : [];
   const kajabiCustomers = await createRepos(supabase).billing.kajabiCustomers({ emails: allEmails });
 
   const customerIds = kajabiCustomers.map((c) => c.kajabi_customer_id).filter(Boolean);
@@ -361,7 +361,7 @@ export default async function MemberDetailPage({
           }}
           userTimezonePreference={userTimezone}
           membershipHistory={membershipHistory}
-          programOverrides={can("members.supported_access.read") ? programOverrides : []}
+          programOverrides={can("members.sponsored_access.read") ? programOverrides : []}
           otherCoverage={otherCoverage}
           earnedBadges={earnedBadges}
           eventSlugs={eventSlugs}

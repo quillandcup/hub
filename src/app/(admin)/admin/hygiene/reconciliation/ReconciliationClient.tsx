@@ -15,7 +15,7 @@ interface ReconciliationSummary {
   active_in_stripe: number;
   paused_in_stripe: number;
   active_in_kajabi: number;
-  supported_now: number;
+  sponsored_now: number;
   discrepancies: number;
 }
 
@@ -27,8 +27,8 @@ interface MemberReconciliation {
   expected_kajabi_state: string;
   actual_kajabi_state: string;
   stripe_state: string;
-  /** What explains access Kajabi has no purchase for: supported access today, or a membership made directly in Stripe. */
-  covered_by: "supported" | "direct_stripe" | null;
+  /** What explains access Kajabi has no purchase for: sponsored access today, or a membership made directly in Stripe. */
+  covered_by: "sponsored" | "direct_stripe" | null;
   covered_label: string | null;
   is_on_hiatus: boolean;
   has_discrepancy: boolean;
@@ -340,9 +340,9 @@ export default function ReconciliationClient() {
         </div>
         <div className="p-4 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded">
           <div className="text-2xl font-bold text-mist-600 dark:text-mist-400">
-            {data.summary.supported_now}
+            {data.summary.sponsored_now}
           </div>
-          <div className="text-sm text-gray-600 dark:text-gray-400">Supported access</div>
+          <div className="text-sm text-gray-600 dark:text-gray-400">Sponsored access</div>
         </div>
         {slackData && (
           <div className="p-4 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded">
@@ -421,7 +421,7 @@ export default function ReconciliationClient() {
                 />
               )}
               <SortableTh
-                label="Supported or Stripe"
+                label="Sponsored or Stripe"
                 className={HEADER_CLASS}
                 active={memberSort.sortColumn === "covered"}
                 direction={memberSort.sortDirection}
@@ -523,7 +523,7 @@ export default function ReconciliationClient() {
                       {member.covered_label ? (
                         <span
                           className={`px-2 py-1 text-xs rounded font-medium ${
-                            member.covered_by === "supported"
+                            member.covered_by === "sponsored"
                               ? "bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300"
                               : "bg-mist-100 dark:bg-mist-900/40 text-mist-800 dark:text-mist-300"
                           }`}
@@ -551,7 +551,7 @@ export default function ReconciliationClient() {
                             href={`/admin/members/${member.member_id}`}
                             className="block mt-1 text-xs text-plum-600 dark:text-plum-400 hover:underline"
                           >
-                            Record supported access →
+                            Record sponsored access →
                           </a>
                         </div>
                       )}

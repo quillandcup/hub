@@ -27,7 +27,7 @@ const purchase = (id: string, customer: string | null, offer: string | null, cre
 });
 const membershipOffer = { kajabi_offer_id: "membership", name: "Membership", data: { attributes: { subscription: true } } };
 const adaCustomer = { kajabi_customer_id: "customer", email: ADA_EMAIL };
-const supported = (id: string, startsOn: string) => ({
+const sponsored = (id: string, startsOn: string) => ({
   id,
   member_id: ADA,
   covers: "membership",
@@ -165,13 +165,13 @@ describe("arrival loading", () => {
     expect(await load()).toEqual([]);
   });
 
-  it("does not rematch a member whose membership was already comped (supported access)", async () => {
-    world({ supportedAccess: [supported("supa_AAAAAAAAAAA1", "2026-01-01")] });
+  it("does not rematch a member whose membership was already comped (sponsored access)", async () => {
+    world({ sponsoredAccess: [sponsored("spon_AAAAAAAAAAA1", "2026-01-01")] });
     expect(await load()).toEqual([]);
   });
 
-  it("ignores supported access and courses that begin with or after the arrival", async () => {
-    const dataset = world({ supportedAccess: [supported("supa_AAAAAAAAAAA2", "2026-10-08")] });
+  it("ignores sponsored access and courses that begin with or after the arrival", async () => {
+    const dataset = world({ sponsoredAccess: [sponsored("spon_AAAAAAAAAAA2", "2026-10-08")] });
     enroll(dataset, ADA, "2026-01-01", "2026-12-01", { name: "Course", includes: false });
     expect(await load()).toEqual([expect.objectContaining({ memberId: ADA })]);
   });

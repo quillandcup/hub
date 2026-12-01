@@ -130,8 +130,8 @@ describe("an event purchase and its Stripe payment", () => {
       expect(statuses(schedules, 2)).toEqual(["missing_payment"]);
     });
 
-    it("leaves the granted member's supported purchase comped, not an unexplained payment of the payer's charge", () => {
-      const schedules = buildPurchaseSchedules(sameDay({ purchases: beaOnly, supported: [{ memberId: M(2), kajabiPurchaseId: "p_bea", eventId: null, kind: "comped", phrase: "Comped" }] }));
+    it("leaves the granted member's sponsored purchase comped, not an unexplained payment of the payer's charge", () => {
+      const schedules = buildPurchaseSchedules(sameDay({ purchases: beaOnly, sponsored: [{ memberId: M(2), kajabiPurchaseId: "p_bea", eventId: null, kind: "comped", phrase: "Comped" }] }));
       expect(statuses(schedules, 2)).toEqual(["comped"]);
       expect(holders(schedules, "ch_ada")).toEqual([M(1)]);
     });
@@ -336,11 +336,11 @@ describe("granted purchases (no price)", () => {
     expect(schedules[0].purchase?.granted).toBe(true);
   });
 
-  it("with no payment and nobody recorded as paying needs a look, and says to record supported access", () => {
+  it("with no payment and nobody recorded as paying needs a look, and says to record sponsored access", () => {
     const schedules = buildPurchaseSchedules(base({ purchases: [granted()] }));
     expect(attention(schedules, 1)).toEqual(["granted_not_recorded"]);
     expect(schedules[0].rows[0]).toMatchObject({ cause: "granted", expectedAmountCents: null });
-    expect(schedules[0].rows[0].reason).toContain("record it as supported access");
+    expect(schedules[0].rows[0].reason).toContain("record it as sponsored access");
   });
 });
 

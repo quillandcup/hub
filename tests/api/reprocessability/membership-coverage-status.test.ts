@@ -4,14 +4,14 @@ import { apiFetch } from '../../helpers/api-fetch'
 
 /**
  * Membership no Kajabi purchase shows must stick after reprocessing (src/lib/membership-coverage.ts), from Bronze + Local only:
- * - a supported access membership period (supported_access, Local) covering today makes the member active
+ * - a sponsored access membership period (sponsored_access, Local) covering today makes the member active
  *   (reprocess_members_atomic Step 4); one that is over does not;
  * - a live, unpaused membership subscription made directly in Stripe (Bronze: a membership product, no Kajabi
  *   metadata) makes its member active (the members processing derives it); a paused one, a cancelled one, a
  *   Kajabi-made one, or one under another member's Stripe customer does not.
  * Hiatus has its own coverage (member-hiatus-history.test.ts) and wins over both.
  */
-describe('Supported access and memberships paid directly in Stripe, applied during reprocessing', () => {
+describe('Sponsored access and memberships paid directly in Stripe, applied during reprocessing', () => {
   const supabase = getTestSupabaseAdminClient()
   const ts = Date.now()
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
@@ -41,7 +41,7 @@ describe('Supported access and memberships paid directly in Stripe, applied duri
   const statusOf = async (email: string) => (await supabase.from('members').select('status').eq('email', email).single()).data?.status
 
   beforeAll(async () => {
-    // The supported access members have no Bronze Kajabi contact, so nothing but Step 4 touches their status. Both start
+    // The sponsored access members have no Bronze Kajabi contact, so nothing but Step 4 touches their status. Both start
     // 'cancelled', so the step has to do something to reach 'active'.
     const { data: members, error } = await supabase.from('members').insert([
       { name: 'Coverage Comped', email: emailComped, joined_at: '2023-01-01', status: 'cancelled' },
@@ -50,11 +50,11 @@ describe('Supported access and memberships paid directly in Stripe, applied duri
     expect(error).toBeNull()
     const id = (email: string) => members!.find((m) => m.email === email)!.id
     const period = (memberId: string, startsOn: string, endsOn: string | null) => ({ member_id: memberId, covers: 'membership', starts_on: startsOn, ends_on: endsOn, kind: 'comped' })
-    const { error: supportedError } = await supabase.from('supported_access').insert([
+    const { error: sponsoredError } = await supabase.from('sponsored_access').insert([
       period(id(emailComped), today, null),
       period(id(emailOver), '2020-01-01', '2020-06-30'),
     ])
-    expect(supportedError).toBeNull()
+    expect(sponsoredError).toBeNull()
 
     // The Stripe members are Kajabi contacts with no purchase (Kajabi says 'lead'), each with a Stripe customer; the
     // direct one also had a Kajabi membership in 2024 that ended (Kajabi says 'cancelled').
@@ -106,7 +106,7 @@ describe('Supported access and memberships paid directly in Stripe, applied duri
     await supabase.from('members').delete().in('email', allEmails)
   })
 
-  it('makes a member with a supported access period covering today active, and leaves one whose period is over', async () => {
+  it('makes a member with a sponsored access period covering today active, and leaves one whose period is over', async () => {
     await processMembers()
     expect(await statusOf(emailComped)).toBe('active')
     expect(await statusOf(emailOver)).toBe('cancelled')

@@ -7,8 +7,8 @@ import { formatCents, stripeChargeUrl, stripeInvoiceUrl } from "@/lib/member-tra
 import BillingAcknowledge from "@/components/BillingAcknowledge";
 import { canAcknowledgePurchaseType, isAcknowledged, type AckView } from "@/lib/billing-acknowledgements";
 import { issueAmountCents, issueSinceDay, moneyAtStake, scheduleTotals } from "@/lib/billing-issues";
-import CoverWithSupportedAccess from "@/components/CoverWithSupportedAccess";
-import type { SupportablePurchase, SupportedAccessInput } from "@/lib/supported-access";
+import CoverWithSponsoredAccess from "@/components/CoverWithSponsoredAccess";
+import type { SponsorablePurchase, SponsoredAccessInput } from "@/lib/sponsored-access";
 
 /** The badge colors of a row status, shared with the overview table. */
 export const STATUS_CLASS: Record<RowStatus, string> = {
@@ -60,15 +60,15 @@ interface Props {
   /** Called after a mark or an undo, so the page that loaded the schedules can read them again. */
   onAcknowledgementChange?: () => void;
   /**
-   * The person may record supported access (`members.supported_access.write`): rows that need a look then offer to cover them
-   * with supported access (membership) or record the purchase as comped or gifted. `purchases` are the member's purchases the
+   * The person may record sponsored access (`members.sponsored_access.write`): rows that need a look then offer to cover them
+   * with sponsored access (membership) or record the purchase as comped or gifted. `purchases` are the member's purchases the
    * form can cover.
    */
-  support?: { memberId: string; memberName: string; purchases: SupportablePurchase[] };
+  support?: { memberId: string; memberName: string; purchases: SponsorablePurchase[] };
 }
 
-/** What "Cover with supported access…" starts the form with for a row: a membership period from the row's first unpaid day, open-ended; or the row's purchase. */
-export function supportPrefill(schedule: PurchaseSchedule, row: PurchaseSchedule["rows"][number], purchases: readonly SupportablePurchase[]): Partial<SupportedAccessInput> | null {
+/** What "Cover with sponsored access…" starts the form with for a row: a membership period from the row's first unpaid day, open-ended; or the row's purchase. */
+export function sponsorPrefill(schedule: PurchaseSchedule, row: PurchaseSchedule["rows"][number], purchases: readonly SponsorablePurchase[]): Partial<SponsoredAccessInput> | null {
   if (schedule.purchaseType === "membership") {
     const day = issueSinceDay(row);
     return day ? { covers: "membership", startsOn: day, endsOn: null } : null;
@@ -178,7 +178,7 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
                   <tbody>
                     {rows.map((row) => {
                       const amount = row.needsAttention ? issueAmountCents(row) : row.expectedAmountCents;
-                      const prefill = support && row.needsAttention ? supportPrefill(schedule, row, support.purchases) : null;
+                      const prefill = support && row.needsAttention ? sponsorPrefill(schedule, row, support.purchases) : null;
                       return (
                       <tr key={row.key} className="border-t border-slate-200 dark:border-slate-700 align-top">
                         <td className="px-3 py-2 whitespace-nowrap">
@@ -205,12 +205,12 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
                           )}
                           {support && prefill && (
                             <div className="mt-2">
-                              <CoverWithSupportedAccess
+                              <CoverWithSponsoredAccess
                                 memberId={support.memberId}
                                 memberName={support.memberName}
                                 prefill={prefill}
                                 purchases={support.purchases}
-                                label={schedule.purchaseType === "membership" ? "Cover with supported access…" : "Record as comped or gifted…"}
+                                label={schedule.purchaseType === "membership" ? "Cover with sponsored access…" : "Record as comped or gifted…"}
                                 onSaved={onAcknowledgementChange}
                               />
                             </div>

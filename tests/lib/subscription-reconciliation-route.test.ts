@@ -6,7 +6,7 @@ import { createInMemoryRepos } from "@/lib/data/repos";
 
 // The Kajabi/Stripe reconciliation: for each member, what their Stripe subscription says they
 // should have in Kajabi against what they have. Members come from their repository (in memory
-// here); the Bronze billing data comes from the in-memory dataset and so do supported access and hiatuses.
+// here); the Bronze billing data comes from the in-memory dataset and so do sponsored access and hiatuses.
 
 let repos = createInMemoryRepos();
 vi.mock("@/lib/data/repos", async () => ({
@@ -25,7 +25,7 @@ const call = () => GET(new NextRequest("http://localhost/api/analyze/subscriptio
 const MEMBERS = [
   { id: "m-paying", name: "Paying Example", displayName: "Pay E", email: "paying@example.test", kajabiId: "kj-paying" }, // Stripe active, Kajabi inactive
   { id: "m-kajabi", name: "Kajabi Only", email: "kajabi@example.test" }, // Kajabi active, no Stripe
-  { id: "m-gift", name: "Gift Example", email: "gift@example.test" }, // comped (supported access), nothing else
+  { id: "m-gift", name: "Gift Example", email: "gift@example.test" }, // comped (sponsored access), nothing else
   { id: "m-paused", name: "Paused Example", email: "paused@example.test" }, // paused in Stripe, inactive in Kajabi
   { id: "m-retreat", name: "Retreat Example", email: "retreat@example.test" }, // only a retreat plan: not a membership
   { id: "m-hiatus", name: "Hiatus Example", email: "hiatus@example.test" }, // on hiatus, nothing else
@@ -36,7 +36,7 @@ const MEMBERS = [
 ];
 
 const MEMBERSHIP_PRODUCT = "prod_membership";
-const supportedRow = (id: string, memberId: string, startsOn: string, endsOn: string | null, inExchangeFor: string | null = null) => ({
+const sponsoredRow = (id: string, memberId: string, startsOn: string, endsOn: string | null, inExchangeFor: string | null = null) => ({
   id,
   member_id: memberId,
   covers: "membership",
@@ -66,10 +66,10 @@ beforeEach(() => {
   signedIn = true;
   repos = createInMemoryRepos(new InMemoryDataset({
     members: MEMBERS,
-    supportedAccess: [
-      supportedRow("supa_AAAAAAAAAAA1", "m-gift", "2026-01-01", null, "hosting"),
+    sponsoredAccess: [
+      sponsoredRow("spon_AAAAAAAAAAA1", "m-gift", "2026-01-01", null, "hosting"),
       // Over long ago: no longer explains anything.
-      supportedRow("supa_AAAAAAAAAAA2", "m-paused", "2020-01-01", "2020-06-30"),
+      sponsoredRow("spon_AAAAAAAAAAA2", "m-paused", "2020-01-01", "2020-06-30"),
     ],
     memberHiatuses: [{ id: "h-1", member_id: "m-hiatus", start_date: "2020-01-01", end_date: null, reason: null, notes: null, created_at: null, created_by: null, updated_at: "2020-01-01T00:00:00Z" }],
     kajabiOffers: [{ kajabi_offer_id: "off-1", name: MEMBERSHIP_PRODUCT_NAMES[0] }],
@@ -119,8 +119,8 @@ describe("GET /api/analyze/subscription-reconciliation", () => {
     expect(byId["m-paying"]).toMatchObject({ member_name: "Paying Example", member_display_name: "Pay E", expected_kajabi_state: "active", actual_kajabi_state: "inactive", stripe_state: "paying", has_discrepancy: true });
     // Active in Kajabi (matched by email, any case) with nothing in Stripe.
     expect(byId["m-kajabi"]).toMatchObject({ member_display_name: null, expected_kajabi_state: "inactive", actual_kajabi_state: "active", stripe_state: "none", has_discrepancy: true });
-    // Supported access today keeps them active without a subscription.
-    expect(byId["m-gift"]).toMatchObject({ expected_kajabi_state: "active", actual_kajabi_state: "inactive", covered_by: "supported", covered_label: "Comped, in exchange for hosting", has_discrepancy: true });
+    // Sponsored access today keeps them active without a subscription.
+    expect(byId["m-gift"]).toMatchObject({ expected_kajabi_state: "active", actual_kajabi_state: "inactive", covered_by: "sponsored", covered_label: "Comped, in exchange for hosting", has_discrepancy: true });
     // A membership subscription Kajabi did not make is a membership paid directly in Stripe.
     expect(byId["m-paying"]).toMatchObject({ covered_by: "direct_stripe", covered_label: "Paid in Stripe" });
     // Paused in Stripe, inactive in Kajabi: as expected.
@@ -136,20 +136,20 @@ describe("GET /api/analyze/subscription-reconciliation", () => {
     expect(byId["m-retreat"]).toBeUndefined();
     expect(byId["m-none"]).toBeUndefined();
 
-    expect(summary).toMatchObject({ total_members: 8, active_in_stripe: 1, paused_in_stripe: 1, active_in_kajabi: 2, supported_now: 1, discrepancies: 5 });
+    expect(summary).toMatchObject({ total_members: 8, active_in_stripe: 1, paused_in_stripe: 1, active_in_kajabi: 2, sponsored_now: 1, discrepancies: 5 });
   });
 
   it("expects access for a paused subscription only while someone else pays, and never counts Kajabi's own subscription as paid directly in Stripe", async () => {
-    const data = await repos.supportedAccess.all();
+    const data = await repos.sponsoredAccess.all();
     expect(data).toHaveLength(2);
-    await repos.supportedAccess.add("m-paused", { covers: "membership", startsOn: "2026-01-01", endsOn: null, kajabiPurchaseId: null, eventId: null, kind: "gifted", giverMemberId: "m-gift", inExchangeFor: null, note: null }, null);
+    await repos.sponsoredAccess.add("m-paused", { covers: "membership", startsOn: "2026-01-01", endsOn: null, kajabiPurchaseId: null, eventId: null, kind: "gifted", giverMemberId: "m-gift", inExchangeFor: null, note: null }, null);
     const kajabiMade = await repos.billing.stripeSubscriptionRows();
     for (const row of kajabiMade) if (row.stripe_subscription_id === "sub_pastdue") (row.data as Record<string, unknown>).metadata = { kjb_offer_id: "off-1" };
 
     const { members } = await (await call()).json();
     const byId = Object.fromEntries(members.map((m: { member_id: string }) => [m.member_id, m]));
 
-    expect(byId["m-paused"]).toMatchObject({ expected_kajabi_state: "active", stripe_state: "paused", covered_by: "supported", covered_label: "Gifted", has_discrepancy: true });
+    expect(byId["m-paused"]).toMatchObject({ expected_kajabi_state: "active", stripe_state: "paused", covered_by: "sponsored", covered_label: "Gifted", has_discrepancy: true });
     expect(byId["m-pastdue"]).toMatchObject({ covered_by: null, covered_label: null });
   });
 
@@ -168,7 +168,7 @@ describe("GET /api/analyze/subscription-reconciliation", () => {
     const { members, summary } = await (await call()).json();
 
     expect(members).toEqual([]);
-    expect(summary).toMatchObject({ total_members: 0, active_in_stripe: 0, paused_in_stripe: 0, active_in_kajabi: 0, supported_now: 0, discrepancies: 0 });
+    expect(summary).toMatchObject({ total_members: 0, active_in_stripe: 0, paused_in_stripe: 0, active_in_kajabi: 0, sponsored_now: 0, discrepancies: 0 });
   });
 
   it("reports a failed products read as a server error", async () => {

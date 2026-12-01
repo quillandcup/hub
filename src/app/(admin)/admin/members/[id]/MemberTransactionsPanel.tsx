@@ -6,8 +6,8 @@ import { SortableTh } from "@/components/SortableTh";
 import { DataTablePager } from "@/components/DataTablePager";
 import { DataTableSearch } from "@/components/DataTableSearch";
 import BillingSchedule from "@/components/BillingSchedule";
-import SupportedAccessPanel from "@/components/SupportedAccessPanel";
-import type { SupportablePurchase, SupportedAccessView } from "@/lib/supported-access";
+import SponsoredAccessPanel from "@/components/SponsoredAccessPanel";
+import type { SponsorablePurchase, SponsoredAccessView } from "@/lib/sponsored-access";
 import type { AckView } from "@/lib/billing-acknowledgements";
 import type { PurchaseSchedule } from "@/lib/billing-reconciliation";
 import { formatCents, type TransactionRow, type TransactionTone } from "@/lib/member-transactions";
@@ -35,15 +35,15 @@ interface Props {
   acknowledgements?: Record<string, AckView>;
   /** The person may mark rows and undo it. */
   canAcknowledge?: boolean;
-  /** Read the tab again after a mark or an undo (or a change to supported access). */
+  /** Read the tab again after a mark or an undo (or a change to sponsored access). */
   onAcknowledgementChange?: () => void;
-  /** The member, for the supported access forms. */
+  /** The member, for the sponsored access forms. */
   memberId?: string;
   memberName?: string;
   /** Who paid for the member's access when they did not; absent for staff who may not read it. */
-  supported?: SupportedAccessView[];
-  supportablePurchases?: SupportablePurchase[];
-  canEditSupported?: boolean;
+  sponsored?: SponsoredAccessView[];
+  sponsorablePurchases?: SponsorablePurchase[];
+  canEditSponsored?: boolean;
   /** Today as an Eastern day. */
   today?: string;
 }
@@ -58,9 +58,9 @@ export default function MemberTransactionsPanel({
   onAcknowledgementChange,
   memberId,
   memberName,
-  supported,
-  supportablePurchases = [],
-  canEditSupported = false,
+  sponsored,
+  sponsorablePurchases = [],
+  canEditSponsored = false,
   today,
 }: Props) {
   const table = useDataTable<TransactionRow, Column>({
@@ -101,13 +101,13 @@ export default function MemberTransactionsPanel({
 
   return (
     <div className="space-y-6">
-    {supported && memberId && today && (
-      <SupportedAccessPanel
+    {sponsored && memberId && today && (
+      <SponsoredAccessPanel
         memberId={memberId}
         memberName={memberName}
-        rows={supported}
-        purchases={supportablePurchases}
-        canEdit={canEditSupported}
+        rows={sponsored}
+        purchases={sponsorablePurchases}
+        canEdit={canEditSponsored}
         today={today}
         onChanged={onAcknowledgementChange}
       />
@@ -138,7 +138,7 @@ export default function MemberTransactionsPanel({
           acknowledgements={acknowledgements}
           canAcknowledge={canAcknowledge}
           onAcknowledgementChange={onAcknowledgementChange}
-          support={canEditSupported && memberId ? { memberId, memberName: memberName ?? "", purchases: supportablePurchases } : undefined}
+          support={canEditSponsored && memberId ? { memberId, memberName: memberName ?? "", purchases: sponsorablePurchases } : undefined}
         />
       </section>
     )}

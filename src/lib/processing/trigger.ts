@@ -26,7 +26,7 @@ export const SILVER_DEPENDENCIES: Record<string, TableDependencies> = {
     local: [
       'member_email_aliases', 'member_profile_overrides', 'staff',
       'member_hiatus_history', 'member_join_date_overrides',
-      'supported_access', 'member_program_enrollments',
+      'sponsored_access', 'member_program_enrollments',
     ],
     silver: [],
     processingScope: 'full'  // Entity state, no date scoping
