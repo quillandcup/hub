@@ -391,7 +391,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
         ) : (
           <ul className="divide-y divide-gray-200 dark:divide-slate-800">
             {attendees.map((attendee) => (
-              <li key={attendee.id} className="flex items-center justify-between py-2">
+              <li key={attendee.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
                 <span>
                   <Link
                     href={`/admin/members/${attendee.memberId}`}
@@ -403,9 +403,9 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                     <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{attendee.memberRealName}</span>
                   )}
                 </span>
-                <span className="flex items-center gap-3">
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 {(attendee.ticketSource === "gifted" || pendingGiftFor === attendee.memberId) && (
-                  <div className="w-56" aria-label={`Gifted by, ${attendee.memberName}`}>
+                  <div className="w-56 max-w-full" aria-label={`Gifted by, ${attendee.memberName}`}>
                     {pendingGiftFor === attendee.memberId ? (
                       <p className="text-xs text-amber-700 dark:text-amber-400 mb-1">Who gave this ticket? Pick them to save it as gifted.</p>
                     ) : (
@@ -483,7 +483,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                     onKeyDown={(e) => {
                       if (e.key === "Enter") e.currentTarget.blur();
                     }}
-                    className="px-1 py-0.5 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900 w-56"
+                    className="px-1 py-0.5 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900 w-56 max-w-full"
                   />
                 )}
                 <Tooltip content={attendee.purchasedInKajabi ? "Bought in Kajabi" : undefined}>

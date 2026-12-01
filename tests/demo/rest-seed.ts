@@ -253,6 +253,31 @@ async function seedTicketOffer(admin: Admin, key: string, prickleId: string, che
   if (linkError) throw new Error(`community_event_offers ${key}: ${linkError.message}`);
 }
 
+/**
+ * Four attendees on the demo retreat, one of each way in that adds a field to the admin row: comped (with a note),
+ * gifted (a giver), transferred (an earlier event) and not recorded. The row grows with them, so the phone checks
+ * (tests/demo/scenes/phone-overflow.spec.ts) have the widest case to look at. Replaces its own rows.
+ */
+async function seedRetreatAttendees(admin: Admin, prickleId: string) {
+  const { data: event, error: eventError } = await admin.from("community_events").select("id").eq("prickle_id", prickleId).single();
+  if (eventError) throw new Error(`community_events attendees: ${eventError.message}`);
+  const { data: members, error: membersError } = await admin.from("members").select("id").like("email", "%@example.com").order("email").limit(5);
+  if (membersError) throw new Error(`members attendees: ${membersError.message}`);
+  const { data: other, error: otherError } = await admin.from("community_events").select("id").neq("id", event.id).limit(1);
+  if (otherError) throw new Error(`community_events other: ${otherError.message}`);
+  if (!members || members.length < 5 || !other?.length) return;
+  const [comped, gifted, giver, transferred, plain] = members.map((m) => m.id as string);
+  const { error: clearError } = await admin.from("event_attendees").delete().eq("event_id", event.id);
+  if (clearError) throw new Error(`event_attendees clear: ${clearError.message}`);
+  const { error } = await admin.from("event_attendees").insert([
+    { event_id: event.id, member_id: comped, ticket_source: "comped", ticket_note: "Hostess for the Sunday show-and-tell" },
+    { event_id: event.id, member_id: gifted, ticket_source: "gifted", ticket_giver_id: giver },
+    { event_id: event.id, member_id: transferred, ticket_source: "transferred", ticket_from_event_id: other[0].id },
+    { event_id: event.id, member_id: plain },
+  ]);
+  if (error) throw new Error(`event_attendees: ${error.message}`);
+}
+
 export async function seedEventDetails(admin: Admin) {
   const media = new SupabaseMediaRepository(admin as unknown as Db);
   for (const spec of DEMO_EVENTS) {
@@ -274,5 +299,6 @@ export async function seedEventDetails(admin: Admin) {
       .eq("prickle_id", prickle.id);
     if (error) throw new Error(`community_events ${spec.key}: ${error.message}`);
     if (spec.checkoutUrl) await seedTicketOffer(admin, spec.key, prickle.id, spec.checkoutUrl);
+    if (spec.key === "ev-retreat") await seedRetreatAttendees(admin, prickle.id);
   }
 }
