@@ -1,6 +1,6 @@
 # Prospecting: finding ideal Hedgies on Instagram
 
-> **Status:** living. **Last reviewed:** 2026-11-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-01. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Prospecting finds and ranks Instagram writers who would suit Quill & Cup, so daily outreach starts from a list. Phase 5 of the CRM roadmap in `docs/TODO.md`, started as a small, deterministic MVP. The goal: a steady supply of writers who would love Quill & Cup, so that Ania's daily outreach starts from a ranked list instead of from scrolling.
 
@@ -45,6 +45,8 @@ Checked against Meta's docs on 2026-10-31:
 Net: the official API can enrich handles Ania finds and may surface hashtag posts, but it will not list "everyone who writes about novels". That is why Instagram stays paste-in for now and other platforms (Bluesky first) carry automated discovery.
 
 To start the Meta route: create a Meta developer app, link it to the Instagram professional account and a Facebook Page, and submit Public Content Access for review (this takes days to weeks). Then add an `instagram-hashtags` source behind `ProspectSource`, with the app credentials as env vars (`new-env-var.md`).
+
+**Update 2026-12-01.** The Quill & Cup Instagram is a business account (confirmed by Ania), and it also runs paid ads. Rechecked Meta's docs: the newer "Instagram API with Instagram Login" (`graph.instagram.com`) needs no Facebook Page, and Standard Access (no App Review) is enough to read comments, mentions and DMs on an account we own; only webhooks need Live mode, Advanced Access and business verification. Hashtag search is still the Public Content Access review above. Seeing the people who engage with our own posts and ads, and tracing them to members and buyers, is planned in `docs/TODO.md`, "Instagram engagement and paid ads: trace people to members and buyers".
 
 ## What is not built yet
 
