@@ -132,4 +132,64 @@ describe("Revenue & Churn page", () => {
     expect(screen.getByText("April 2026: 1 left, 0 came back")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ada E." })).toHaveAttribute("href", `/admin/members/${ADA}`);
   });
+
+  it("shows net revenue retention, lifetime value and whether payments are all in Stripe, from what members paid", async () => {
+    const charge = (id: string, customer: string, at: string, amount: number, extra: Record<string, unknown> = {}) => ({
+      stripe_charge_id: id,
+      stripe_customer_id: customer,
+      status: "succeeded",
+      amount,
+      amount_refunded: 0,
+      created_at_stripe: at,
+      data: {},
+      ...extra,
+    });
+    repos = createInMemoryRepos(
+      new InMemoryDataset({
+        members: [
+          member(ADA, "Ada Example", "ada@example.test", { stripeCustomerId: "cus_ada" }),
+          member(BEA, "Bea Example", "bea@example.test"),
+        ],
+        kajabiCustomers: [
+          { kajabi_customer_id: "kc_ada", email: "ada@example.test" },
+          { kajabi_customer_id: "kc_bea", email: "bea@example.test" },
+        ],
+        kajabiOffers: [
+          { kajabi_offer_id: "off_m", name: "Quill & Cup Membership", data: { attributes: { subscription: true } } },
+          { kajabi_offer_id: "off_retreat", name: "Example Retreat", data: { attributes: { subscription: false } } },
+        ],
+        kajabiPurchases: [
+          purchase("p_ada", "kc_ada", "2024-03-09T15:00:00Z", null),
+          purchase("p_bea", "kc_bea", "2024-03-09T15:00:00Z", null),
+          { kajabi_purchase_id: "p_retreat", kajabi_customer_id: "kc_bea", kajabi_offer_id: "off_retreat", status: "active", amount_in_cents: 60000, created_at_kajabi: "2026-02-01T15:00:00Z", data: { attributes: { payment_type: "single" } } },
+          { kajabi_purchase_id: "p_cash", kajabi_customer_id: "kc_ada", kajabi_offer_id: "off_retreat", status: "active", amount_in_cents: 60000, created_at_kajabi: "2026-03-20T15:00:00Z", data: { attributes: { payment_type: "single" } } },
+        ],
+        stripeCustomers: [
+          { stripe_customer_id: "cus_ada", email: "ada@example.test" },
+          // Bea's retreat went through a second Stripe customer under her own email: matched by email.
+          { stripe_customer_id: "cus_bea_retreat", email: "bea@example.test" },
+          { stripe_customer_id: "cus_stranger", email: "stranger@example.test" },
+        ],
+        stripeCharges: [
+          charge("ch_a1", "cus_ada", "2024-06-15T16:00:00Z", 4700),
+          charge("ch_a2", "cus_ada", "2025-06-15T16:00:00Z", 4700),
+          charge("ch_b1", "cus_bea_retreat", "2026-02-01T15:00:10Z", 60000, { amount_refunded: 10000, data: { metadata: { kjb_offer_id: "off_retreat" } } }),
+          charge("ch_x", "cus_stranger", "2026-01-01T16:00:00Z", 2500),
+          charge("ch_failed", "cus_ada", "2026-01-01T16:00:00Z", 4700, { status: "failed" }),
+        ],
+      } as never)
+    );
+    await renderServerPage(RevenuePage, undefined);
+
+    // Both were members on May 1, 2025: $47 the year before, $547 ($47 + $600 - $100 refunded) since.
+    expect(screen.getByTestId("nrr")).toHaveTextContent("1163.8%");
+    expect(screen.getByTestId("nrr")).toHaveTextContent("The 2 members on May 2025 1 paid $547.00 in the 12 months since, against $47.00 in the 12 before.");
+    const row2024 = screen.getByRole("rowheader", { name: "2024" }).closest("tr") as HTMLElement;
+    expect(within(row2024).getAllByRole("cell").map((c) => c.textContent)).toEqual(["2", "2", "$297.00"]);
+    // Nobody left, so there is no estimate.
+    expect(screen.getByTestId("ltv-estimate")).toHaveTextContent("—");
+    expect(screen.getByTestId("payment-coverage")).toHaveTextContent(
+      "$594.00 of payments are matched to a member; $25.00 from 1 Stripe customer matches no member and is left out. 1 of 2 priced Kajabi one-time purchases in the last two years have no Stripe payment"
+    );
+  });
 });

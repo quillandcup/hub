@@ -344,6 +344,19 @@ export function defineBillingContract(name: string, setup: () => BillingContract
         expect(read[1049].stripe_invoice_id).toBe(rows[1049].stripe_invoice_id);
       });
 
+      it("reads the succeeded payments without their raw record, with the metadata, oldest first", async () => {
+        const cus = ctx.unique("cus-pay");
+        const ok: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-ok"), stripe_customer_id: cus, created_at_stripe: "2092-02-01T00:00:00+00:00", status: "succeeded", amount: 4700, amount_refunded: 700, data: { metadata: { kjb_offer_id: "offer-1" }, other: "x" } };
+        const bare: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-bare"), stripe_customer_id: cus, created_at_stripe: "2092-01-01T00:00:00+00:00", status: "succeeded", amount: 2500, amount_refunded: 0, data: {} };
+        const failed: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-failed"), stripe_customer_id: cus, created_at_stripe: "2092-03-01T00:00:00+00:00", status: "failed", amount: 4700 };
+        await ctx.seed({ stripeCharges: [ok, failed, bare] });
+
+        const mine = (await ctx.repo().succeededStripePayments()).filter((p) => p.stripe_customer_id === cus);
+        expect(mine.map((p) => p.stripe_charge_id)).toEqual([bare.stripe_charge_id, ok.stripe_charge_id]);
+        expect(mine[1]).toEqual({ stripe_charge_id: ok.stripe_charge_id, stripe_customer_id: cus, amount: 4700, amount_refunded: 700, created_at_stripe: expect.any(String), metadata: { kjb_offer_id: "offer-1" } });
+        expect(mine[0].metadata).toBeNull();
+      });
+
       it("reads charges, and says when the newest invoice and charge were created", async () => {
         const cus = ctx.unique("cus-chg");
         const x: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-x"), stripe_customer_id: cus, created_at_stripe: "2091-05-01T00:00:00+00:00", status: "failed", paid: false, failure_code: "card_declined" };

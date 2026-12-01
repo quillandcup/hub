@@ -2,7 +2,7 @@
 
 > **Status:** living. **Last reviewed:** 2026-11-30. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-How `/admin/insights/revenue` counts what the membership brings in now and how membership moves month by month, and why it does not match Stripe's Billing analytics.
+How `/admin/insights/revenue` counts what the membership brings in now, how membership moves month by month, and what members actually paid over time, and why it does not match Stripe's Billing analytics.
 
 | Piece | Where |
 |---|---|
@@ -10,6 +10,7 @@ How `/admin/insights/revenue` counts what the membership brings in now and how m
 | The reads (service role, after the permission check), in one batch | `src/lib/revenue-metrics-loader.ts`, `src/lib/membership-timelines-batch.ts` |
 | Now, from Stripe subscriptions (pure) | `src/lib/revenue-metrics.ts` |
 | Month by month, from the membership timeline (pure) | `src/lib/membership-movement.ts` |
+| From what members paid: retention, lifetime value, Stripe coverage (pure) | `src/lib/revenue-retention.ts` |
 
 ## Two sources, on purpose
 
@@ -31,6 +32,16 @@ How `/admin/insights/revenue` counts what the membership brings in now and how m
 - **Staff** are left out of every count (the Hub has them always active).
 - **The yearly churn** is the members who left over the 12 complete months, divided by the average number active on the 1st of those months; the counts are shown next to it because one or two departures move a rate on about fifty members a lot.
 - **Who left and came back** is listed per month, by `getMemberDisplayName`, linking to the member's page.
+
+## From what members paid
+
+`src/lib/revenue-retention.ts`, from every Stripe charge that succeeded (`succeededStripePayments`), less what was refunded, for every product: membership, courses, programs, retreats. A payment is counted at the time of the charge, refund included.
+
+- **Whose payment.** The member linked to the Stripe customer (`members.stripe_customer_id`), else the member whose email, through the email aliases, is the customer's (a retreat bought under a second Stripe customer). A payment matching no member is left out and its total shown. Staff are left out.
+- **Net revenue retention**: the people who were members (active or on hiatus) on the 1st twelve complete months ago; what they paid in those 12 months over what they paid in the 12 before. Upgrades (a program's own payments) push it above 100%, people who left pull it down.
+- **Lifetime value so far** by the Eastern year of a person's first membership: members, how many are still members, and the average paid. This year's and last year's are marked as early.
+- **Lifetime value, estimated**: what an active member brings in a month (members' payments over the last 12 complete months, over 12, over the average active) divided by the monthly churn (the trailing churn over 12). Labelled as an estimate; none when nobody left.
+- **Is the money all in Stripe?** Kajabi takes payment through Stripe and writes the offer's id on the charge (`kajabiOfferIdOf`). The page checks each priced Kajabi one-time purchase of the last 24 months for a Stripe payment of its offer within a day and says how many have none. Checked in prod on 2026-11-30: every one of the 528 priced one-time purchases since 2022 has one; payment plans and the membership are Stripe subscriptions. Money taken outside both Kajabi and Stripe can't be seen.
 
 ## Invoices
 
