@@ -93,6 +93,40 @@ describe("runCommentsCapture summary and warnings", () => {
     expect(formatCommentsTotals(true, summary)).toContain("warnings: 2");
   });
 
+  it("keeps both warnings when the page's total is unknown (null), which is not the same as 0", async () => {
+    const { summary } = await run({ L1: page([], { total: null, iframes: 1, pendingControls: 0 }) });
+    expect(summary).toMatchObject({ lessonsVerifiedEmpty: 0, lessonsEmptyList: 1 });
+    expect(summary.warnings).toHaveLength(2);
+  });
+
+  it("raises no warning for a lesson whose page total of exactly 0 was read, nothing was read and no control is left, and counts it instead", async () => {
+    const { summary, logs } = await run({ L1: page([], { total: 0, iframes: 1 }), L2: page([], { total: 0 }), L3: page([raw(0, "9")]) });
+    expect(summary).toMatchObject({ lessonsVerifiedEmpty: 2, lessonsEmptyList: 0, lessonsWithFrames: 0, lessonsCaptured: 3, lessonsWithComments: 1, warnings: [] });
+    expect(logs.filter((l) => l.startsWith("WARNING"))).toEqual([]);
+    const text = formatCommentsTotals(true, summary);
+    expect(text).toContain("empty: 2 lessons with no comments, as the page's own total says");
+    expect(text).toContain("warnings: 0 (none)");
+  });
+
+  it("keeps the warnings for an empty read with total 0 when a Show More or reply control is still on the page", async () => {
+    const { summary } = await run({ L1: page([], { total: 0, pendingControls: 1 }) });
+    expect(summary).toMatchObject({ lessonsVerifiedEmpty: 0, lessonsEmptyList: 1, lessonsPendingControls: 1 });
+    expect(summary.warnings.join("\n")).toContain("no comment was read");
+  });
+
+  it("keeps the warnings when the page's total is above what was read, including nothing read", async () => {
+    const { summary } = await run({ L1: page([], { total: 3 }), L2: page([raw(0, "1")], { total: 2 }) });
+    expect(summary).toMatchObject({ lessonsVerifiedEmpty: 0, lessonsEmptyList: 1, lessonsMismatched: 2 });
+    expect(summary.warnings.join("\n")).toContain("the page says 3 comments, read 0");
+    expect(summary.warnings.join("\n")).toContain("no comment was read");
+  });
+
+  it("keeps the mismatch warning when comments were read but the page total is 0", async () => {
+    const { summary } = await run({ L1: page([raw(0, "1")], { total: 0 }) });
+    expect(summary).toMatchObject({ lessonsVerifiedEmpty: 0, lessonsMismatched: 1 });
+    expect(summary.warnings.join("\n")).toContain("the page says 0 comments, read 1");
+  });
+
   it("warns when the page says more comments than were read, and when a Show More style control is still there", async () => {
     const { summary } = await run({ L1: page([raw(0, "1")], { total: 5, pendingControls: 2 }) });
     expect(summary).toMatchObject({ lessonsMismatched: 1, lessonsPendingControls: 1 });

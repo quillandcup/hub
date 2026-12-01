@@ -505,10 +505,7 @@ describe("optional progress and comments steps", () => {
     ]);
     expect(h.confirmed).toHaveLength(2);
     expect(h.confirmed[0]).toMatch(/progress/);
-    expect(h.confirmed[1]).toBe(
-      "Add 6 completed lessons and mark 2 more completed on lessons members started in the Hub? " +
-        "Nothing a member completed is changed or lowered, and a lesson they un-completed after an earlier import stays un-completed."
-    );
+    expect(h.confirmed[1]).toBe("\nAdd 6 completed lessons and mark 2 more completed on lessons members started in the Hub?");
     const progressCalls = h.calls.filter((c) => c.path === "/api/process/course-progress");
     expect(progressCalls.map((c) => c.body)).toEqual([
       { course: "demo-course", dryRun: true },
@@ -562,7 +559,7 @@ describe("optional progress and comments steps", () => {
       confirms: [true],
     });
     const result = await runMigration(withOptional(), ENV, h.io);
-    expect(h.confirmed[0]).toMatch(/^Add 0 completed lessons and mark 3 more completed/);
+    expect(h.confirmed[0]).toMatch(/^\nAdd 0 completed lessons and mark 3 more completed/);
     expect(h.calls.filter((c) => c.path === "/api/process/course-progress").map((c) => c.body.dryRun)).toEqual([true, false]);
     expect(result.summary.progressImport).toMatchObject({ inserted: 0, completedExisting: 3, applied: true });
   });
@@ -786,9 +783,31 @@ describe("parseProgressSummary and parseCommentsSummary against the real printer
     const comments = formatCommentsTotals(true, {
       lessonsListed: 5, lessonsNotInBronze: 0, lessonsCaptured: 5, lessonsWithComments: 3, comments: 7, replies: 2, rows, keySources: { "reply-link": 1, "reply-container": 1, "data-comment": 1, hash: 0 },
       duplicateKeys: 0, lessonsNoComments: 0, lessonsQuizzes: 0, lessonsLocked: 0, lessonsWithoutList: 0, lessonsCapped: 1, lessonsMismatched: 0, lessonsFailed: 2,
-      presses: 0, lessonsEmptyList: 0, lessonsPendingControls: 0, lessonsWithFrames: 0, removalsHeld: 0, lessonReports: [], warnings: [],
+      presses: 0, lessonsEmptyList: 0, lessonsVerifiedEmpty: 2, lessonsPendingControls: 0, lessonsWithFrames: 0, removalsHeld: 0, lessonReports: [], warnings: [],
     });
     expect(parseCommentsSummary(comments)).toEqual({ rows, lessonsFailed: 2, lessonsCapped: 1 });
+  });
+});
+
+describe("the P2 dry-run lines and the question after them", () => {
+  it("print every count of the route's real shape, each line complete, and the question apart from them", async () => {
+    const route = {
+      success: true,
+      courses: [{ slug: "demo-course", inserted: 0, completedExisting: 2, alreadyCompleted: 4, keptUncompleted: 1, orphanLessons: 3, students: { matched: 7, keptNoMember: 0, ambiguous: 0, removed: 0 } }],
+    };
+    const h = harness({ routes: baseRoutes({ "/api/process/course-progress": route }), content: [ok(NOTHING_NEW), ok(PROGRESS_LINES(4, 12)), ok(PROGRESS_LINES(4, 12, 0, "Done")), ok(COMMENT_LINES(0))], confirms: [true] });
+    await runMigration(withOptional(["--env", ".env.prod"]), ENV, h.io);
+    const dry = h.logs.filter((l) => /^Dry run: 0 completed lessons would be added|^ {2}(\d+ already completed|Students:|A lesson counts)/.test(l));
+    expect(dry).toEqual([
+      "Dry run: 0 completed lessons would be added, 2 would be marked completed on lessons the member started in the Hub.",
+      "  4 already completed in the Hub (kept as they are), 1 kept as the member left them (completed from Kajabi before, then un-completed in the Hub).",
+      "  Students: 7 matched, 0 kept, no member yet, 0 ambiguous (shared email), 0 removed, 3 lessons the Hub doesn't have.",
+      "  A lesson counts as completed if it is in either place, and nothing is ever lowered. Members who no longer have access are included: what they completed is theirs.",
+    ]);
+    for (const line of dry) expect(line).not.toMatch(/Add \d+ completed lessons and mark/);
+    const question = h.confirmed.find((q) => /^\nAdd /.test(q));
+    expect(question).toBe("\nAdd 0 completed lessons and mark 2 more completed on lessons members started in the Hub?");
+    expect(dry.join("\n")).not.toContain(question!.trim());
   });
 });
 

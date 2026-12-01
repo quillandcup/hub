@@ -382,13 +382,14 @@ const stepProgressImport: MigrateStep = {
         keptUncompleted: dry.keptUncompleted ?? 0,
       };
       const toWrite = counts.inserted + counts.completedExisting;
+      // Short lines, each complete: one very long wrapped line was overwritten from the middle by the prompt's redraw.
+      ctx.io.log(`Dry run: ${counts.inserted} completed lessons would be added, ${counts.completedExisting} would be marked completed on lessons the member started in the Hub.`);
+      ctx.io.log(`  ${counts.alreadyCompleted} already completed in the Hub (kept as they are), ${counts.keptUncompleted} kept as the member left them (completed from Kajabi before, then un-completed in the Hub).`);
       ctx.io.log(
-        `Dry run: ${counts.inserted} completed lessons would be added, ${counts.completedExisting} would be marked completed on lessons the member started in the Hub, ` +
-          `${counts.alreadyCompleted} already completed in the Hub (kept as they are), ${counts.keptUncompleted} kept as the member left them (completed from Kajabi before, then un-completed in the Hub); ` +
-          `a lesson counts as completed if it is in either place, and nothing is ever lowered; students: ${dry.students?.matched ?? 0} matched, ${dry.students?.keptNoMember ?? 0} kept, no member yet, ` +
-          `${dry.students?.ambiguous ?? 0} ambiguous (shared email), ${dry.students?.removed ?? 0} removed, ${dry.orphanLessons ?? 0} lessons the Hub doesn't have. ` +
-          "Members who no longer have access are included: what they completed is theirs."
+        `  Students: ${dry.students?.matched ?? 0} matched, ${dry.students?.keptNoMember ?? 0} kept, no member yet, ` +
+          `${dry.students?.ambiguous ?? 0} ambiguous (shared email), ${dry.students?.removed ?? 0} removed, ${dry.orphanLessons ?? 0} lessons the Hub doesn't have.`
       );
+      ctx.io.log("  A lesson counts as completed if it is in either place, and nothing is ever lowered. Members who no longer have access are included: what they completed is theirs.");
       if (toWrite === 0) {
         ctx.summary.progressImport = { dryRun: counts, inserted: 0, completedExisting: 0, applied: false };
         ctx.io.log("Nothing to add.");
@@ -396,10 +397,7 @@ const stepProgressImport: MigrateStep = {
       }
       if (
         !ctx.args.yes &&
-        !(await ctx.io.confirm(
-          `Add ${counts.inserted} completed lessons and mark ${counts.completedExisting} more completed on lessons members started in the Hub? ` +
-            "Nothing a member completed is changed or lowered, and a lesson they un-completed after an earlier import stays un-completed."
-        ))
+        !(await ctx.io.confirm(`\nAdd ${counts.inserted} completed lessons and mark ${counts.completedExisting} more completed on lessons members started in the Hub?`))
       ) {
         ctx.summary.progressImport = { dryRun: counts, inserted: 0, completedExisting: 0, applied: false, declined: true };
         ctx.io.log("Skipped adding the progress. Nothing changed; run the command again to add it.");
