@@ -1,0 +1,32 @@
+import type { RowStatus } from "@/lib/billing-reconciliation";
+
+/** The badge colors of a billing reconciliation row status, shared by the member's schedule, the overview table and the Payment plans tab. Not a client module, so server components can use it. */
+export const STATUS_CLASS: Record<RowStatus, string> = {
+  paid: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
+  refunded: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  missed: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+  failed: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+  open: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  unpaid_behind: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+  unpaid_earlier: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  charged_when_not_expected: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+  unexpected: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  not_expected: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  hub_stripe_disagree: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  paused_short: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  hiatus_confirmed: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
+  hiatus_mismatch: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  unrecorded_gap: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  gap_short: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  missing_payment: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+  unexplained_payment: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  forfeited: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  marked_not_attending: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  gifted: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  comped: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  transferred: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  granted_paid_stripe: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
+  granted_not_recorded: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  invoice_overdue: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+  scholarship: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+};

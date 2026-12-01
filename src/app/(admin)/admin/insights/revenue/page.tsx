@@ -7,7 +7,7 @@ import { formatDateInZone } from "@/lib/formatters";
 import { formatCents } from "@/lib/member-transactions";
 import { GAP_GRACE_DAYS, type MovementMonth, type TrailingChurn } from "@/lib/membership-movement";
 import type { DollarChurn, DollarMovement, MemberChurn, MemberChurnMonth } from "@/lib/recurring-revenue";
-import type { PaymentPlanSummary, RevenueNow } from "@/lib/revenue-metrics";
+import { planStandingSummary, type PaymentPlanSummary, type RevenueNow } from "@/lib/revenue-metrics";
 import { loadRevenueInsight } from "@/lib/revenue-metrics-loader";
 import type { PaymentCoverage, RevenueRetention } from "@/lib/revenue-retention";
 
@@ -313,11 +313,13 @@ function UnexplainedPauses({ now }: { now: RevenueNow }) {
 function PaymentPlans({ summary }: { summary: PaymentPlanSummary }) {
   if (summary.running === 0) return null;
   const unknown = summary.unknownTotal > 0 ? ` (not counting ${plural(summary.unknownTotal, "plan")} with no known number of instalments)` : "";
-  const pastDue = summary.pastDue > 0 ? ` ${plural(summary.pastDue, "plan is", "plans are")} past due.` : "";
   return (
     <div className="space-y-2" data-testid="payment-plans">
       <p className="text-sm text-slate-700 dark:text-slate-300">
-        {`${plural(summary.running, "payment plan")} running, ${money(summary.monthlyCents)} a month, with ${money(summary.stillToComeCents)} still to come${unknown}.${pastDue} `}
+        {`${plural(summary.running, "payment plan")} running, ${money(summary.monthlyCents)} a month, with ${money(summary.stillToComeCents)} still to come${unknown}. `}
+        <span data-testid="payment-plans-standing" className={summary.behind > 0 ? "font-medium text-amber-700 dark:text-amber-400" : undefined}>
+          {planStandingSummary(summary)}
+        </span>{" "}
         <Link href="/admin/hygiene/reconciliation/payment-plans" className="underline text-plum-600 hover:text-plum-700 dark:text-plum-400">
           See each plan →
         </Link>

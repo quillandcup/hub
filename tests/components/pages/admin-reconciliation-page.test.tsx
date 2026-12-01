@@ -318,13 +318,25 @@ describe("reconciliation page, Payment plans tab", () => {
     metadata: { kjb_offer_id: "off_plan" },
     ...extra,
   });
-  const paid = (i: number, customer: string, subscription: string, at: string) => ({
-    invoice: { stripe_invoice_id: `in_${subscription}_${i}`, stripe_customer_id: customer, stripe_subscription_id: subscription, status: "paid", created_at_stripe: at },
-    charge: { stripe_charge_id: `ch_${subscription}_${i}`, stripe_customer_id: customer, stripe_invoice_id: `in_${subscription}_${i}`, status: "succeeded", amount: 10500, amount_refunded: 0, created_at_stripe: at, data: {} },
+  const planInvoice = (i: number, customer: string, subscription: string, at: string, extra: Record<string, unknown> = {}) => ({
+    stripe_invoice_id: `in_${subscription}_${i}`, stripe_customer_id: customer, stripe_subscription_id: subscription, stripe_product_id: "prod_retreat",
+    status: "paid", amount_due: 10500, amount_paid: 10500, attempt_count: 1, collection_method: "charge_automatically", created_at_stripe: at, ...extra,
   });
+  const emailed = (i: number, customer: string, subscription: string, at: string, dueDate: string) =>
+    planInvoice(i, customer, subscription, at, { status: "open", amount_paid: 0, amount_remaining: 10500, attempt_count: 0, collection_method: "send_invoice", due_date: dueDate });
 
-  it("lists each running plan with its member, flags one with no payment since it started, and is guarded by the billing permission", async () => {
-    const payments = [paid(1, "cus_ada", "sub_ada", "2026-03-10T15:00:00Z"), paid(2, "cus_ada", "sub_ada", "2026-04-10T15:00:00Z")];
+  it("says per plan whether it is paid up or behind and by how much, owing plans first, and is guarded by the billing permission", async () => {
+    const invoices = [
+      // Ada paid March, April and May.
+      planInvoice(1, "cus_ada", "sub_ada", "2026-03-10T15:00:00Z"),
+      planInvoice(2, "cus_ada", "sub_ada", "2026-04-10T15:00:00Z"),
+      planInvoice(3, "cus_ada", "sub_ada", "2026-05-10T15:00:00Z"),
+      // Bea paid March; April's and May's emailed invoices are past their due dates.
+      planInvoice(1, "cus_bea_2", "sub_bea", "2026-03-10T15:00:00Z"),
+      emailed(2, "cus_bea_2", "sub_bea", "2026-04-10T15:00:00Z", "2026-04-13T15:00:00Z"),
+      emailed(3, "cus_bea_2", "sub_bea", "2026-05-10T15:00:00Z", "2026-05-13T15:00:00Z"),
+      // The stranger's plan has no invoice at all: three billing days have passed.
+    ];
     repos = createInMemoryRepos(
       new InMemoryDataset({
         members: [
@@ -348,8 +360,7 @@ describe("reconciliation page, Payment plans tab", () => {
           // A plan made in Stripe with no offer and no end, for a customer who matches no member.
           { stripe_subscription_id: "sub_x", stripe_customer_id: "cus_stranger", status: "active", created_at_stripe: "2026-03-10T15:00:00Z", pause_collection: null, data: retreat({ metadata: {} }) },
         ],
-        stripeInvoices: payments.map((x) => x.invoice),
-        stripeCharges: payments.map((x) => x.charge),
+        stripeInvoices: invoices,
       } as never)
     );
     await renderServerRoute(PaymentPlansPage, {});
@@ -357,22 +368,42 @@ describe("reconciliation page, Payment plans tab", () => {
     expect(screen.getByRole("tab", { name: "Payment plans" })).toHaveAttribute("aria-selected", "true");
 
     const table = within(screen.getByTestId("payment-plan-rows"));
+    expect(table.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Member", "Status", "Plan", "A month", "Paid", "Due so far", "In all", "Started", "Expected to end"]);
     const cells = (rowName: string) => within(table.getByRole("rowheader", { name: rowName }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells("Ada E.")).toEqual(["Example Retreat Payment Plan", "$105.00", "2 of 4", "3/10/2026", "6/10/2026"]);
-    expect(cells("Bea Example")).toEqual(["Example Retreat Payment Plan", "$105.00", "0 of 4, past dueNo payment since it started", "3/10/2026", "6/10/2026"]);
-    expect(cells("No member matched")).toEqual(["Example Retreat Payment Plan", "$105.00", "0 so farNo payment since it started", "3/10/2026", "Not set in Stripe or Kajabi"]);
+    // Paid, due so far and in all are three facts apart: the total is never read as what is due.
+    expect(cells("Ada E.")).toEqual(["Paid up", "Example Retreat Payment Plan", "$105.00", "3", "3", "4", "3/10/2026", "6/10/2026"]);
+    expect(cells("Bea Example")).toEqual([
+      "Behind: 2 payments, $210.00due since 4/13/2026invoice emailed, not paid",
+      "Example Retreat Payment Plan",
+      "$105.00",
+      "1",
+      "3",
+      "4",
+      "3/10/2026",
+      "6/10/2026",
+    ]);
+    expect(cells("No member matched")).toEqual([
+      "No payment yet: 3 payments, $315.00due since 3/10/2026no invoice in Stripe yet",
+      "Example Retreat Payment Plan",
+      "$105.00",
+      "0",
+      "3",
+      "Unknown",
+      "3/10/2026",
+      "Not set in Stripe or Kajabi",
+    ]);
     expect(table.getByRole("link", { name: "Ada E." })).toHaveAttribute("href", `/admin/members/${ADA}`);
     expect(table.getByRole("link", { name: "Bea Example" })).toHaveAttribute("href", `/admin/members/${BEA}`);
-    expect(screen.getByTestId("plans-no-payment")).toHaveTextContent("2 plans have had no payment since they started.");
-    // Flagged plans come first.
-    expect(table.getAllByRole("rowheader").map((r) => r.textContent)).toEqual(["Bea Example", "No member matched", "Ada E."]);
+    expect(screen.getByTestId("plans-standing")).toHaveTextContent("2 plans are behind: 5 payments, $525.00 owed. 1 is paid up.");
+    // Plans that owe come first, the most owed first.
+    expect(table.getAllByRole("rowheader").map((r) => r.textContent)).toEqual(["No member matched", "Bea Example", "Ada E."]);
   });
 
   it("says so when no plan is running, and links to the totals on Revenue & Churn", async () => {
     repos = createInMemoryRepos();
     await renderServerRoute(PaymentPlansPage, {});
     expect(screen.getByText("No payment plans are running.")).toBeInTheDocument();
-    expect(screen.queryByTestId("plans-no-payment")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("plans-standing")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Revenue & Churn" })).toHaveAttribute("href", "/admin/insights/revenue");
   });
 });
