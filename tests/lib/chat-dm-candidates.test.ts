@@ -34,7 +34,7 @@ beforeEach(() => {
   m.features.mockResolvedValue(["chat_dms"]);
   m.rows = [
     { id: ME, name: "Ada Myself", display_name: null },
-    { id: "mbr_AAAAAAAAAAF2", name: "Ada Example", display_name: "Bestie" },
+    { id: "mbr_AAAAAAAAAAF2", name: "Ada Example", display_name: "Booker" },
     { id: "mbr_AAAAAAAAAAF3", name: "Ada Gone", display_name: null },
     { id: "mbr_AAAAAAAAAAF4", name: "Ada Nologin", display_name: null },
   ];
@@ -44,7 +44,7 @@ beforeEach(() => {
 
 describe("searchDmCandidates", () => {
   it("offers active members with a login, not yourself, by display name with the legal name beside", async () => {
-    expect(await searchDmCandidates("ada")).toEqual([{ id: "mbr_AAAAAAAAAAF2", name: "Bestie", detail: "Ada Example" }]);
+    expect(await searchDmCandidates("ada")).toEqual([{ id: "mbr_AAAAAAAAAAF2", name: "Booker", detail: "Ada Example" }]);
   });
 
   it("finds nothing for an empty search, signed out, in sudo, or without a way to message", async () => {

@@ -8,7 +8,7 @@ SELECT
   m.email
 FROM member_name_aliases a
 INNER JOIN members m ON a.member_id = m.id
-WHERE a.alias IN ('member13-display', 'bestie', 'Lili', 'lili', 'Allison', 'allison',
+WHERE a.alias IN ('member13-display', 'booker', 'Lili', 'lili', 'Allison', 'allison',
                    'Courtney', 'courtney', 'Kase', 'kase')
 ORDER BY a.alias;
 
@@ -24,7 +24,7 @@ SELECT
   m.name as member_name
 FROM member_name_aliases a
 INNER JOIN members m ON a.member_id = m.id
-WHERE a.alias ILIKE '%bestie%'
+WHERE a.alias ILIKE '%booker%'
    OR a.alias ILIKE '%lili%'
    OR a.alias ILIKE '%courtney%'
 ORDER BY a.alias;

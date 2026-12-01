@@ -139,7 +139,7 @@ describe("findKajabiMatchesForEvent", () => {
     const twoRecords = (roster: { name: string; displayName?: string | null }) =>
       repos({
         members: [
-          { id: "mbr_AAAAAAAAAAA1", name: "Erica Example", displayName: "Edy E", email: "ada@example.com" },
+          { id: "mbr_AAAAAAAAAAA1", name: "Wren Example", displayName: "Ivy E", email: "ada@example.com" },
           { id: "mbr_AAAAAAAAAAA2", name: roster.name, displayName: roster.displayName ?? null, email: "bo@example.com", status: "lead" },
         ],
         kajabiPurchases: [purchase("p1", "c1", FULL)],
@@ -147,15 +147,15 @@ describe("findKajabiMatchesForEvent", () => {
       });
 
     it("points the buyer and the attendee at each other when their legal names match", async () => {
-      const { buyers, attendeesWithoutTicket } = await findKajabiMatchesForEvent(twoRecords({ name: "Erica Example" }), EVENT);
+      const { buyers, attendeesWithoutTicket } = await findKajabiMatchesForEvent(twoRecords({ name: "Wren Example" }), EVENT);
 
-      expect(buyers[0].possible_duplicate).toEqual({ member_id: "mbr_AAAAAAAAAAA2", member_name: "Erica Example" });
-      expect(attendeesWithoutTicket[0].possible_duplicate).toEqual({ member_id: "mbr_AAAAAAAAAAA1", member_name: "Edy E" });
+      expect(buyers[0].possible_duplicate).toEqual({ member_id: "mbr_AAAAAAAAAAA2", member_name: "Wren Example" });
+      expect(attendeesWithoutTicket[0].possible_duplicate).toEqual({ member_id: "mbr_AAAAAAAAAAA1", member_name: "Ivy E" });
     });
 
     it("ignores case, accents and spacing, and matches a shown name too", async () => {
-      expect((await findKajabiMatchesForEvent(twoRecords({ name: "  érica   EXAMPLE " }), EVENT)).buyers[0].possible_duplicate).not.toBeNull();
-      expect((await findKajabiMatchesForEvent(twoRecords({ name: "Someone Else", displayName: "edy e" }), EVENT)).buyers[0].possible_duplicate).not.toBeNull();
+      expect((await findKajabiMatchesForEvent(twoRecords({ name: "  wrén   EXAMPLE " }), EVENT)).buyers[0].possible_duplicate).not.toBeNull();
+      expect((await findKajabiMatchesForEvent(twoRecords({ name: "Someone Else", displayName: "ivy e" }), EVENT)).buyers[0].possible_duplicate).not.toBeNull();
     });
 
     it("says nothing when the names differ", async () => {
@@ -296,8 +296,8 @@ describe("findKajabiMatchesForEvent", () => {
     it("does not hint a duplicate for a marked buyer, who is no longer listed", async () => {
       const r = repos({
         members: [
-          { id: ADA, name: "Erica Example", email: "ada@example.com" },
-          { id: BO, name: "Edy E", email: "bo@example.com" },
+          { id: ADA, name: "Wren Example", email: "ada@example.com" },
+          { id: BO, name: "Ivy E", email: "bo@example.com" },
         ],
         kajabiPurchases: [purchase("p1", "c1", FULL)],
         eventNotAttending: [mark(ADA, "forfeited")],

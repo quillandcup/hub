@@ -37,8 +37,8 @@ export function stringSimilarity(a: string, b: string): number {
 /**
  * Splits a name into lowercase word tokens, treating punctuation (hyphens,
  * slashes, apostrophes, accented characters normalizeName would otherwise
- * delete) as a separator rather than deleting it — so "Jelgersma/Elin" keeps
- * "jelgersma" and "elin" as distinct tokens instead of merging them.
+ * delete) as a separator rather than deleting it — so "Terpstra/Ann" keeps
+ * "terpstra" and "ann" as distinct tokens instead of merging them.
  */
 export function tokenize(name: string): string[] {
   return name

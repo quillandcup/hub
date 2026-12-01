@@ -219,19 +219,19 @@ describe("PrickleDetails summary", () => {
   });
 
   describe("display names", () => {
-    const named = { ...prickle, host: { id: "h1", name: "Laura May Best", displayName: "Bestie" } };
-    const bestAttendee = { ...record, members: { id: "m1", name: "Laura May Best", display_name: "Bestie" } };
+    const named = { ...prickle, host: { id: "h1", name: "Rosa May Fenwick", displayName: "Booker" } };
+    const bestAttendee = { ...record, members: { id: "m1", name: "Rosa May Fenwick", display_name: "Booker" } };
 
     it("shows the host and attendees by display name to members", () => {
       renderDetails({ prickle: named, attendanceRecords: [bestAttendee, { ...record, id: "a2", members: { id: "m2", name: "Ann Example", display_name: null } }] });
-      expect(screen.getAllByRole("link", { name: "Bestie" })).toHaveLength(2);
-      expect(screen.queryByText("Laura May Best")).not.toBeInTheDocument();
+      expect(screen.getAllByRole("link", { name: "Booker" })).toHaveLength(2);
+      expect(screen.queryByText("Rosa May Fenwick")).not.toBeInTheDocument();
     });
 
     it("shows admins the display name too, with the legal name beside the email", () => {
-      renderDetails({ prickle: named, attendanceRecords: [{ ...bestAttendee, members: { ...bestAttendee.members, email: "laura@example.test" } }], memberBasePath: "/admin/members", showMemberEmails: true });
-      expect(screen.getAllByRole("link", { name: "Bestie" })).toHaveLength(2);
-      expect(screen.getByText("Laura May Best · laura@example.test")).toBeInTheDocument();
+      renderDetails({ prickle: named, attendanceRecords: [{ ...bestAttendee, members: { ...bestAttendee.members, email: "rosa@example.test" } }], memberBasePath: "/admin/members", showMemberEmails: true });
+      expect(screen.getAllByRole("link", { name: "Booker" })).toHaveLength(2);
+      expect(screen.getByText("Rosa May Fenwick · rosa@example.test")).toBeInTheDocument();
     });
 
     it("sorts attendees by the name shown", async () => {

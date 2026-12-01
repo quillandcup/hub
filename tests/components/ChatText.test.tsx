@@ -8,7 +8,7 @@ vi.mock("@/lib/analytics/client", () => ({ track: vi.fn() }));
 import ChatText from "@/components/chat/ChatText";
 
 const ctx = {
-  userNames: { U_JUDE: "Jude Cocaigne", U_NOBODY: "Pat" } as Record<string, string>,
+  userNames: { U_JUDE: "Jude Ashdown", U_NOBODY: "Pat" } as Record<string, string>,
   userMembers: { U_JUDE: "member-jude" } as Record<string, string>,
   channelIds: { C_FAIR: "hub-fair" } as Record<string, string>,
   channelNames: { C_FAIR: "book-fair", C_OTHER: "elsewhere" } as Record<string, string>,
@@ -105,7 +105,7 @@ describe("ChatText", () => {
 
   it("links a mention of a matched person to their profile, and not other mentions", () => {
     render(<ChatText body="<@U_JUDE> and <@U_NOBODY>" ctx={ctx} />);
-    expect(screen.getByRole("link", { name: "@Jude Cocaigne" })).toHaveAttribute("href", "/members/member-jude");
+    expect(screen.getByRole("link", { name: "@Jude Ashdown" })).toHaveAttribute("href", "/members/member-jude");
     expect(screen.getByText("@Pat").tagName).toBe("SPAN");
   });
 
@@ -127,7 +127,7 @@ describe("ChatText", () => {
     });
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    fireEvent.pointerEnter(screen.getByText("@Jude Cocaigne"), { pointerType: "mouse" });
+    fireEvent.pointerEnter(screen.getByText("@Jude Ashdown"), { pointerType: "mouse" });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400);
     });

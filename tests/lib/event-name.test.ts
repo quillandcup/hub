@@ -22,7 +22,7 @@ describe("eventDisplayName", () => {
 
   it("names the host when there is no speaker, the way prickle titles do (first name and last initial)", () => {
     expect(eventDisplayName("Progress Prickle", null, "Jenn Parker")).toBe("Progress Prickle with Jenn P");
-    expect(eventDisplayName("Progress Prickle", undefined, "Bestie")).toBe("Progress Prickle with Bestie");
+    expect(eventDisplayName("Progress Prickle", undefined, "Booker")).toBe("Progress Prickle with Booker");
     expect(eventDisplayName("Progress Prickle", "  ", "  ")).toBe("Progress Prickle");
     expect(eventDisplayName("Progress Prickle", null, null)).toBe("Progress Prickle");
   });

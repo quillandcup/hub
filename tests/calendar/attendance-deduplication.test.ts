@@ -42,7 +42,7 @@ describe('Calendar attendance count deduplication', () => {
       { member_id: 'natalie' },
       { member_id: 'vivian' },
       { member_id: 'iris' },
-      { member_id: 'edy' },
+      { member_id: 'ivy' },
       { member_id: 'lilian' },
       { member_id: 'natalie' }, // rejoined
     ];

@@ -320,8 +320,8 @@ describe("toFeedPrickle", () => {
   } as Parameters<typeof toFeedPrickle>[0];
 
   it("names the host by display name, falling back to the legal name, and handles no host", () => {
-    expect(toFeedPrickle({ ...detail, host: { id: "h1", name: "Laura May Best", displayName: "Bestie" } }).hostName).toBe("Bestie");
-    expect(toFeedPrickle({ ...detail, host: { id: "h1", name: "Laura May Best", displayName: null } }).hostName).toBe("Laura May Best");
+    expect(toFeedPrickle({ ...detail, host: { id: "h1", name: "Rosa May Fenwick", displayName: "Booker" } }).hostName).toBe("Booker");
+    expect(toFeedPrickle({ ...detail, host: { id: "h1", name: "Rosa May Fenwick", displayName: null } }).hostName).toBe("Rosa May Fenwick");
     expect(toFeedPrickle({ ...detail, host: null }).hostName).toBeNull();
   });
 });

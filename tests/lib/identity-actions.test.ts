@@ -50,8 +50,8 @@ import { SUPPORT_EMAIL } from "@/lib/config"
 
 const IDENTITY = {
   memberId: "member-1",
-  memberName: "Edy Hackett",
-  memberEmail: "edy@example.com",
+  memberName: "Ivy Larkspur",
+  memberEmail: "ivy@example.com",
   isSudo: false,
 };
 
@@ -94,11 +94,11 @@ beforeEach(() => {
 describe("updateRealName", () => {
   it("blocks a second self-service change and points to support", async () => {
     const mock = makeSupabaseMock({
-      currentMember: { name: "Edy Hackett", kajabi_id: "kj-1", self_service_name_changed_at: "2026-01-01T00:00:00Z" },
+      currentMember: { name: "Ivy Larkspur", kajabi_id: "kj-1", self_service_name_changed_at: "2026-01-01T00:00:00Z" },
     });
     vi.mocked(createClient).mockResolvedValue(mock as any);
 
-    const result = await updateRealName("Erica Haraldsen");
+    const result = await updateRealName("Wren Bramblewood");
     expect(result).toEqual({ error: expect.stringContaining(SUPPORT_EMAIL) });
     expect(updateContactMock).not.toHaveBeenCalled();
     expect(mock.__update).not.toHaveBeenCalled();
@@ -106,11 +106,11 @@ describe("updateRealName", () => {
 
   it("is a no-op that doesn't consume the allowance when the name is unchanged", async () => {
     const mock = makeSupabaseMock({
-      currentMember: { name: "Edy Hackett", kajabi_id: "kj-1", self_service_name_changed_at: null },
+      currentMember: { name: "Ivy Larkspur", kajabi_id: "kj-1", self_service_name_changed_at: null },
     });
     vi.mocked(createClient).mockResolvedValue(mock as any);
 
-    const result = await updateRealName("Edy Hackett");
+    const result = await updateRealName("Ivy Larkspur");
     expect(result).toEqual({ success: true });
     expect(updateContactMock).not.toHaveBeenCalled();
     expect(mock.__update).not.toHaveBeenCalled();
@@ -119,25 +119,25 @@ describe("updateRealName", () => {
   it("pushes to Kajabi and sets the lock when kajabi_id is present", async () => {
     updateContactMock.mockResolvedValue({});
     const mock = makeSupabaseMock({
-      currentMember: { name: "Edy Hackett", kajabi_id: "kj-1", self_service_name_changed_at: null },
+      currentMember: { name: "Ivy Larkspur", kajabi_id: "kj-1", self_service_name_changed_at: null },
     });
     vi.mocked(createClient).mockResolvedValue(mock as any);
 
-    const result = await updateRealName("Erica Haraldsen");
+    const result = await updateRealName("Wren Bramblewood");
     expect(result).toEqual({ success: true });
-    expect(updateContactMock).toHaveBeenCalledWith("kj-1", { name: "Erica Haraldsen" });
+    expect(updateContactMock).toHaveBeenCalledWith("kj-1", { name: "Wren Bramblewood" });
     expect(mock.__update).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "Erica Haraldsen", self_service_name_changed_at: expect.any(String) })
+      expect.objectContaining({ name: "Wren Bramblewood", self_service_name_changed_at: expect.any(String) })
     );
   });
 
   it("skips the Kajabi push when kajabi_id is null", async () => {
     const mock = makeSupabaseMock({
-      currentMember: { name: "Edy Hackett", kajabi_id: null, self_service_name_changed_at: null },
+      currentMember: { name: "Ivy Larkspur", kajabi_id: null, self_service_name_changed_at: null },
     });
     vi.mocked(createClient).mockResolvedValue(mock as any);
 
-    const result = await updateRealName("Erica Haraldsen");
+    const result = await updateRealName("Wren Bramblewood");
     expect(result).toEqual({ success: true });
     expect(updateContactMock).not.toHaveBeenCalled();
     expect(mock.__update).toHaveBeenCalled();
@@ -146,11 +146,11 @@ describe("updateRealName", () => {
   it("leaves the DB untouched when the Kajabi push fails", async () => {
     updateContactMock.mockRejectedValue(new Error("Kajabi is down"));
     const mock = makeSupabaseMock({
-      currentMember: { name: "Edy Hackett", kajabi_id: "kj-1", self_service_name_changed_at: null },
+      currentMember: { name: "Ivy Larkspur", kajabi_id: "kj-1", self_service_name_changed_at: null },
     });
     vi.mocked(createClient).mockResolvedValue(mock as any);
 
-    const result = await updateRealName("Erica Haraldsen");
+    const result = await updateRealName("Wren Bramblewood");
     expect(result).toEqual({ error: "Kajabi is down" });
     expect(mock.__update).not.toHaveBeenCalled();
   });

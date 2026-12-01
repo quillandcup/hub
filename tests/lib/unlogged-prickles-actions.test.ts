@@ -286,7 +286,7 @@ describe("prickle labels name the host by display name", () => {
     const row = attended("p-open", start);
     repos = createInMemoryRepos(
       new InMemoryDataset({
-        members: [{ id: "mbr_AAAAAAAAAAA2", name: "Laura May Best", displayName: "Bestie" }],
+        members: [{ id: "mbr_AAAAAAAAAAA2", name: "Rosa May Fenwick", displayName: "Booker" }],
         prickleTypes: [SPRINT],
         prickles: [{ ...row.prickle, hostId: "mbr_AAAAAAAAAAA2" }],
         attendance: [row.attendance],
@@ -296,12 +296,12 @@ describe("prickle labels name the host by display name", () => {
 
     const [option] = await getUnloggedRecentPrickles();
 
-    expect(option.label).toMatch(/Sprint with Bestie$/);
+    expect(option.label).toMatch(/Sprint with Booker$/);
   });
 
   it("on a prickle's progress entries (display name, else the legal name, else none)", async () => {
     const cases: [string | null, string | null, string][] = [
-      ["Laura May Best", "Bestie", "Tue, Oct 20 · 3:00 PM · Sprint with Bestie"],
+      ["Rosa May Fenwick", "Booker", "Tue, Oct 20 · 3:00 PM · Sprint with Booker"],
       ["Ann Example", null, "Tue, Oct 20 · 3:00 PM · Sprint with Ann"],
       [null, null, "Tue, Oct 20 · 3:00 PM · Sprint"],
     ];
