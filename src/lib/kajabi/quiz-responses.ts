@@ -45,7 +45,7 @@ export interface ParsedAnswer {
   optionKeys: string[];
   optionLabels: string[];
   file: ParsedFile | null;
-  /** Where the question sits in the quiz (1-based) when the submission says: the join to a Hub question when it names no question id. */
+  /** Where the question sits in the quiz, as Kajabi gives it: 0-BASED (the Hub's own question positions start at 1; the import compares position + 1) when the submission says: the join to a Hub question when it names no question id. */
   position?: number | null;
   /** Kajabi's own name for the question's type, as it came (its enum value, never member data). */
   questionType?: string | null;

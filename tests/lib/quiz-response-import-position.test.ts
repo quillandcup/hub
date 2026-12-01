@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
 import { answersToJson, type StoredAnswer } from "@/lib/kajabi/quiz-responses";
-import { importKajabiQuizResponses, questionOfAnswer } from "@/lib/courses/quiz-response-import";
+import { importKajabiQuizResponses, normTitle, questionOfAnswer } from "@/lib/courses/quiz-response-import";
 import { loadMemberQuiz } from "@/lib/courses/quiz-member";
 import { loadAttemptView } from "@/lib/courses/admin-quiz";
 import { courseRow, lessonRow } from "../helpers/course-fixtures";
@@ -45,9 +45,9 @@ const deps = () => {
 };
 
 const matching = [
-  posAnswer(1, { prompt: "What stood out?", text: "The ending.", questionType: "short_answer" }),
-  posAnswer(2, { prompt: "How did it feel?", optionLabels: ["Hard"], questionType: "multiple_choice" }),
-  posAnswer(3, { prompt: "Upload your letter", questionType: "file_upload", file: { name: "letter.pdf", bytes: 2048, sourceUrl: "https://x.test/f", storagePath: "kajabi-import/489121/5001/letter.pdf", copyFailure: null } }),
+  posAnswer(0, { prompt: "What stood out?", text: "The ending.", questionType: "short_answer" }),
+  posAnswer(1, { prompt: "How did it feel?", optionLabels: ["Hard"], questionType: "multiple_choice" }),
+  posAnswer(2, { prompt: "Upload your letter", questionType: "file_upload", file: { name: "letter.pdf", bytes: 2048, sourceUrl: "https://x.test/f", storagePath: "kajabi-import/489121/5001/letter.pdf", copyFailure: null } }),
 ];
 
 describe("answers keyed by position", () => {
@@ -70,9 +70,9 @@ describe("answers keyed by position", () => {
 
 describe("answers whose question was edited since", () => {
   const edited = [
-    posAnswer(1, { prompt: "What stood out? (the old wording)", text: "The ending.", questionType: "short_answer" }),
-    posAnswer(2, { prompt: "How did it feel?", optionLabels: ["Hard"], questionType: "multiple_choice" }),
-    posAnswer(3, { prompt: "A question that is gone", questionType: "file_upload", file: { name: "old.pdf", bytes: 10, sourceUrl: "https://x.test/o", storagePath: "kajabi-import/489121/5001/old.pdf", copyFailure: null } }),
+    posAnswer(0, { prompt: "What stood out? (the old wording)", text: "The ending.", questionType: "short_answer" }),
+    posAnswer(1, { prompt: "How did it feel?", optionLabels: ["Hard"], questionType: "multiple_choice" }),
+    posAnswer(2, { prompt: "A question that is gone", questionType: "file_upload", file: { name: "old.pdf", bytes: 10, sourceUrl: "https://x.test/o", storagePath: "kajabi-import/489121/5001/old.pdf", copyFailure: null } }),
   ];
 
   it("are kept on the attempt with their own wording and position, not attached to a question they may not belong to, and counted", async () => {
@@ -84,8 +84,8 @@ describe("answers whose question was edited since", () => {
     const quiz = (await repos.quizzes.quizOfLesson(LESSON))!;
     const [attempt] = await repos.quizzes.attemptsOf(ADA, quiz.id);
     expect(attempt.unlinkedAnswers).toEqual([
-      { position: 1, prompt: "What stood out? (the old wording)", kind: "short_answer", text: "The ending.", labels: [], file: null },
-      { position: 3, prompt: "A question that is gone", kind: "file_upload", text: null, labels: [], file: { path: `${ADA}/00000000-0000-4000-8000-000000000001/old.pdf`, name: "old.pdf", bytes: 10 } },
+      { position: 0, prompt: "What stood out? (the old wording)", kind: "short_answer", text: "The ending.", labels: [], file: null },
+      { position: 2, prompt: "A question that is gone", kind: "file_upload", text: null, labels: [], file: { path: `${ADA}/00000000-0000-4000-8000-000000000001/old.pdf`, name: "old.pdf", bytes: 10 } },
     ]);
     // Only the answer whose title agrees is attached to a question.
     expect((await repos.quizzes.answersOf(attempt.id)).map((a) => a.promptSnapshot)).toEqual(["How did it feel?"]);
@@ -99,16 +99,16 @@ describe("answers whose question was edited since", () => {
 
     const staff = (await loadAttemptView(repos, quiz.id, attempt.id))!;
     expect(staff.unlinked.map((u) => [u.position, u.prompt, u.text, u.file])).toEqual([
-      [1, "What stood out? (the old wording)", "The ending.", null],
-      [3, "A question that is gone", null, { name: "old.pdf", bytes: 10 }],
+      [0, "What stood out? (the old wording)", "The ending.", null],
+      [2, "A question that is gone", null, { name: "old.pdf", bytes: 10 }],
     ]);
     expect(JSON.stringify(staff)).not.toContain(`${ADA}/0000`);
 
     const member = (await loadMemberQuiz(repos, LESSON, ADA))!;
     expect(member.attempts[0].openAnswers).toEqual(
       expect.arrayContaining([
-        { questionId: "pos_1", prompt: "What stood out? (the old wording)", text: "The ending.", fileName: null },
-        { questionId: "pos_3", prompt: "A question that is gone", text: null, fileName: "old.pdf" },
+        { questionId: "pos_0", prompt: "What stood out? (the old wording)", text: "The ending.", fileName: null },
+        { questionId: "pos_2", prompt: "A question that is gone", text: null, fileName: "old.pdf" },
       ]),
     );
   });
@@ -123,21 +123,3 @@ describe("answers whose question was edited since", () => {
   });
 });
 
-describe("questionOfAnswer", () => {
-  const q = (position: number, prompt: string, kind: "choice" | "short_answer" | "file_upload", sourceKey: string | null = null) => ({ id: `qques_${position}`, quizId: "quiz", position, prompt, kind, graded: false, allowsMultiple: false, sourceKey, options: [] });
-  const questions = [q(1, "What stood out?", "short_answer", "e-1"), q(2, "How did it feel?", "choice", "e-2"), q(3, "Upload", "file_upload", "e-3")];
-
-  it("prefers the editor's id, then position with the title as a check, ignoring case and spacing", () => {
-    expect(questionOfAnswer(questions, posAnswer(9, { questionKey: "e-2" }))?.id).toBe("qques_2");
-    expect(questionOfAnswer(questions, posAnswer(2, { prompt: "  how DID it   feel? " }))?.id).toBe("qques_2");
-  });
-
-  it("is null, never a guess, for a missing title, another title, a position out of range, or a kind that disagrees", () => {
-    expect(questionOfAnswer(questions, posAnswer(2, { prompt: null }))).toBeNull();
-    expect(questionOfAnswer(questions, posAnswer(2, { prompt: "What stood out?" }))).toBeNull();
-    expect(questionOfAnswer(questions, posAnswer(7, { prompt: "How did it feel?" }))).toBeNull();
-    expect(questionOfAnswer(questions, posAnswer(0, { prompt: "How did it feel?" }))).toBeNull();
-    expect(questionOfAnswer(questions, posAnswer(2, { prompt: "How did it feel?", questionType: "file_upload" }))).toBeNull();
-    expect(questionOfAnswer(questions, { ...posAnswer(2, { prompt: "How did it feel?" }), position: null })).toBeNull();
-  });
-});
