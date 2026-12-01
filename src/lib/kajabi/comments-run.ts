@@ -142,6 +142,8 @@ export interface CommentsSummary {
   presses: number;
   /** Lessons whose comments list was on the page but held no comment, or the page prints a total above zero for a lesson with no list (a read that probably missed them). */
   lessonsEmptyList: number;
+  /** Lessons whose list was on the page, whose own printed total was read as exactly 0, with nothing read and no Show More or reply control left: empty as the page says, so no per-lesson warning. */
+  lessonsVerifiedEmpty: number;
   /** Lessons still showing a control that would reveal more at the end of the read (nothing removed for them). */
   lessonsPendingControls: number;
   /** Lessons with no comments read and a frame on the page: comments inside a frame cannot be read. */
@@ -185,6 +187,7 @@ export async function runCommentsCapture(options: CommentsRunOptions): Promise<C
     presses: 0,
     lessonsEmptyList: 0,
     lessonsPendingControls: 0,
+    lessonsVerifiedEmpty: 0,
     lessonsWithFrames: 0,
     removalsHeld: 0,
     lessonReports: [],
@@ -262,7 +265,11 @@ export async function runCommentsCapture(options: CommentsRunOptions): Promise<C
           summary.lessonsMismatched++;
           flag(`the page says ${page.total} comments, read ${parsed.comments.length}`);
         }
-        if (parsed.comments.length === 0) {
+        // Empty is trusted only when the page itself printed a total of exactly 0 (null is unknown, not 0), nothing was read and no control is left to open.
+        const verifiedEmpty = parsed.comments.length === 0 && page.total === 0 && page.pendingControls === 0;
+        if (verifiedEmpty) {
+          summary.lessonsVerifiedEmpty++;
+        } else if (parsed.comments.length === 0) {
           summary.lessonsEmptyList++;
           flag("the comments list is on the page but no comment was read from it");
           if (page.iframes > 0) {
