@@ -168,6 +168,11 @@ describe("describeRow", () => {
     expect(describeRow(row({ kind: "note", event_type: "note", title: "Note", description: "Sent a DM" }))).toBe("added a note");
   });
 
+  it("reads a Stripe customer mapped on the data health page as one plain sentence, with no address", () => {
+    const entry = row({ kind: "activity", is_audit: false, event_type: "stripe_customer_mapped", title: "Stripe customer linked", source: "data_hygiene", description: null, data: null });
+    expect(describeRow(entry)).toBe("linked a Stripe customer's payments to this member, through the customer's email as an alias");
+  });
+
   it("names the changed fields of an update", () => {
     const r = row({ data: { status: { old: "lead", new: "active" }, name: { old: "A", new: "B" } } });
     expect(describeRow(r)).toBe("changed prickle type “B” — status, name");

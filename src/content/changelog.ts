@@ -62,6 +62,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "unmatched-stripe-customers",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "new",
+    title: "Unmatched Stripe Customers: map people who paid to their member",
+    summary: "A new Data Health page lists the Stripe customers who paid but match no member, so their money is missing from Revenue & Churn, and lets you map each one to the right member.",
+    body: [
+      "Revenue & Churn counts a payment for a member when the Stripe customer is the one linked to her, or has her email or one of her email aliases. A payment under an address the Hub doesn't know is left out. The new page, Data Health → Unmatched Stripe Customers, lists those customers.",
+      "- **What they paid.** For each one: the name and email Stripe has, the total paid less refunds, the first and last payment, and what they bought. Customers with a subscription but no payment yet are listed too.",
+      "- **Map to member.** Pick a suggested member (similar name or email) or search for anyone, then map. The customer's email becomes an email alias of that member, so the payments count on Revenue & Churn at once. You can switch the alias off on the member's page.",
+      "- **On the dashboard.** A card under Billing & Subscriptions shows how many customers are unmatched and what they paid, green when there are none. The note on Revenue & Churn about money left out links to the page.",
+      "Each mapping is in the member's Activity Log.",
+    ].join("\n\n"),
+  },
+  {
     slug: "breaks-and-returns",
     date: "2026-11-30",
     audience: "staff",

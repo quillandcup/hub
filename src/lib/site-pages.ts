@@ -199,6 +199,7 @@ export const SITE_PAGES: SitePage[] = [
   admin({ title: "Temporary Email Addresses", href: "/admin/hygiene/temporary-emails", section: "System", keywords: ["disposable", "throwaway", "temp mail"] }),
   admin({ title: "Reconciliation", href: "/admin/hygiene/reconciliation", section: "System", keywords: ["billing", "stripe", "payments", "invoices", "hiatus", "missed payment", "subscriptions", "kajabi", "access", "mismatch", "discrepancies"] }),
   admin({ title: "Missing Member Data", href: "/admin/hygiene/missing-member-data", section: "System" }),
+  admin({ title: "Unmatched Stripe Customers", href: "/admin/hygiene/unmatched-stripe", section: "System", keywords: ["stripe", "payments", "revenue", "map", "alias"] }),
   admin({ title: "Name Matching Game", href: "/admin/hygiene/name-matching", section: "System" }),
   admin({ title: "Name Aliases", href: "/admin/data/aliases", section: "System" }),
 ];

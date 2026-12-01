@@ -191,5 +191,6 @@ describe("Revenue & Churn page", () => {
     expect(screen.getByTestId("payment-coverage")).toHaveTextContent(
       "$594.00 of payments are matched to a member; $25.00 from 1 Stripe customer matches no member and is left out. 1 of 2 priced Kajabi one-time purchases in the last two years have no Stripe payment"
     );
+    expect(screen.getByRole("link", { name: "Map the unmatched customers to members →" })).toHaveAttribute("href", "/admin/hygiene/unmatched-stripe");
   });
 });

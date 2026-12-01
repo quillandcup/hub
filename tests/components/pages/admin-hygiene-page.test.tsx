@@ -17,11 +17,12 @@ vi.mock("@/lib/data/repos", async () => ({
   ...(await vi.importActual<typeof import("@/lib/data/repos")>("@/lib/data/repos")),
   createRepos: () => repos,
 }));
-// The two reconciliation cards load their figures themselves (tests/components/pages/admin-hygiene-reconciliation-cards.test.tsx).
+// The billing cards load their figures themselves (tests/components/pages/admin-hygiene-reconciliation-cards.test.tsx).
 const cards = vi.hoisted(() => ({ viewers: [] as unknown[] }));
 vi.mock("@/app/(admin)/admin/hygiene/ReconciliationCards", () => ({
   BillingIssuesCard: ({ viewer }: { viewer: unknown }) => (cards.viewers.push(viewer), <p>Billing card</p>),
   SubscriptionMismatchCard: () => <p>Subscriptions card</p>,
+  UnmatchedStripeCard: () => <p>Unmatched Stripe card</p>,
   ReconciliationCardPlaceholder: () => null,
 }));
 vi.mock("@/components/RecordHistoryButton", () => ({ default: () => null }));
@@ -141,6 +142,7 @@ describe("data health page", () => {
     const section = screen.getByRole("heading", { name: "Billing & Subscriptions" }).closest("section")!;
     expect(section).toHaveTextContent("Billing card");
     expect(section).toHaveTextContent("Subscriptions card");
+    expect(section).toHaveTextContent("Unmatched Stripe card");
     expect(cards.viewers).toEqual([ADMIN]); // the card decides what to show from the viewer the guard returned
     expect(screen.queryByText("Hiatus & Billing Reconciliation")).not.toBeInTheDocument(); // the old sentence-only card is gone
     expect(screen.getByRole("link", { name: "Billing & Subscriptions" })).toHaveAttribute("href", "#billing-subscriptions");

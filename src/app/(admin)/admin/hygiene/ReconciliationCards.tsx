@@ -5,6 +5,8 @@ import { getServiceRepos } from "@/lib/data/server";
 import { can, type Actor } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { analyzeSubscriptionReconciliation } from "@/lib/subscription-reconciliation";
+import { formatCents } from "@/lib/member-transactions";
+import { loadUnmatchedStripeSummary } from "@/lib/unmatched-stripe-customers";
 import { RECONCILIATION_BASE_PATH } from "./reconciliation/tabs";
 
 const CARD = "block p-6 bg-white dark:bg-slate-900 rounded-lg shadow hover:shadow-lg transition-shadow border border-slate-200 dark:border-slate-800";
@@ -41,10 +43,12 @@ const Note = ({ children }: { children: ReactNode }) => <p className="text-sm te
 
 const BILLING = { href: RECONCILIATION_BASE_PATH, title: "Hiatus & Billing", emoji: "🧾" };
 const SUBSCRIPTIONS = { href: `${RECONCILIATION_BASE_PATH}/subscriptions`, title: "Subscription Reconciliation", emoji: "🔄" };
+const UNMATCHED_STRIPE = { href: "/admin/hygiene/unmatched-stripe", title: "Unmatched Stripe Customers", emoji: "💳" };
+const PLACEHOLDERS = { billing: BILLING, subscriptions: SUBSCRIPTIONS, "unmatched-stripe": UNMATCHED_STRIPE };
 
 /** While a card's figure loads (its Suspense fallback), so the heavy reads don't hold up the rest of the page. */
-export function ReconciliationCardPlaceholder({ which }: { which: "billing" | "subscriptions" }) {
-  const card = which === "billing" ? BILLING : SUBSCRIPTIONS;
+export function ReconciliationCardPlaceholder({ which }: { which: keyof typeof PLACEHOLDERS }) {
+  const card = PLACEHOLDERS[which];
   return (
     <Card {...card}>
       <p className="text-3xl font-bold text-slate-300 dark:text-slate-700 mb-1" aria-hidden>
@@ -123,6 +127,35 @@ export async function SubscriptionMismatchCard({ viewer }: { viewer: Actor }) {
   return (
     <Card {...SUBSCRIPTIONS}>
       <Figure value={discrepancies} description="members whose Kajabi access doesn't match Stripe" todo="Review mismatches →" done="All matched ✓" />
+    </Card>
+  );
+}
+
+/**
+ * Stripe customers who paid but match no member, and what they paid: the money Revenue & Churn leaves out
+ * (src/lib/unmatched-stripe-customers.ts, the page's own figure). The dashboard itself needs `data.hygiene.manage`,
+ * the page's permission.
+ */
+export async function UnmatchedStripeCard() {
+  let summary;
+  try {
+    summary = await loadUnmatchedStripeSummary(getServiceRepos());
+  } catch (error) {
+    console.error("[hygiene] unmatched Stripe customer count failed:", error instanceof Error ? error.message : error);
+    return (
+      <Card {...UNMATCHED_STRIPE}>
+        <Note>Couldn&apos;t count the unmatched Stripe customers right now. Open the page to see them →</Note>
+      </Card>
+    );
+  }
+  return (
+    <Card {...UNMATCHED_STRIPE}>
+      <Figure
+        value={summary.customers}
+        description={`${summary.customers === 1 ? "customer" : "customers"} matching no member, ${formatCents(summary.paidCents, "usd")} paid`}
+        todo="Map them to members →"
+        done="Every payer is a member ✓"
+      />
     </Card>
   );
 }
