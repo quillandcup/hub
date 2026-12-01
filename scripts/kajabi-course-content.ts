@@ -27,6 +27,13 @@
  * the member's email (no name) in bronze.kajabi_quiz_responses, and copies every uploaded file into the Hub's private storage
  * (Kajabi's links expire). Only counts are printed. /api/process/quiz-responses turns them into quiz attempts for the members.
  *
+ * With --grant-dates it reads the real day an offer was granted instead (docs/product/COURSES.md, "Access from held offers"):
+ * Kajabi's API does not return it, but a contact's page (Products tab) lists "<product> on <Month D, YYYY>". The Hub says which
+ * holders of the course have no purchase and no date yet (GET /api/import/kajabi-offer-holders/granted-on); each of those
+ * contact pages is opened, the line for the course's product is read (never guessed: a missing or doubled line is reported), and
+ * the days go back to POST /api/import/kajabi-offer-holders/granted-on, which writes only `granted_on`. Timed courses only
+ * unless --all. Only counts are printed (and Kajabi contact ids of the ones needing a look, never names or emails).
+ *
  * Run step A (/api/import/kajabi-courses) first: this only fills in lessons Bronze already has.
  *
  * Usage:
@@ -35,6 +42,7 @@
  *   npm run courses:content -- --course <kajabi-course-id> --progress [--apply]
  *   npm run courses:content -- --course <kajabi-course-id> --comments [--apply]
  *   npm run courses:content -- --course <kajabi-course-id> --responses [--apply]
+ *   npm run courses:content -- --course <kajabi-course-id> --grant-dates [--all] [--apply] [--env .env.prod]
  * Without --apply it captures and reports what it would change, and writes nothing. Re-running is
  * safe: a lesson whose content hasn't changed is skipped. Writes use the service role.
  */
@@ -57,7 +65,8 @@ import {
 import { findCourseHero, imageFieldNames, saveCourseHero } from "../src/lib/kajabi/course-hero";
 import { embeddedDocuments, parseKajabiQuiz, quizIdOfRedirect, quizContentHash, retireQuizzesOfLesson, saveQuizCapture, type QuizSaveOutcome } from "../src/lib/kajabi/quiz-capture";
 import { describeDomShape, describeJson, describeMarkup, formatProbe, loginHint, normalizeRequestPath, queryNames, type ProbedRequest } from "../src/lib/kajabi/probe";
-import { ORG_TIMEZONE } from "../src/lib/config";
+import { APP_URL, ORG_TIMEZONE } from "../src/lib/config";
+import { captureGrantDates, formatGrantDatesTotals, GrantDatesSessionExpiredError, type GrantedOnTotals } from "../src/lib/kajabi/grant-dates-run";
 import { ProgressSessionExpiredError, runProgressCapture } from "../src/lib/kajabi/progress-run";
 import { describeRosterResponse, forwardableHeaders, rosterHasMembers } from "../src/lib/kajabi/progress-capture";
 import { EXPANDER_PATTERN, extractCommentsInPage, mergePostLessons, nextPostsPageUrl, parsePostsList, type PostLink } from "../src/lib/kajabi/comments-capture";
@@ -1030,8 +1039,103 @@ async function captureResponses(courseId: string) {
   }
 }
 
+// Grant dates: how long to wait for the Products tab to list its lines, and the pause between contacts.
+const GRANT_TAB_WAIT_MS = 10_000;
+const GRANT_CONTACT_PAUSE_MS = 500;
+const DATED_LINE = /\bon\s+[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}/;
+
+/**
+ * Grant-dates mode. The Hub's route lists the contacts of the course that hold the offer with no purchase and no date;
+ * each contact's page (Products tab) is read for the line naming the course's product. UNVERIFIED against the live site:
+ * the tab is found by its name ("Products") and the page text is read as a whole, so a changed layout shows up as
+ * "unreadable" or "no line", never as a wrong date.
+ */
+async function captureGrantDatesMode(courseId: string): Promise<void> {
+  const base = `${APP_URL}/api/import/kajabi-offer-holders/granted-on`;
+  const headers = { authorization: `Bearer ${key}`, "content-type": "application/json" };
+  console.log(`${args.apply ? "Reading" : "Dry run: reading"} grant dates for course ${courseId} (Hub: ${APP_URL}, env ${args.envFile})`);
+
+  const listed = await fetch(`${base}?course=${encodeURIComponent(courseId)}`, { headers });
+  const targets = (await listed.json().catch(() => null)) as {
+    error?: string;
+    course?: { title: string; accessDuration: string | null; timed: boolean };
+    contactIds?: string[];
+    counts?: Record<string, number>;
+  } | null;
+  if (!listed.ok || !targets?.course || !targets.contactIds) {
+    throw new Error(`The Hub refused the list of holders (HTTP ${listed.status}${targets?.error ? `: ${targets.error}` : ""}). Is the course id right, and is the env file the one for ${APP_URL}?`);
+  }
+  console.log(`Holders of the course: ${JSON.stringify(targets.counts)}`);
+  if (!targets.course.timed && !args.all) {
+    console.log("This course has lifetime access, so the start date changes nothing. Nothing to do (--all reads them anyway).");
+    return;
+  }
+  if (targets.contactIds.length === 0) {
+    console.log("No holder needs a date.");
+    return;
+  }
+
+  const context = await chromium.launchPersistentContext(args.profileDir ?? join(homedir(), ".hub-kajabi-profile"), {
+    channel: "chrome",
+    headless: args.headless,
+  });
+  let capture;
+  try {
+    await context.route("**/*", (route) => (SKIPPED_RESOURCES.has(route.request().resourceType()) ? route.abort() : route.continue()));
+    await ensureLoggedIn(context);
+    capture = await captureGrantDates({
+      title: targets.course.title,
+      contactIds: targets.contactIds,
+      log: (line) => console.log(line),
+      readProductsText: async (contactId) => {
+        const page = await context.newPage();
+        try {
+          await page.goto(`${KAJABI_APP}/admin/contacts/${encodeURIComponent(contactId)}`, { waitUntil: "domcontentloaded" });
+          if (!new URL(page.url()).pathname.startsWith("/admin/")) throw new GrantDatesSessionExpiredError("The Kajabi login expired.");
+          const tab = page
+            .getByRole("tab", { name: /^products$/i })
+            .or(page.getByRole("link", { name: /^products$/i }))
+            .or(page.getByText(/^products$/i))
+            .first();
+          await tab.click({ timeout: 15_000 }).catch(() => {
+            throw new Error("no Products tab on the contact page");
+          });
+          const end = Date.now() + GRANT_TAB_WAIT_MS;
+          let text = "";
+          do {
+            await page.waitForTimeout(500);
+            text = String(await page.evaluate("document.body.innerText"));
+          } while (!DATED_LINE.test(text) && Date.now() < end);
+          return text;
+        } finally {
+          await page.close();
+          await new Promise((r) => setTimeout(r, GRANT_CONTACT_PAUSE_MS));
+        }
+      },
+    });
+  } finally {
+    await context.close();
+  }
+
+  // The Hub validates and counts; in a dry run it writes nothing (dryRun is the route's default too).
+  let sent: GrantedOnTotals | null = null;
+  if (capture.dates.length > 0) {
+    const response = await fetch(base, { method: "POST", headers, body: JSON.stringify({ course: courseId, dates: capture.dates, dryRun: !args.apply }) });
+    const json = (await response.json().catch(() => null)) as (GrantedOnTotals & { error?: string }) | null;
+    if (!response.ok || !json) throw new Error(`The Hub refused the dates (HTTP ${response.status}${json?.error ? `: ${json.error}` : ""}).`);
+    sent = json;
+  }
+  console.log(formatGrantDatesTotals(args.apply, capture, sent));
+  if (capture.stoppedEarly || capture.failed.length > 0) process.exitCode = 1;
+  if (args.apply && sent && sent.set + sent.changed > 0) console.log("Access follows on the next /api/process/courses run (or the admin Sync from Kajabi).");
+}
+
 async function main() {
   if (args.probe) return probe(args.probe);
+  if (args.grantDates) {
+    if (!args.scope || !("courseId" in args.scope)) throw new Error("--grant-dates needs --course");
+    return captureGrantDatesMode(args.scope.courseId);
+  }
   if (args.responses) {
     if (!args.scope || !("courseId" in args.scope)) throw new Error("--responses needs --course");
     return captureResponses(args.scope.courseId);

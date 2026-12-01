@@ -62,6 +62,7 @@ describe("POST /api/import/kajabi-offer-holders", () => {
       const json = await response.json();
       expect(json).toMatchObject({ success: true, dryRun: true });
       expect(json.offers[0]).toMatchObject({ offerId: "off-1", holders: 2, matched: 1, contactNotSynced: 1, added: 2 });
+      expect(json.totals).toMatchObject({ grantOnlyWithoutDate: 0 }); // the test course has no access duration: nothing needs a day
       expect(JSON.stringify(json)).not.toMatch(/example\.test|c-ada|c-new/);
       expect(dataset.kajabiOfferHolders).toEqual([]);
     }

@@ -129,7 +129,7 @@ export async function rebuildCourseAccess(
     const email = emailOfContact.get(h.contact_kajabi_id);
     if (!email || removedEmails.has(email)) return [];
     const m = matcher.match(email);
-    return m.kind === "member" ? [{ kajabi_offer_id: h.offer_kajabi_id, member_id: m.memberId, first_seen_at: h.first_seen_at }] : [];
+    return m.kind === "member" ? [{ kajabi_offer_id: h.offer_kajabi_id, member_id: m.memberId, first_seen_at: h.first_seen_at, granted_on: h.granted_on }] : [];
   });
 
   const progress = repos.courseProgress;

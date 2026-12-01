@@ -16,7 +16,8 @@ export const maxDuration = 300;
  *
  * Body: `{ "dryRun": true }` (the default when the body is empty or has no `dryRun`) fetches from
  * Kajabi and returns COUNTS ONLY (per offer and per course: holders, how many hold only by grant,
- * matched to members, kept with no member yet, ambiguous, removed on request) and stores nothing.
+ * matched to members, kept with no member yet, ambiguous, removed on request, and per timed course how many
+ * grant-only holders still lack a real grant day, `grantOnlyWithoutDate`; see `./granted-on`) and stores nothing.
  * `{ "dryRun": false }` stores. Storing changes who can open a course only on the next
  * `/api/process/courses` run (or the Kajabi sync, which does both).
  *

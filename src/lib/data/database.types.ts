@@ -420,6 +420,7 @@ export type Database = {
           deleted_at: string | null
           fetched_at: string
           first_seen_at: string
+          granted_on: string | null
           offer_kajabi_id: string
         }
         Insert: {
@@ -427,6 +428,7 @@ export type Database = {
           deleted_at?: string | null
           fetched_at?: string
           first_seen_at?: string
+          granted_on?: string | null
           offer_kajabi_id: string
         }
         Update: {
@@ -434,6 +436,7 @@ export type Database = {
           deleted_at?: string | null
           fetched_at?: string
           first_seen_at?: string
+          granted_on?: string | null
           offer_kajabi_id?: string
         }
         Relationships: []

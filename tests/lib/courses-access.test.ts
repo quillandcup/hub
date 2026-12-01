@@ -150,6 +150,41 @@ describe("computeCourseAccess", () => {
       expect(rows.find((r) => r.course_id === "course-2")).toMatchObject({ starts_at: "2026-08-01T00:00:00.000Z", ends_at: null, origin: "offer_holder" });
     });
 
+    describe("the real grant day (granted_on)", () => {
+      const timedCourse = (launchAt?: string) => [{ id: "course-1", offerIds: new Set(["offer-1"]), accessDuration: "P1Y", launchAt }];
+      const only = (h: ReturnType<typeof holder>, launchAt?: string) =>
+        computeCourseAccess(base({ courses: timedCourse(launchAt), purchases: [], holders: [h] }))[0];
+
+      it("starts at the org's start of that day instead of the day the Hub first saw the holder", () => {
+        // 31 October 2026 is daylight time in New York: midnight there is 04:00 UTC. The Hub first saw them a month later.
+        const row = only(holder({ first_seen_at: "2026-12-01T10:00:00.000Z", granted_on: "2026-10-31" }));
+        expect(row).toMatchObject({ starts_at: "2026-10-31T04:00:00.000Z", ends_at: "2027-10-31T04:00:00.000Z", origin: "offer_holder" });
+      });
+
+      it("uses the winter offset on a standard-time day, and is not moved by the server's own zone", () => {
+        expect(only(holder({ granted_on: "2026-12-15" })).starts_at).toBe("2026-12-15T05:00:00.000Z");
+        expect(only(holder({ granted_on: "2027-03-14" })).starts_at).toBe("2027-03-14T05:00:00.000Z"); // the day clocks go forward: midnight is still standard time
+        expect(only(holder({ granted_on: "2027-03-15" })).starts_at).toBe("2027-03-15T04:00:00.000Z");
+      });
+
+      it("never starts before the course launch", () => {
+        const row = only(holder({ granted_on: "2026-01-15" }), "2026-06-01T00:00:00.000Z");
+        expect(row).toMatchObject({ starts_at: "2026-06-01T00:00:00.000Z", ends_at: "2027-06-01T00:00:00.000Z" });
+      });
+
+      it("falls back to first seen when the day is not captured (null or absent)", () => {
+        expect(only(holder({ granted_on: null })).starts_at).toBe("2026-08-01T00:00:00.000Z");
+        expect(only(holder()).starts_at).toBe("2026-08-01T00:00:00.000Z");
+      });
+
+      it("changes nothing for a lifetime course, and not a buyer's purchase", () => {
+        const life = computeCourseAccess(base({ courses: [{ id: "course-1", offerIds: new Set(["offer-1"]), accessDuration: null }], purchases: [], holders: [holder({ granted_on: "2026-10-31" })] }));
+        expect(life[0]).toMatchObject({ ends_at: null });
+        const bought = computeCourseAccess(base({ holders: [holder({ member_id: "member-1", granted_on: "2020-01-01" })] }));
+        expect(bought).toMatchObject([{ origin: "purchase", starts_at: "2026-03-01T00:00:00.000Z" }]);
+      });
+    });
+
     it("leaves a buyer's purchase as it is (one row), even when they also hold the offer", () => {
       const rows = computeCourseAccess(base({ holders: [holder({ member_id: "member-1", first_seen_at: "2026-12-01T00:00:00.000Z" })] }));
       expect(rows).toEqual([
