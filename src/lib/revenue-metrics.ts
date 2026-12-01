@@ -53,20 +53,10 @@ export interface RevenueNow {
   stripeMrrCents: number;
   /** What Stripe reports as active subscriptions (active or past due). */
   stripeSubscriptions: number;
-  /** Each customer whose membership is paused with neither a hiatus nor a program today, and the Hub's reason if it has one. */
-  pausedWithoutHiatusOrProgram: PausedMembership[];
 }
 
 /** Why the Hub expects no payment for a paused membership that is neither a hiatus nor a program. */
 export type PauseCover = "comp" | "supported" | "gift";
-
-export interface PausedMembership {
-  customerId: string;
-  /** What its paused subscriptions list per month. */
-  monthlyCents: number;
-  /** Null: nothing in the Hub explains it. */
-  cover: PauseCover | null;
-}
 
 const asObject = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -199,9 +189,9 @@ export function toRevenueSubscription(row: SubscriptionRowInput, membershipProdu
 /**
  * The figures for now. Why a membership is paused comes from the Hub, by the Stripe customers of its members:
  * `onHiatusNow` (a hiatus covers today; it wins, as on the membership timeline) and `inProgramNow` (a program that
- * includes membership covers today). A pause with neither is listed with `coveredNow`'s reason when the Hub has one
- * (a comp, supported access, a gift), and is worth a look when it has none. A customer with a charged and a paused
- * subscription is paying.
+ * includes membership covers today). A pause with neither is covered when `coveredNow` has a reason for it (a comp,
+ * supported access, a gift), and unexplained when it has none: the billing reconciliation lists those people. A
+ * customer with a charged and a paused subscription is paying.
  */
 export function computeRevenueNow(
   subscriptions: readonly RevenueSubscription[],
@@ -221,12 +211,6 @@ export function computeRevenueNow(
   const plans = running.filter((s) => !s.membership);
   const sum = (list: RevenueSubscription[]) => list.reduce((total, s) => total + s.monthlyCents, 0);
   const customers = (list: RevenueSubscription[]) => new Set(list.map((s) => s.customerId)).size;
-  const byCustomer = new Map<string, PausedMembership>();
-  for (const s of neither) {
-    const entry = byCustomer.get(s.customerId) ?? { customerId: s.customerId, monthlyCents: 0, cover: coverOf(s.customerId) };
-    entry.monthlyCents += s.monthlyCents;
-    byCustomer.set(s.customerId, entry);
-  }
   return {
     payingMembers: payingCustomers.size,
     payingMrrCents: sum(charged),
@@ -242,7 +226,6 @@ export function computeRevenueNow(
     paymentPlanMrrCents: sum(plans),
     stripeMrrCents: sum(running),
     stripeSubscriptions: running.length,
-    pausedWithoutHiatusOrProgram: [...byCustomer.values()].sort((a, b) => Number(a.cover !== null) - Number(b.cover !== null) || a.customerId.localeCompare(b.customerId)),
   };
 }
 
@@ -260,6 +243,8 @@ export interface PaymentPlan {
   /** Instalments paid so far, and how many there are in all (null when unknown). */
   paid: number;
   instalments: number | null;
+  /** Stripe has it past due: an instalment is owed and not paid. */
+  pastDue: boolean;
 }
 
 /** "6 monthly payments of $67.00 USD" → 6, from a Kajabi offer's price description. */
@@ -276,10 +261,27 @@ const addMonths = (startMs: number, months: number) => {
   return shifted.getTime() + (months - whole) * 30.4375 * 24 * 60 * 60 * 1000;
 };
 
+const HALF_DAY_MS = 12 * 60 * 60 * 1000;
+/** No plan has more instalments than this; a guard against a nonsense `cancel_at`. */
+const MAX_INSTALMENTS = 240;
+
+/**
+ * How many instalments a plan bills before Stripe cancels it at `cancelAtMs`: one on its billing anchor, then one every
+ * interval while the next billing day comes before the cancellation (half a day's slack, so a `cancel_at` set to the
+ * very instant of a billing day doesn't count it). At least one; null when the cancellation is not after the anchor.
+ */
+export function instalmentsUntil(anchorMs: number, cancelAtMs: number, intervalMonths: number): number | null {
+  if (!(cancelAtMs > anchorMs) || !(intervalMonths > 0)) return null;
+  let n = 1;
+  while (n < MAX_INSTALMENTS && addMonths(anchorMs, n * intervalMonths) < cancelAtMs - HALF_DAY_MS) n++;
+  return n;
+}
+
 /**
  * The running payment plans (live subscriptions that are not the membership), with their expected end: Stripe's
  * `cancel_at` when set, else the start plus one interval for each instalment after the first that the Kajabi offer's
- * price description gives ("6 monthly payments"). Sorted by expected end, unknown last.
+ * price description gives ("6 monthly payments"). The number of instalments comes from that description, else from
+ * the billing anchor up to `cancel_at` (`instalmentsUntil`). Sorted by expected end, unknown last.
  */
 export function runningPaymentPlans(input: {
   subscriptions: readonly (SubscriptionRowInput & { created_at_stripe?: string | null })[];
@@ -300,12 +302,15 @@ export function runningPaymentPlans(input: {
     const offer = typeof offerId === "string" ? input.offers.get(offerId) : undefined;
     const startSeconds = asNumber(data.start_date);
     const startMs = startSeconds !== null ? startSeconds * 1000 : row.created_at_stripe ? Date.parse(row.created_at_stripe) : null;
-    const instalments = instalmentsOf(offer?.priceDescription);
     const cancelAt = asNumber(data.cancel_at);
     const items = asObject(data.items)?.data;
     const price = asObject(asObject(Array.isArray(items) ? items[0] : null)?.price) ?? asObject(data.plan);
     const recurring = asObject(price?.recurring);
     const interval = monthsPerInterval(recurring?.interval ?? price?.interval, recurring?.interval_count ?? price?.interval_count) ?? 1;
+    const anchorSeconds = asNumber(data.billing_cycle_anchor);
+    const anchorMs = anchorSeconds !== null ? anchorSeconds * 1000 : startMs;
+    // The Kajabi offer says how many; a plan made in Stripe (no offer) says when it stops, which gives the count.
+    const instalments = instalmentsOf(offer?.priceDescription) ?? (cancelAt !== null && anchorMs !== null ? instalmentsUntil(anchorMs, cancelAt * 1000, interval) : null);
     const endsMs = cancelAt !== null ? cancelAt * 1000 : startMs !== null && instalments !== null ? addMonths(startMs, (instalments - 1) * interval) : null;
     const name = products.map((id) => input.productNames.get(id)).find((n) => !!n) ?? offer?.name ?? null;
     return [
@@ -318,9 +323,86 @@ export function runningPaymentPlans(input: {
         endsAt: endsMs !== null ? new Date(endsMs).toISOString() : null,
         paid: input.paidCounts.get(row.stripe_subscription_id) ?? 0,
         instalments,
+        pastDue: row.status === "past_due",
       },
     ];
   });
   const endOf = (p: PaymentPlan) => (p.endsAt ? Date.parse(p.endsAt) : Infinity);
   return plans.sort((a, b) => endOf(a) - endOf(b) || (a.subscriptionId < b.subscriptionId ? -1 : 1));
+}
+
+/** The running payment plans of one kind: the same plan, price, start month and expected end month, however many people hold it. */
+export interface PaymentPlanGroup {
+  key: string;
+  name: string | null;
+  /** The price a month of one plan. */
+  monthlyCents: number;
+  /** How many people (Stripe customers) hold it, and how many plans (subscriptions) that is. */
+  people: number;
+  plans: number;
+  /** What all of them bring in a month. */
+  totalMonthlyCents: number;
+  /** The earliest start and latest expected end (ISO); `sameStartDay`/`sameEndDay` when every plan agrees on the day. */
+  startedAt: string | null;
+  sameStartDay: boolean;
+  endsAt: string | null;
+  sameEndDay: boolean;
+  /** The fewest and most instalments paid across the plans, and how many there are in all (null when unknown). */
+  paidMin: number;
+  paidMax: number;
+  instalments: number | null;
+  /** How many of the plans Stripe has past due. */
+  pastDue: number;
+}
+
+/**
+ * Groups running payment plans that are the same plan bought around the same time: same name, price a month, number
+ * of instalments, and start and expected end month (in `timeZone`). Plans are per subscription and show no person, so
+ * two people on one plan would otherwise read as a duplicate row. Keeps the order of the input (by expected end).
+ */
+export function groupPaymentPlans(plans: readonly PaymentPlan[], timeZone: string): PaymentPlanGroup[] {
+  const month = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit" });
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+  const monthOf = (iso: string | null) => (iso ? month.format(new Date(iso)) : "");
+  const dayOf = (iso: string | null) => (iso ? day.format(new Date(iso)) : "");
+  const groups = new Map<string, { group: PaymentPlanGroup; customers: Set<string>; startDays: Set<string>; endDays: Set<string> }>();
+  for (const p of plans) {
+    const key = [p.name ?? "", p.monthlyCents, p.instalments ?? "", monthOf(p.startedAt), monthOf(p.endsAt)].join("\u0000");
+    let entry = groups.get(key);
+    if (!entry) {
+      entry = {
+        group: { key, name: p.name, monthlyCents: p.monthlyCents, people: 0, plans: 0, totalMonthlyCents: 0, startedAt: p.startedAt, sameStartDay: true, endsAt: p.endsAt, sameEndDay: true, paidMin: p.paid, paidMax: p.paid, instalments: p.instalments, pastDue: 0 },
+        customers: new Set(),
+        startDays: new Set(),
+        endDays: new Set(),
+      };
+      groups.set(key, entry);
+    }
+    const { group } = entry;
+    entry.customers.add(p.customerId);
+    entry.startDays.add(dayOf(p.startedAt));
+    entry.endDays.add(dayOf(p.endsAt));
+    group.plans += 1;
+    group.people = entry.customers.size;
+    group.totalMonthlyCents += p.monthlyCents;
+    if (p.startedAt && (!group.startedAt || p.startedAt < group.startedAt)) group.startedAt = p.startedAt;
+    if (p.endsAt && (!group.endsAt || p.endsAt > group.endsAt)) group.endsAt = p.endsAt;
+    group.sameStartDay = entry.startDays.size === 1;
+    group.sameEndDay = entry.endDays.size === 1;
+    group.paidMin = Math.min(group.paidMin, p.paid);
+    group.paidMax = Math.max(group.paidMax, p.paid);
+    if (p.pastDue) group.pastDue += 1;
+  }
+  return [...groups.values()].map((e) => e.group);
+}
+
+/**
+ * The instalments paid, in plain words: "6 of 10", "5–6 of 10" when the plans of a group differ, "4 so far" when the
+ * total is unknown, and "past due" (or "1 past due" in a group of several) when Stripe says an instalment is owed.
+ */
+export function paidLabel(group: Pick<PaymentPlanGroup, "paidMin" | "paidMax" | "instalments" | "pastDue" | "plans">): string {
+  const paid = group.paidMin === group.paidMax ? String(group.paidMin) : `${group.paidMin}–${group.paidMax}`;
+  const base = group.instalments === null ? `${paid} so far` : `${paid} of ${group.instalments}`;
+  if (group.pastDue === 0) return base;
+  return `${base}, ${group.plans === 1 ? "past due" : `${group.pastDue} past due`}`;
 }

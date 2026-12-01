@@ -6,38 +6,23 @@ import type { MembershipWindow } from "@/lib/data/programs";
 import { kajabiOfferIdOf } from "@/lib/kajabi-charge-metadata";
 import { MEMBERSHIP_PRODUCT_NAMES } from "@/lib/membership";
 import { getMemberDisplayName } from "@/lib/member-display-name";
-import { computeMembershipMovement, easternDayStart, GAP_GRACE_DAYS, stateAt, stretchesOf, type MemberState, type MembershipMovement } from "@/lib/membership-movement";
+import { computeMembershipMovement, easternDayStart, GAP_GRACE_DAYS, type MembershipMovement } from "@/lib/membership-movement";
 import { buildMemberTimelines, loadTimelineInputs } from "@/lib/membership-timelines-batch";
 import { AVERAGE_MONTH_MS, computeDollarChurn, computeMemberChurn, type DollarChurn, type MemberChurn, type MemberChurnMonth, type PaidPeriod, type ProgramCohortValue, type RecurringSources } from "@/lib/recurring-revenue";
 import {
   computeRevenueNow,
+  groupPaymentPlans,
   monthlyAmountCents,
   monthsPerInterval,
   productIdsOf,
   runningPaymentPlans,
   toRevenueSubscription,
   type PauseCover,
-  type PaymentPlan,
+  type PaymentPlanGroup,
   type RevenueNow,
 } from "@/lib/revenue-metrics";
 import { matchStripeCustomersToMembers } from "@/lib/stripe-customer-owners";
 import { computeRevenueRetention, kajabiPurchasesInStripe, type PaymentCoverage, type PersonPayment, type RevenueRetention } from "@/lib/revenue-retention";
-
-/** A membership paused in Stripe with neither a hiatus nor a program in the Hub today, with what the Hub knows of her. */
-export interface PausedReviewRow {
-  memberId: string | null;
-  name: string;
-  monthlyCents: number;
-  /** The Hub's reason no payment is expected (a comp, supported access, a gift), or null: worth a look. */
-  cover: PauseCover | null;
-  /** Where the timeline has her today. */
-  state: MemberState;
-  /** The last day of her latest hiatus and of her latest program cohort (YYYY-MM-DD), if she had one. */
-  lastHiatusEnd: string | null;
-  lastProgramEnd: string | null;
-  /** She has an open "direct Stripe" status override (a subscription the purchase sync doesn't track). */
-  directStripe: boolean;
-}
 
 export interface RevenueInsight {
   now: RevenueNow;
@@ -48,10 +33,8 @@ export interface RevenueInsight {
   memberChurn: { months: MemberChurnMonth[]; trailing: MemberChurn & { from: string; to: string } };
   /** Gross and net dollar churn on monthly recurring value. */
   dollarChurn: DollarChurn;
-  /** The paused memberships with neither a hiatus nor a program, explained ones last. */
-  pausedReview: PausedReviewRow[];
-  /** Running retreat, course and program payment plans, with their expected end. */
-  paymentPlans: PaymentPlan[];
+  /** Running retreat, course and program payment plans, the same plan held by several people as one group, with their expected end. */
+  paymentPlans: PaymentPlanGroup[];
   /** From what people actually paid. */
   retention: RevenueRetention;
   coverage: PaymentCoverage;
@@ -242,14 +225,17 @@ export async function loadRevenueInsight(
   const offers = new Map(
     inputs.allOffers.map((o) => [o.kajabi_offer_id, { name: o.name, priceDescription: (o.data as { attributes?: { price_description?: unknown } } | null)?.attributes?.price_description }])
   );
-  const paymentPlans = runningPaymentPlans({
-    subscriptions: subscriptionRows,
-    membershipProductIds,
-    productNames: new Map(productRows.map((p) => [p.stripe_product_id, p.name])),
-    offers,
-    paidCounts,
-    nowMs,
-  });
+  const paymentPlans = groupPaymentPlans(
+    runningPaymentPlans({
+      subscriptions: subscriptionRows,
+      membershipProductIds,
+      productNames: new Map(productRows.map((p) => [p.stripe_product_id, p.name])),
+      offers,
+      paidCounts,
+      nowMs,
+    }),
+    ORG_TIMEZONE
+  );
 
   const coverage: PaymentCoverage = {
     matchedCents: personPayments.reduce((sum, p) => sum + p.netCents, 0),
@@ -257,25 +243,6 @@ export async function loadRevenueInsight(
     unmatchedCustomers: unmatchedCustomers.size,
     ...kajabiCoverage(purchaseRows, payments, nowMs),
   };
-
-  // The paused memberships with neither a hiatus nor a program, with what the Hub knows of each person.
-  const memberOfLinkedCustomer = new Map(inputs.members.flatMap((m) => (m.stripeCustomerId ? [[m.stripeCustomerId, m] as const] : [])));
-  const timelineOf = new Map(people.map((p) => [p.memberId, p]));
-  const lastEnd = (dates: (string | null)[]) => dates.filter((d): d is string => !!d).sort().at(-1) ?? null;
-  const pausedReview: PausedReviewRow[] = now.pausedWithoutHiatusOrProgram.map((p) => {
-    const member = memberOfLinkedCustomer.get(p.customerId);
-    const timeline = member ? timelineOf.get(member.id) : undefined;
-    return {
-      memberId: member?.id ?? null,
-      name: member ? getMemberDisplayName({ name: member.name, display_name: member.displayName }) : "No member linked",
-      monthlyCents: p.monthlyCents,
-      cover: p.cover,
-      state: timeline ? stateAt(stretchesOf(timeline.segments), nowMs) : "gone",
-      lastHiatusEnd: member ? lastEnd(inputs.hiatuses.filter((h) => h.member_id === member.id).map((h) => h.end_date)) : null,
-      lastProgramEnd: member ? lastEnd(inputs.programWindows.filter((w) => w.memberId === member.id).map((w) => w.expiresAt)) : null,
-      directStripe: !!member && inputs.overrides.some((o) => o.member_id === member.id && o.override_type === "direct_stripe" && (!o.expires_at || Date.parse(o.expires_at) > nowMs)),
-    };
-  });
 
   const named = new Set(movement.months.flatMap((m) => [...m.departures, ...m.returns].map((e) => e.memberId)));
   const names: Record<string, string> = {};
@@ -289,7 +256,6 @@ export async function loadRevenueInsight(
     movement,
     memberChurn,
     dollarChurn,
-    pausedReview,
     paymentPlans,
     retention,
     coverage,
