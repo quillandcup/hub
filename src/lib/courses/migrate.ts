@@ -2,7 +2,7 @@ import { isValidDay, parseAccessDuration, type MigrateArgs } from "@/lib/courses
 
 /**
  * The one-command Kajabi course migration (`pnpm courses:migrate`, docs/product/COURSES.md "Migration pipeline"):
- * steps A (structure), B (content), C (process), the optional progress and comments captures, and D (files, images, videos) run in order, stopping at the
+ * steps A (structure), B (content), the optional grant-dates capture, C (process), the optional progress and comments captures, and D (files, images, videos) run in order, stopping at the
  * first one that fails with what to do next. Every step is safe to repeat, so a re-run only does new work and
  * a run with nothing new is a no-op that prints the same summary.
  *
@@ -68,6 +68,17 @@ export interface CommentsImportCounts {
   ambiguousAuthorComments: number;
 }
 
+/** Counts from the grant-dates capture's lines: contacts read, the ones it could not read a day for, and what the Hub would write or wrote. */
+export interface GrantDatesCounts {
+  read: number;
+  noLine: number;
+  ambiguous: number;
+  unreadable: number;
+  /** Holders whose day is new / replaces a different stored one. */
+  set: number;
+  changed: number;
+}
+
 /** What an optional capture did: wrote, found nothing new, was declined, or failed (the run carries on, exit code 1). */
 export type OptionalOutcome = "applied" | "nothing_new" | "declined" | "failed";
 
@@ -91,10 +102,12 @@ export interface MigrateSummary {
   /** The union import of Bronze progress into the Hub's own progress (counts of members' completed lessons): `inserted` new rows, `completedExisting` started rows that got Kajabi's completion. */
   progressImport?: { dryRun: ProgressImportCounts; inserted: number; completedExisting: number; applied: boolean; declined?: boolean };
   comments?: { outcome: OptionalOutcome; counts: CommentsCaptureCounts | null };
+  /** The real grant day of holders with no purchase, read from Kajabi's admin into Bronze before access is derived. */
+  grantDates?: { outcome: OptionalOutcome; counts: GrantDatesCounts | null };
   /** The import of Bronze comments into the Hub's lesson comments (counts of comments). */
   commentsImport?: { dryRun: CommentsImportCounts; written: number; applied: boolean };
   /** Optional captures left out with --skip-progress / --skip-comments. */
-  skippedOptional?: ("progress" | "comments")[];
+  skippedOptional?: ("progress" | "comments" | "grant dates")[];
   files?: { copied: number; alreadyCopied: number; removed: number; needsNewLink: number; waitingForLesson: number; failed: number };
   images?: { stored: number; failed: number } | null;
   videos?: {
@@ -296,6 +309,27 @@ export function commentsCompletenessNote(comments: number, withComments: number,
   return `${base} Compare this with the lessons that show comments in Kajabi.`;
 }
 
+/**
+ * Reads the grant-dates capture's totals (`formatGrantDatesTotals`, src/lib/kajabi/grant-dates-run.ts): the "N read, N with no
+ * line ..., N listed with different days, N unreadable" line and the Hub's "Would write|Written: N new, N changed" line. A
+ * course that needs no dates ("No holder needs a date", a lifetime course) is all zeros.
+ */
+export function parseGrantDatesSummary(output: string): GrantDatesCounts | null {
+  const lines = output.split("\n");
+  const totals = lines.find((l) => /\d+ read, \d+ with no line/.test(l));
+  if (!totals) return /No holder needs a date|lifetime access/.test(output) ? { read: 0, noLine: 0, ambiguous: 0, unreadable: 0, set: 0, changed: 0 } : null;
+  const n = (line: string | undefined, re: RegExp) => Number(re.exec(line ?? "")?.[1] ?? 0);
+  const sent = lines.find((l) => /^(Would write|Written): \d+ new/.test(l));
+  return {
+    read: n(totals, /(\d+) read/),
+    noLine: n(totals, /(\d+) with no line/),
+    ambiguous: n(totals, /(\d+) listed with different days/),
+    unreadable: n(totals, /(\d+) unreadable/),
+    set: n(sent, /(\d+) new/),
+    changed: n(sent, /(\d+) changed/),
+  };
+}
+
 const hasNewRows =(...counts: RowCounts[]) => counts.some((c) => c.written + c.removed > 0);
 
 /**
@@ -338,6 +372,26 @@ async function optionalCapture<C>(
   if (applied.code !== 0) return failed(why(applied), counts);
   return { outcome: "applied", counts };
 }
+
+const stepGrantDates: MigrateStep = {
+  id: "G",
+  title: "Real grant dates of held offers from Kajabi (opens Chrome, optional, timed courses, Bronze only)",
+  async run(ctx) {
+    if (ctx.args.skipGrantDates) {
+      ctx.io.log("Skipped (--skip-grant-dates).");
+      (ctx.summary.skippedOptional ??= []).push("grant dates");
+      return;
+    }
+    ctx.summary.grantDates = await optionalCapture(ctx, {
+      label: "grant dates",
+      flag: "--grant-dates",
+      parse: parseGrantDatesSummary,
+      isNew: (c) => c.set + c.changed > 0,
+      question: "Write the grant days the dry run found to Bronze (access is derived from them in the next step)?",
+      hint: "This capture is not verified against the live Kajabi site; holders it could not read keep the day the Hub first saw them. Read the lines above, then re-run.",
+    });
+  },
+};
 
 const stepProgressCapture: MigrateStep = {
   id: "P1",
@@ -682,7 +736,7 @@ const stepVideos: MigrateStep = {
 
 /** The steps in order. A quiz step would go between B and C; the optional progress and comments steps follow C (they need its lessons and access rows). */
 export function buildSteps(): MigrateStep[] {
-  return [stepA, stepB, stepC, stepProgressCapture, stepProgressImport, stepComments, stepCommentsImport, stepFiles, stepVideos];
+  return [stepA, stepB, stepGrantDates, stepC, stepProgressCapture, stepProgressImport, stepComments, stepCommentsImport, stepFiles, stepVideos];
 }
 
 export async function runMigration(args: MigrateArgs, env: MigrateEnvironment, io: MigrateIO, steps: MigrateStep[] = buildSteps()): Promise<MigrateResult> {
@@ -717,6 +771,16 @@ export function formatSummary(result: MigrateResult): string[] {
       );
   }
   if (s.course) lines.push(`Course "${s.course.slug}": ${s.course.justPublished ? "published now" : s.course.published ? "already published" : "still a draft"}.`);
+  if (s.skippedOptional?.includes("grant dates")) lines.push("Grant dates: skipped (--skip-grant-dates).");
+  if (s.grantDates) {
+    const c = s.grantDates.outcome;
+    const g = s.grantDates.counts;
+    const what = { applied: "captured to Bronze", nothing_new: "nothing new", declined: "not written (declined)", failed: "capture failed" }[c];
+    lines.push(
+      `Grant dates: ${what}` +
+        (g ? ` (${g.set} holders given a day, ${g.changed} changed; ${g.noLine} with no line for the course, ${g.ambiguous} listed with different days, ${g.unreadable} unreadable: those keep the day the Hub first saw them).` : ".")
+    );
+  }
   if (s.skippedOptional?.includes("progress")) lines.push("Progress: skipped (--skip-progress).");
   if (s.progress) {
     const c = s.progress.counts;

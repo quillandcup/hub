@@ -18,12 +18,14 @@ export interface MigrateArgs {
   skipProgress: boolean;
   /** Leave out the lesson comments capture. */
   skipComments: boolean;
+  /** Leave out the capture of the real grant dates of held offers. */
+  skipGrantDates: boolean;
 }
 
 export type ParsedMigrateArgs = ({ ok: true } & MigrateArgs) | { ok: false; error: string };
 
 export const MIGRATE_USAGE = [
-  'Usage: pnpm courses:migrate --course <kajabi-course-id> [--env .env.prod] [--base-url <url>] [--yes] [--access-duration "1 year"|lifetime] [--launch-on YYYY-MM-DD] [--skip-drafts] [--skip-progress] [--skip-comments]',
+  'Usage: pnpm courses:migrate --course <kajabi-course-id> [--env .env.prod] [--base-url <url>] [--yes] [--access-duration "1 year"|lifetime] [--launch-on YYYY-MM-DD] [--skip-drafts] [--skip-progress] [--skip-comments] [--skip-grant-dates]',
   "  --course           the Kajabi course to migrate (required)",
   "  --env              env file with the Supabase keys and the secret (default .env.local); .env.prod targets production",
   "  --base-url         where the Hub's course routes are (default: production for .env.prod, the local dev server otherwise)",
@@ -33,10 +35,11 @@ export const MIGRATE_USAGE = [
   "  --skip-drafts      leave draft lessons out of the content capture",
   "  --skip-progress    leave out the per-lesson progress capture and its import (opens Chrome)",
   "  --skip-comments    leave out the lesson comments capture (opens Chrome; captured to Bronze only)",
+  "  --skip-grant-dates leave out reading the real grant day of holders who were given the course (timed courses only; opens Chrome)",
 ].join("\n");
 
 const VALUE_FLAGS = ["course", "env", "base-url", "access-duration", "launch-on"] as const;
-const BOOLEAN_FLAGS = ["yes", "skip-drafts", "skip-progress", "skip-comments"] as const;
+const BOOLEAN_FLAGS = ["yes", "skip-drafts", "skip-progress", "skip-comments", "skip-grant-dates"] as const;
 
 const INTERVAL = /^(\d{1,3})\s*(day|week|month|year)s?$/i;
 
@@ -115,5 +118,6 @@ export function parseMigrateArgs(argv: readonly string[]): ParsedMigrateArgs {
     skipDrafts: flags.has("skip-drafts"),
     skipProgress: flags.has("skip-progress"),
     skipComments: flags.has("skip-comments"),
+    skipGrantDates: flags.has("skip-grant-dates"),
   };
 }
