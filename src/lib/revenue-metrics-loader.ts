@@ -12,9 +12,10 @@ import { buildMemberTimelines, loadTimelineInputs } from "@/lib/membership-timel
 import { AVERAGE_MONTH_MS, computeDollarChurn, computeMemberChurn, type DollarChurn, type MemberChurn, type MemberChurnMonth, type PaidPeriod, type ProgramCohortValue, type RecurringSources } from "@/lib/recurring-revenue";
 import {
   computeRevenueNow,
+  intervalMonthsOf,
   monthlyAmountCents,
-  monthsPerInterval,
   isRunningPaymentPlan,
+  planInstalments,
   productIdsOf,
   runningPaymentPlans,
   summarizePaymentPlans,
@@ -25,7 +26,7 @@ import {
   type RevenueNow,
 } from "@/lib/revenue-metrics";
 import { matchStripeCustomersToMembers } from "@/lib/stripe-customer-owners";
-import { computeRevenueRetention, kajabiPurchasesInStripe, type PaymentCoverage, type PersonPayment, type RevenueRetention } from "@/lib/revenue-retention";
+import { cashCollectedByMonth, computeRevenueRetention, kajabiPurchasesInStripe, type CashMonth, type PaymentCoverage, type PersonPayment, type RevenueRetention } from "@/lib/revenue-retention";
 
 export interface RevenueInsight {
   now: RevenueNow;
@@ -34,8 +35,12 @@ export interface RevenueInsight {
   movement: MembershipMovement;
   /** Gross and net member churn, per month and over the last 12 complete months. */
   memberChurn: { months: MemberChurnMonth[]; trailing: MemberChurn & { from: string; to: string } };
-  /** Gross and net dollar churn on monthly recurring value. */
+  /** Gross and net dollar churn on monthly recurring value (spread over the service period, not cash). */
   dollarChurn: DollarChurn;
+  /** Program payment plans valued at what was paid, because their number of instalments is unknown. */
+  unknownPlanTotals: number;
+  /** Cash collected per Eastern month (all charges less refunds), the current month first: the books' basis. */
+  cashByMonth: CashMonth[];
   /** Running retreat, course and program payment plans, in total and by the month they end (each plan is on the billing reconciliation's Payment plans tab). */
   paymentPlans: PaymentPlanSummary;
   /** From what people actually paid. */
@@ -55,22 +60,36 @@ const PAYMENT_GRACE_MS = GAP_GRACE_DAYS * 24 * 60 * 60 * 1000;
 
 const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: ORG_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" });
 
-/** The months one billing interval of a subscription covers (its first item's price), 1 when it can't be read. */
-function intervalMonths(data: unknown): number {
-  const items = (data as { items?: { data?: unknown[] }; plan?: unknown } | null)?.items?.data;
-  const first = (Array.isArray(items) ? items[0] : null) as { price?: Record<string, unknown>; plan?: Record<string, unknown> } | null;
-  const price = first?.price ?? first?.plan ?? ((data as { plan?: Record<string, unknown> } | null)?.plan ?? null);
-  const recurring = price?.recurring as Record<string, unknown> | undefined;
-  return monthsPerInterval(recurring?.interval ?? price?.interval, recurring?.interval_count ?? price?.interval_count) ?? 1;
+/**
+ * What one program purchase is worth over its cohort. Paid in full: what was charged. A payment plan: its full price,
+ * the plan's price per instalment (as Stripe lists it) times its number of instalments (`planInstalments`), whether or
+ * not every instalment has been paid yet; a missed one is money owed, not less value. Refunds come off, and it is never
+ * less than what was actually paid. A plan whose number of instalments can't be known (or whose subscription isn't
+ * imported) is worth what has been paid so far, and `known` is false.
+ */
+export function purchaseValueCents(
+  purchase: { at: number; netCents: number; refundedCents: number; subscriptionId: string | null },
+  plan: { data: StripeSubscriptionRow["data"]; priceDescription: unknown } | undefined,
+  nowMs: number
+): { cents: number; known: boolean } {
+  if (!purchase.subscriptionId) return { cents: purchase.netCents, known: true };
+  if (!plan) return { cents: purchase.netCents, known: false };
+  const startSeconds = (plan.data as { start_date?: unknown } | null)?.start_date;
+  const startMs = typeof startSeconds === "number" ? startSeconds * 1000 : purchase.at;
+  const instalments = planInstalments(plan.data, plan.priceDescription, startMs);
+  if (instalments === null) return { cents: purchase.netCents, known: false };
+  const instalmentCents = Math.round(monthlyAmountCents(plan.data, nowMs) * intervalMonthsOf(plan.data));
+  return { cents: Math.max(instalmentCents * instalments - purchase.refundedCents, purchase.netCents), known: true };
 }
 
 /**
  * Each person's recurring value sources, from rows already read (see `src/lib/recurring-revenue.ts` for how they are
- * valued). Membership: each succeeded charge of a membership subscription (through its invoice) counts the
- * subscription's monthly price from the charge until the interval it paid for ends, plus a grace. Programs that include
- * membership: the person's payments for the program's Kajabi offers (on the charge, or on the subscription it billed),
- * less refunds; one purchase (a one-time charge, or every charge of one payment plan) goes to her earliest cohort of
- * that program still running when the purchase began, else her latest.
+ * valued), and how many program payment plans had no known number of instalments (valued at what was paid). Membership:
+ * each succeeded charge of a membership subscription (through its invoice) counts the subscription's monthly price from
+ * the charge until the interval it paid for ends, plus a grace. Programs that include membership: each purchase of the
+ * program's Kajabi offers (on the charge, or on the subscription it billed) at its full price (`purchaseValueCents`);
+ * one purchase (a one-time charge, or every charge of one payment plan) goes to her earliest cohort of that program
+ * still running when the purchase began, else her latest.
  */
 export function buildRecurringSources(input: {
   payments: readonly StripePayment[];
@@ -81,16 +100,19 @@ export function buildRecurringSources(input: {
   windows: readonly MembershipWindow[];
   /** Kajabi offer ids by name (a program lists its offers by name). */
   offerIdsByName: ReadonlyMap<string, string[]>;
+  /** Kajabi offers' price descriptions by offer id ("6 monthly payments of ..."), for a plan's number of instalments. */
+  priceDescriptionByOffer: ReadonlyMap<string, unknown>;
   nowMs: number;
-}): Map<string, RecurringSources> {
+}): { sources: Map<string, RecurringSources>; unknownPlanTotals: number } {
   const subscriptionById = new Map(input.subscriptions.map((s) => [s.stripe_subscription_id, s]));
   const membershipSubs = new Set(input.subscriptions.filter((s) => productIdsOf(s.data).some((id) => input.membershipProductIds.has(id))).map((s) => s.stripe_subscription_id));
   const programOfOffer = new Map<string, string>();
   for (const w of input.windows) for (const name of w.kajabiOfferNames) for (const id of input.offerIdsByName.get(name) ?? []) programOfOffer.set(id, w.programId);
 
   const paidPeriods = new Map<string, PaidPeriod[]>();
-  // Program purchases per member and program: purchase key → { first charge, net paid }.
-  const purchases = new Map<string, Map<string, { at: number; cents: number }>>();
+  // Program purchases per member and program: purchase key → { first charge, net paid, refunded, plan and offer }.
+  type Purchase = { at: number; netCents: number; refundedCents: number; subscriptionId: string | null; offerId: string };
+  const purchases = new Map<string, Map<string, Purchase>>();
   for (const p of input.payments) {
     const memberId = p.stripe_customer_id ? input.memberByCustomer.get(p.stripe_customer_id) : undefined;
     if (!memberId) continue;
@@ -101,19 +123,20 @@ export function buildRecurringSources(input: {
     if (subscriptionId && subscription && membershipSubs.has(subscriptionId)) {
       if (net <= 0) continue;
       const list = paidPeriods.get(memberId) ?? [];
-      list.push({ subscriptionId, start: at, end: at + intervalMonths(subscription.data) * AVERAGE_MONTH_MS + PAYMENT_GRACE_MS, monthlyCents: monthlyAmountCents(subscription.data, input.nowMs) });
+      list.push({ subscriptionId, start: at, end: at + intervalMonthsOf(subscription.data) * AVERAGE_MONTH_MS + PAYMENT_GRACE_MS, monthlyCents: monthlyAmountCents(subscription.data, input.nowMs) });
       paidPeriods.set(memberId, list);
       continue;
     }
     const offerId = kajabiOfferIdOf({ metadata: p.metadata }) ?? (subscription ? kajabiOfferIdOf(subscription.data) : null);
     const programId = offerId ? programOfOffer.get(offerId) : undefined;
-    if (!programId) continue;
+    if (!offerId || !programId) continue;
     const key = `${memberId}\u0000${programId}`;
-    const byPurchase = purchases.get(key) ?? new Map<string, { at: number; cents: number }>();
+    const byPurchase = purchases.get(key) ?? new Map<string, Purchase>();
     const purchaseKey = subscriptionId ?? p.stripe_charge_id;
-    const entry = byPurchase.get(purchaseKey) ?? { at, cents: 0 };
+    const entry = byPurchase.get(purchaseKey) ?? { at, netCents: 0, refundedCents: 0, subscriptionId: subscriptionId ?? null, offerId };
     entry.at = Math.min(entry.at, at);
-    entry.cents += net;
+    entry.netCents += net;
+    entry.refundedCents += p.amount_refunded;
     byPurchase.set(purchaseKey, entry);
     purchases.set(key, byPurchase);
   }
@@ -121,24 +144,29 @@ export function buildRecurringSources(input: {
   const cohortsOf = new Map<string, (ProgramCohortValue & { programId: string })[]>();
   for (const w of input.windows) {
     const list = cohortsOf.get(w.memberId) ?? [];
-    list.push({ programId: w.programId, start: easternDayStart(w.startsAt).getTime(), end: easternDayStart(w.expiresAt).getTime(), paidCents: 0 });
+    list.push({ programId: w.programId, start: easternDayStart(w.startsAt).getTime(), end: easternDayStart(w.expiresAt).getTime(), valueCents: 0 });
     cohortsOf.set(w.memberId, list);
   }
+  let unknownPlanTotals = 0;
   for (const [key, byPurchase] of purchases) {
     const [memberId, programId] = key.split("\u0000");
     const cohorts = (cohortsOf.get(memberId) ?? []).filter((c) => c.programId === programId).sort((a, b) => a.start - b.start);
     if (cohorts.length === 0) continue;
     for (const purchase of byPurchase.values()) {
+      const subscription = purchase.subscriptionId ? subscriptionById.get(purchase.subscriptionId) : undefined;
+      const plan = subscription ? { data: subscription.data, priceDescription: input.priceDescriptionByOffer.get(purchase.offerId) } : undefined;
+      const value = purchaseValueCents(purchase, plan, input.nowMs);
+      if (!value.known) unknownPlanTotals++;
       const cohort = cohorts.find((c) => c.end > purchase.at) ?? cohorts[cohorts.length - 1];
-      cohort.paidCents += purchase.cents;
+      cohort.valueCents += value.cents;
     }
   }
 
-  const out = new Map<string, RecurringSources>();
+  const sources = new Map<string, RecurringSources>();
   for (const memberId of new Set([...paidPeriods.keys(), ...cohortsOf.keys()])) {
-    out.set(memberId, { paidPeriods: paidPeriods.get(memberId) ?? [], programs: (cohortsOf.get(memberId) ?? []).map(({ start, end, paidCents }) => ({ start, end, paidCents })) });
+    sources.set(memberId, { paidPeriods: paidPeriods.get(memberId) ?? [], programs: (cohortsOf.get(memberId) ?? []).map(({ start, end, valueCents }) => ({ start, end, valueCents })) });
   }
-  return out;
+  return { sources, unknownPlanTotals };
 }
 
 /**
@@ -212,7 +240,18 @@ export async function loadRevenueInsight(
   const subscriptionByInvoice = new Map(invoiceSubscriptions.map((i) => [i.stripe_invoice_id, i.stripe_subscription_id]));
   const offerIdsByName = new Map<string, string[]>();
   for (const o of inputs.allOffers) if (o.name) offerIdsByName.set(o.name, [...(offerIdsByName.get(o.name) ?? []), o.kajabi_offer_id]);
-  const sources = buildRecurringSources({ payments, memberByCustomer, subscriptionByInvoice, subscriptions: subscriptionRows, membershipProductIds, windows: inputs.programWindows, offerIdsByName, nowMs });
+  const priceDescriptionByOffer = new Map(inputs.allOffers.map((o) => [o.kajabi_offer_id, (o.data as { attributes?: { price_description?: unknown } } | null)?.attributes?.price_description]));
+  const { sources, unknownPlanTotals } = buildRecurringSources({
+    payments,
+    memberByCustomer,
+    subscriptionByInvoice,
+    subscriptions: subscriptionRows,
+    membershipProductIds,
+    windows: inputs.programWindows,
+    offerIdsByName,
+    priceDescriptionByOffer,
+    nowMs,
+  });
   const dollarChurn = computeDollarChurn({ people, sources, nowMs });
   const memberChurn = computeMemberChurn(movement);
 
@@ -240,6 +279,11 @@ export async function loadRevenueInsight(
     movement,
     memberChurn,
     dollarChurn,
+    unknownPlanTotals,
+    cashByMonth: cashCollectedByMonth(
+      payments.map((p) => ({ netCents: p.amount - p.amount_refunded, at: p.created_at_stripe })),
+      nowMs
+    ),
     paymentPlans,
     retention,
     coverage,

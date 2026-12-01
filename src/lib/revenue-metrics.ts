@@ -279,6 +279,31 @@ export function instalmentsUntil(anchorMs: number, cancelAtMs: number, intervalM
   return n;
 }
 
+/**
+ * A payment plan's number of instalments in all: the Kajabi offer's price description ("6 monthly payments"), else,
+ * for a plan made by hand in Stripe, counted from its billing anchor (else `startMs`) up to `cancel_at`. Null when
+ * neither says. One rule for the running plans and for a program's full price in recurring revenue.
+ */
+export function planInstalments(rawData: Json | null | undefined, priceDescription: unknown, startMs: number | null): number | null {
+  const fromOffer = instalmentsOf(priceDescription);
+  if (fromOffer !== null) return fromOffer;
+  const data = asObject(rawData) ?? {};
+  const cancelAt = asNumber(data.cancel_at);
+  const anchorSeconds = asNumber(data.billing_cycle_anchor);
+  const anchorMs = anchorSeconds !== null ? anchorSeconds * 1000 : startMs;
+  return cancelAt !== null && anchorMs !== null ? instalmentsUntil(anchorMs, cancelAt * 1000, intervalMonthsOf(rawData)) : null;
+}
+
+/** The months one billing interval of a subscription covers (its first item's price, else its plan), 1 when it can't be read. */
+export function intervalMonthsOf(rawData: Json | null | undefined): number {
+  const data = asObject(rawData) ?? {};
+  const items = asObject(data.items)?.data;
+  const first = asObject(Array.isArray(items) ? items[0] : null);
+  const price = asObject(first?.price) ?? asObject(first?.plan) ?? asObject(data.plan);
+  const recurring = asObject(price?.recurring);
+  return monthsPerInterval(recurring?.interval ?? price?.interval, recurring?.interval_count ?? price?.interval_count) ?? 1;
+}
+
 /** A live subscription that is not the membership: a retreat, course or program payment plan. */
 export function isRunningPaymentPlan(row: Pick<SubscriptionRowInput, "status" | "data">, membershipProductIds: ReadonlySet<string>): boolean {
   return LIVE_STATUSES.has(row.status) && !productIdsOf(row.data).some((id) => membershipProductIds.has(id));
@@ -311,14 +336,11 @@ export function runningPaymentPlans(input: {
     const startSeconds = asNumber(data.start_date);
     const startMs = startSeconds !== null ? startSeconds * 1000 : row.created_at_stripe ? Date.parse(row.created_at_stripe) : null;
     const cancelAt = asNumber(data.cancel_at);
-    const items = asObject(data.items)?.data;
-    const price = asObject(asObject(Array.isArray(items) ? items[0] : null)?.price) ?? asObject(data.plan);
-    const recurring = asObject(price?.recurring);
-    const interval = monthsPerInterval(recurring?.interval ?? price?.interval, recurring?.interval_count ?? price?.interval_count) ?? 1;
+    const interval = intervalMonthsOf(row.data);
     const anchorSeconds = asNumber(data.billing_cycle_anchor);
     const anchorMs = anchorSeconds !== null ? anchorSeconds * 1000 : startMs;
     // The Kajabi offer says how many; a plan made in Stripe (no offer) says when it stops, which gives the count.
-    const instalments = instalmentsOf(offer?.priceDescription) ?? (cancelAt !== null && anchorMs !== null ? instalmentsUntil(anchorMs, cancelAt * 1000, interval) : null);
+    const instalments = planInstalments(row.data, offer?.priceDescription, startMs);
     const endsMs = cancelAt !== null ? cancelAt * 1000 : startMs !== null && instalments !== null ? addMonths(startMs, (instalments - 1) * interval) : null;
     const name = products.map((id) => input.productNames.get(id)).find((n) => !!n) ?? offer?.name ?? null;
     const monthlyCents = monthlyAmountCents(row.data, input.nowMs);
