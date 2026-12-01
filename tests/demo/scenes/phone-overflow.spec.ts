@@ -106,3 +106,12 @@ test("member pages fit a phone", async ({ page, signInAs }) => {
     await expectNoSidewaysScroll(page, path);
   }
 });
+
+test("the admin event page fits a phone with comped, gifted and transferred tickets", async ({ page, signInAs }) => {
+  await signInAs("admin");
+  await visit(page, "/admin/events");
+  const href = await page.locator('main a[href^="/admin/events/"]', { hasText: "Winter Writing Retreat" }).first().getAttribute("href");
+  await visit(page, href!);
+  await expect(page.getByLabel(/^Ticket note for /).first()).toBeVisible();
+  await expectNoSidewaysScroll(page, "/admin/events/:slug");
+});
