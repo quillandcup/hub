@@ -257,15 +257,61 @@ describe("event purchases", () => {
       ],
       stripeCharges: [
         { stripe_charge_id: "ch_ada", stripe_customer_id: "cus_ada", amount: 50000, amount_refunded: 0, status: "succeeded", paid: true, created_at_stripe: "2026-02-01T15:00:05Z", description: "Spring Retreat", data: { metadata: { kjb_offer_id: "o_ticket" } } },
-        // Bea paid under another email: a Stripe customer the Hub does not know.
+        // Bea paid under another email: a second Stripe customer, not linked to her, under an alias of hers.
         { stripe_charge_id: "ch_bea", stripe_customer_id: "cus_other", amount: 50000, amount_refunded: 0, status: "succeeded", paid: true, created_at_stripe: "2026-02-02T15:00:05Z", description: "Spring Retreat", data: { metadata: { kjb_offer_id: "o_ticket" } } },
       ],
+      stripeCustomers: [
+        { stripe_customer_id: "cus_ada", email: "ada@example.test" },
+        { stripe_customer_id: "cus_other", email: "Bea.Old@Example.test" },
+      ],
+      emailAliases: [{ id: "ema_AAAAAAAAAAA1", memberId: BEA, alias_email: "bea.old@example.test", canonical_email: "bea@example.test", active: true }],
       eventOffers: [{ event_id: EVENT, kajabi_offer_id: "o_ticket" }],
       eventAttendees: [{ id: "a1", event_id: EVENT, member_id: ADA, created_at: "2026-02-03T00:00:00Z", created_by: null }],
       eventNotAttending: [],
     } as never);
 
-  it("lines each purchase up with the charge Kajabi made, whoever the Stripe customer is, in the overview", async () => {
+  it("leaves a purchase missing its payment when the charge's Stripe customer belongs to no member", async () => {
+    const data = purchaseDataset();
+    data.emailAliases = [];
+    const bea = (await loadBillingOverview(createInMemoryRepos(data))).schedules.find((s) => s.memberId === BEA && s.purchaseType === "event")!;
+    expect(bea.rows.map((r) => r.status)).toEqual(["missing_payment"]);
+  });
+
+  describe("two members buy the same offer the same day, and only one pays", () => {
+    // Bea was granted the ticket at the full price (no Stripe payment); Ada's charge is the only one that day.
+    const sameDay = () => {
+      const data = purchaseDataset();
+      const purchases = data.kajabiPurchases as unknown as Array<{ kajabi_purchase_id: string; created_at_kajabi: string }>;
+      purchases.find((p) => p.kajabi_purchase_id === "p_bea")!.created_at_kajabi = "2026-02-01T15:00:00Z";
+      data.stripeCharges = data.stripeCharges.filter((c) => c.stripe_charge_id !== "ch_bea");
+      return data;
+    };
+    const holders = (schedules: { memberId: string; rows: { transactions: { invoiceId: string }[] }[] }[]) =>
+      schedules.filter((s) => s.rows.some((r) => r.transactions.some((t) => t.invoiceId === "ch_ada"))).map((s) => s.memberId);
+
+    it("gives the charge to the payer only in the overview", async () => {
+      const overview = await loadBillingOverview(createInMemoryRepos(sameDay()));
+      expect(overview.schedules.find((s) => s.memberId === ADA && s.purchaseType === "event")!.rows.map((r) => r.status)).toEqual(["paid"]);
+      expect(overview.schedules.find((s) => s.memberId === BEA && s.purchaseType === "event")!.rows.map((r) => r.status)).toEqual(["missing_payment"]);
+      expect(holders(overview.schedules)).toEqual([ADA]);
+    });
+
+    it("never shows the payer's charge on the other member's own view", async () => {
+      const repos = createInMemoryRepos(sameDay());
+      const schedules = await loadMemberSchedules(repos, { id: BEA, status: "active" }, ["cus_bea_new"], [], []);
+      const events = schedules.filter((s) => s.purchaseType === "event");
+      expect(events.map((s) => [s.memberId, s.rows.map((r) => r.status)])).toEqual([[BEA, ["missing_payment"]]]);
+      expect(holders(schedules)).toEqual([]);
+    });
+
+    it("drops a customer the view lists that is linked to another member", async () => {
+      const repos = createInMemoryRepos(sameDay());
+      const schedules = await loadMemberSchedules(repos, { id: BEA, status: "active" }, ["cus_ada"], [], []);
+      expect(holders(schedules)).toEqual([]);
+    });
+  });
+
+  it("lines each purchase up with the charge Kajabi made, when its Stripe customer is the member's (linked, or under one of her emails), in the overview", async () => {
     const overview = await loadBillingOverview(createInMemoryRepos(purchaseDataset()));
     expect(overview.counts.purchases).toBe(2);
     const ada = overview.schedules.find((s) => s.memberId === ADA && s.purchaseType === "event")!;
@@ -286,7 +332,7 @@ describe("event purchases", () => {
     const ada = overview.schedules.find((s) => s.memberId === ADA && s.purchaseType === "event")!;
     expect(ada.rows.map((r) => r.status)).toEqual(["paid"]);
     expect(ada.rows.some((r) => r.status === "missing_payment")).toBe(false);
-    // Bea's charge (old shape, an unknown customer) is still found.
+    // Bea's charge (old shape, her second customer, found by her alias email) is still found.
     const bea = overview.schedules.find((s) => s.memberId === BEA && s.purchaseType === "event")!;
     expect(bea.rows.map((r) => r.status)).toContain("paid");
     expect(overview.counts.unrecognisedKajabiCharges).toBe(0);

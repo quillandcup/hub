@@ -6,6 +6,7 @@ import { supportPhrase, type SupportedAccess } from "@/lib/supported-access";
 import { countUnrecognisedKajabiMetadata, kajabiOfferIdOf } from "@/lib/kajabi-charge-metadata";
 import { membersForPurchases } from "@/lib/kajabi-purchase-members";
 import { loadOfferCoverage } from "@/lib/offer-coverage";
+import { ownersOfStripeCustomers } from "@/lib/stripe-customer-owners";
 import type { StripeChargeRow, StripeInvoiceRow, StripeSubscriptionRow } from "@/lib/data/billing";
 import type { Repos } from "@/lib/data/repos";
 import { MEMBERSHIP_PRODUCT_NAMES } from "@/lib/membership";
@@ -161,8 +162,10 @@ const attributeOf = (data: unknown, key: string): unknown => ((data as { attribu
  * The event, program and course purchases of some members, each lined up with its Stripe payments
  * (`buildPurchaseSchedules`). Reads, in parallel: the offers and what they map to, the Kajabi purchases of those
  * offers, the events with their attendees, marks and offer links, the status overrides, and the Stripe charges and
- * subscriptions that carry those offers' ids (whoever the Stripe customer is: the buyer's Kajabi email is not always
- * the Stripe customer's). The invoices of a payment plan's subscription come from its customer.
+ * subscriptions that carry those offers' ids. Each counts only for the member its Stripe customer belongs to
+ * (`ownersOfStripeCustomers`: linked, or by the member's emails, since the buyer's Kajabi email is not always the
+ * Stripe customer's), never for another member who bought the same offer that day. The invoices of a payment plan's
+ * subscription come from its customer.
  */
 export async function loadPurchaseSchedules(
   repos: Repos,
@@ -221,12 +224,20 @@ export async function loadPurchaseSchedules(
   });
 
   // Payment plans: the subscriptions Kajabi made for these offers, and their customers' invoices and charges.
-  const planSubscriptions = scope.subscriptionRows.filter((s) => {
+  const offerSubscriptions = scope.subscriptionRows.filter((s) => {
     const offerId = kajabiOfferIdOf(s.data);
     return offerId !== null && wantedOffers.includes(offerId);
   });
+  // A payment counts only for the member whose Stripe customer made it. The members' customers are the ones in scope
+  // (the linked one; one member's view adds those under their other emails) plus, for the customers these payments came
+  // from, the member each belongs to by link or email; a customer that is another member's is never kept.
+  const owners = await ownersOfStripeCustomers(repos, [...oneOffCharges.map((c) => c.stripe_customer_id ?? ""), ...offerSubscriptions.map((s) => s.stripe_customer_id), ...productInvoiceRows.map((i) => i.stripe_customer_id)]);
+  const ownedBy = new Map<string, string[]>();
+  for (const [customer, memberId] of owners) if (inScope.has(memberId)) ownedBy.set(memberId, [...(ownedBy.get(memberId) ?? []), customer]);
+  const members = scope.members.map((m): ReconMember => ({ ...m, stripeCustomerIds: [...new Set([...m.stripeCustomerIds.filter((c) => (owners.get(c) ?? m.id) === m.id), ...(ownedBy.get(m.id) ?? [])])] }));
+  const memberCustomers = new Set(members.flatMap((m) => m.stripeCustomerIds));
+  const planSubscriptions = offerSubscriptions.filter((s) => memberCustomers.has(s.stripe_customer_id));
   // Linked Stripe products: the invoices of the members' customers, their subscriptions, and those customers' charges (refunds).
-  const memberCustomers = new Set(scope.members.flatMap((m) => m.stripeCustomerIds));
   const productInvoices = productInvoiceRows.filter((i) => memberCustomers.has(i.stripe_customer_id));
   const productSubIds = new Set(productInvoices.map((i) => i.stripe_subscription_id).filter((id): id is string => !!id));
   const productSubscriptions = scope.subscriptionRows.filter((s) => productSubIds.has(s.stripe_subscription_id));
@@ -236,7 +247,7 @@ export async function loadPurchaseSchedules(
     planCustomers.length > 0 ? repos.billing.stripeInvoices({ customerIds: planCustomers }) : [],
     chargeCustomers.length > 0 ? repos.billing.stripeCharges({ customerIds: chargeCustomers }) : [],
   ]);
-  const charges = [...new Map([...oneOffCharges, ...customerCharges].map((c) => [c.stripe_charge_id, c])).values()];
+  const charges = [...new Map([...oneOffCharges.filter((c) => memberCustomers.has(c.stripe_customer_id ?? "")), ...customerCharges].map((c) => [c.stripe_charge_id, c])).values()];
   const invoices = [...new Map([...planInvoices, ...productInvoices].map((i) => [i.stripe_invoice_id, i])).values()];
   const subscriptions = [...new Map([...planSubscriptions, ...productSubscriptions].map((s) => [s.stripe_subscription_id, s])).values()];
   const productNames = new Map(productRefs.map((p) => [p.stripe_product_id, p.name]));
@@ -244,7 +255,7 @@ export async function loadPurchaseSchedules(
   const day = (value: string | null) => (value ? value.slice(0, 10) : null);
   const schedules = buildPurchaseSchedules({
     today: scope.today,
-    members: scope.members,
+    members,
     purchases,
     offers,
     events: events.map((e) => ({ id: e.id, slug: e.slug, title: e.title, startsAt: e.starts_at })),
@@ -393,7 +404,7 @@ export async function loadBillingOverview(repos: Repos): Promise<BillingOverview
     programWindows: programWindows.map((w) => ({ memberId: w.memberId, startDate: w.startsAt, endDate: w.expiresAt })),
     supportedPeriods: supported.periods,
   });
-  // Events, programs and courses: every member counts, linked to Stripe or not (the payment is found through Kajabi's offer id).
+  // Events, programs and courses: every member counts, linked to Stripe or not (a payment of a customer that is hers by email still counts).
   const reconMembers = allMembers.map((m): ReconMember => ({ id: m.id, status: m.status, stripeCustomerIds: m.stripeCustomerId ? [m.stripeCustomerId] : [] }));
   const purchaseResult = await loadPurchaseSchedules(repos, { today, members: reconMembers, subscriptionRows, supported: supported.purchases });
   schedules.push(...purchaseResult.schedules);

@@ -24,15 +24,16 @@ import type { SupportKind } from "@/lib/supported-access";
  * through our Stripe account (about 99% of them). Pure: plain inputs in, `PurchaseSchedule`s out; the loader
  * (`src/lib/billing-reconciliation-loader.ts`) reads the inputs. Docs: docs/architecture/BILLING_RECONCILIATION.md.
  *
- * How a purchase finds its payment (checked against production: 306 of 352 single purchases of event offers
- * match a charge by customer email, and all 352 by offer, amount and day; 32 of 32 payment plans match a
- * subscription by offer and day):
+ * How a purchase finds its payment:
+ * - A payment counts only for the member whose Stripe customer made it: a charge or subscription is a candidate
+ *   for a purchase only when its customer is one of the member's (`ReconMember.stripeCustomerIds`; the loader adds
+ *   the customers under the member's other emails). Several members often buy the same offer the same day, and
+ *   one of them may have been granted it: matching by offer and day alone gave the granted member the buyer's charge.
  * - Kajabi writes its offer id into the metadata of the Stripe charge (`kjb_offer_id`) and of the subscription
  *   of a payment plan. A single purchase matches an unclaimed charge with no invoice of the same offer within
  *   `MATCH_DAYS` days of the purchase; a payment plan matches the subscription of that offer created within
- *   `MATCH_DAYS` days, and its invoices are the payments. The buyer's Kajabi email is not required to be the
- *   Stripe customer's (it differs about one time in eight), so ties go to the member's own customer, then to the
- *   equal amount, then to the nearest day.
+ *   `MATCH_DAYS` days, and its invoices are the payments. Ties go to the succeeded charge, then to the equal
+ *   amount, then to the nearest day.
  * - A purchase left over also matches a charge of the member's customers whose description is the offer's name
  *   (what Kajabi writes when the metadata is missing).
  * - Each charge and subscription is used once. A charge of an event, program or course offer that no purchase
@@ -223,8 +224,15 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
   const offerById = new Map(input.offers.map((o) => [o.offerId, o]));
   const eventById = new Map(input.events.map((e) => [e.id, e]));
   const memberById = new Map(input.members.map((m) => [m.id, m]));
+  // Whose each Stripe customer is. A customer listed for two members is neither's: its payments must not count twice.
   const customerMember = new Map<string, string>();
-  for (const m of input.members) for (const c of m.stripeCustomerIds) customerMember.set(c, m.id);
+  const shared = new Set<string>();
+  for (const m of input.members)
+    for (const c of new Set(m.stripeCustomerIds)) {
+      if (customerMember.has(c) && customerMember.get(c) !== m.id) shared.add(c);
+      customerMember.set(c, m.id);
+    }
+  for (const c of shared) customerMember.delete(c);
 
   const invoiceCharges = new Set(input.invoices.map((i) => i.stripeChargeId).filter((c): c is string => !!c));
   const oneOffCharges = input.charges.filter((c) => !c.stripeInvoiceId && !invoiceCharges.has(c.stripeChargeId) && c.createdAt);
@@ -239,7 +247,7 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
     return kind === "program" || kind === "course";
   };
   const purchases = input.purchases.filter(wanted).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.purchaseId.localeCompare(b.purchaseId));
-  const customersOf = (memberId: string) => new Set(memberById.get(memberId)?.stripeCustomerIds ?? []);
+  const customersOf = (memberId: string) => new Set((memberById.get(memberId)?.stripeCustomerIds ?? []).filter((c) => customerMember.get(c) === memberId));
 
   // ---- match purchases to payments, best pairs first, each charge and subscription once.
   const claimedCharges = new Set<string>();
@@ -258,17 +266,17 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
         const meta = sub.kajabiOfferId;
         if (meta !== p.offerId) continue;
         const gap = dayGap(easternDay(sub.createdAt), day);
-        if (gap <= PURCHASE_MATCH_DAYS) pairs.push({ p, sub, score: [customers.has(sub.stripeCustomerId) ? 0 : 1, gap, sub.stripeSubscriptionId] });
+        if (gap <= PURCHASE_MATCH_DAYS && customers.has(sub.stripeCustomerId)) pairs.push({ p, sub, score: [gap, sub.stripeSubscriptionId] });
       }
     } else {
       for (const charge of oneOffCharges) {
-        if (charge.kajabiOfferId !== p.offerId) continue;
+        if (charge.kajabiOfferId !== p.offerId || !customers.has(charge.stripeCustomerId ?? "")) continue;
         const gap = dayGap(easternDay(charge.createdAt as string), day);
         if (gap > PURCHASE_MATCH_DAYS) continue;
         pairs.push({
           p,
           charge,
-          score: [charge.status === "succeeded" ? 0 : 1, customers.has(charge.stripeCustomerId ?? "") ? 0 : 1, charge.amountCents === p.amountCents ? 0 : 1, gap, charge.stripeChargeId],
+          score: [charge.status === "succeeded" ? 0 : 1, charge.amountCents === p.amountCents ? 0 : 1, gap, charge.stripeChargeId],
         });
       }
     }
