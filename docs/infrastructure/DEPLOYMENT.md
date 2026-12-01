@@ -45,8 +45,8 @@ either. Pull requests get `Coverage report` as well. Vercel's git integration bu
 `vercel.json` turns git deployments off for every branch (`"**": false`), and the orphan `badges`
 branch CI pushes after each run carries its own `vercel.json` with deployments off, since it has
 none of `main`'s files. The README's CI badge is not GitHub's workflow badge, which shows a cancelled
-run as "failing": `.github/workflows/ci-badge.yml` writes `ci.json` to that branch after each
-`main` run that passed or failed, and ignores cancelled ones.
+run as "failing": the last job of `ci.yml` (`badges`) writes `ci.json` to that branch next to the
+coverage files after each `main` run that passed or failed, and does not run for a cancelled one.
 
 ### A red `main` is announced
 
