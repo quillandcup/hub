@@ -15,7 +15,7 @@ import { INSTAGRAM_CUSTOM_FIELD_HANDLE, resolveInstagramUrl, toSocialUrl } from 
 import { applyProfileOverride, type ProfileOverride } from "@/lib/member-profile-overrides";
 import { pickStripeCustomerByEmail } from "@/lib/stripe-customer-link";
 import { attendanceMatchInputsChanged } from "@/lib/processing/attendance";
-import { directStripeWindowsByCustomer, isLiveDirectStripeMembership, supportedMembershipWindows } from "@/lib/membership-coverage";
+import { directStripeWindowsByCustomer, isLiveDirectStripeMembership, sponsoredMembershipWindows } from "@/lib/membership-coverage";
 import { coverageToday, membershipProductIds } from "@/lib/membership-coverage-loader";
 
 // toSocialUrl, the "Instagram Handle" custom-field handle, and the Instagram
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
       joinDateOverrides,
       profileOverrides,
       enrollmentWindows,
-      supportedRows,
+      sponsoredRows,
       membershipStripeProductIds,
     ] = await Promise.all([
       createRepos(supabase).billing.kajabiContactRows() as Promise<any[]>,
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
       createRepos(supabase).memberStatus.joinDateOverrides(),
       createRepos(supabase).memberStatus.profileOverrides(),
       createRepos(supabase).programs.allEnrollmentWindows(),
-      createRepos(supabase).supportedAccess.all(),
+      createRepos(supabase).sponsoredAccess.all(),
       membershipProductIds(createRepos(supabase)),
     ]);
 
@@ -136,7 +136,7 @@ export async function POST(request: NextRequest) {
       join_date_overrides_count: joinDateOverrides?.length || 0,
       profile_overrides_count: profileOverrides?.length || 0,
       enrollment_windows_count: enrollmentWindows.length,
-      supported_access_count: supportedRows.length,
+      sponsored_access_count: sponsoredRows.length,
     });
 
     // STEP 2: Build lookup maps
@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Active coverage that no Kajabi stint backs, for the dated gaps (computeInactiveGaps) and tenure:
-    // program cohort windows, supported access membership periods and membership subscriptions made
+    // program cohort windows, sponsored access membership periods and membership subscriptions made
     // directly in Stripe (src/lib/membership-coverage.ts), the same notion of "active" as the admin
     // membership timeline. Keyed by the member's email after this run, like hiatus windows.
     const otherCoverageByEmail = new Map<string, ActiveWindow[]>();
@@ -174,8 +174,8 @@ export async function POST(request: NextRequest) {
     for (const enrollment of enrollmentWindows) {
       addCoverage(enrollment.memberId, { start: enrollment.startsAt, end: enrollment.expiresAt });
     }
-    for (const row of supportedRows) {
-      for (const window of supportedMembershipWindows([row])) addCoverage(row.memberId, window);
+    for (const row of sponsoredRows) {
+      for (const window of sponsoredMembershipWindows([row])) addCoverage(row.memberId, window);
     }
     // A membership subscription made directly in Stripe (no Kajabi purchase behind it): its windows
     // are coverage, and a live one that is not paused makes its member active below. Matched to the
@@ -362,7 +362,7 @@ export async function POST(request: NextRequest) {
             ? joinDateOverride
             : tenure.mostRecentJoinedAt;
 
-        // total_active_months: the union of the Kajabi stints, program-cohort, supported access and
+        // total_active_months: the union of the Kajabi stints, program-cohort, sponsored access and
         // direct Stripe coverage and, with a join-date override, everything since the override, minus
         // hiatus (computeTotalActiveMonths). Time two sources cover counts once. The SQL step in
         // reprocess_members_atomic only keeps this from going below the longest program window.
@@ -519,14 +519,14 @@ export async function POST(request: NextRequest) {
 
     // NOTE: We deliberately do NOT early-return when allMembers is empty
     // (e.g. Kajabi/staff Bronze sources are both empty). reprocess_members_atomic's
-    // Local-data steps (supported access, hiatus, program-cohort —
+    // Local-data steps (sponsored access, hiatus, program-cohort —
     // Steps 4-4d) run directly against the existing `members` table and don't
     // depend on new_data containing anything; Steps 1-3 simply become no-ops
     // when new_data is []. An early return here used to skip the RPC call
     // entirely, which silently skipped those steps too — a hiatus or
-    // supported access period could never take effect in a run where Bronze happened to
+    // sponsored access period could never take effect in a run where Bronze happened to
     // be empty (this is exactly what the reprocessability tests for
-    // member_hiatus_history/supported_access/program cohorts exercise:
+    // member_hiatus_history/sponsored_access/program cohorts exercise:
     // no Kajabi contact, so nothing but those steps should touch status).
 
     const staffCount = allMembers.filter(m => m.staff_role !== null).length;
@@ -587,7 +587,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Counted from the members table after reprocess_members_atomic, so hiatus,
-    // supported access and program-cohort enrollments (applied inside the RPC)
+    // sponsored access and program-cohort enrollments (applied inside the RPC)
     // are reflected -- the in-memory allMembers list is before those steps.
     const statuses = ["active", "on_hiatus", "cancelled", "lead"] as const;
     const statusCounts = await createRepos(supabase).members.countsByStatus();

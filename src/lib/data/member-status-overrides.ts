@@ -37,7 +37,7 @@ const byKey = <T extends { id: string }>(key: (row: T) => string, descending = f
  * What the Hub stores by hand about a member's status and profile: hiatus windows, legacy join-date
  * corrections and the profile fields the member edits (`member_hiatus_history`,
  * `member_join_date_overrides`, `member_profile_overrides`). Membership someone else paid for is
- * supported access (`src/lib/data/supported-access.ts`); the old status overrides are retired. Local data: these tables are the source of truth, not reprocessed;
+ * sponsored access (`src/lib/data/sponsored-access.ts`); the old status overrides are retired. Local data: these tables are the source of truth, not reprocessed;
  * the members processing reads them to derive `members.status` and the tenure fields. Every method
  * throws on a database error; scans are paginated.
  */

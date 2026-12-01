@@ -326,18 +326,18 @@ describe("describeRow for member actions", () => {
     expect(mark("comp")).not.toMatch(/redacted/);
   });
 
-  it("reads supported access as sentences, saying who paid but never what staff typed", () => {
+  it("reads sponsored access as sentences, saying who paid but never what staff typed", () => {
     const change = (o: unknown, n: unknown) => ({ old: o, new: n });
     const added = (covers: string, kind: string, member_name: string | null = "Ada Example") =>
-      describeRow(row({ entity_type: "supported_access", event_type: "insert", member_name, data: { covers: change(null, covers), kind: change(null, kind), note: change(null, "[redacted]"), in_exchange_for: change(null, "[redacted]") } }));
+      describeRow(row({ entity_type: "sponsored_access", event_type: "insert", member_name, data: { covers: change(null, covers), kind: change(null, kind), note: change(null, "[redacted]"), in_exchange_for: change(null, "[redacted]") } }));
     expect(added("membership", "comped")).toBe("recorded Ada Example's membership as comped");
     expect(added("membership", "gifted")).toBe("recorded Ada Example's membership as gifted by another member");
     expect(added("course", "comped", null)).toBe("recorded a member's course purchase as comped");
     expect(added("event", "scholarship")).toBe("recorded Ada Example's event purchase as a scholarship");
-    const update = (data: Record<string, unknown>, event_type = "update") => describeRow(row({ entity_type: "supported_access", event_type, member_name: "Ada Example", data }));
-    expect(update({ ends_on: change(null, "2026-05-20") })).toBe("ended Ada Example's supported membership on 2026-05-20");
-    expect(update({ ends_on: change(null, "2026-05-20"), note: change("[redacted]", "[redacted]") })).toBe("changed Ada Example's supported access");
-    expect(update({ covers: change("membership", null) }, "delete")).toBe("removed supported access from Ada Example's record");
+    const update = (data: Record<string, unknown>, event_type = "update") => describeRow(row({ entity_type: "sponsored_access", event_type, member_name: "Ada Example", data }));
+    expect(update({ ends_on: change(null, "2026-05-20") })).toBe("ended Ada Example's sponsored membership on 2026-05-20");
+    expect(update({ ends_on: change(null, "2026-05-20"), note: change("[redacted]", "[redacted]") })).toBe("changed Ada Example's sponsored access");
+    expect(update({ covers: change("membership", null) }, "delete")).toBe("removed sponsored access from Ada Example's record");
     expect(added("membership", "member")).not.toMatch(/redacted/);
   });
 

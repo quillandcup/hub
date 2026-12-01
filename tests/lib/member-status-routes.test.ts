@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 describe("retired status override routes", () => {
-  // Status overrides were replaced by supported access and the Stripe-derived status (src/lib/membership-coverage.ts):
+  // Status overrides were replaced by sponsored access and the Stripe-derived status (src/lib/membership-coverage.ts):
   // nothing serves or links to them any more.
   it("has no API, admin page or navigation entry", () => {
     for (const path of ["src/app/api/member-overrides", "src/app/(admin)/admin/member-overrides", "src/components/MemberOverrideForm.tsx"]) {

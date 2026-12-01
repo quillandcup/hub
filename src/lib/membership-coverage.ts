@@ -2,7 +2,7 @@
  * Membership that no Kajabi stint backs, from the two first-class sources that replaced the old status overrides
  * (`member_status_overrides`, dropped in 20271206100000):
  *
- * - **Supported access** (`supported_access`, kind comped, gifted or scholarship): a membership period someone else paid
+ * - **Sponsored access** (`sponsored_access`, kind comped, gifted or scholarship): a membership period someone else paid
  *   for. The member is a member for every Eastern day of the period, both ends included.
  * - **A membership subscription made directly in Stripe**: a subscription whose item is a membership product
  *   (`MEMBERSHIP_PRODUCT_NAMES`, the products the billing reconciliation reads) and that Kajabi did not create (no
@@ -14,13 +14,13 @@
  *
  * The members processing (`/api/process/members`, `reprocess_members_atomic`), the membership timeline and tenure, the
  * Hedgieversaries and the Revenue & Churn counts all read these windows, so "active" means the same thing everywhere.
- * docs/architecture/BILLING_RECONCILIATION.md, "Supported access" and "Membership paid directly in Stripe".
+ * docs/architecture/BILLING_RECONCILIATION.md, "Sponsored access" and "Membership paid directly in Stripe".
  */
 import { hasKajabiMetadata } from "@/lib/kajabi-charge-metadata";
 import { subscriptionItems } from "@/lib/event-stripe-products";
 import { LIVE_STRIPE_STATUSES } from "@/lib/stripe-customer-link";
 import { addDays, orgYmd } from "@/lib/org-week";
-import type { SupportedAccess } from "@/lib/supported-access";
+import type { SponsoredAccess } from "@/lib/sponsored-access";
 
 /**
  * A stretch of membership no Kajabi stint backs. `start` is the first Eastern day covered; `end` the first day NOT
@@ -31,7 +31,7 @@ export interface CoverageWindow {
   end: string | null;
   label: string;
   /** Where it comes from. */
-  source: "supported" | "direct_stripe";
+  source: "sponsored" | "direct_stripe";
 }
 
 /** What is read of a Stripe subscription: the bronze row's columns the rule needs. */
@@ -107,16 +107,16 @@ export function directStripeWindowsByCustomer(
   return byCustomer;
 }
 
-/** The label of a supported membership period: who paid, and what it was in exchange for ("Comped, in exchange for hosting"). */
-export function supportedLabel(row: Pick<SupportedAccess, "kind" | "inExchangeFor">): string {
+/** The label of a sponsored membership period: who paid, and what it was in exchange for ("Comped, in exchange for hosting"). */
+export function sponsoredLabel(row: Pick<SponsoredAccess, "kind" | "inExchangeFor">): string {
   const word = KIND_WORD[row.kind] ?? "Comped";
   return row.inExchangeFor ? `${word}, in exchange for ${row.inExchangeFor}` : word;
 }
 
-/** The membership periods of supported access as windows (purchases are not membership and are left out). */
-export function supportedMembershipWindows(rows: readonly SupportedAccess[]): CoverageWindow[] {
+/** The membership periods of sponsored access as windows (purchases are not membership and are left out). */
+export function sponsoredMembershipWindows(rows: readonly SponsoredAccess[]): CoverageWindow[] {
   return rows.flatMap((row) =>
-    row.covers === "membership" && row.startsOn ? [{ start: row.startsOn, end: row.endsOn ? addDays(row.endsOn, 1) : null, label: supportedLabel(row), source: "supported" as const }] : []
+    row.covers === "membership" && row.startsOn ? [{ start: row.startsOn, end: row.endsOn ? addDays(row.endsOn, 1) : null, label: sponsoredLabel(row), source: "sponsored" as const }] : []
   );
 }
 

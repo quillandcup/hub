@@ -143,14 +143,14 @@ export function buildRecurringSources(input: {
  * Reads what the Revenue & Churn page shows, in one batch: the Stripe subscriptions (for now), every member's
  * membership timeline inputs (for the months), the succeeded Stripe payments with their customers and the
  * subscriptions they billed (for revenue), the Kajabi purchases (to check payments are in Stripe), and the comps,
- * supported access (to explain paused memberships). Payment data is service role only: call with service
+ * sponsored access (to explain paused memberships). Payment data is service role only: call with service
  * repositories after the permission check (`analytics.revenue.read`).
  */
 export async function loadRevenueInsight(
-  repos: Pick<Repos, "aliases" | "billing" | "billingAcknowledgements" | "members" | "memberStatus" | "programs" | "supportedAccess">
+  repos: Pick<Repos, "aliases" | "billing" | "billingAcknowledgements" | "members" | "memberStatus" | "programs" | "sponsoredAccess">
 ): Promise<RevenueInsight> {
   const nowMs = clock.now();
-  const [productRows, subscriptionRows, inputs, payments, stripeCustomers, purchaseRows, invoiceSubscriptions, acknowledgements, supported] = await Promise.all([
+  const [productRows, subscriptionRows, inputs, payments, stripeCustomers, purchaseRows, invoiceSubscriptions, acknowledgements, sponsored] = await Promise.all([
     repos.billing.stripeProductRows(),
     repos.billing.stripeSubscriptionRows(),
     loadTimelineInputs(repos),
@@ -159,7 +159,7 @@ export async function loadRevenueInsight(
     repos.billing.kajabiPurchaseRows(),
     repos.billing.stripeInvoiceSubscriptions(),
     repos.billingAcknowledgements.active(),
-    repos.supportedAccess.all(),
+    repos.sponsoredAccess.all(),
   ]);
   const membershipNames = new Set<string>(MEMBERSHIP_PRODUCT_NAMES);
   const membershipProductIds = new Set(productRows.filter((p) => membershipNames.has(p.name)).map((p) => p.stripe_product_id));
@@ -169,11 +169,11 @@ export async function loadRevenueInsight(
   const onHiatus = inputs.hiatuses.filter((h) => covers({ startsAt: h.start_date, expiresAt: h.end_date }, nowMs)).map((h) => h.member_id);
   const customersOf = (ids: Iterable<string>) => new Set([...ids].flatMap((id) => memberById.get(id)?.stripeCustomerId ?? []));
 
-  // Why a paused membership needs no payment, when the Hub says: a membership comp, or supported access.
+  // Why a paused membership needs no payment, when the Hub says: a membership comp, or sponsored access.
   const today = dayFormat.format(new Date(nowMs));
   const coverByMember = new Map<string, PauseCover>();
-  for (const s of supported) {
-    if (s.covers === "membership" && (!s.startsOn || s.startsOn <= today) && (!s.endsOn || s.endsOn >= today)) coverByMember.set(s.memberId, "supported");
+  for (const s of sponsored) {
+    if (s.covers === "membership" && (!s.startsOn || s.startsOn <= today) && (!s.endsOn || s.endsOn >= today)) coverByMember.set(s.memberId, "sponsored");
   }
   for (const a of acknowledgements) if (a.reason === "comp" && a.purchaseType === "membership") coverByMember.set(a.memberId, "comp");
   const coveredNow = new Map<string, PauseCover>();

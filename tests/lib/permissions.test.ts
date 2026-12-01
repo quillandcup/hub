@@ -92,8 +92,8 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "data.hygiene.manage": [],
   "billing.reconciliation.read": [],
   "billing.reconciliation.acknowledge": [],
-  "members.supported_access.read": [],
-  "members.supported_access.write": [],
+  "members.sponsored_access.read": [],
+  "members.sponsored_access.write": [],
   "system.users.manage": [],
   "roles.read": [],
   "system.compliance.read": [],
@@ -224,11 +224,11 @@ describe("the conversion specialist", () => {
     }
   });
 
-  it("has no members area: no list, page, notes, contact data, merge, supported access or sudo", () => {
+  it("has no members area: no list, page, notes, contact data, merge, sponsored access or sudo", () => {
     const membersArea = ALL_PERMISSIONS.filter((p) => p.startsWith("member.") || p.startsWith("members."));
     expect(membersArea.length).toBeGreaterThan(15);
     for (const permission of membersArea) expect(can(specialist, permission), permission).toBe(false);
-    for (const permission of ["member.sudo", "member.merge", "member.split", "member.remove", "member.notes_write", "members.supported_access.write", "member.account_tab"] as const) {
+    for (const permission of ["member.sudo", "member.merge", "member.split", "member.remove", "member.notes_write", "members.sponsored_access.write", "member.account_tab"] as const) {
       expect(can(specialist, permission), permission).toBe(false);
     }
   });

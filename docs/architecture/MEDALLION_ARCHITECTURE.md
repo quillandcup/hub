@@ -50,7 +50,7 @@ graph TB
 
     subgraph "Local Layer - Operational Data (CRUD), schema public"
         LocalAliases[(member_name_aliases<br/>member_email_aliases)]
-        LocalHiatus[(member_hiatus_history<br/>supported_access)]
+        LocalHiatus[(member_hiatus_history<br/>sponsored_access)]
         LocalIgnored[(ignored_zoom_names<br/>ignored_slack_users)]
         LocalReview[(ambiguous_zoom_names<br/>unmatched_calendar_events)]
         LocalTypes[(prickle_types)]
@@ -157,7 +157,7 @@ graph TB
 - `member_name_aliases` - manual name mappings for Zoom/Slack matching (`source`: zoom | slack)
 - `member_email_aliases` - manual/auto-detected email mappings for Kajabi contact deduplication (distinct table from `member_name_aliases` — different key, different purpose)
 - `member_hiatus_history` - hiatus periods, managed on the member page timeline — not inferred from subscription data (that detection never worked; see the deprecation comment on `subscription_history`)
-- `supported_access` - membership periods (and purchases) someone else paid for, comped or gifted; they make a member active. A membership paid directly in Stripe is derived from Bronze instead (`src/lib/membership-coverage.ts`). It replaced `member_status_overrides`, dropped in 20271206100000.
+- `sponsored_access` - membership periods (and purchases) someone else paid for, comped or gifted; they make a member active. A membership paid directly in Stripe is derived from Bronze instead (`src/lib/membership-coverage.ts`). It replaced `member_status_overrides`, dropped in 20271206100000.
 - `ignored_zoom_names`, `ignored_slack_users` - names/users to skip during matching
 - `ambiguous_zoom_names` - Zoom display names that matched more than one member, queued for admin resolution
 - `zoom_accounts`, `zoom_meeting_decisions` - the Zoom accounts the Hub imports from (default: keep or exclude their meetings) and an admin's keep/ignore decision per meeting or per link; read when Silver is processed, so a changed decision plus a reprocess adds or removes the prickle and attendance (`docs/architecture/ZOOM_ACCOUNTS.md`)

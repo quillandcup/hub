@@ -8,7 +8,7 @@ import { buildMembershipTimeline, type TimelineSegment } from "@/lib/membership-
 import { fetchTrialWindows, pickTrialWindow } from "@/lib/trial-window";
 import { loadMemberCoverage } from "@/lib/membership-coverage-loader";
 
-type ArrivalsRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs" | "supportedAccess">;
+type ArrivalsRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs" | "sponsoredAccess">;
 
 // Who just arrived: the new members who each get a big sister. Nobody types a start date. An
 // arrival is found in the data:
@@ -148,7 +148,7 @@ async function programCandidates(repos: ArrivalsRepos, sinceDate: string, today:
 
 /**
  * Was this member already a member the day before `arrivedOn`? Built from the same sources as their
- * membership timeline (Kajabi stints, hiatuses, programs that include membership, supported access
+ * membership timeline (Kajabi stints, hiatuses, programs that include membership, sponsored access
  * periods and direct Stripe memberships), leaving out whatever began on or after the arrival itself, which is the
  * arrival and not a reason they were already here.
  */

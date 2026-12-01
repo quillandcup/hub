@@ -110,12 +110,12 @@ describe("buildMembershipTimeline", () => {
     expect(segments.map((s) => s.state)).toEqual(["active", "gap", "hiatus"]);
   });
 
-  it("lets a supported access period alone (no real subscription) explain an active period, with who paid and why", () => {
+  it("lets a sponsored access period alone (no real subscription) explain an active period, with who paid and why", () => {
     const segments = buildMembershipTimeline(
       [],
       [],
       [],
-      [{ start: "2024-01-01", end: null, label: "Comped, in exchange for hosting", source: "supported" }]
+      [{ start: "2024-01-01", end: null, label: "Comped, in exchange for hosting", source: "sponsored" }]
     );
 
     expect(segments).toHaveLength(1);

@@ -1,25 +1,25 @@
 import { fetchAllRows } from "@/lib/supabase/paginate";
 import { clock } from "@/lib/clock";
-import { isSupportKind, isSupportedCovers, type SupportedAccess, type SupportedAccessInput } from "@/lib/supported-access";
+import { isSponsorKind, isSponsoredCovers, type SponsoredAccess, type SponsoredAccessInput } from "@/lib/sponsored-access";
 import type { Db, Row } from "./db";
 import type { InMemoryDataset } from "./in-memory";
 import { compareText } from "./query";
 
 /**
- * Who paid for a member's access when the member did not (`supported_access`, docs/architecture/BILLING_RECONCILIATION.md,
- * "Supported access"). Local data, admin and assistant only (row-level security): the server's service role reads it for the billing
+ * Who paid for a member's access when the member did not (`sponsored_access`, docs/architecture/BILLING_RECONCILIATION.md,
+ * "Sponsored access"). Local data, admin and assistant only (row-level security): the server's service role reads it for the billing
  * reconciliation, an admin's own client writes, so the audit log names the person. Every method throws on a database error.
  */
-export interface SupportedAccessRepository {
+export interface SponsoredAccessRepository {
   /** Every row, ordered by member, then the first day covered (purchases, with no day, last), then id. Paginated. */
-  all(): Promise<SupportedAccess[]>;
+  all(): Promise<SponsoredAccess[]>;
   /** One member's rows, newest period first (purchases after the periods). */
-  ofMember(memberId: string): Promise<SupportedAccess[]>;
-  byId(id: string): Promise<SupportedAccess | null>;
+  ofMember(memberId: string): Promise<SponsoredAccess[]>;
+  byId(id: string): Promise<SponsoredAccess | null>;
   /** Records a row for the member as `createdBy`; returns its id. */
-  add(memberId: string, input: SupportedAccessInput, createdBy: string | null): Promise<string>;
+  add(memberId: string, input: SponsoredAccessInput, createdBy: string | null): Promise<string>;
   /** Replaces what staff entered. Returns whether the row exists. */
-  update(id: string, input: SupportedAccessInput): Promise<boolean>;
+  update(id: string, input: SponsoredAccessInput): Promise<boolean>;
   /** Sets the last day a membership period covers. Returns whether the row exists. */
   end(id: string, endsOn: string): Promise<boolean>;
   /** Removes a row. Returns whether there was one. */
@@ -32,19 +32,19 @@ export interface SupportedAccessRepository {
   moveMember(fromMemberId: string, toMemberId: string): Promise<number>;
 }
 
-type SupportedRow = Row<"supported_access">;
+type SponsoredRow = Row<"sponsored_access">;
 
-function toRecord(row: SupportedRow): SupportedAccess {
+function toRecord(row: SponsoredRow): SponsoredAccess {
   return {
     id: row.id,
     memberId: row.member_id,
     // The check constraints hold these to the sets below.
-    covers: isSupportedCovers(row.covers) ? row.covers : "membership",
+    covers: isSponsoredCovers(row.covers) ? row.covers : "membership",
     startsOn: row.starts_on,
     endsOn: row.ends_on,
     kajabiPurchaseId: row.kajabi_purchase_id,
     eventId: row.event_id,
-    kind: isSupportKind(row.kind) ? row.kind : "comped",
+    kind: isSponsorKind(row.kind) ? row.kind : "comped",
     giverMemberId: row.giver_member_id,
     inExchangeFor: row.in_exchange_for,
     note: row.note,
@@ -53,7 +53,7 @@ function toRecord(row: SupportedRow): SupportedAccess {
   };
 }
 
-const columns = (input: SupportedAccessInput) => ({
+const columns = (input: SponsoredAccessInput) => ({
   covers: input.covers,
   starts_on: input.startsOn,
   ends_on: input.endsOn,
@@ -66,33 +66,33 @@ const columns = (input: SupportedAccessInput) => ({
 });
 
 /** Newest period first, then purchases, then id: one member's list. */
-const byNewest = (a: SupportedAccess, b: SupportedAccess) =>
+const byNewest = (a: SponsoredAccess, b: SponsoredAccess) =>
   compareText(b.startsOn ?? "", a.startsOn ?? "") || compareText(a.id, b.id);
 
-export class SupabaseSupportedAccessRepository implements SupportedAccessRepository {
+export class SupabaseSponsoredAccessRepository implements SponsoredAccessRepository {
   constructor(private readonly db: Db) {}
 
   async all() {
-    const rows = await fetchAllRows<SupportedRow>((from, to) =>
-      this.db.from("supported_access").select("*").order("member_id").order("starts_on", { nullsFirst: false }).order("id").range(from, to)
+    const rows = await fetchAllRows<SponsoredRow>((from, to) =>
+      this.db.from("sponsored_access").select("*").order("member_id").order("starts_on", { nullsFirst: false }).order("id").range(from, to)
     );
     return rows.map(toRecord);
   }
 
   async ofMember(memberId: string) {
-    const rows = await fetchAllRows<SupportedRow>((from, to) => this.db.from("supported_access").select("*").eq("member_id", memberId).order("id").range(from, to));
+    const rows = await fetchAllRows<SponsoredRow>((from, to) => this.db.from("sponsored_access").select("*").eq("member_id", memberId).order("id").range(from, to));
     return rows.map(toRecord).sort(byNewest);
   }
 
   async byId(id: string) {
-    const { data, error } = await this.db.from("supported_access").select("*").eq("id", id).maybeSingle();
+    const { data, error } = await this.db.from("sponsored_access").select("*").eq("id", id).maybeSingle();
     if (error) throw new Error(error.message);
     return data ? toRecord(data) : null;
   }
 
-  async add(memberId: string, input: SupportedAccessInput, createdBy: string | null) {
+  async add(memberId: string, input: SponsoredAccessInput, createdBy: string | null) {
     const { data, error } = await this.db
-      .from("supported_access")
+      .from("sponsored_access")
       .insert({ member_id: memberId, created_by: createdBy, ...columns(input) })
       .select("id")
       .single();
@@ -100,26 +100,26 @@ export class SupabaseSupportedAccessRepository implements SupportedAccessReposit
     return data.id;
   }
 
-  async update(id: string, input: SupportedAccessInput) {
-    const { data, error } = await this.db.from("supported_access").update(columns(input)).eq("id", id).select("id");
+  async update(id: string, input: SponsoredAccessInput) {
+    const { data, error } = await this.db.from("sponsored_access").update(columns(input)).eq("id", id).select("id");
     if (error) throw new Error(error.message);
     return (data ?? []).length > 0;
   }
 
   async end(id: string, endsOn: string) {
-    const { data, error } = await this.db.from("supported_access").update({ ends_on: endsOn }).eq("id", id).select("id");
+    const { data, error } = await this.db.from("sponsored_access").update({ ends_on: endsOn }).eq("id", id).select("id");
     if (error) throw new Error(error.message);
     return (data ?? []).length > 0;
   }
 
   async remove(id: string) {
-    const { data, error } = await this.db.from("supported_access").delete().eq("id", id).select("id");
+    const { data, error } = await this.db.from("sponsored_access").delete().eq("id", id).select("id");
     if (error) throw new Error(error.message);
     return (data ?? []).length > 0;
   }
 
   async moveMember(fromMemberId: string, toMemberId: string) {
-    const table = () => this.db.from("supported_access");
+    const table = () => this.db.from("sponsored_access");
     // First the gifts between the two, so neither move below would make the target its own giver.
     const between = await Promise.all([
       table().update({ giver_member_id: null }).eq("member_id", fromMemberId).eq("giver_member_id", toMemberId).select("id"),
@@ -137,43 +137,43 @@ export class SupabaseSupportedAccessRepository implements SupportedAccessReposit
 }
 
 /** In-memory twin over an `InMemoryDataset`, holding the database's checks so a test sees the same refusals. */
-export class InMemorySupportedAccessRepository implements SupportedAccessRepository {
+export class InMemorySponsoredAccessRepository implements SponsoredAccessRepository {
   constructor(private readonly data: InMemoryDataset) {}
 
-  private check(row: SupportedRow) {
+  private check(row: SponsoredRow) {
     const fail = (constraint: string) => {
-      throw new Error(`new row for relation "supported_access" violates check constraint "${constraint}"`);
+      throw new Error(`new row for relation "sponsored_access" violates check constraint "${constraint}"`);
     };
-    if (!this.data.members.some((m) => m.id === row.member_id)) throw new Error('insert or update on table "supported_access" violates foreign key constraint "supported_access_member_id_fkey"');
-    if (row.giver_member_id && !this.data.members.some((m) => m.id === row.giver_member_id)) throw new Error('insert or update on table "supported_access" violates foreign key constraint "supported_access_giver_member_id_fkey"');
-    if (!isSupportedCovers(row.covers)) fail("supported_access_covers_check");
-    if (!isSupportKind(row.kind)) fail("supported_access_kind_check");
-    if (row.ends_on && row.starts_on && row.ends_on < row.starts_on) fail("supported_access_dates_in_order");
-    if (row.covers === "membership" && (!row.starts_on || row.kajabi_purchase_id || row.event_id)) fail("supported_access_membership_is_a_period");
-    if (row.covers !== "membership" && !row.kajabi_purchase_id && !row.event_id) fail("supported_access_purchase_has_a_reference");
-    if (row.event_id && row.covers !== "event") fail("supported_access_event_id_on_events");
-    if (row.giver_member_id && row.giver_member_id === row.member_id) fail("supported_access_giver_is_someone_else");
+    if (!this.data.members.some((m) => m.id === row.member_id)) throw new Error('insert or update on table "sponsored_access" violates foreign key constraint "sponsored_access_member_id_fkey"');
+    if (row.giver_member_id && !this.data.members.some((m) => m.id === row.giver_member_id)) throw new Error('insert or update on table "sponsored_access" violates foreign key constraint "sponsored_access_giver_member_id_fkey"');
+    if (!isSponsoredCovers(row.covers)) fail("sponsored_access_covers_check");
+    if (!isSponsorKind(row.kind)) fail("sponsored_access_kind_check");
+    if (row.ends_on && row.starts_on && row.ends_on < row.starts_on) fail("sponsored_access_dates_in_order");
+    if (row.covers === "membership" && (!row.starts_on || row.kajabi_purchase_id || row.event_id)) fail("sponsored_access_membership_is_a_period");
+    if (row.covers !== "membership" && !row.kajabi_purchase_id && !row.event_id) fail("sponsored_access_purchase_has_a_reference");
+    if (row.event_id && row.covers !== "event") fail("sponsored_access_event_id_on_events");
+    if (row.giver_member_id && row.giver_member_id === row.member_id) fail("sponsored_access_giver_is_someone_else");
   }
 
   async all() {
-    return [...this.data.supportedAccess]
+    return [...this.data.sponsoredAccess]
       .sort((a, b) => compareText(a.member_id, b.member_id) || compareText(a.starts_on ?? "￿", b.starts_on ?? "￿") || compareText(a.id, b.id))
       .map(toRecord);
   }
 
   async ofMember(memberId: string) {
-    return this.data.supportedAccess.filter((r) => r.member_id === memberId).map(toRecord).sort(byNewest);
+    return this.data.sponsoredAccess.filter((r) => r.member_id === memberId).map(toRecord).sort(byNewest);
   }
 
   async byId(id: string) {
-    const row = this.data.supportedAccess.find((r) => r.id === id);
+    const row = this.data.sponsoredAccess.find((r) => r.id === id);
     return row ? toRecord(row) : null;
   }
 
-  async add(memberId: string, input: SupportedAccessInput, createdBy: string | null) {
+  async add(memberId: string, input: SponsoredAccessInput, createdBy: string | null) {
     const now = new Date(clock.now()).toISOString();
-    const row: SupportedRow = {
-      id: `supa_${String(this.data.supportedAccess.length + 1).padStart(12, "A")}`,
+    const row: SponsoredRow = {
+      id: `spon_${String(this.data.sponsoredAccess.length + 1).padStart(12, "A")}`,
       member_id: memberId,
       created_by: createdBy,
       created_at: now,
@@ -181,38 +181,38 @@ export class InMemorySupportedAccessRepository implements SupportedAccessReposit
       ...columns(input),
     };
     this.check(row);
-    this.data.supportedAccess.push(row);
+    this.data.sponsoredAccess.push(row);
     return row.id;
   }
 
-  async update(id: string, input: SupportedAccessInput) {
-    const index = this.data.supportedAccess.findIndex((r) => r.id === id);
+  async update(id: string, input: SponsoredAccessInput) {
+    const index = this.data.sponsoredAccess.findIndex((r) => r.id === id);
     if (index < 0) return false;
-    const next = { ...this.data.supportedAccess[index], ...columns(input), updated_at: new Date(clock.now()).toISOString() };
+    const next = { ...this.data.sponsoredAccess[index], ...columns(input), updated_at: new Date(clock.now()).toISOString() };
     this.check(next);
-    this.data.supportedAccess[index] = next;
+    this.data.sponsoredAccess[index] = next;
     return true;
   }
 
   async end(id: string, endsOn: string) {
-    const index = this.data.supportedAccess.findIndex((r) => r.id === id);
+    const index = this.data.sponsoredAccess.findIndex((r) => r.id === id);
     if (index < 0) return false;
-    const next = { ...this.data.supportedAccess[index], ends_on: endsOn, updated_at: new Date(clock.now()).toISOString() };
+    const next = { ...this.data.sponsoredAccess[index], ends_on: endsOn, updated_at: new Date(clock.now()).toISOString() };
     this.check(next);
-    this.data.supportedAccess[index] = next;
+    this.data.sponsoredAccess[index] = next;
     return true;
   }
 
   async remove(id: string) {
-    const before = this.data.supportedAccess.length;
-    this.data.supportedAccess = this.data.supportedAccess.filter((r) => r.id !== id);
-    return this.data.supportedAccess.length < before;
+    const before = this.data.sponsoredAccess.length;
+    this.data.sponsoredAccess = this.data.sponsoredAccess.filter((r) => r.id !== id);
+    return this.data.sponsoredAccess.length < before;
   }
 
   async moveMember(fromMemberId: string, toMemberId: string) {
     const pair = new Set([fromMemberId, toMemberId]);
     let changed = 0;
-    this.data.supportedAccess = this.data.supportedAccess.map((row) => {
+    this.data.sponsoredAccess = this.data.sponsoredAccess.map((row) => {
       if (row.member_id !== fromMemberId && row.giver_member_id !== fromMemberId) return row;
       const between = row.giver_member_id !== null && pair.has(row.member_id) && pair.has(row.giver_member_id);
       const next = {

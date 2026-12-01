@@ -156,7 +156,7 @@ describe("computeRevenueNow", () => {
     expect(now).toMatchObject({ payingMembers: 1, hiatusMembers: 0, programPausedMembers: 0, unexplainedPausedMembers: 0 });
   });
 
-  it("explains a pause with a comp or supported access, and counts the rest as unexplained", () => {
+  it("explains a pause with a comp or sponsored access, and counts the rest as unexplained", () => {
     const now = computeRevenueNow(
       [sub("s1", "c_comp", { paused: true }), sub("s2", "c_open", { paused: true, monthlyCents: 3700 }), sub("s3", "c_supported", { paused: true }), sub("s4", "c_hiatus", { paused: true })],
       {
@@ -165,7 +165,7 @@ describe("computeRevenueNow", () => {
         // A hiatus explains the pause by itself: a comp on top of it changes nothing.
         coveredNow: new Map([
           ["c_comp", "comp"],
-          ["c_supported", "supported"],
+          ["c_supported", "sponsored"],
           ["c_hiatus", "comp"],
         ]),
       }

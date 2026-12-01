@@ -1,6 +1,6 @@
 // Reconciles a member's overlapping data sources (Kajabi membership stints,
 // hiatuses, program-cohort enrollments, and the membership no Kajabi stint
-// backs: supported access periods and membership subscriptions made directly
+// backs: sponsored access periods and membership subscriptions made directly
 // in Stripe, src/lib/membership-coverage.ts) into a single flat,
 // chronological, non-overlapping sequence of "what was true" segments.
 //
@@ -19,7 +19,7 @@
 //
 // State priority at any instant (highest wins, mirrors reprocess_members_atomic):
 //   1. hiatus            — a member on hiatus is not counted active, full stop
-//   2. active            — a real Kajabi stint, OR other coverage (supported
+//   2. active            — a real Kajabi stint, OR other coverage (sponsored
 //                           access, a direct Stripe membership), OR a
 //                           program-cohort enrollment
 //   3. gap                — none of the above cover this instant

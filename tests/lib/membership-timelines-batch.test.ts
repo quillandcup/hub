@@ -15,8 +15,8 @@ const purchase = (id: string, customer: string, offer: string, start: string, en
   deactivated_at: end,
 });
 
-const supported = (memberId: string, startsOn: string, endsOn: string | null) => ({
-  id: `supa_${memberId}`,
+const sponsored = (memberId: string, startsOn: string, endsOn: string | null) => ({
+  id: `spon_${memberId}`,
   memberId,
   covers: "membership" as const,
   startsOn,
@@ -52,7 +52,7 @@ const base = (): TimelineInputs => ({
   hiatuses: [{ id: "h1", member_id: "mbr_bea", start_date: "2026-05-01", end_date: null }],
   programWindows: [{ memberId: "mbr_ada", startsAt: "2026-03-01", expiresAt: "2026-09-01", programId: "prog_rw", kajabiOfferNames: [] }],
   // Bea's membership was comped from February through April (the last day covered is inclusive).
-  supported: [supported("mbr_bea", "2026-02-01", "2026-04-30")],
+  sponsored: [sponsored("mbr_bea", "2026-02-01", "2026-04-30")],
   // Ada pays directly in Stripe from September, under her old address; Bea's Kajabi-made subscription is Kajabi's, not counted again.
   stripeCustomers: [
     { stripe_customer_id: "cus_ada", email: "ada.old@example.test" },
@@ -90,7 +90,7 @@ describe("buildMemberTimelines", () => {
   });
 
   it("gives a member with no Kajabi customer an empty timeline", () => {
-    const inputs = { ...base(), kajabiCustomers: [], hiatuses: [], programWindows: [], supported: [], stripeCustomers: [] };
+    const inputs = { ...base(), kajabiCustomers: [], hiatuses: [], programWindows: [], sponsored: [], stripeCustomers: [] };
     expect(buildMemberTimelines(inputs).every((p) => p.segments.length === 0)).toBe(true);
   });
 });

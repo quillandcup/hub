@@ -7629,9 +7629,9 @@ export type Database = {
           id: string
           in_exchange_for: string | null
           kajabi_purchase_id: string | null
+          kind: string
           member_id: string
           note: string | null
-          sponsor: string
           starts_on: string | null
           updated_at: string
         }
@@ -7645,9 +7645,9 @@ export type Database = {
           id?: string
           in_exchange_for?: string | null
           kajabi_purchase_id?: string | null
+          kind: string
           member_id: string
           note?: string | null
-          sponsor: string
           starts_on?: string | null
           updated_at?: string
         }
@@ -7661,9 +7661,9 @@ export type Database = {
           id?: string
           in_exchange_for?: string | null
           kajabi_purchase_id?: string | null
+          kind?: string
           member_id?: string
           note?: string | null
-          sponsor?: string
           starts_on?: string | null
           updated_at?: string
         }

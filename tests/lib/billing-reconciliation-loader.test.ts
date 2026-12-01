@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
-import { loadBillingOverview, loadMemberSchedules, loadOtherProductSchedules, monthsAgoStart, supportedInputs, toReconSubscription } from "@/lib/billing-reconciliation-loader";
+import { loadBillingOverview, loadMemberSchedules, loadOtherProductSchedules, monthsAgoStart, sponsoredInputs, toReconSubscription } from "@/lib/billing-reconciliation-loader";
 import type { Row } from "@/lib/data/db";
-import type { SupportedAccess } from "@/lib/supported-access";
+import type { SponsoredAccess } from "@/lib/sponsored-access";
 import { useFakeClock } from "@/tests/helpers/fake-clock";
 import { eventSeed } from "@/tests/helpers/event-fixtures";
 
@@ -48,9 +48,9 @@ const dataset = () =>
     memberHiatuses: [{ id: "hia_AAAAAAAAAAA1", member_id: BEA, start_date: "2026-04-01", end_date: "2026-04-30", reason: null, notes: null, created_at: null, created_by: null, updated_at: "2026-04-01T00:00:00Z" }],
   } as never);
 
-/** A `supported_access` row: a comped membership period for Bea from May, open-ended, unless told otherwise. */
-const supportedRow = (extra: Partial<Row<"supported_access">> = {}): Row<"supported_access"> => ({
-  id: "supa_AAAAAAAAAAA1",
+/** A `sponsored_access` row: a comped membership period for Bea from May, open-ended, unless told otherwise. */
+const sponsoredRow = (extra: Partial<Row<"sponsored_access">> = {}): Row<"sponsored_access"> => ({
+  id: "spon_AAAAAAAAAAA1",
   member_id: BEA,
   covers: "membership",
   starts_on: "2026-05-01",
@@ -67,12 +67,12 @@ const supportedRow = (extra: Partial<Row<"supported_access">> = {}): Row<"suppor
   ...extra,
 });
 
-describe("supported access in the loaders", () => {
+describe("sponsored access in the loaders", () => {
   useFakeClock(NOW);
 
   it("covers Bea's missed May in the overview with a gift, naming the giver by display name", async () => {
     const data = dataset();
-    data.supportedAccess.push(supportedRow({ kind: "gifted", giver_member_id: ADA, in_exchange_for: "editing her book" }));
+    data.sponsoredAccess.push(sponsoredRow({ kind: "gifted", giver_member_id: ADA, in_exchange_for: "editing her book" }));
     const bea = (await loadBillingOverview(createInMemoryRepos(data))).schedules.find((s) => s.memberId === BEA)!;
     expect(bea.rows.map((r) => [r.expectedDate, r.status])).toEqual([
       ["2026-03-09", "paid"],
@@ -84,7 +84,7 @@ describe("supported access in the loaders", () => {
 
   it("covers it on the member's own view too, reading the giver's name", async () => {
     const data = dataset();
-    data.supportedAccess.push(supportedRow({ kind: "gifted", giver_member_id: ADA }));
+    data.sponsoredAccess.push(sponsoredRow({ kind: "gifted", giver_member_id: ADA }));
     const repos = createInMemoryRepos(data);
     const invoices = await repos.billing.stripeInvoices({ customerIds: ["cus_bea"] });
     const [own] = await loadMemberSchedules(repos, { id: BEA, status: "active" }, ["cus_bea"], invoices, []);
@@ -93,15 +93,15 @@ describe("supported access in the loaders", () => {
 
   it("leaves another member's schedule alone", async () => {
     const data = dataset();
-    data.supportedAccess.push(supportedRow({ member_id: ADA }));
+    data.sponsoredAccess.push(sponsoredRow({ member_id: ADA }));
     const bea = (await loadBillingOverview(createInMemoryRepos(data))).schedules.find((s) => s.memberId === BEA)!;
     expect(bea.rows.at(-1)?.status).toBe("missed");
   });
 });
 
-describe("supportedInputs", () => {
-  const record = (extra: Partial<SupportedAccess> = {}): SupportedAccess => ({
-    id: "supa_AAAAAAAAAAA1",
+describe("sponsoredInputs", () => {
+  const record = (extra: Partial<SponsoredAccess> = {}): SponsoredAccess => ({
+    id: "spon_AAAAAAAAAAA1",
     memberId: BEA,
     covers: "membership",
     startsOn: "2026-05-01",
@@ -118,7 +118,7 @@ describe("supportedInputs", () => {
   });
 
   it("splits periods from purchases, each with who paid in a few words", () => {
-    const inputs = supportedInputs(
+    const inputs = sponsoredInputs(
       [record(), record({ covers: "course", startsOn: null, endsOn: null, kajabiPurchaseId: "kp_1", kind: "gifted", giverMemberId: ADA }), record({ covers: "event", startsOn: null, endsOn: null, eventId: "evt_1", kind: "gifted", giverMemberId: "mbr_ZZZZZZZZZZZZ" })],
       (id) => (id === ADA ? "Ada E." : null)
     );
@@ -130,7 +130,7 @@ describe("supportedInputs", () => {
   });
 
   it("skips a membership row with no first day (the database never holds one)", () => {
-    expect(supportedInputs([record({ startsOn: null })], () => null)).toEqual({ periods: [], purchases: [] });
+    expect(sponsoredInputs([record({ startsOn: null })], () => null)).toEqual({ periods: [], purchases: [] });
   });
 });
 
@@ -349,11 +349,11 @@ describe("event purchases", () => {
     expect(ada.rows.map((r) => r.status)).toEqual(["missing_payment"]);
   });
 
-  it("reads a supported purchase: Ada's ticket with no payment is Comped, not Missing payment", async () => {
+  it("reads a sponsored purchase: Ada's ticket with no payment is Comped, not Missing payment", async () => {
     const data = purchaseDataset();
     data.stripeCharges = data.stripeCharges.filter((c) => c.stripe_charge_id !== "ch_ada");
     expect((await loadBillingOverview(createInMemoryRepos(data))).schedules.find((s) => s.memberId === ADA && s.purchaseType === "event")!.rows.map((r) => r.status)).toEqual(["missing_payment"]);
-    data.supportedAccess.push(supportedRow({ member_id: ADA, covers: "event", starts_on: null, kajabi_purchase_id: "p_ada" }));
+    data.sponsoredAccess.push(sponsoredRow({ member_id: ADA, covers: "event", starts_on: null, kajabi_purchase_id: "p_ada" }));
     const ada = (await loadBillingOverview(createInMemoryRepos(data))).schedules.find((s) => s.memberId === ADA && s.purchaseType === "event")!;
     expect(ada.rows.map((r) => [r.status, r.needsAttention])).toEqual([["comped", false]]);
   });

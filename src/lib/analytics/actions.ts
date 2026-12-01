@@ -226,11 +226,11 @@ export const OUTCOME_ACTIONS = [
   "billing_row_acknowledged",
   "billing_acknowledgement_revoked",
   "stripe_customer_mapped",
-  // Supported access (staff)
-  "supported_access_added",
-  "supported_access_changed",
-  "supported_access_ended",
-  "supported_access_deleted",
+  // Sponsored access (staff)
+  "sponsored_access_added",
+  "sponsored_access_changed",
+  "sponsored_access_ended",
+  "sponsored_access_deleted",
 ] as const;
 
 export type OutcomeAction = (typeof OUTCOME_ACTIONS)[number];

@@ -8,7 +8,7 @@ import { apiFetch } from '../../helpers/api-fetch'
  * 'on_hiatus' status got silently reverted to the Kajabi-derived value on
  * every nightly sync (see src/app/api/process/members/route.ts and Step 4a of
  * reprocess_members_atomic). Also covers hiatus taking precedence over a
- * supported access period covering today on the same member.
+ * sponsored access period covering today on the same member.
  */
 describe('Member Hiatus History applied during reprocessing', () => {
   const supabase = getTestSupabaseAdminClient()
@@ -67,9 +67,9 @@ describe('Member Hiatus History applied during reprocessing', () => {
     expect(hiatusError).toBeNull()
     hiatusIds.push(...(hiatuses?.map(h => h.id) ?? []))
 
-    // emailPrecedence also has supported access covering today — hiatus should win.
+    // emailPrecedence also has sponsored access covering today — hiatus should win.
     const { data: overrides, error: overrideError } = await supabase
-      .from('supported_access')
+      .from('sponsored_access')
       .insert([
         { member_id: memberIds[emailPrecedence], covers: 'membership', starts_on: daysAgo(5), kind: 'comped', note: 'test precedence' },
       ])
@@ -81,7 +81,7 @@ describe('Member Hiatus History applied during reprocessing', () => {
 
   afterAll(async () => {
     await supabase.from('member_hiatus_history').delete().in('id', hiatusIds)
-    await supabase.from('supported_access').delete().in('id', overrideIds)
+    await supabase.from('sponsored_access').delete().in('id', overrideIds)
     await supabase.from('members').delete().in('email', [emailHiatus, emailExpired, emailPrecedence])
   })
 
@@ -113,7 +113,7 @@ describe('Member Hiatus History applied during reprocessing', () => {
     expect(member?.status).toBe('cancelled')
   })
 
-  it('hiatus wins over supported access covering today on the same member', async () => {
+  it('hiatus wins over sponsored access covering today on the same member', async () => {
     await processMembers()
     const { data: member } = await supabase.from('members').select('status').eq('email', emailPrecedence).single()
     expect(member?.status).toBe('on_hiatus')

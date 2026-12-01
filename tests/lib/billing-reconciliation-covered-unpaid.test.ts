@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSchedules, type ReconInput, type ReconInvoice, type ReconSubscription, type ReconSupportedWindow, type ReconWindow, type ScheduleRow } from "@/lib/billing-reconciliation";
+import { buildSchedules, type ReconInput, type ReconInvoice, type ReconSubscription, type ReconSponsoredWindow, type ReconWindow, type ScheduleRow } from "@/lib/billing-reconciliation";
 
 // An unpaid invoice (open or written off) on a billing day strictly inside a hiatus or a program that includes
 // membership is not money owed: it is "Not expected", never "Unpaid, behind" or "Unpaid earlier"
@@ -37,7 +37,7 @@ const sub: ReconSubscription = {
   paused: false,
 };
 const window = (startDate: string, endDate: string | null): ReconWindow => ({ memberId: MEMBER, startDate, endDate });
-const comped = (startDate: string, endDate: string): ReconSupportedWindow => ({ memberId: MEMBER, startDate, endDate, kind: "comped", phrase: `Comped through ${endDate}` });
+const comped = (startDate: string, endDate: string): ReconSponsoredWindow => ({ memberId: MEMBER, startDate, endDate, kind: "comped", phrase: `Comped through ${endDate}` });
 
 /** Paid on the 8th from January to August. */
 const paidJanToAug = ["01", "02", "03", "04", "05", "06", "07", "08"].map((m) => paid(`2026-${m}-08`));
@@ -59,14 +59,14 @@ const unpaidRows = (rows: ScheduleRow[]) => rows.filter((r) => r.status === "unp
 const attention = (rows: ScheduleRow[]) => rows.filter((r) => r.needsAttention).map((r) => r.status);
 
 describe("an unpaid invoice inside a program or a hiatus", () => {
-  it("is not owed when supported access covers one month and a program the next (the case seen in production)", () => {
+  it("is not owed when sponsored access covers one month and a program the next (the case seen in production)", () => {
     const rows = rowsOf({
       invoices: [...paidJanToAug, unpaid("2026-09-08"), unpaid("2026-10-08")],
-      supportedPeriods: [comped("2026-09-08", "2026-11-07")],
+      sponsoredPeriods: [comped("2026-09-08", "2026-11-07")],
       programWindows: [window("2026-10-01", "2027-10-26")],
     });
-    expect(byDate(rows, "2026-09-08")).toMatchObject({ status: "comped", needsAttention: false, cause: "supported" });
-    // The program is strictly over 2026-10-08, so it wins the label; the supported period covers it too. Either way nothing is owed.
+    expect(byDate(rows, "2026-09-08")).toMatchObject({ status: "comped", needsAttention: false, cause: "sponsored" });
+    // The program is strictly over 2026-10-08, so it wins the label; the sponsored period covers it too. Either way nothing is owed.
     expect(byDate(rows, "2026-10-08")).toMatchObject({ status: "not_expected", needsAttention: false, cause: "program" });
     expect(byDate(rows, "2026-10-08")?.reason).toBe("$47.00 invoiced on 2026-10-08 was written off as uncollectible, and nothing is owed: the member was in a program that includes membership.");
     expect(byDate(rows, "2026-10-08")?.transactions.map((t) => t.invoiceId)).toEqual(["in_2026-10-08"]);
@@ -117,10 +117,10 @@ describe("an unpaid invoice inside a program or a hiatus", () => {
       expect(byDate(beforeEnd, "2026-09-08")?.status).toBe("not_expected");
     });
 
-    it("is still owed on a hiatus's edge day, unless supported access covers it", () => {
+    it("is still owed on a hiatus's edge day, unless sponsored access covers it", () => {
       const edge = rowsOf({ invoices: [...paidJanToAug, unpaid("2026-09-08")], hiatuses: [window("2026-09-08", "2026-12-08")] });
       expect(byDate(edge, "2026-09-08")?.status).toBe("unpaid_behind");
-      const covered = rowsOf({ invoices: [...paidJanToAug, unpaid("2026-09-08")], hiatuses: [window("2026-09-08", "2026-12-08")], supportedPeriods: [comped("2026-09-01", "2026-09-30")] });
+      const covered = rowsOf({ invoices: [...paidJanToAug, unpaid("2026-09-08")], hiatuses: [window("2026-09-08", "2026-12-08")], sponsoredPeriods: [comped("2026-09-01", "2026-09-30")] });
       expect(byDate(covered, "2026-09-08")?.status).toBe("comped");
     });
   });

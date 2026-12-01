@@ -55,7 +55,7 @@ describe('Members reprocessing does not churn the audit log', () => {
     memberId = member!.id
 
     const { data: override, error: overrideError } = await supabase
-      .from('supported_access')
+      .from('sponsored_access')
       .insert({ member_id: memberId, covers: 'membership', starts_on: '2020-01-01', kind: 'comped', note: 'audit churn test' })
       .select('id')
       .single()
@@ -64,7 +64,7 @@ describe('Members reprocessing does not churn the audit log', () => {
   })
 
   afterAll(async () => {
-    await supabase.from('supported_access').delete().eq('id', overrideId)
+    await supabase.from('sponsored_access').delete().eq('id', overrideId)
     await supabase.schema('bronze').from('kajabi_contacts').delete().eq('email', email)
     await supabase.from('audit_log').delete().eq('entity_type', 'member').eq('entity_id', memberId)
     await supabase.from('members').delete().eq('email', email)

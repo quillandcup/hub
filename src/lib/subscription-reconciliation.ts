@@ -2,15 +2,15 @@ import { createRepos } from "@/lib/data/repos";
 import type { Db } from "@/lib/data/db";
 import { MEMBERSHIP_PRODUCT_NAMES } from "@/lib/membership";
 import { buildReverseAliasMap, getMemberEmails } from "@/lib/stripe-matching";
-import { DIRECT_STRIPE_LABEL, isDirectStripeMembership, supportedLabel } from "@/lib/membership-coverage";
-import { periodTouches } from "@/lib/supported-access";
+import { DIRECT_STRIPE_LABEL, isDirectStripeMembership, sponsoredLabel } from "@/lib/membership-coverage";
+import { periodTouches } from "@/lib/sponsored-access";
 import { orgYmd } from "@/lib/org-week";
 
 /** Reading the membership products failed: the route answers 500 with only the message, as it always has. */
 export class MembershipProductsError extends Error {}
 
 /**
- * The Kajabi/Stripe subscription reconciliation: for each member with data in Stripe, Kajabi, supported access or a hiatus,
+ * The Kajabi/Stripe subscription reconciliation: for each member with data in Stripe, Kajabi, sponsored access or a hiatus,
  * what their Stripe subscription says their Kajabi access should be against what it is. Read by
  * `GET /api/analyze/subscription-reconciliation` (the Subscriptions tab of /admin/hygiene/reconciliation) and by the
  * data health dashboard's card, so the two counts are the same. Callers check `data.pipeline.run` first.
@@ -76,11 +76,11 @@ export async function analyzeSubscriptionReconciliation(db: Db) {
       })
     : allStripeSubscriptions;
 
-  // Supported access membership periods covering today (an Eastern day): someone else paid, so access is expected.
+  // Sponsored access membership periods covering today (an Eastern day): someone else paid, so access is expected.
   const today = orgYmd(new Date());
-  const supportedNow = new Map<string, string>();
-  for (const row of await createRepos(db).supportedAccess.all()) {
-    if (row.covers === "membership" && periodTouches(today, row) && !supportedNow.has(row.memberId)) supportedNow.set(row.memberId, supportedLabel(row));
+  const sponsoredNow = new Map<string, string>();
+  for (const row of await createRepos(db).sponsoredAccess.all()) {
+    if (row.covers === "membership" && periodTouches(today, row) && !sponsoredNow.has(row.memberId)) sponsoredNow.set(row.memberId, sponsoredLabel(row));
   }
 
   // Hiatus is tracked separately (member_hiatus_history) — only active
@@ -148,11 +148,11 @@ export async function analyzeSubscriptionReconciliation(db: Db) {
       ? stripeCustomerMap.get(stripeSubscription.stripe_customer_id)
       : null;
 
-    // What explains access Kajabi has no purchase for: supported access today, or a membership made directly in Stripe.
-    const supported = supportedNow.get(member.id) ?? null;
+    // What explains access Kajabi has no purchase for: sponsored access today, or a membership made directly in Stripe.
+    const sponsored = sponsoredNow.get(member.id) ?? null;
     const directStripe = !!stripeSubscription && isDirectStripeMembership(stripeSubscription, membershipStripeProductIds);
-    const coveredBy: "supported" | "direct_stripe" | null = supported ? "supported" : directStripe ? "direct_stripe" : null;
-    const coveredLabel = supported ?? (directStripe ? DIRECT_STRIPE_LABEL : null);
+    const coveredBy: "sponsored" | "direct_stripe" | null = sponsored ? "sponsored" : directStripe ? "direct_stripe" : null;
+    const coveredLabel = sponsored ?? (directStripe ? DIRECT_STRIPE_LABEL : null);
 
     // Determine expected state
     let expectedState = "inactive";
@@ -160,13 +160,13 @@ export async function analyzeSubscriptionReconciliation(db: Db) {
       if (stripeSubscription.status === "active" && !stripeSubscription.pause_collection) {
         expectedState = "active";
       } else if (stripeSubscription.pause_collection) {
-        // Paused in Stripe: active only when someone else pays (supported access); a regular pause (hiatus or voluntary) is inactive.
-        expectedState = supported ? "active" : "inactive";
+        // Paused in Stripe: active only when someone else pays (sponsored access); a regular pause (hiatus or voluntary) is inactive.
+        expectedState = sponsored ? "active" : "inactive";
       } else if (stripeSubscription.status === "past_due") {
         expectedState = "active"; // Still active until cancelled
       }
-    } else if (supported) {
-      expectedState = "active"; // Supported members are active even without a Stripe subscription
+    } else if (sponsored) {
+      expectedState = "active"; // Sponsored members are active even without a Stripe subscription
     }
 
     // Determine actual Kajabi state
@@ -195,7 +195,7 @@ export async function analyzeSubscriptionReconciliation(db: Db) {
     const isOnHiatus = onHiatusMemberIds.has(member.id);
 
     // Check if this member has data in at least one system
-    const hasData = !!kajabiPurchase || !!stripeSubscription || !!supported || isOnHiatus;
+    const hasData = !!kajabiPurchase || !!stripeSubscription || !!sponsored || isOnHiatus;
 
     return {
       member_id: member.id,
@@ -227,7 +227,7 @@ export async function analyzeSubscriptionReconciliation(db: Db) {
     active_in_kajabi: kajabiPurchases?.filter(p =>
       !p.deactivated_at
     ).length || 0,
-    supported_now: supportedNow.size,
+    sponsored_now: sponsoredNow.size,
     discrepancies: filteredData.filter(r => r.has_discrepancy).length,
   };
 
