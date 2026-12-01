@@ -287,17 +287,6 @@ erDiagram
         timestamptz created_at
     }
 
-    member_status_overrides {
-        uuid id PK
-        uuid member_id FK "members, ON DELETE CASCADE"
-        text override_type "gift | special | direct_stripe (retired: copied to supported_access)"
-        text reason
-        timestamptz starts_at
-        timestamptz expires_at
-        uuid created_by FK "auth.users"
-        timestamptz created_at
-    }
-
     ambiguous_zoom_names {
         uuid id PK
         text zoom_name
@@ -456,7 +445,6 @@ erDiagram
     members ||--o{ prickle_host_vibes : "self-tags own hosted slots"
     members ||--o{ member_name_aliases : "has aliases"
     members ||--o{ member_hiatus_history : "has hiatuses"
-    members ||--o{ member_status_overrides : "retired overrides"
     members ||--o{ ambiguous_zoom_names : "resolved to (optional)"
     prickle_types ||--o{ unmatched_calendar_events : "resolved type (optional)"
     calendar_events ||--o{ unmatched_calendar_events : "flagged unmatched"

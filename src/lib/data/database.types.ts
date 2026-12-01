@@ -5960,53 +5960,6 @@ export type Database = {
           },
         ]
       }
-      member_status_overrides: {
-        Row: {
-          created_at: string
-          created_by: string | null
-          expires_at: string | null
-          id: string
-          member_id: string | null
-          notes: string | null
-          override_type: string
-          reason: string
-          starts_at: string
-          updated_at: string
-        }
-        Insert: {
-          created_at?: string
-          created_by?: string | null
-          expires_at?: string | null
-          id?: string
-          member_id?: string | null
-          notes?: string | null
-          override_type: string
-          reason: string
-          starts_at?: string
-          updated_at?: string
-        }
-        Update: {
-          created_at?: string
-          created_by?: string | null
-          expires_at?: string | null
-          id?: string
-          member_id?: string | null
-          notes?: string | null
-          override_type?: string
-          reason?: string
-          starts_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "member_status_overrides_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       members: {
         Row: {
           bio: string | null
@@ -9320,10 +9273,6 @@ export type Database = {
       copy_lesson_quiz: {
         Args: { p_from_lesson: string; p_to_lesson: string }
         Returns: string
-      }
-      copy_status_overrides_to_supported_access: {
-        Args: never
-        Returns: number
       }
       count_activity_feed: {
         Args: {
