@@ -144,6 +144,22 @@ describe("runResponsesCapture", () => {
     expect(JSON.stringify(data.kajabiQuizResponses[0].answers)).toContain("pos:1");
   });
 
+  it("prints counts only for the choice questions at the end of the run, even for a submission whose choices say nothing", async () => {
+    const choiceDoc = {
+      data: { id: "8", type: "result", attributes: { contactEmail: "ada@example.test", dateSubmittedAt: "2026-05-10T22:38:00.000Z" } },
+      included: [
+        { id: "a1", type: "answer", attributes: { answer: null, questionTitle: "Secret question wording", questionType: "checkboxes", questionPosition: 0 }, relationships: { choices: { data: [{ id: "c1", type: "answerChoice" }] } } },
+        { id: "c1", type: "answerChoice", attributes: { choiceTitle: "Secret choice wording", choicePosition: 1, selected: false, questionTitle: "Secret question wording", questionType: "checkboxes", questionPosition: 0 }, relationships: { answer: { data: { id: "a1", type: "answer" } } } },
+      ],
+    };
+    const { done, lines } = run({ "489121": read([choiceDoc]) }, false);
+    const summary = await done;
+    expect(summary.choices.checkboxes).toMatchObject({ answers: 1, choiceRecords: 1, selectedFalse: 1, choicesLinkedToAnswer: 1, answersWithNoSelection: 1 });
+    const line = lines.find((l) => l.startsWith('choice questions "checkboxes"'))!;
+    expect(line).toContain("1 answers, 1 choice records (selected true 0, false 1, missing 0)");
+    expect(lines.join("\n")).not.toMatch(/Secret|ada@example/i);
+  });
+
   it("makes listed and read reconcile: a listed submission that was never opened is said so, in the line and in the totals", async () => {
     const partial = read([submission(1, "ada@example.test")], { listed: 4, incomplete: true, paging: "could_not_page" });
     const { done, lines } = run({ "489121": partial });

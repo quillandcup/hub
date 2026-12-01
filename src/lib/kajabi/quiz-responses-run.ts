@@ -13,12 +13,16 @@ import { SupabaseKajabiCourseRepository } from "../data/kajabi-courses";
 import { checkQuizFile } from "../courses/quiz-files";
 import { describeJson } from "./probe";
 import {
+  addChoiceDiagnostics,
   addFileCounts,
+  choiceDiagnostics,
+  formatChoiceDiagnostics,
   copyResponseFiles,
   parseSubmission,
   saveQuizResponse,
   typeValuesIn,
   storedAnswersOf,
+  type ChoiceDiagnostics,
   type FileCopyCounts,
   type FileCopyIO,
   type ResponseSaveOutcome,
@@ -66,6 +70,8 @@ export interface ResponsesSummary {
   files: FileCopyCounts;
   /** The distinct `type` and `questionType` values the submissions carried: Kajabi's own enum names (never member data), printed so the reading can be settled from facts. */
   seen: { types: string[]; questionTypes: string[] };
+  /** Per choice question type, how the submissions mark what was picked: counts only (docs/product/COURSES.md, "Reading the choice diagnostics"). */
+  choices: Record<string, ChoiceDiagnostics>;
 }
 
 export async function runResponsesCapture(opts: {
@@ -93,6 +99,7 @@ export async function runResponsesCapture(opts: {
     answers: 0,
     files: { copied: 0, alreadyCopied: 0, failed: {} },
     seen: { types: [], questionTypes: [] },
+    choices: {},
   };
   const responders = new Set<string>();
   const seenTypes = new Set<string>();
@@ -129,6 +136,7 @@ export async function runResponsesCapture(opts: {
       for (const t of values.types) seenTypes.add(t);
       for (const t of values.questionTypes) seenQuestionTypes.add(t);
       const parsed = parseSubmission(opened.documents, opened.key);
+      addChoiceDiagnostics(summary.choices, choiceDiagnostics(opened.documents, parsed));
       if (!parsed) {
         counts.unreadable++;
         summary.unreadable++;
@@ -175,6 +183,7 @@ export async function runResponsesCapture(opts: {
   }
   summary.seen = { types: [...seenTypes].sort().slice(0, 30), questionTypes: [...seenQuestionTypes].sort().slice(0, 30) };
   opts.log(`resource types seen: ${summary.seen.types.join(", ") || "none"}; question types seen: ${summary.seen.questionTypes.join(", ") || "none"}`);
+  for (const line of formatChoiceDiagnostics(summary.choices)) opts.log(line);
   return summary;
 }
 

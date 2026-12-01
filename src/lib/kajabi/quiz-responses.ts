@@ -208,12 +208,23 @@ function fileOf(value: unknown): ParsedFile | null {
 const flat = (raw: Obj): Obj => (isObj(raw.attributes) ? { ...raw, ...raw.attributes } : raw);
 
 /**
- * One choice of a choice question, as Kajabi's submission lists it: every choice of the question is its own record, with its title and
- * place and whether it was `selected`. A record with a choice title but no `selected` field says nothing about what was picked, and is
- * left to the older reading.
+ * What a choice record says about being picked, read strictly: `true` / `"true"` / `1` / `"1"` is picked, `false` / `"false"` / `0` / `"0"`
+ * is not, and anything else (absent, null, another word) says nothing. Nothing is never read as picked.
+ */
+export function selectedState(value: unknown): "yes" | "no" | "missing" {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : null;
+  if (value === true || value === 1 || text === "true" || text === "1") return "yes";
+  if (value === false || value === 0 || text === "false" || text === "0") return "no";
+  return "missing";
+}
+
+/**
+ * One choice of a choice question, as Kajabi's submission lists it: every choice of the question is its own record (`answerChoice`),
+ * with its title and place and whether it was `selected`. It is never an answer itself, whatever it says about being picked: only a
+ * record that says `selected` is true picks anything (`choiceGroupsIn`).
  */
 function isChoiceRecord(o: Obj): boolean {
-  return valueOf(o, CHOICE_TITLE_KEYS) !== undefined && typeof valueOf(o, SELECTED_KEYS) === "boolean";
+  return valueOf(o, CHOICE_TITLE_KEYS) !== undefined;
 }
 
 interface ChoiceGroup {
@@ -224,30 +235,94 @@ interface ChoiceGroup {
   picked: Map<string, { title: string; place: number }>;
 }
 
-/** The question a choice record belongs to, by id or position as `answerOf` names it, and what was picked of it. */
-function choiceGroupsIn(all: unknown[]): Map<string, ChoiceGroup> {
-  const groups = new Map<string, ChoiceGroup>();
-  for (const v of all) {
-    for (const list of listsIn(v)) {
+const refKey = (o: Obj): string | null => (keyText(o.id) === null ? null : `${keyText(o.type) ?? ""}:${keyText(o.id)}`);
+
+/** The ids a JSON:API resource names under one relationship (`relationships.<name>.data`, one object or a list), as `type:id`. */
+export function relationshipRefs(raw: Obj, name: string): string[] {
+  if (!isObj(raw.relationships)) return [];
+  const entry = Object.entries(raw.relationships).find(([k]) => norm(k) === norm(name));
+  const data = entry && isObj(entry[1]) ? entry[1].data : undefined;
+  return (Array.isArray(data) ? data : isObj(data) ? [data] : []).flatMap((d) => (isObj(d) && refKey(d) ? [refKey(d)!] : []));
+}
+
+export interface SubmissionRecord {
+  raw: Obj;
+  flat: Obj;
+  ref: string | null;
+}
+
+/**
+ * The records of a submission's documents (answers and choices, as the documents list them, not their resolved copies) and how a
+ * choice is tied to its answer: by the choice's own `relationships.answer` (reverse), or by the answer listing it under
+ * `relationships.choices` (forward). Either is enough; neither is needed when the choice names its question itself.
+ */
+export function submissionRecords(documents: unknown[]) {
+  const records: SubmissionRecord[] = [];
+  const seen = new Set<string>();
+  for (const d of documents) {
+    for (const list of listsIn(d)) {
       for (const raw of list) {
-        const o = flat(raw);
-        if (!isChoiceRecord(o)) continue;
-        const questionObj = ["question", "quizquestion"].map((k) => Object.entries(o).find(([key]) => norm(key) === k)?.[1]).find(isObj);
-        const positionRaw = valueOf(o, POSITION_KEYS);
-        const position = typeof positionRaw === "number" && Number.isInteger(positionRaw) && positionRaw >= 0 ? positionRaw : null;
-        const key = keyText(valueOf(o, QUESTION_ID_KEYS)) ?? (questionObj ? keyText(questionObj.id) : null) ?? (position !== null ? `pos:${position}` : null);
-        if (!key) continue;
-        const typeRaw = valueOf(o, QUESTION_TYPE_KEYS);
-        const title = valueOf(o, ["questiontitle"].map(norm));
-        const group = groups.get(key) ?? { prompt: typeof title === "string" ? plainText(title) || null : null, position, questionType: typeof typeRaw === "string" && typeRaw.trim() !== "" ? typeRaw.trim().slice(0, 60) : null, picked: new Map() };
-        groups.set(key, group);
-        if (valueOf(o, SELECTED_KEYS) !== true) continue;
-        const label = plainText(valueOf(o, CHOICE_TITLE_KEYS));
-        if (!label) continue;
-        const place = valueOf(o, CHOICE_POSITION_KEYS);
-        group.picked.set(keyText(o.id) ?? label, { title: label, place: typeof place === "number" ? place : Number.MAX_SAFE_INTEGER });
+        const flatRecord = flat(raw);
+        if (!isChoiceRecord(flatRecord) && typeof valueOf(flatRecord, ["questiontype"]) !== "string") continue;
+        const ref = refKey(raw);
+        if (ref) {
+          if (seen.has(ref)) continue;
+          seen.add(ref);
+        }
+        records.push({ raw, flat: flatRecord, ref });
       }
     }
+  }
+  const byRef = new Map(records.flatMap((r) => (r.ref ? [[r.ref, r] as [string, SubmissionRecord]] : [])));
+  const forward = new Map<string, SubmissionRecord>();
+  for (const r of records) if (!isChoiceRecord(r.flat)) for (const c of relationshipRefs(r.raw, "choices")) if (!forward.has(c)) forward.set(c, r);
+  return {
+    records,
+    /** The answer record a choice record belongs to: by its own `answer` relationship first, then by an answer that lists it. */
+    answerOfChoice(choice: SubmissionRecord): SubmissionRecord | null {
+      for (const ref of relationshipRefs(choice.raw, "answer")) {
+        const found = byRef.get(ref);
+        if (found && !isChoiceRecord(found.flat)) return found;
+      }
+      return choice.ref ? (forward.get(choice.ref) ?? null) : null;
+    },
+    linkedByAnswerRelationship: (choice: SubmissionRecord) => relationshipRefs(choice.raw, "answer").some((ref) => byRef.has(ref) && !isChoiceRecord(byRef.get(ref)!.flat)),
+  };
+}
+
+/** The question an object names, by id or by position (`pos:<n>`, Kajabi's 0-based place): its key and place. */
+export function questionKeyOf(o: Obj): { key: string; position: number | null } | null {
+  const questionObj = ["question", "quizquestion"].map((k) => Object.entries(o).find(([key]) => norm(key) === k)?.[1]).find(isObj);
+  const positionRaw = valueOf(o, POSITION_KEYS);
+  const position = typeof positionRaw === "number" && Number.isInteger(positionRaw) && positionRaw >= 0 ? positionRaw : null;
+  const key = keyText(valueOf(o, QUESTION_ID_KEYS)) ?? (questionObj ? keyText(questionObj.id) : null) ?? (position !== null ? `pos:${position}` : null);
+  return key ? { key, position } : null;
+}
+
+/**
+ * The question a choice record belongs to, and what was picked of it. The question comes from the record itself (id or position) or,
+ * when it names none, from the answer it is tied to (see `submissionRecords`). A choice is picked only when it says `selected` is true;
+ * one that says false, or nothing readable, is not.
+ */
+function choiceGroupsIn(documents: unknown[]): Map<string, ChoiceGroup> {
+  const groups = new Map<string, ChoiceGroup>();
+  const index = submissionRecords(documents);
+  for (const choice of index.records) {
+    if (!isChoiceRecord(choice.flat)) continue;
+    const own = questionKeyOf(choice.flat);
+    const answer = own ? null : index.answerOfChoice(choice);
+    const source = own ? choice.flat : answer ? answer.flat : null;
+    const named = own ?? (answer ? questionKeyOf(answer.flat) : null);
+    if (!source || !named) continue;
+    const typeRaw = valueOf(source, QUESTION_TYPE_KEYS);
+    const title = valueOf(source, ["questiontitle"].map(norm));
+    const group = groups.get(named.key) ?? { prompt: typeof title === "string" ? plainText(title) || null : null, position: named.position, questionType: typeof typeRaw === "string" && typeRaw.trim() !== "" ? typeRaw.trim().slice(0, 60) : null, picked: new Map() };
+    groups.set(named.key, group);
+    if (selectedState(valueOf(choice.flat, SELECTED_KEYS)) !== "yes") continue;
+    const label = plainText(valueOf(choice.flat, CHOICE_TITLE_KEYS));
+    if (!label) continue;
+    const place = valueOf(choice.flat, CHOICE_POSITION_KEYS);
+    group.picked.set(keyText(choice.raw.id) ?? label, { title: label, place: typeof place === "number" ? place : Number.MAX_SAFE_INTEGER });
   }
   return groups;
 }
@@ -318,6 +393,8 @@ function answerOf(raw: Obj): ParsedAnswer | null {
     if (!entry || !Array.isArray(entry[1])) continue;
     for (const item of entry[1]) {
       if (!isObj(item)) continue;
+      // A choice record listed under the answer says what the question offered, not what was picked (`choiceGroupsIn` reads that).
+      if (isChoiceRecord(flat(item))) continue;
       const id = keyText(item.id);
       if (id) optionKeys.push(id);
       const label = plainText(item.text ?? item.label ?? item.answer ?? item.title ?? item.body);
@@ -355,7 +432,7 @@ export function parseSubmission(documents: unknown[], fallbackKey: string | null
   const email = all.map((v) => findEmail(v)).find((e): e is string => e !== null) ?? null;
   if (!email) return null;
 
-  const groups = choiceGroupsIn(all);
+  const groups = choiceGroupsIn(documents);
   let best: ParsedAnswer[] = [];
   for (const v of all) {
     for (const list of listsIn(v)) {
@@ -647,4 +724,132 @@ export function typeValuesIn(documents: unknown[]): { types: string[]; questionT
   };
   for (const d of documents) visit(d, 0);
   return { types: [...types].sort().slice(0, 30), questionTypes: [...questionTypes].sort().slice(0, 30) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Diagnostics: counts only, to settle from facts how Kajabi marks what a member picked
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Counts for the answers to one kind of choice question (by Kajabi's own type name, e.g. `checkboxes`, `multiple_choice`). Never a value, label, name or email. */
+export interface ChoiceDiagnostics {
+  /** Answer records of this question type. */
+  answers: number;
+  /** Choice records (`answerChoice`) of it, and what they say about `selected`. */
+  choiceRecords: number;
+  selectedTrue: number;
+  selectedFalse: number;
+  /** `selected` absent, null or not readable as true or false. */
+  selectedMissing: number;
+  /** The JS type names of a `selected` that was not a boolean, with how many (e.g. `string: 3`). */
+  selectedOtherTypes: Record<string, number>;
+  /** Answers whose `relationships.choices` lists at least one choice. */
+  answersWithChoicesRelationship: number;
+  /** Of those, how many list every choice record the question has, and how many list fewer (a hint that the list is what was picked). */
+  choicesRelationshipListsEvery: number;
+  choicesRelationshipListsFewer: number;
+  /** Answers whose own `answer` text is not empty. */
+  answersWithText: number;
+  /** Choice records tied to an answer record by their own `relationships.answer`. */
+  choicesLinkedToAnswer: number;
+  /** Answers that ended with no selection in the parsed result (and so are not stored). */
+  answersWithNoSelection: number;
+}
+
+const emptyChoiceDiagnostics = (): ChoiceDiagnostics => ({
+  answers: 0,
+  choiceRecords: 0,
+  selectedTrue: 0,
+  selectedFalse: 0,
+  selectedMissing: 0,
+  selectedOtherTypes: {},
+  answersWithChoicesRelationship: 0,
+  choicesRelationshipListsEvery: 0,
+  choicesRelationshipListsFewer: 0,
+  answersWithText: 0,
+  choicesLinkedToAnswer: 0,
+  answersWithNoSelection: 0,
+});
+
+/** A type name as printed: Kajabi's own enum name when it looks like one, otherwise just `other`. */
+const printableType = (v: unknown): string => (typeof v === "string" && /^[A-Za-z0-9_ -]{1,40}$/.test(v.trim()) ? v.trim() : "other");
+
+/**
+ * Counts, per choice question type, of how one submission's documents mark what was picked, for the capture run to total up.
+ * `parsed` is what `parseSubmission` made of the same documents (null when it made nothing).
+ */
+export function choiceDiagnostics(documents: unknown[], parsed: ParsedSubmission | null): Record<string, ChoiceDiagnostics> {
+  const out: Record<string, ChoiceDiagnostics> = {};
+  const of = (type: unknown) => (out[printableType(type)] ??= emptyChoiceDiagnostics());
+  const isChoiceType = (type: unknown) => typeof type === "string" && kindOfTypeName(type) === "choice";
+  const index = submissionRecords(documents);
+
+  const choicesOfQuestion = new Map<string, number>();
+  const withKey = index.records.flatMap((choice) => {
+    if (!isChoiceRecord(choice.flat)) return [];
+    const own = questionKeyOf(choice.flat);
+    const answer = own ? null : index.answerOfChoice(choice);
+    const type = valueOf(own ? choice.flat : (answer?.flat ?? {}), QUESTION_TYPE_KEYS);
+    const key = own?.key ?? (answer ? (questionKeyOf(answer.flat)?.key ?? null) : null);
+    return [{ choice, type: type ?? valueOf(choice.flat, QUESTION_TYPE_KEYS), key }];
+  });
+  for (const { key } of withKey) if (key) choicesOfQuestion.set(key, (choicesOfQuestion.get(key) ?? 0) + 1);
+
+  for (const { choice, type } of withKey) {
+    if (!isChoiceType(type)) continue;
+    const d = of(type);
+    d.choiceRecords++;
+    const value = valueOf(choice.flat, SELECTED_KEYS);
+    const state = selectedState(value);
+    if (state === "yes") d.selectedTrue++;
+    else if (state === "no") d.selectedFalse++;
+    else d.selectedMissing++;
+    if (value !== undefined && value !== null && typeof value !== "boolean") d.selectedOtherTypes[typeof value] = (d.selectedOtherTypes[typeof value] ?? 0) + 1;
+    if (index.linkedByAnswerRelationship(choice)) d.choicesLinkedToAnswer++;
+  }
+
+  for (const record of index.records) {
+    if (isChoiceRecord(record.flat)) continue;
+    const type = valueOf(record.flat, QUESTION_TYPE_KEYS);
+    if (!isChoiceType(type)) continue;
+    const d = of(type);
+    d.answers++;
+    const listed = relationshipRefs(record.raw, "choices").length;
+    const key = questionKeyOf(record.flat)?.key ?? null;
+    if (listed > 0) {
+      d.answersWithChoicesRelationship++;
+      if (listed >= (key ? (choicesOfQuestion.get(key) ?? 0) : 0)) d.choicesRelationshipListsEvery++;
+      else d.choicesRelationshipListsFewer++;
+    }
+    const text = valueOf(record.flat, ["answer"]);
+    if (typeof text === "string" && text.trim() !== "") d.answersWithText++;
+    const kept = key ? parsed?.answers.find((a) => a.questionKey === key) : undefined;
+    if (!kept || kept.optionLabels.length === 0) d.answersWithNoSelection++;
+  }
+  return out;
+}
+
+/** Adds one submission's counts to the run's totals. */
+export function addChoiceDiagnostics(total: Record<string, ChoiceDiagnostics>, add: Record<string, ChoiceDiagnostics>): void {
+  for (const [type, d] of Object.entries(add)) {
+    const t = (total[type] ??= emptyChoiceDiagnostics());
+    for (const key of Object.keys(emptyChoiceDiagnostics()) as (keyof ChoiceDiagnostics)[]) {
+      if (key === "selectedOtherTypes") for (const [name, n] of Object.entries(d.selectedOtherTypes)) t.selectedOtherTypes[name] = (t.selectedOtherTypes[name] ?? 0) + n;
+      else (t[key] as number) += d[key] as number;
+    }
+  }
+}
+
+/** The lines the run prints at the end: one per choice question type, counts and type names only. */
+export function formatChoiceDiagnostics(total: Record<string, ChoiceDiagnostics>): string[] {
+  const types = Object.keys(total).sort();
+  if (types.length === 0) return ["choice questions: none seen"];
+  return types.map((type) => {
+    const d = total[type];
+    const other = Object.entries(d.selectedOtherTypes).map(([name, n]) => `${n} ${name}`).join(", ");
+    return (
+      `choice questions "${type}": ${d.answers} answers, ${d.choiceRecords} choice records (selected true ${d.selectedTrue}, false ${d.selectedFalse}, missing ${d.selectedMissing}${other ? `; not boolean: ${other}` : ""}); ` +
+      `${d.answersWithChoicesRelationship} answers list choices (${d.choicesRelationshipListsEvery} list every choice, ${d.choicesRelationshipListsFewer} fewer); ${d.answersWithText} answers have text; ` +
+      `${d.choicesLinkedToAnswer} choice records are linked to their answer; ${d.answersWithNoSelection} answers ended with no selection`
+    );
+  });
 }
