@@ -129,7 +129,7 @@ describe("the sponsored access actions", () => {
     expect(await deleteSponsoredAccess("nope")).toEqual({ ok: false, error: "Not found. Reload the page." });
   });
 
-  it("change, end and delete a row copied from supported_access, which keeps its supa_ id", async () => {
+  it("change, end and delete a row recorded under the earlier table name, which keeps its supa_ id", async () => {
     const { id } = (await addSponsoredAccess(ADA, period)) as { id: string };
     rows()[0].id = "supa_AAAAAAAAAAA1";
     expect(await updateSponsoredAccess("supa_AAAAAAAAAAA1", { ...period, note: "Agreed by phone" })).toEqual({ ok: true, id: "supa_AAAAAAAAAAA1" });

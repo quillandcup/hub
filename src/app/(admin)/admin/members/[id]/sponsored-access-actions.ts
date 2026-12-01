@@ -18,7 +18,7 @@ const memberPath = (memberId: string) => `/admin/members/${memberId}`;
 
 const SAVE_FAILED = "Couldn't save. Try again.";
 
-/** A sponsored access id (Tier 2, `spon_`, or `supa_` on the rows copied from supported_access: never in a URL, so not in `ID_PREFIXES`). */
+/** A sponsored access id (Tier 2, `spon_`, or `supa_` on the rows recorded under the earlier table name: never in a URL, so not in `ID_PREFIXES`). */
 const isSponsoredId = (id: unknown): id is string => typeof id === "string" && /^(spon|supa)_[1-9A-HJ-NP-Za-km-z]{12}$/.test(id);
 
 const today = () => easternDay(new Date(clock.now()).toISOString());

@@ -86,8 +86,6 @@ export const NOT_MOVED = [
   "push_subscriptions",
   "quiz_attempts",
   "segment_members",
-  // Replaced by sponsored_access, which the merge moves (with the same ids); dropped next (docs/TODO.md, "Drop the supported_access table").
-  "supported_access",
   "staff",
   "unmatched_calendar_events",
   "video_watch_segments",
@@ -173,7 +171,6 @@ export const MERGE_TABLE_LABELS: Record<string, string> = {
   push_subscriptions: "Browser notification subscriptions",
   quiz_attempts: "Quiz attempts",
   segment_members: "Segment memberships",
-  supported_access: "Sponsored access, old copy (being removed)",
   staff: "Staff record",
   unmatched_calendar_events: "Unmatched calendar events",
   video_watch_segments: "Video watch history",
