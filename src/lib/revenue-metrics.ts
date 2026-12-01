@@ -40,7 +40,10 @@ export interface RevenueNow {
   /** Customers whose membership is paused because a program that includes membership covers it now. */
   programPausedMembers: number;
   programPausedMrrCents: number;
-  /** Customers whose membership is paused with neither a hiatus nor a program in the Hub today: worth a look. */
+  /** Customers whose membership is paused with neither a hiatus nor a program, but comped or given supported access in the Hub. */
+  coveredPausedMembers: number;
+  coveredPausedMrrCents: number;
+  /** Customers whose membership is paused with neither a hiatus, a program, a comp, supported access nor a gift in the Hub today: worth a look. */
   unexplainedPausedMembers: number;
   unexplainedPausedMrrCents: number;
   /** Running subscriptions for other products (retreat, course and program payment plans). */
@@ -50,6 +53,19 @@ export interface RevenueNow {
   stripeMrrCents: number;
   /** What Stripe reports as active subscriptions (active or past due). */
   stripeSubscriptions: number;
+  /** Each customer whose membership is paused with neither a hiatus nor a program today, and the Hub's reason if it has one. */
+  pausedWithoutHiatusOrProgram: PausedMembership[];
+}
+
+/** Why the Hub expects no payment for a paused membership that is neither a hiatus nor a program. */
+export type PauseCover = "comp" | "supported" | "gift";
+
+export interface PausedMembership {
+  customerId: string;
+  /** What its paused subscriptions list per month. */
+  monthlyCents: number;
+  /** Null: nothing in the Hub explains it. */
+  cover: PauseCover | null;
 }
 
 const asObject = (value: unknown): Record<string, unknown> | null =>
@@ -62,7 +78,7 @@ export function isCollectionPaused(pauseCollection: Json | null | undefined): bo
 }
 
 /** How many months one billing interval is (a year is 12, a week 12/52). */
-function monthsPerInterval(interval: unknown, count: unknown): number | null {
+export function monthsPerInterval(interval: unknown, count: unknown): number | null {
   const n = asNumber(count) ?? 1;
   if (n <= 0) return null;
   switch (interval) {
@@ -183,12 +199,13 @@ export function toRevenueSubscription(row: SubscriptionRowInput, membershipProdu
 /**
  * The figures for now. Why a membership is paused comes from the Hub, by the Stripe customers of its members:
  * `onHiatusNow` (a hiatus covers today; it wins, as on the membership timeline) and `inProgramNow` (a program that
- * includes membership covers today). A pause with neither is counted apart. A customer with a charged and a paused
+ * includes membership covers today). A pause with neither is listed with `coveredNow`'s reason when the Hub has one
+ * (a comp, supported access, a gift), and is worth a look when it has none. A customer with a charged and a paused
  * subscription is paying.
  */
 export function computeRevenueNow(
   subscriptions: readonly RevenueSubscription[],
-  hub: { onHiatusNow: ReadonlySet<string>; inProgramNow: ReadonlySet<string> }
+  hub: { onHiatusNow: ReadonlySet<string>; inProgramNow: ReadonlySet<string>; coveredNow?: ReadonlyMap<string, PauseCover> }
 ): RevenueNow {
   const running = subscriptions.filter((s) => LIVE_STATUSES.has(s.status));
   const members = running.filter((s) => s.membership);
@@ -197,10 +214,19 @@ export function computeRevenueNow(
   const paused = members.filter((s) => s.paused && !payingCustomers.has(s.customerId));
   const hiatus = paused.filter((s) => hub.onHiatusNow.has(s.customerId));
   const programPaused = paused.filter((s) => !hub.onHiatusNow.has(s.customerId) && hub.inProgramNow.has(s.customerId));
-  const unexplained = paused.filter((s) => !hub.onHiatusNow.has(s.customerId) && !hub.inProgramNow.has(s.customerId));
+  const neither = paused.filter((s) => !hub.onHiatusNow.has(s.customerId) && !hub.inProgramNow.has(s.customerId));
+  const coverOf = (customerId: string) => hub.coveredNow?.get(customerId) ?? null;
+  const covered = neither.filter((s) => coverOf(s.customerId) !== null);
+  const unexplained = neither.filter((s) => coverOf(s.customerId) === null);
   const plans = running.filter((s) => !s.membership);
   const sum = (list: RevenueSubscription[]) => list.reduce((total, s) => total + s.monthlyCents, 0);
   const customers = (list: RevenueSubscription[]) => new Set(list.map((s) => s.customerId)).size;
+  const byCustomer = new Map<string, PausedMembership>();
+  for (const s of neither) {
+    const entry = byCustomer.get(s.customerId) ?? { customerId: s.customerId, monthlyCents: 0, cover: coverOf(s.customerId) };
+    entry.monthlyCents += s.monthlyCents;
+    byCustomer.set(s.customerId, entry);
+  }
   return {
     payingMembers: payingCustomers.size,
     payingMrrCents: sum(charged),
@@ -208,11 +234,93 @@ export function computeRevenueNow(
     hiatusMrrCents: sum(hiatus),
     programPausedMembers: customers(programPaused),
     programPausedMrrCents: sum(programPaused),
+    coveredPausedMembers: customers(covered),
+    coveredPausedMrrCents: sum(covered),
     unexplainedPausedMembers: customers(unexplained),
     unexplainedPausedMrrCents: sum(unexplained),
     paymentPlans: plans.length,
     paymentPlanMrrCents: sum(plans),
     stripeMrrCents: sum(running),
     stripeSubscriptions: running.length,
+    pausedWithoutHiatusOrProgram: [...byCustomer.values()].sort((a, b) => Number(a.cover !== null) - Number(b.cover !== null) || a.customerId.localeCompare(b.customerId)),
   };
+}
+
+/** A running retreat, course or program payment plan, and when it is expected to end. */
+export interface PaymentPlan {
+  subscriptionId: string;
+  customerId: string;
+  /** The product's name, else the Kajabi offer's, else null. */
+  name: string | null;
+  monthlyCents: number;
+  /** When it started (ISO), or null. */
+  startedAt: string | null;
+  /** When it is expected to end (ISO): Stripe's `cancel_at`, else the last of the instalments the Kajabi offer describes; null when neither says. */
+  endsAt: string | null;
+  /** Instalments paid so far, and how many there are in all (null when unknown). */
+  paid: number;
+  instalments: number | null;
+}
+
+/** "6 monthly payments of $67.00 USD" → 6, from a Kajabi offer's price description. */
+export function instalmentsOf(priceDescription: unknown): number | null {
+  const match = typeof priceDescription === "string" ? /(\d+)\s+(?:monthly\s+)?payments?\b/i.exec(priceDescription) : null;
+  return match ? Number(match[1]) : null;
+}
+
+/** The instant `count` billing intervals after `startMs`, by calendar month (in UTC, as Stripe bills). */
+const addMonths = (startMs: number, months: number) => {
+  const d = new Date(startMs);
+  const whole = Math.floor(months);
+  const shifted = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + whole, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()));
+  return shifted.getTime() + (months - whole) * 30.4375 * 24 * 60 * 60 * 1000;
+};
+
+/**
+ * The running payment plans (live subscriptions that are not the membership), with their expected end: Stripe's
+ * `cancel_at` when set, else the start plus one interval for each instalment after the first that the Kajabi offer's
+ * price description gives ("6 monthly payments"). Sorted by expected end, unknown last.
+ */
+export function runningPaymentPlans(input: {
+  subscriptions: readonly (SubscriptionRowInput & { created_at_stripe?: string | null })[];
+  membershipProductIds: ReadonlySet<string>;
+  productNames: ReadonlyMap<string, string>;
+  /** Kajabi offers by id: name and price description. */
+  offers: ReadonlyMap<string, { name: string | null; priceDescription: unknown }>;
+  /** How many payments each subscription has had. */
+  paidCounts: ReadonlyMap<string, number>;
+  nowMs: number;
+}): PaymentPlan[] {
+  const plans = input.subscriptions.flatMap((row) => {
+    if (!LIVE_STATUSES.has(row.status)) return [];
+    const products = productIdsOf(row.data);
+    if (products.some((id) => input.membershipProductIds.has(id))) return [];
+    const data = asObject(row.data) ?? {};
+    const offerId = asObject(data.metadata)?.kjb_offer_id ?? asObject(data.metadata)?.platform_product_ID;
+    const offer = typeof offerId === "string" ? input.offers.get(offerId) : undefined;
+    const startSeconds = asNumber(data.start_date);
+    const startMs = startSeconds !== null ? startSeconds * 1000 : row.created_at_stripe ? Date.parse(row.created_at_stripe) : null;
+    const instalments = instalmentsOf(offer?.priceDescription);
+    const cancelAt = asNumber(data.cancel_at);
+    const items = asObject(data.items)?.data;
+    const price = asObject(asObject(Array.isArray(items) ? items[0] : null)?.price) ?? asObject(data.plan);
+    const recurring = asObject(price?.recurring);
+    const interval = monthsPerInterval(recurring?.interval ?? price?.interval, recurring?.interval_count ?? price?.interval_count) ?? 1;
+    const endsMs = cancelAt !== null ? cancelAt * 1000 : startMs !== null && instalments !== null ? addMonths(startMs, (instalments - 1) * interval) : null;
+    const name = products.map((id) => input.productNames.get(id)).find((n) => !!n) ?? offer?.name ?? null;
+    return [
+      {
+        subscriptionId: row.stripe_subscription_id,
+        customerId: row.stripe_customer_id,
+        name,
+        monthlyCents: monthlyAmountCents(row.data, input.nowMs),
+        startedAt: startMs !== null ? new Date(startMs).toISOString() : null,
+        endsAt: endsMs !== null ? new Date(endsMs).toISOString() : null,
+        paid: input.paidCounts.get(row.stripe_subscription_id) ?? 0,
+        instalments,
+      },
+    ];
+  });
+  const endOf = (p: PaymentPlan) => (p.endsAt ? Date.parse(p.endsAt) : Infinity);
+  return plans.sort((a, b) => endOf(a) - endOf(b) || (a.subscriptionId < b.subscriptionId ? -1 : 1));
 }

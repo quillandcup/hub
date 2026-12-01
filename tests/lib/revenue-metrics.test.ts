@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeRevenueNow, isCollectionPaused, monthlyAmountCents, productIdsOf, toRevenueSubscription, type RevenueSubscription } from "@/lib/revenue-metrics";
+import { computeRevenueNow, instalmentsOf, isCollectionPaused, monthlyAmountCents, productIdsOf, runningPaymentPlans, toRevenueSubscription, type RevenueSubscription } from "@/lib/revenue-metrics";
 
 const NOW = Date.parse("2026-11-20T17:00:00Z");
 
@@ -92,12 +92,15 @@ describe("computeRevenueNow", () => {
       hiatusMrrCents: 0,
       programPausedMembers: 0,
       programPausedMrrCents: 0,
+      coveredPausedMembers: 0,
+      coveredPausedMrrCents: 0,
       unexplainedPausedMembers: 0,
       unexplainedPausedMrrCents: 0,
       paymentPlans: 0,
       paymentPlanMrrCents: 0,
       stripeMrrCents: 0,
       stripeSubscriptions: 0,
+      pausedWithoutHiatusOrProgram: [],
     });
   });
 
@@ -125,17 +128,98 @@ describe("computeRevenueNow", () => {
       hiatusMrrCents: 9400,
       programPausedMembers: 1,
       programPausedMrrCents: 4700,
+      coveredPausedMembers: 0,
+      coveredPausedMrrCents: 0,
       unexplainedPausedMembers: 1,
       unexplainedPausedMrrCents: 4700,
       paymentPlans: 1,
       paymentPlanMrrCents: 10500,
       stripeMrrCents: 4700 * 6 + 10500, // the free plan adds nothing
       stripeSubscriptions: 8,
+      pausedWithoutHiatusOrProgram: [{ customerId: "c9", monthlyCents: 4700, cover: null }],
     });
   });
 
   it("counts a customer with a charged and a paused membership as paying only", () => {
     const now = computeRevenueNow([sub("a", "c1"), sub("b", "c1", { paused: true })], none);
     expect(now).toMatchObject({ payingMembers: 1, hiatusMembers: 0, programPausedMembers: 0, unexplainedPausedMembers: 0 });
+  });
+
+  it("explains a pause with a comp, supported access or a gift, and lists the rest as worth a look, explained ones last", () => {
+    const now = computeRevenueNow(
+      [sub("s1", "c_comp", { paused: true }), sub("s2", "c_open", { paused: true, monthlyCents: 3700 }), sub("s3", "c_gift", { paused: true }), sub("s4", "c_hiatus", { paused: true })],
+      {
+        onHiatusNow: new Set(["c_hiatus"]),
+        inProgramNow: new Set(),
+        // A hiatus explains the pause by itself: a comp on top of it changes nothing.
+        coveredNow: new Map([
+          ["c_comp", "comp"],
+          ["c_gift", "gift"],
+          ["c_hiatus", "comp"],
+        ]),
+      }
+    );
+    expect(now).toMatchObject({ hiatusMembers: 1, coveredPausedMembers: 2, coveredPausedMrrCents: 9400, unexplainedPausedMembers: 1, unexplainedPausedMrrCents: 3700 });
+    expect(now.pausedWithoutHiatusOrProgram).toEqual([
+      { customerId: "c_open", monthlyCents: 3700, cover: null },
+      { customerId: "c_comp", monthlyCents: 4700, cover: "comp" },
+      { customerId: "c_gift", monthlyCents: 4700, cover: "gift" },
+    ]);
+  });
+});
+
+describe("instalmentsOf", () => {
+  it("reads the number of payments from a Kajabi price description", () => {
+    expect(instalmentsOf("6 monthly payments of $67.00 USD")).toBe(6);
+    expect(instalmentsOf("2 payments of $100.00 USD")).toBe(2);
+    expect(instalmentsOf("$47.00 USD per month")).toBeNull();
+    expect(instalmentsOf(null)).toBeNull();
+  });
+});
+
+describe("runningPaymentPlans", () => {
+  const plan = (id: string, extra: Record<string, unknown> = {}, row: Record<string, unknown> = {}) => ({
+    stripe_subscription_id: id,
+    stripe_customer_id: `cus_${id}`,
+    status: "active",
+    pause_collection: null,
+    created_at_stripe: "2026-05-08T15:00:00Z",
+    data: { items: { data: [{ quantity: 1, price: { product: "prod_retreat", unit_amount: 10500, recurring: { interval: "month", interval_count: 1 } } }] }, ...extra },
+    ...row,
+  });
+  const base = {
+    membershipProductIds: new Set(["prod_m"]),
+    productNames: new Map([["prod_retreat", "Example Retreat Payment Plan"]]),
+    offers: new Map([["off_plan", { name: "Example Retreat Offer", priceDescription: "6 monthly payments of $105.00 USD" }]]),
+    paidCounts: new Map([["sub_kajabi", 4]]),
+    nowMs: NOW,
+  };
+
+  it("lists live plans that are not the membership, with the expected end from cancel_at or the Kajabi offer's instalments", () => {
+    const plans = runningPaymentPlans({
+      ...base,
+      subscriptions: [
+        // Stripe knows when it ends.
+        plan("sub_cancel", { cancel_at: Date.parse("2027-02-01T12:00:00Z") / 1000 }),
+        // Kajabi's offer says 6 payments: the last is 5 months after the start.
+        plan("sub_kajabi", { start_date: Date.parse("2026-06-18T12:00:00Z") / 1000, metadata: { kjb_offer_id: "off_plan" } }),
+        // Neither says.
+        plan("sub_open", {}, { status: "past_due" }),
+        plan("sub_done", {}, { status: "canceled" }),
+        membershipRow({ stripe_subscription_id: "sub_m", created_at_stripe: null }),
+      ],
+    });
+    expect(plans.map((p) => [p.subscriptionId, p.endsAt, p.paid, p.instalments])).toEqual([
+      ["sub_kajabi", "2026-11-18T12:00:00.000Z", 4, 6],
+      ["sub_cancel", "2027-02-01T12:00:00.000Z", 0, null],
+      ["sub_open", null, 0, null],
+    ]);
+    expect(plans[0]).toMatchObject({ name: "Example Retreat Payment Plan", monthlyCents: 10500, startedAt: "2026-06-18T12:00:00.000Z", customerId: "cus_sub_kajabi" });
+  });
+
+  it("names a plan by its Kajabi offer when the product has no name, and is empty with no plans", () => {
+    const plans = runningPaymentPlans({ ...base, productNames: new Map(), subscriptions: [plan("sub_kajabi", { metadata: { platform_product_ID: "off_plan" } })] });
+    expect(plans[0]).toMatchObject({ name: "Example Retreat Offer", startedAt: "2026-05-08T15:00:00.000Z", endsAt: "2026-10-08T15:00:00.000Z" });
+    expect(runningPaymentPlans({ ...base, subscriptions: [] })).toEqual([]);
   });
 });

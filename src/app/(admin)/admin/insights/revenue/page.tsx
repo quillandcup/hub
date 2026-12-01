@@ -3,10 +3,12 @@ import Link from "next/link";
 import { requirePermission } from "@/lib/admin-auth";
 import { ORG_TIMEZONE } from "@/lib/config";
 import { getServiceRepos } from "@/lib/data/server";
-import { formatDateInZone } from "@/lib/formatters";
+import { formatDateInZone, formatDateOnly } from "@/lib/formatters";
 import { formatCents } from "@/lib/member-transactions";
 import { GAP_GRACE_DAYS, type MovementMonth, type TrailingChurn } from "@/lib/membership-movement";
-import { loadRevenueInsight } from "@/lib/revenue-metrics-loader";
+import type { DollarChurn, DollarMovement, MemberChurn, MemberChurnMonth } from "@/lib/recurring-revenue";
+import type { PauseCover, PaymentPlan, RevenueNow } from "@/lib/revenue-metrics";
+import { loadRevenueInsight, type PausedReviewRow } from "@/lib/revenue-metrics-loader";
 import type { PaymentCoverage, RevenueRetention } from "@/lib/revenue-retention";
 
 export const maxDuration = 60;
@@ -22,6 +24,10 @@ const percent = (rate: number | null) => (rate === null ? "—" : `${(rate * 100
 /** "November 2026" for `2026-11`. */
 const monthLabel = (month: string) =>
   new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-15T12:00:00Z`));
+
+/** "May 1, 2025" for `2025-05`. */
+const firstOf = (month: string) =>
+  new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T12:00:00Z`));
 
 const MONTH_COLUMNS: { key: keyof MovementMonth; label: string }[] = [
   { key: "activeAtStart", label: "Active on the 1st" },
@@ -40,7 +46,7 @@ const MONTH_COLUMNS: { key: keyof MovementMonth; label: string }[] = [
  */
 export default async function RevenuePage() {
   await requirePermission("analytics.revenue.read");
-  const { now, inProgramNow, movement, retention, coverage, names } = await loadRevenueInsight(getServiceRepos());
+  const { now, inProgramNow, movement, memberChurn, dollarChurn, pausedReview, paymentPlans, retention, coverage, names } = await loadRevenueInsight(getServiceRepos());
   const { months, trailing } = movement;
   const withPeople = months.filter((m) => m.departures.length > 0 || m.returns.length > 0);
   const name = (id: string) => names[id] ?? "A removed member";
@@ -77,24 +83,13 @@ export default async function RevenuePage() {
           <p className="text-sm text-slate-600 dark:text-slate-400" data-testid="stripe-difference">
             {`Stripe counts every active subscription as recurring revenue, so its figure also includes the paused memberships (${money(now.hiatusMrrCents + now.programPausedMrrCents + now.unexplainedPausedMrrCents)}), which are not charged, and the retreat, course and program payment plans (${money(now.paymentPlanMrrCents)}), which end on their own.`}
           </p>
-          {now.unexplainedPausedMembers > 0 ? (
-            <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="unexplained-pauses">
-              {`${plural(now.unexplainedPausedMembers, "Stripe membership is", "Stripe memberships are")} paused with neither a hiatus nor a program recorded in the Hub (${money(now.unexplainedPausedMrrCents)} a month listed). Worth a look.`}
-            </p>
-          ) : null}
+          <PausedReview rows={pausedReview} now={now} />
+          <PaymentPlans plans={paymentPlans} />
         </section>
 
-        <section aria-labelledby="churn-heading" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 space-y-1">
-          <h2 id="churn-heading" className="text-base font-semibold text-slate-800 dark:text-slate-100">
-            Churn over the last 12 months
-          </h2>
-          <p className="text-3xl font-bold text-plum-600 dark:text-plum-400 tabular-nums" data-testid="trailing-churn">
-            {percent(trailing.rate)}
-          </p>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            {`${plural(trailing.churned, "member")} left from ${monthLabel(trailing.from)} to ${monthLabel(trailing.to)}, out of ${trailing.averageActive.toFixed(1)} active on an average month.`}
-          </p>
-        </section>
+        <ChurnSection memberChurn={memberChurn} dollarChurn={dollarChurn} trailing={trailing} />
+
+        <ChurnMonths memberChurn={memberChurn} dollarChurn={dollarChurn} />
 
         <PaymentsSection retention={retention} coverage={coverage} trailing={trailing} />
 
@@ -183,12 +178,32 @@ export default async function RevenuePage() {
             </li>
             <li>Retreat, course and program payment plans are not the membership: one ending is not churn.</li>
             <li>
-              The yearly churn is the members who left over the 12 complete months, divided by the average number active on
-              the 1st of those months.
+              Gross member churn is the members who left over those active on the 1st of the period. Net member churn takes
+              off the members who came back. New members are growth, shown apart, and not netted. The lifetime value estimate
+              uses the yearly churn on the average number active on the 1st of each month.
+            </li>
+            <li>
+              Dollar churn is on what each member is worth a month: the price of the membership she paid for that month,
+              after a lasting discount; while a program that includes membership covers her, what she paid for the program
+              spread evenly over the cohort&apos;s months, so an upgrade shows as expansion. On hiatus, comped, or paused
+              with nothing paid, she is worth nothing. Retreat and course payment plans are not counted.
+            </li>
+            <li>
+              Gross dollar churn is what was lost (members who left) and contraction (going on hiatus, paying less), over
+              what members were worth on the 1st. Net dollar churn also takes off expansion (paying more) and reactivation
+              (back from a hiatus, or came back). Each member&apos;s change in a month is one of these, or new, so the value
+              on the 1st, plus new, expansion and reactivation, less lost and contraction, is the value at the end.
+            </li>
+            <li>
+              A membership payment counts from the day it was made until the period it paid for ends, plus {GAP_GRACE_DAYS}{" "}
+              days for a card Stripe retries. A program&apos;s value counts only what has been paid so far: a payment plan
+              still running adds to it as instalments come in.
             </li>
             <li>
               A paused Stripe membership is either a hiatus or a program that includes membership; which one comes from the
-              Hub&apos;s program enrollments. Revenue is each subscription&apos;s current price per month (a yearly plan
+              Hub&apos;s hiatuses and program enrollments. One with neither is explained by a membership comp (in the billing
+              reconciliation), supported access or a gift when the Hub records one, and is listed as worth a look when it
+              doesn&apos;t. Revenue is each subscription&apos;s current price per month (a yearly plan
               counts a twelfth), after a lasting discount.
             </li>
           </ul>
@@ -276,6 +291,227 @@ function PaymentsSection({ retention, coverage, trailing }: { retention: Revenue
           : `Every priced Kajabi one-time purchase in the last two years (${coverage.kajabiOneTime}) has its Stripe payment. Money paid outside both Kajabi and Stripe is not counted.`}
         {coverage.unmatchedCents !== 0 && <> <Link href="/admin/hygiene/unmatched-stripe" className="underline hover:text-plum-600">Map the unmatched customers to members →</Link></>}
       </p>
+    </section>
+  );
+}
+
+const COVER_LABEL: Record<PauseCover, string> = {
+  comp: "membership comped (billing reconciliation)",
+  supported: "supported access (comped or gifted)",
+  gift: "a gift (status override)",
+};
+
+/** What the Hub knows of a paused membership nothing explains, so staff know where to start. */
+function reviewHint(row: PausedReviewRow): string {
+  const parts: string[] = [];
+  if (row.state === "gone") parts.push("the Hub has her as no longer a member");
+  if (row.directStripe) parts.push("she has a direct Stripe status override");
+  if (row.lastHiatusEnd) parts.push(`her last hiatus ended ${formatDateOnly(row.lastHiatusEnd)}`);
+  if (row.lastProgramEnd) parts.push(`her last program cohort ran until ${formatDateOnly(row.lastProgramEnd)}`);
+  if (!row.lastHiatusEnd && !row.lastProgramEnd) parts.push("no hiatus or program ever recorded");
+  return parts.join("; ");
+}
+
+/** The paused memberships with neither a hiatus nor a program: the ones the Hub explains (comp, supported access, gift), and the rest, worth a look. */
+function PausedReview({ rows, now }: { rows: PausedReviewRow[]; now: RevenueNow }) {
+  if (rows.length === 0) return null;
+  const open = rows.filter((r) => r.cover === null);
+  const covered = rows.filter((r) => r.cover !== null);
+  return (
+    <div className="space-y-2" data-testid="paused-review">
+      {open.length > 0 ? (
+        <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="unexplained-pauses">
+          {`${plural(now.unexplainedPausedMembers, "Stripe membership is", "Stripe memberships are")} paused with neither a hiatus, a program, a comp, supported access nor a gift recorded in the Hub (${money(now.unexplainedPausedMrrCents)} a month listed). Worth a look.`}
+        </p>
+      ) : null}
+      {covered.length > 0 ? (
+        <p className="text-sm text-slate-600 dark:text-slate-400" data-testid="covered-pauses">
+          {`${plural(now.coveredPausedMembers, "more is", "more are")} paused with no hiatus or program, but the Hub records why no payment is expected (${money(now.coveredPausedMrrCents)} a month listed).`}
+        </p>
+      ) : null}
+      <ul className="text-sm space-y-1 pl-5 list-disc text-slate-700 dark:text-slate-300">
+        {[...open, ...covered].map((r) => (
+          <li key={`${r.memberId ?? r.name}-${r.cover ?? "open"}`}>
+            {r.memberId ? <MemberLink id={r.memberId} name={r.name} /> : r.name}
+            {` (${money(r.monthlyCents)} a month): `}
+            {r.cover ? <span className="text-slate-500 dark:text-slate-400">{COVER_LABEL[r.cover]}</span> : <span className="text-amber-700 dark:text-amber-400">{reviewHint(r)}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The running payment plans with their expected end. */
+function PaymentPlans({ plans }: { plans: PaymentPlan[] }) {
+  if (plans.length === 0) return null;
+  return (
+    <div className="overflow-x-auto" data-testid="payment-plans">
+      <table className="w-full text-sm">
+        <caption className="text-left text-sm font-medium text-slate-700 dark:text-slate-300 pb-2">Payment plans running (not counted as recurring revenue)</caption>
+        <thead className="bg-slate-50 dark:bg-slate-800/50 text-left text-xs text-slate-500 dark:text-slate-400">
+          <tr>
+            <th scope="col" className="px-4 py-2 font-medium">Plan</th>
+            <th scope="col" className="px-4 py-2 font-medium text-right">A month</th>
+            <th scope="col" className="px-4 py-2 font-medium text-right">Paid</th>
+            <th scope="col" className="px-4 py-2 font-medium text-right">Started</th>
+            <th scope="col" className="px-4 py-2 font-medium text-right">Expected to end</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+          {plans.map((p) => (
+            <tr key={p.subscriptionId}>
+              <th scope="row" className="px-4 py-2 text-left font-medium text-slate-700 dark:text-slate-200">{p.name ?? "A plan with no product name"}</th>
+              <td className="px-4 py-2 text-right">{money(p.monthlyCents)}</td>
+              <td className="px-4 py-2 text-right">{p.instalments === null ? String(p.paid) : `${p.paid} of ${p.instalments}`}</td>
+              <td className="px-4 py-2 text-right">{p.startedAt ? formatDateInZone(p.startedAt, ORG_TIMEZONE) : "—"}</td>
+              <td className="px-4 py-2 text-right">{p.endsAt ? formatDateInZone(p.endsAt, ORG_TIMEZONE) : "Not set in Stripe or Kajabi"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** A rate that can be negative, with its sign: "−2.0%". */
+const signedPercent = (rate: number | null) => (rate === null ? "—" : rate < 0 ? `−${percent(-rate)}` : percent(rate));
+
+/** Gross and net churn, members and dollars, over the 12 complete months. */
+function ChurnSection({ memberChurn, dollarChurn, trailing }: { memberChurn: { trailing: MemberChurn & { from: string; to: string } }; dollarChurn: DollarChurn; trailing: TrailingChurn }) {
+  const m = memberChurn.trailing;
+  const d = dollarChurn.trailing;
+  const period = `${monthLabel(m.from)} to ${monthLabel(m.to)}`;
+  return (
+    <section aria-labelledby="churn-heading" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+      <div>
+        <h2 id="churn-heading" className="text-base font-semibold text-slate-800 dark:text-slate-100">
+          Churn over the last 12 months
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{`${period}. Staff are left out.`}</p>
+      </div>
+      <div className="@container">
+        <div className="grid grid-cols-1 @pair:grid-cols-2 @columns:grid-cols-4 gap-4">
+          <ChurnFigure testId="member-gross" label="Members, gross" rate={signedPercent(m.grossRate)} sub={`${plural(m.left, "member")} left, of ${m.activeAtStart} active on ${firstOf(m.from)}`} />
+          <ChurnFigure testId="member-net" label="Members, net" rate={signedPercent(m.netRate)} sub={`${m.left} left, less ${m.cameBack} who came back`} />
+          <ChurnFigure
+            testId="dollar-gross"
+            label="Dollars, gross"
+            rate={signedPercent(d.grossRate)}
+            sub={`${money(d.lostCents)} lost and ${money(d.contractionCents)} contraction a month, of ${money(d.startCents)} a month on ${firstOf(d.from)}`}
+          />
+          <ChurnFigure
+            testId="dollar-net"
+            label="Dollars, net"
+            rate={signedPercent(d.netRate)}
+            sub={`Less ${money(d.expansionCents)} expansion and ${money(d.reactivationCents)} reactivation a month`}
+          />
+        </div>
+      </div>
+      <p className="text-sm text-slate-600 dark:text-slate-400" data-testid="churn-growth">
+        {`New members are growth, not netted: ${plural(m.joined, "member")} joined, bringing ${money(d.newCents)} a month. Members were worth ${money(d.endCents)} a month on ${firstOf(shiftLabel(d.to))}.`}
+      </p>
+      {d.netRate !== null && d.netRate < 0 ? (
+        <p className="text-sm text-emerald-700 dark:text-emerald-400" data-testid="dollar-net-negative">
+          Net dollar churn is below zero: members who stayed, upgraded or came back added more than those who left or paused took away.
+        </p>
+      ) : null}
+      {m.netRate !== null && m.netRate < 0 ? (
+        <p className="text-sm text-emerald-700 dark:text-emerald-400" data-testid="member-net-negative">
+          Net member churn is below zero: more members came back than left.
+        </p>
+      ) : null}
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        On the average month instead (what the lifetime value estimate uses):{" "}
+        <span className="font-medium tabular-nums" data-testid="trailing-churn">
+          {percent(trailing.rate)}
+        </span>
+        {`, ${plural(trailing.churned, "member")} who left out of ${trailing.averageActive.toFixed(1)} active on an average month.`}
+      </p>
+    </section>
+  );
+}
+
+/** The month after `YYYY-MM`. */
+const shiftLabel = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+};
+
+function ChurnFigure({ testId, label, rate, sub }: { testId: string; label: string; rate: string; sub: string }) {
+  return (
+    <div data-testid={testId}>
+      <div className="text-sm font-medium text-slate-700 dark:text-slate-300">{label}</div>
+      <div className="text-3xl font-bold text-plum-600 dark:text-plum-400 tabular-nums">{rate}</div>
+      <p className="text-xs text-slate-500 dark:text-slate-400">{sub}</p>
+    </div>
+  );
+}
+
+const DOLLAR_COLUMNS: { key: keyof DollarMovement; label: string }[] = [
+  { key: "startCents", label: "Worth on the 1st" },
+  { key: "newCents", label: "New" },
+  { key: "expansionCents", label: "Expansion" },
+  { key: "reactivationCents", label: "Reactivation" },
+  { key: "lostCents", label: "Lost" },
+  { key: "contractionCents", label: "Contraction" },
+  { key: "endCents", label: "Worth at the end" },
+];
+
+/** Gross and net churn per month, members and dollars, with the trailing 12 months, so a swing can be read. */
+function ChurnMonths({ memberChurn, dollarChurn }: { memberChurn: { months: MemberChurnMonth[]; trailing: MemberChurn & { from: string; to: string } }; dollarChurn: DollarChurn }) {
+  const rows = memberChurn.months.map((m, i) => ({ label: m.partial ? `${monthLabel(m.month)} (to date)` : monthLabel(m.month), member: m as MemberChurn, dollars: dollarChurn.months[i] as DollarMovement | undefined }));
+  rows.push({ label: "Last 12 months", member: memberChurn.trailing, dollars: dollarChurn.trailing });
+  return (
+    <section aria-labelledby="churn-months-heading" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800">
+        <h2 id="churn-months-heading" className="text-base font-semibold text-slate-800 dark:text-slate-100">
+          Gross and net churn, month by month
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          Members, then what they are worth a month. Worth on the 1st, plus new, expansion and reactivation, less lost and contraction, is the worth at the end.
+        </p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm" data-testid="churn-months">
+          <thead className="bg-slate-50 dark:bg-slate-800/50 text-left text-xs text-slate-500 dark:text-slate-400">
+            <tr>
+              <th scope="col" className="px-3 py-2 font-medium">Month</th>
+              <th scope="col" className="px-3 py-2 font-medium text-right">Active on the 1st</th>
+              <th scope="col" className="px-3 py-2 font-medium text-right">Left</th>
+              <th scope="col" className="px-3 py-2 font-medium text-right">Came back</th>
+              <th scope="col" className="px-3 py-2 font-medium text-right">Gross</th>
+              <th scope="col" className="px-3 py-2 font-medium text-right">Net</th>
+              {DOLLAR_COLUMNS.map((c) => (
+                <th key={c.key} scope="col" className="px-3 py-2 font-medium text-right">
+                  {c.label}
+                </th>
+              ))}
+              <th scope="col" className="px-3 py-2 font-medium text-right">Gross $</th>
+              <th scope="col" className="px-3 py-2 font-medium text-right">Net $</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+            {rows.map((r) => (
+              <tr key={r.label}>
+                <th scope="row" className="px-3 py-2 text-left font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">{r.label}</th>
+                <td className="px-3 py-2 text-right">{r.member.activeAtStart}</td>
+                <td className="px-3 py-2 text-right">{r.member.left}</td>
+                <td className="px-3 py-2 text-right">{r.member.cameBack}</td>
+                <td className="px-3 py-2 text-right">{signedPercent(r.member.grossRate)}</td>
+                <td className="px-3 py-2 text-right">{signedPercent(r.member.netRate)}</td>
+                {DOLLAR_COLUMNS.map((c) => (
+                  <td key={c.key} className="px-3 py-2 text-right">
+                    {r.dollars ? money(r.dollars[c.key] as number) : "—"}
+                  </td>
+                ))}
+                <td className="px-3 py-2 text-right">{signedPercent(r.dollars?.grossRate ?? null)}</td>
+                <td className="px-3 py-2 text-right">{signedPercent(r.dollars?.netRate ?? null)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
