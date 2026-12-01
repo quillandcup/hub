@@ -334,20 +334,6 @@ export function defineBillingContract(name: string, setup: () => BillingContract
         expect(await ctx.repo().stripeInvoicesForProducts([])).toEqual([]);
       });
 
-      it("reads whether the invoices of some products were collected, without the raw record, oldest first", async () => {
-        const prod = ctx.unique("prod");
-        const a = inv("i-oa", ctx.unique("cus"), "2026-01-01T00:00:00+00:00", { stripe_product_id: prod, stripe_subscription_id: "sub-o1", status: "paid", amount_paid: 4700 });
-        const b = inv("i-ob", ctx.unique("cus"), "2026-02-01T00:00:00+00:00", { stripe_product_id: prod, stripe_subscription_id: "sub-o1", status: "draft", amount_paid: 0 });
-        const c = inv("i-oc", ctx.unique("cus"), "2026-03-01T00:00:00+00:00", { stripe_product_id: ctx.unique("prod") });
-        await ctx.seed({ stripeInvoices: [c, b, a] });
-
-        expect(await ctx.repo().stripeInvoiceOutcomesForProducts([prod])).toEqual([
-          { stripe_invoice_id: a.stripe_invoice_id, stripe_subscription_id: "sub-o1", status: "paid", amount_paid: 4700, created_at_stripe: expect.any(String) },
-          { stripe_invoice_id: b.stripe_invoice_id, stripe_subscription_id: "sub-o1", status: "draft", amount_paid: 0, created_at_stripe: expect.any(String) },
-        ]);
-        expect(await ctx.repo().stripeInvoiceOutcomesForProducts([])).toEqual([]);
-      });
-
       it("pages past 1000 invoices", async () => {
         const cus = ctx.unique("cus-many");
         const rows = Array.from({ length: 1050 }, (_, i) => inv(`i-many-${i}`, cus, new Date(Date.UTC(2025, 0, 1) + i * 3600_000).toISOString()));

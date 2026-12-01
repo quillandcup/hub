@@ -17,7 +17,7 @@ How the data and the code are put together.
 - [Member Matching Logic](MEMBER_MATCHING.md): Describes the priority rules that match Zoom attendees to members, all implemented in `src/lib/member-matching.ts`
 - [Page blocks: the registry, and modules that contribute to it](PAGE_BLOCKS.md): Explains the page builder's block registry and how a module, such as events, contributes blocks to it
 - [Permissions: what staff roles may do](PERMISSIONS.md): Access to the staff area is decided by permissions, not by "admin or not"
-- [Revenue & Churn](REVENUE_INSIGHT.md): How `/admin/insights/revenue` counts paying members, membership revenue and churn from the Stripe data in Bronze, and why it does not match Stripe's Billing analytics
+- [Revenue & Churn](REVENUE_INSIGHT.md): How `/admin/insights/revenue` counts what the membership brings in now and how membership moves month by month, and why it does not match Stripe's Billing analytics
 - [Integration Sequence Diagrams](SEQUENCE_DIAGRAMS.md): How each external integration gets data into the Bronze layer and triggers Silver reprocessing
 - [Zoom Accounts: more than one account, and which meetings are kept](ZOOM_ACCOUNTS.md): Explains how the Hub imports meetings from more than one Zoom account and which of them count as community business
 - [Stacking layers (z-index)](Z_LAYERS.md): Lists the named z-index layers that every stacked element must use, and the stacking rules around them

@@ -2345,6 +2345,16 @@ The record exists (`member_milestones`, `docs/product/FINISHERS.md`): staff back
 
 ## Analytics & Matching
 
+### Customer acquisition cost on Revenue & Churn _(Needs Scheduling)_
+- **What is missing:** `/admin/insights/revenue` has no customer acquisition cost. CAC is marketing spend over the members who joined that month, and the Hub has no record of what was spent.
+- **Why deferred:** there is no source for the spend; the owner decided to skip it on 2026-11-30 rather than guess.
+- **Where to start:** either a small staff form for each month's spend (a new Local table with a repository and an `analytics.revenue.read`-guarded action), or an import from the bookkeeping software. "Joined" per Eastern month is already computed in `src/lib/membership-movement.ts`; CAC = spend / joined that month. Docs: `docs/architecture/REVENUE_INSIGHT.md`.
+
+### Revenue & Churn: follow-ups _(Needs Scheduling)_
+- **Paused memberships the Hub doesn't explain.** The page shows Stripe memberships paused with neither a hiatus nor a program in the Hub (prod, 2026-11-30: 8). Each is either a missing hiatus record or a pause that should have ended. Start from the page's "Worth a look" line; a list with names (staff only) is the next step if the count stays above zero.
+- **Past pauses from invoices.** Every membership invoice is imported, and a paused period leaves a draft, void or uncollectible invoice (checked against today's `pause_collection` for every running membership in prod). That answers item (4), "Past pauses are unknown", of "Billing reconciliation: the other purchase types, acknowledgement and checks on a schedule" without storing pause history. It doesn't say whether a pause was a hiatus or program coverage; the Hub's hiatuses and enrollments do. Not changed in the PR that added the page.
+- **Program enrollments in the one-member timeline.** `memberStatusTimeline` (`src/lib/member-status.ts`) passes every enrollment to the timeline, while the billing reconciliation and the Revenue & Churn page use only programs that include membership (`membershipEnrollmentWindows`). Check which is right for `members.status` and make them agree.
+
 ### Conversion and retention cohorts, in aggregate (`analytics.cohorts.read`) _(Needs Scheduling)_
 **What the specialist needs.** The conversion specialist (marketing) is to work out lifetime value and compare cohorts: **when members convert** (how long from first contact or first join to a paid membership, and which route: trial prickle, lead form, retreat), and **how long they stay** (months of membership, when they lapse, who comes back), grouped by cohort (the month or quarter they joined, and by how they arrived). Output is counts, rates, medians and curves (for example, of members who joined in a given month, the share still active after 3, 6 and 12 months), never a person.
 
