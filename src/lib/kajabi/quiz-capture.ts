@@ -103,6 +103,8 @@ const GRADED_KEYS = ["graded", "isgraded", "gradedquestion", "gradable", "scored
 /** Question types by their name, as a value or a class name in whatever case: a short answer takes text, a file upload takes one file. Anything else with answers is a choice question. */
 const SHORT_ANSWER_TYPE = /short.?answer|free.?text|essay|open.?ended|text.?answer/i;
 const FILE_UPLOAD_TYPE = /file.?upload|upload.?file|file.?answer/i;
+/** Kajabi's "Checkboxes" choice type (pick several), whatever the spelling: it allows several picks even when no answer is marked right (a non-graded reflection question). */
+const CHECKBOXES_TYPE = /check.?box|multiple.?select|multi.?select|select.?all/i;
 const HIDE_KEYS = ["hideanswers", "hidecorrectanswers", "hideanswersonresults", "hideanswersonresultspage", "hideresultsanswers", "hideanswersonresult"].map(norm);
 
 /** The value of the first of these keys (in the order given) that the object has. */
@@ -203,6 +205,14 @@ interface RawQuestion {
   correctIds: string[];
 }
 
+/** True when the question's own type says "checkboxes" (pick several); false otherwise, so a multiple-choice or unknown type falls back to its right answers. */
+function isCheckboxesType(o: Obj): boolean {
+  return TYPE_KEYS.some((name) => {
+    const entry = Object.entries(o).find(([k]) => norm(k) === name);
+    return !!entry && typeof entry[1] === "string" && CHECKBOXES_TYPE.test(entry[1]);
+  });
+}
+
 /** Short answer or file upload by the question's own type (a short-answer or file-upload name in a type-like field), else null: choice is decided by its answers. */
 function openKindOf(o: Obj): QuestionKind | null {
   for (const name of TYPE_KEYS) {
@@ -247,7 +257,7 @@ function questionOf(o: Obj, index: number, referenced: Map<string, Obj[]>): RawQ
     gradedFlag,
     options,
     order: typeof order === "number" ? order : null,
-    allowsMultiple: truthy(valueOf(o, MULTIPLE_KEYS)),
+    allowsMultiple: truthy(valueOf(o, MULTIPLE_KEYS)) || isCheckboxesType(o),
     correctIds: (Array.isArray(correctRaw) ? correctRaw : [correctRaw]).map(keyText).filter((id): id is string => id !== null),
   };
 }
