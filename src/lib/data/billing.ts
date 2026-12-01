@@ -26,7 +26,9 @@ export type StripeInvoiceRow = Tables["stripe_invoices"]["Row"];
 /** A Stripe charge (`bronze.stripe_charges`): amounts in cents, no card details, the failure code only. */
 export type StripeChargeRow = Tables["stripe_charges"]["Row"];
 /** A payment that went through: who, how much, how much was refunded, when, and the metadata (Kajabi's offer id). No raw record. */
-export type StripePayment = Pick<StripeChargeRow, "stripe_charge_id" | "stripe_customer_id" | "amount" | "amount_refunded" | "created_at_stripe"> & { metadata: Json | null };
+export type StripePayment = Pick<StripeChargeRow, "stripe_charge_id" | "stripe_customer_id" | "stripe_invoice_id" | "amount" | "amount_refunded" | "created_at_stripe"> & { metadata: Json | null };
+/** Which subscription an invoice billed. */
+export type StripeInvoiceSubscription = { stripe_invoice_id: string; stripe_subscription_id: string };
 
 /** What the imports write: the columns of each table (the raw record included). */
 export type NewKajabiContact = Tables["kajabi_contacts"]["Insert"];
@@ -161,6 +163,8 @@ export interface BillingRepository {
   fullyRefundedStripeSubscriptionIds(): Promise<Set<string>>;
   /** Every succeeded charge, without its raw record (the metadata only), oldest first (then by id). Pages past 1000 rows. */
   succeededStripePayments(): Promise<StripePayment[]>;
+  /** Every invoice that billed a subscription, with that subscription's id, by invoice id. Pages past 1000 rows. */
+  stripeInvoiceSubscriptions(): Promise<StripeInvoiceSubscription[]>;
   /** Invoices, oldest created first (then by id), narrowed by the filter. Pages past 1000 rows. */
   stripeInvoices(filter?: StripeBillingFilter): Promise<StripeInvoiceRow[]>;
   /** The same invoices grouped per Stripe customer, each customer's oldest first. A customer with none is absent. */
@@ -549,13 +553,19 @@ export class SupabaseBillingRepository implements BillingRepository {
   async succeededStripePayments() {
     const rows = await fetchAllRows<StripePayment>((from, to) =>
       this.charges
-        .select("stripe_charge_id, stripe_customer_id, amount, amount_refunded, created_at_stripe, metadata:data->metadata")
+        .select("stripe_charge_id, stripe_customer_id, stripe_invoice_id, amount, amount_refunded, created_at_stripe, metadata:data->metadata")
         .eq("status", "succeeded")
         .order("created_at_stripe")
         .order("stripe_charge_id")
         .range(from, to)
     );
     return byCreatedThenId(rows, (r) => r.stripe_charge_id);
+  }
+
+  async stripeInvoiceSubscriptions() {
+    return fetchAllRows<StripeInvoiceSubscription>((from, to) =>
+      this.invoices.select("stripe_invoice_id, stripe_subscription_id").not("stripe_subscription_id", "is", null).order("stripe_invoice_id").range(from, to)
+    );
   }
 
   async stripeChargesForKajabiOffers(offerIds: string[]) {
@@ -1095,8 +1105,14 @@ export class InMemoryBillingRepository implements BillingRepository {
       (r) => r.stripe_charge_id
     ).map((r): StripePayment => {
       const data = r.data && typeof r.data === "object" && !Array.isArray(r.data) ? (r.data as Record<string, Json>) : null;
-      return { stripe_charge_id: r.stripe_charge_id, stripe_customer_id: r.stripe_customer_id, amount: r.amount, amount_refunded: r.amount_refunded, created_at_stripe: r.created_at_stripe, metadata: data?.metadata ?? null };
+      return { stripe_charge_id: r.stripe_charge_id, stripe_customer_id: r.stripe_customer_id, stripe_invoice_id: r.stripe_invoice_id, amount: r.amount, amount_refunded: r.amount_refunded, created_at_stripe: r.created_at_stripe, metadata: data?.metadata ?? null };
     });
+  }
+
+  async stripeInvoiceSubscriptions() {
+    return this.invoiceRows()
+      .flatMap((r) => (r.stripe_subscription_id ? [{ stripe_invoice_id: r.stripe_invoice_id, stripe_subscription_id: r.stripe_subscription_id }] : []))
+      .sort((a, b) => (a.stripe_invoice_id < b.stripe_invoice_id ? -1 : a.stripe_invoice_id > b.stripe_invoice_id ? 1 : 0));
   }
 
   async stripeChargesForKajabiOffers(offerIds: string[]) {

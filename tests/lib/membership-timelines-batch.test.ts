@@ -33,7 +33,7 @@ const base = (): TimelineInputs => ({
   offers: [membershipOffer, retreatPlan],
   stripeTrialInfo: new Map(),
   hiatuses: [{ id: "h1", member_id: "mbr_bea", start_date: "2026-05-01", end_date: null }],
-  programWindows: [{ memberId: "mbr_ada", startsAt: "2026-03-01", expiresAt: "2026-09-01" }],
+  programWindows: [{ memberId: "mbr_ada", startsAt: "2026-03-01", expiresAt: "2026-09-01", programId: "prog_rw", kajabiOfferNames: [] }],
   overrides: [{ member_id: "mbr_bea", override_type: "gift", reason: "Comped", starts_at: "2026-02-01", expires_at: "2026-05-01" }],
 });
 

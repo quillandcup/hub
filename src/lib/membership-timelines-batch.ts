@@ -10,7 +10,7 @@
 import type { Repos } from "@/lib/data/repos";
 import type { KajabiCustomerRef, KajabiOfferRow, KajabiPurchaseSummary } from "@/lib/data/billing";
 import type { Member } from "@/lib/data/members";
-import type { EnrollmentWindow } from "@/lib/data/programs";
+import type { MembershipWindow } from "@/lib/data/programs";
 import type { HiatusOfMember, StatusOverrideRow } from "@/lib/data/member-status-overrides";
 import { buildAliasMap, resolveEmail } from "@/lib/email-aliases";
 import { buildMembershipStints, fetchStripeTrialInfoByEmail, type StripeTrialInfo } from "@/lib/kajabi/membership-history";
@@ -28,7 +28,7 @@ export interface TimelineInputs {
   stripeTrialInfo: Map<string, StripeTrialInfo[]>;
   hiatuses: HiatusOfMember[];
   /** Cohorts of programs that include membership. */
-  programWindows: EnrollmentWindow[];
+  programWindows: MembershipWindow[];
   overrides: Pick<StatusOverrideRow, "member_id" | "override_type" | "reason" | "starts_at" | "expires_at">[];
 }
 
@@ -74,7 +74,7 @@ export function buildMemberTimelines(input: TimelineInputs): PersonTimeline[] {
 /** Reads every member's timeline inputs in one batch (each read pages past 1000 rows). Service role repositories. */
 export async function loadTimelineInputs(
   repos: Pick<Repos, "aliases" | "billing" | "members" | "memberStatus" | "programs">
-): Promise<Omit<TimelineInputs, "members"> & { members: Member[] }> {
+): Promise<Omit<TimelineInputs, "members"> & { members: Member[]; allOffers: KajabiOfferRow[] }> {
   const [members, emailAliases, kajabiCustomers, offerRows, hiatuses, programWindows, overrides] = await Promise.all([
     repos.members.list(),
     repos.aliases.emailAliases(),
@@ -89,5 +89,5 @@ export async function loadTimelineInputs(
     offers.length > 0 ? repos.billing.kajabiPurchases({ offerIds: offers.map((o) => o.kajabi_offer_id) }) : Promise.resolve([]),
     fetchStripeTrialInfoByEmail(repos, emailAliases),
   ]);
-  return { members, emailAliases, kajabiCustomers, purchases, offers, stripeTrialInfo, hiatuses, programWindows, overrides };
+  return { members, emailAliases, kajabiCustomers, purchases, offers, stripeTrialInfo, hiatuses, programWindows, overrides, allOffers: offerRows };
 }

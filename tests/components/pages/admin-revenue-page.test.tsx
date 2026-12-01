@@ -118,19 +118,124 @@ describe("Revenue & Churn page", () => {
     expect(card("Payment plans running")).toHaveTextContent("1Payment plans running$105.00 a month in instalments that end");
     expect(card("What Stripe shows as MRR")).toHaveTextContent("$293.00What Stripe shows as MRR5 active subscriptions");
     expect(screen.getByTestId("stripe-difference")).toHaveTextContent("paused memberships ($141.00), which are not charged, and the retreat, course and program payment plans ($105.00)");
-    expect(screen.getByTestId("unexplained-pauses")).toHaveTextContent("1 Stripe membership is paused with neither a hiatus nor a program recorded in the Hub ($47.00 a month listed).");
+    expect(screen.getByTestId("unexplained-pauses")).toHaveTextContent("1 Stripe membership is paused with neither a hiatus, a program, a comp, supported access nor a gift recorded in the Hub ($47.00 a month listed).");
+    expect(screen.getByTestId("paused-review")).toHaveTextContent("Eve Example ($47.00 a month): the Hub has her as no longer a member; no hiatus or program ever recorded");
 
-    const april = screen.getByRole("rowheader", { name: "April 2026" }).closest("tr") as HTMLElement;
+    const monthByMonth = within(screen.getByRole("region", { name: "Month by month" }));
+    const april = monthByMonth.getByRole("rowheader", { name: "April 2026" }).closest("tr") as HTMLElement;
     // On April 1: Ada, Bea and Cora (in the program) active, Dot on hiatus; Ada left.
     expect(within(april).getAllByRole("cell").map((c) => c.textContent)).toEqual(["3", "1", "0", "1", "0", "0", "0"]);
-    const march = screen.getByRole("rowheader", { name: "March 2026" }).closest("tr") as HTMLElement;
+    const march = monthByMonth.getByRole("rowheader", { name: "March 2026" }).closest("tr") as HTMLElement;
     expect(within(march).getAllByRole("cell").map((c) => c.textContent)).toEqual(["3", "1", "0", "0", "0", "1", "0"]);
-    expect(screen.getByRole("rowheader", { name: "May 2026 (to date)" })).toBeInTheDocument();
+    expect(monthByMonth.getByRole("rowheader", { name: "May 2026 (to date)" })).toBeInTheDocument();
 
-    // One left over the 12 complete months (May 2025 to April 2026).
-    expect(screen.getByText(/1 member left from May 2025 to April 2026/)).toBeInTheDocument();
+    // One left over the 12 complete months (May 2025 to April 2026), of the four active on May 1, 2025.
+    expect(screen.getByTestId("member-gross")).toHaveTextContent("25.0%1 member left, of 4 active on May 1, 2025");
+    expect(screen.getByTestId("trailing-churn").parentElement).toHaveTextContent("26.1%, 1 member who left out of 3.8 active on an average month");
     expect(screen.getByText("April 2026: 1 left, 0 came back")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ada E." })).toHaveAttribute("href", `/admin/members/${ADA}`);
+  });
+
+  it("shows gross and net churn in members and dollars, explains a comped pause, and lists payment plans with their expected end", async () => {
+    const EVE = "mbr_AAAAAAAAAAA5";
+    // Monthly membership charges on the 9th, each through an invoice of the subscription.
+    const monthly = (subscription: string, customer: string, from: string, count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const d = new Date(from);
+        const at = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + i, d.getUTCDate(), 15)).toISOString();
+        return { invoice: { stripe_invoice_id: `in_${subscription}_${i}`, stripe_customer_id: customer, stripe_subscription_id: subscription, status: "paid", created_at_stripe: at }, charge: { stripe_charge_id: `ch_${subscription}_${i}`, stripe_customer_id: customer, stripe_invoice_id: `in_${subscription}_${i}`, status: "succeeded", amount: 4700, amount_refunded: 0, created_at_stripe: at, data: {} } };
+      });
+    const plan = (i: number, at: string) => ({
+      invoice: { stripe_invoice_id: `in_plan_${i}`, stripe_customer_id: "cus_ada", stripe_subscription_id: "sub_plan", status: "paid", created_at_stripe: at },
+      charge: { stripe_charge_id: `ch_plan_${i}`, stripe_customer_id: "cus_ada", stripe_invoice_id: `in_plan_${i}`, status: "succeeded", amount: 10500, amount_refunded: 0, created_at_stripe: at, data: {} },
+    });
+    const billed = [...monthly("sub_ada", "cus_ada", "2025-01-09T15:00:00Z", 17), ...monthly("sub_bea", "cus_bea", "2025-01-09T15:00:00Z", 13), ...monthly("sub_cora", "cus_cora", "2025-01-09T15:00:00Z", 12), plan(1, "2026-03-10T15:00:00Z"), plan(2, "2026-04-10T15:00:00Z")];
+    repos = createInMemoryRepos(
+      new InMemoryDataset({
+        members: [
+          member(ADA, "Ada Example", "ada@example.test", { stripeCustomerId: "cus_ada" }),
+          member(BEA, "Bea Example", "bea@example.test", { stripeCustomerId: "cus_bea", status: "cancelled" }),
+          member(CORA, "Cora Example", "cora@example.test", { stripeCustomerId: "cus_cora" }),
+          member(DOT, "Dot Example", "dot@example.test", { stripeCustomerId: "cus_dot" }),
+          member(EVE, "Eve Example", "eve@example.test", { stripeCustomerId: "cus_eve" }),
+        ],
+        kajabiCustomers: [
+          { kajabi_customer_id: "kc_ada", email: "ada@example.test" },
+          { kajabi_customer_id: "kc_bea", email: "bea@example.test" },
+          { kajabi_customer_id: "kc_cora", email: "cora@example.test" },
+        ],
+        kajabiOffers: [
+          { kajabi_offer_id: "off_m", name: "Quill & Cup Membership", data: { attributes: { subscription: true } } },
+          { kajabi_offer_id: "off_rw", name: "Example Ready Writer Offer", data: { attributes: { subscription: false } } },
+          { kajabi_offer_id: "off_plan", name: "Example Retreat Offer", data: { attributes: { subscription: false, price_description: "4 monthly payments of $105.00 USD" } } },
+        ],
+        kajabiPurchases: [
+          purchase("p_ada", "kc_ada", "2025-01-09T15:00:00Z", null),
+          purchase("p_bea", "kc_bea", "2025-01-09T15:00:00Z", "2026-02-09T15:00:00Z"),
+          purchase("p_cora", "kc_cora", "2025-01-09T15:00:00Z", null),
+        ],
+        // Dot had a hiatus once, long ago.
+        memberHiatuses: [{ id: "h_dot", member_id: DOT, start_date: "2024-07-01", end_date: "2024-10-01" }],
+        programs: [{ id: "prog_rw", name: "The Ready Writer", includes_membership: true, kajabi_offer_names: ["Example Ready Writer Offer"] }],
+        programCohorts: [{ id: "coh_1", program_id: "prog_rw", name: "Spring", starts_at: "2026-02-01", expires_at: "2026-08-01" }],
+        programEnrollments: [{ id: "enr_1", member_id: CORA, cohort_id: "coh_1", created_at: "2026-01-20T00:00:00Z" }],
+        billingAcknowledgements: [
+          { id: "ack_1", row_key: "eve:membership", member_id: EVE, purchase_type: "membership", reason: "comp", note: null, status_at_ack: "paused", amount_cents_at_ack: null, acknowledged_by: null, acknowledged_at: "2026-05-01T00:00:00Z", revoked_at: null, revoked_by: null },
+        ],
+        stripeProducts: [
+          { stripe_product_id: "prod_m", name: "Quill & Cup Membership" },
+          { stripe_product_id: "prod_retreat", name: "Example Retreat Payment Plan" },
+        ],
+        stripeSubscriptions: [
+          sub("sub_ada", "cus_ada"),
+          sub("sub_bea", "cus_bea", { status: "canceled" }),
+          sub("sub_cora", "cus_cora", { pause_collection: { behavior: "keep_as_draft" } }),
+          sub("sub_dot", "cus_dot", { pause_collection: { behavior: "void" } }),
+          sub("sub_eve", "cus_eve", { pause_collection: { behavior: "void" } }),
+          sub("sub_plan", "cus_ada", { data: { ...item("prod_retreat", 10500), start_date: Date.parse("2026-03-10T15:00:00Z") / 1000, metadata: { kjb_offer_id: "off_plan" } } }),
+        ],
+        stripeInvoices: billed.map((b) => b.invoice),
+        stripeCharges: [
+          ...billed.map((b) => b.charge),
+          // Cora paid The Ready Writer in full: $1,200 over its six months is $200 a month.
+          { stripe_charge_id: "ch_rw", stripe_customer_id: "cus_cora", stripe_invoice_id: null, status: "succeeded", amount: 120000, amount_refunded: 0, created_at_stripe: "2026-01-20T15:00:00Z", data: { metadata: { kjb_offer_id: "off_rw" } } },
+        ],
+      } as never)
+    );
+    await renderServerPage(RevenuePage, undefined);
+
+    // Members, May 2025 to April 2026: Ada, Bea and Cora active on May 1, 2025; Bea left in February; nobody came back.
+    expect(screen.getByTestId("member-gross")).toHaveTextContent("33.3%1 member left, of 3 active on May 1, 2025");
+    expect(screen.getByTestId("member-net")).toHaveTextContent("33.3%1 left, less 0 who came back");
+    // Dollars: $141 a month on May 1, 2025; Bea's $47 lost; Cora's upgrade from $47 to $200 is $153 expansion.
+    expect(screen.getByTestId("dollar-gross")).toHaveTextContent("33.3%$47.00 lost and $0.00 contraction a month, of $141.00 a month on May 1, 2025");
+    expect(screen.getByTestId("dollar-net")).toHaveTextContent("−75.2%Less $153.00 expansion and $0.00 reactivation a month");
+    expect(screen.getByTestId("dollar-net-negative")).toHaveTextContent("Net dollar churn is below zero");
+    expect(screen.queryByTestId("member-net-negative")).not.toBeInTheDocument();
+    expect(screen.getByTestId("churn-growth")).toHaveTextContent("0 members joined, bringing $0.00 a month. Members were worth $247.00 a month on May 1, 2026.");
+
+    const months = within(screen.getByTestId("churn-months"));
+    const cells = (label: string) => within(months.getByRole("rowheader", { name: label }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells("January 2026")).toEqual(["3", "0", "0", "0.0%", "0.0%", "$141.00", "$0.00", "$153.00", "$0.00", "$0.00", "$0.00", "$294.00", "0.0%", "−108.5%"]);
+    expect(cells("February 2026")).toEqual(["3", "1", "0", "33.3%", "33.3%", "$294.00", "$0.00", "$0.00", "$0.00", "$47.00", "$0.00", "$247.00", "16.0%", "16.0%"]);
+    expect(cells("Last 12 months")).toEqual(["3", "1", "0", "33.3%", "33.3%", "$141.00", "$0.00", "$153.00", "$0.00", "$47.00", "$0.00", "$247.00", "33.3%", "−75.2%"]);
+
+    // Eve's pause is a comp; Dot's is worth a look, with what the Hub knows of her.
+    expect(screen.getByTestId("unexplained-pauses")).toHaveTextContent("1 Stripe membership is paused with neither a hiatus, a program, a comp, supported access nor a gift");
+    expect(screen.getByTestId("covered-pauses")).toHaveTextContent("1 more is paused with no hiatus or program, but the Hub records why no payment is expected ($47.00 a month listed).");
+    const review = screen.getByTestId("paused-review");
+    expect(review).toHaveTextContent("Dot Example ($47.00 a month): the Hub has her as no longer a member; her last hiatus ended 10/1/2024");
+    expect(review).toHaveTextContent("Eve Example ($47.00 a month): membership comped (billing reconciliation)");
+    expect(within(review).getByRole("link", { name: "Dot Example" })).toHaveAttribute("href", `/admin/members/${DOT}`);
+
+    // The retreat plan: two of four instalments paid, the last expected in June.
+    const plans = within(screen.getByTestId("payment-plans"));
+    expect(within(plans.getByRole("rowheader", { name: "Example Retreat Payment Plan" }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      "$105.00",
+      "2 of 4",
+      "3/10/2026",
+      "6/10/2026",
+    ]);
   });
 
   it("shows net revenue retention, lifetime value and whether payments are all in Stripe, from what members paid", async () => {

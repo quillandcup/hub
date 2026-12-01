@@ -27,7 +27,7 @@ export interface PersonTimeline {
 }
 
 /** A stretch in one state, oldest first, with short gaps already bridged. */
-interface Stretch {
+export interface Stretch {
   state: "active" | "hiatus";
   start: number;
   end: number | null;
@@ -140,7 +140,8 @@ export function stretchesOf(segments: readonly TimelineSegment[]): Stretch[] {
   });
 }
 
-const stateAt = (stretches: Stretch[], at: number): MemberState =>
+/** Where a person stands at an instant, from her stretches. */
+export const stateAt = (stretches: readonly Stretch[], at: number): MemberState =>
   stretches.find((s) => s.start <= at && (s.end === null || s.end > at))?.state ?? "gone";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
