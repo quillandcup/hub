@@ -1,4 +1,4 @@
-import { createRepos } from "@/lib/data/repos";
+import { getServiceRepos } from "@/lib/data/server";
 import { findKajabiMatchesForEvent } from "@/lib/kajabi-event-matching";
 import { contactOfferIds, createKajabiClient } from "@/lib/kajabi/client";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
@@ -28,7 +28,9 @@ export async function GET(
   if (auth.forbidden) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const { id } = await params;
 
-  const repos = createRepos(auth.supabase);
+  // Service role after the permission check: the matches read Stripe invoices and charges, which
+  // are service role only (bronze.stripe_charges has no grant for signed-in users).
+  const repos = getServiceRepos();
   try {
     if (!(await repos.events.byId(id))) return NextResponse.json({ error: "Event not found" }, { status: 404 });
     const grants = request.nextUrl.searchParams.get("grants") === "1";
