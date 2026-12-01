@@ -3,7 +3,7 @@
 The member platform for [Quill & Cup](https://quillandcup.com), a community of writers who show up to write together. Members see their own writing journey and take part in the community; staff get the tools to run it and see how it is doing.
 
 <p>
-  <a href="https://github.com/quillandcup/hub/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/quillandcup/hub/ci.yml?branch=main&label=CI"></a>
+  <a href="https://github.com/quillandcup/hub/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fquillandcup%2Fhub%2Fbadges%2Fci.json"></a>
   <a href="https://github.com/quillandcup/hub/actions/workflows/code-quality.yml"><img alt="Code quality" src="https://img.shields.io/github/actions/workflow/status/quillandcup/hub/code-quality.yml?branch=main&label=Code%20quality"></a>
   <a href="https://github.com/quillandcup/hub/actions/workflows/ci.yml"><img alt="Coverage" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fquillandcup%2Fhub%2Fbadges%2Fcoverage.json&label=Coverage"></a>
   <a href="https://hub.quillandcup.com"><img alt="Hub uptime" src="https://api.checklyhq.com/v1/badges/checks/d4e1e531-5370-4982-a996-317709722dc6"></a>

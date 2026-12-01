@@ -578,6 +578,8 @@ jobs:
         run: |
           pnpm exec tsx scripts/coverage-report.ts --suite unit=coverage/unit --suite db=coverage/db --badges-dir "$RUNNER_TEMP/badges" || true
           test -f "$RUNNER_TEMP/badges/coverage.json"
+          git fetch --depth 1 origin badges || true
+          git show origin/badges:ci.json > "$RUNNER_TEMP/badges/ci.json" || rm -f "$RUNNER_TEMP/badges/ci.json"
           git switch --orphan badges
           cp "$RUNNER_TEMP"/badges/*.json .
           printf '{ "git": { "deploymentEnabled": false } }\n' > vercel.json
