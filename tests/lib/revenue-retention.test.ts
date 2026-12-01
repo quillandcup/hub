@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildMembershipTimeline } from "@/lib/membership-timeline";
 import { computeMembershipMovement, easternDayStart, type PersonTimeline } from "@/lib/membership-movement";
-import { computeRevenueRetention, kajabiPurchasesInStripe, type PersonPayment } from "@/lib/revenue-retention";
+import { cashCollectedByMonth, computeRevenueRetention, kajabiPurchasesInStripe, type PersonPayment } from "@/lib/revenue-retention";
 
 const NOW = Date.parse("2026-11-20T17:00:00Z");
 
@@ -133,5 +133,27 @@ describe("kajabiPurchasesInStripe", () => {
       ]
     );
     expect(result).toEqual({ total: 3, inStripe: 1 });
+  });
+});
+
+describe("cashCollectedByMonth", () => {
+  it("sums payments less refunds by Eastern month, the current month first, and puts 23:30 and 00:30 Eastern on either side of the 1st", () => {
+    const months = cashCollectedByMonth(
+      [
+        { netCents: 4700, at: "2026-11-01T03:30:00Z" }, // Oct 31, 23:30 EDT
+        { netCents: 10000, at: "2026-11-01T04:30:00Z" }, // Nov 1, 00:30 EDT
+        { netCents: -2000, at: "2026-11-02T15:00:00Z" }, // a refund larger than its charge
+        { netCents: 6700, at: "2026-03-01T04:30:00Z" }, // Feb 28, 23:30 EST
+        { netCents: 999, at: "2025-10-15T15:00:00Z" }, // before the 13 months shown
+      ],
+      NOW
+    );
+    expect(months).toHaveLength(13);
+    expect(months[0]).toEqual({ month: "2026-11", partial: true, cents: 8000 });
+    expect(months[1]).toEqual({ month: "2026-10", partial: false, cents: 4700 });
+    expect(months.find((m) => m.month === "2026-02")?.cents).toBe(6700);
+    expect(months.find((m) => m.month === "2026-03")?.cents).toBe(0);
+    expect(months[12].month).toBe("2025-11");
+    expect(months.reduce((sum, m) => sum + m.cents, 0)).toBe(4700 + 10000 - 2000 + 6700);
   });
 });

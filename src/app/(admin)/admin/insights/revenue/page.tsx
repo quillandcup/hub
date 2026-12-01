@@ -9,7 +9,7 @@ import { GAP_GRACE_DAYS, type MovementMonth, type TrailingChurn } from "@/lib/me
 import type { DollarChurn, DollarMovement, MemberChurn, MemberChurnMonth } from "@/lib/recurring-revenue";
 import { planStandingSummary, type PaymentPlanSummary, type RevenueNow } from "@/lib/revenue-metrics";
 import { loadRevenueInsight } from "@/lib/revenue-metrics-loader";
-import type { PaymentCoverage, RevenueRetention } from "@/lib/revenue-retention";
+import type { CashMonth, PaymentCoverage, RevenueRetention } from "@/lib/revenue-retention";
 
 export const maxDuration = 60;
 
@@ -24,6 +24,9 @@ const percent = (rate: number | null) => (rate === null ? "—" : `${(rate * 100
 /** "November 2026" for `2026-11`. */
 const monthLabel = (month: string) =>
   new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-15T12:00:00Z`));
+
+/** The label on every figure spread over the service period, so nobody compares it with the books (kept on cash) and thinks it wrong. */
+const SPREAD_BASIS = "Spread over the time the service is delivered, not cash received: a program's full price is shared evenly over its cohort's months, paid yet or not. The books are kept on cash, so these won't match them.";
 
 /** "May 1, 2025" for `2025-05`. */
 const firstOf = (month: string) =>
@@ -46,7 +49,7 @@ const MONTH_COLUMNS: { key: keyof MovementMonth; label: string }[] = [
  */
 export default async function RevenuePage() {
   await requirePermission("analytics.revenue.read");
-  const { now, inProgramNow, movement, memberChurn, dollarChurn, paymentPlans, retention, coverage, names } = await loadRevenueInsight(getServiceRepos());
+  const { now, inProgramNow, movement, memberChurn, dollarChurn, unknownPlanTotals, cashByMonth, paymentPlans, retention, coverage, names } = await loadRevenueInsight(getServiceRepos());
   const { months, trailing } = movement;
   const withPeople = months.filter((m) => m.departures.length > 0 || m.returns.length > 0);
   const name = (id: string) => names[id] ?? "A removed member";
@@ -61,7 +64,8 @@ export default async function RevenuePage() {
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Revenue &amp; Churn</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             Who pays for the membership, what it brings in each month, and who joined, left and came back. Money figures
-            are Stripe subscription prices, before fees and expenses; profit and loss belong in the bookkeeping.
+            are before fees and expenses; profit and loss belong in the bookkeeping. Each section says whether its figures
+            are cash received or spread over the time the service is delivered.
           </p>
         </div>
       </header>
@@ -91,7 +95,7 @@ export default async function RevenuePage() {
 
         <ChurnMonths memberChurn={memberChurn} dollarChurn={dollarChurn} />
 
-        <PaymentsSection retention={retention} coverage={coverage} trailing={trailing} />
+        <PaymentsSection retention={retention} coverage={coverage} trailing={trailing} cashByMonth={cashByMonth} />
 
         <section aria-labelledby="months-heading" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800">
@@ -184,9 +188,20 @@ export default async function RevenuePage() {
             </li>
             <li>
               Dollar churn is on what each member is worth a month: the price of the membership she paid for that month,
-              after a lasting discount; while a program that includes membership covers her, what she paid for the program
+              after a lasting discount; while a program that includes membership covers her, the program&apos;s full price
               spread evenly over the cohort&apos;s months, so an upgrade shows as expansion. On hiatus, comped, or paused
               with nothing paid, she is worth nothing. Retreat and course payment plans are not counted.
+            </li>
+            <li data-testid="spread-explained">
+              A program&apos;s full price is what was charged for a payment in full, or the plan&apos;s price for each
+              instalment times the number of instalments, less refunds. A missed instalment is money owed (the billing
+              reconciliation&apos;s Payment plans tab follows it), not a member worth less. The cohort&apos;s length is
+              rounded to whole months (six months and a few days is six), and each month gets an equal share, from the
+              cohort&apos;s first day. This is spread over the time the service is delivered (accrual), not cash received;
+              net revenue retention, lifetime value and cash collected are cash.
+              {unknownPlanTotals > 0
+                ? ` ${plural(unknownPlanTotals, "program payment plan has", "program payment plans have")} no known number of instalments, so only what has been paid on ${unknownPlanTotals === 1 ? "it" : "them"} is counted.`
+                : ""}
             </li>
             <li>
               Gross dollar churn is what was lost (members who left) and contraction (going on hiatus, paying less), over
@@ -196,8 +211,7 @@ export default async function RevenuePage() {
             </li>
             <li>
               A membership payment counts from the day it was made until the period it paid for ends, plus {GAP_GRACE_DAYS}{" "}
-              days for a card Stripe retries. A program&apos;s value counts only what has been paid so far: a payment plan
-              still running adds to it as instalments come in.
+              days for a card Stripe retries.
             </li>
             <li>
               A paused Stripe membership is either a hiatus or a program that includes membership; which one comes from the
@@ -214,7 +228,7 @@ export default async function RevenuePage() {
 }
 
 /** What people actually paid: net revenue retention, lifetime value per join year, the estimate, and whether payments are all in Stripe. */
-function PaymentsSection({ retention, coverage, trailing }: { retention: RevenueRetention; coverage: PaymentCoverage; trailing: TrailingChurn }) {
+function PaymentsSection({ retention, coverage, trailing, cashByMonth }: { retention: RevenueRetention; coverage: PaymentCoverage; trailing: TrailingChurn; cashByMonth: CashMonth[] }) {
   const { nrr, cohorts, estimate } = retention;
   const kajabiMissing = coverage.kajabiOneTime - coverage.kajabiOneTimeInStripe;
   return (
@@ -223,8 +237,8 @@ function PaymentsSection({ retention, coverage, trailing }: { retention: Revenue
         <h2 id="payments-heading" className="text-base font-semibold text-slate-800 dark:text-slate-100">
           From what members paid
         </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          Stripe payments that went through, less refunds, for everything: membership, courses, programs and retreats. Staff are left out.
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5" data-testid="cash-basis">
+          From payments received (cash): Stripe payments that went through, less refunds, for everything: membership, courses, programs and retreats. Staff are left out.
         </p>
       </div>
 
@@ -282,6 +296,31 @@ function PaymentsSection({ retention, coverage, trailing }: { retention: Revenue
           </tbody>
         </table>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Members who joined recently, and those still members, are still paying: their figures will grow.</p>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm" data-testid="cash-by-month">
+          <caption className="text-left text-sm font-medium text-slate-700 dark:text-slate-300 pb-2">Cash collected by month, to compare with the books</caption>
+          <thead className="bg-slate-50 dark:bg-slate-800/50 text-left text-xs text-slate-500 dark:text-slate-400">
+            <tr>
+              <th scope="col" className="px-4 py-2 font-medium">Month</th>
+              <th scope="col" className="px-4 py-2 font-medium text-right">Collected</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+            {cashByMonth.map((m) => (
+              <tr key={m.month}>
+                <th scope="row" className="px-4 py-2 text-left font-medium text-slate-700 dark:text-slate-200">
+                  {m.partial ? `${monthLabel(m.month)} (to date)` : monthLabel(m.month)}
+                </th>
+                <td className="px-4 py-2 text-right">{money(m.cents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          Every Stripe payment that went through in the Eastern month, less refunds, for every product and customer (staff and payments matching no member included). Money taken outside Stripe is not here.
+        </p>
       </div>
 
       <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="payment-coverage">
@@ -366,6 +405,7 @@ function ChurnSection({ memberChurn, dollarChurn, trailing }: { memberChurn: { t
           Churn over the last 12 months
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{`${period}. Staff are left out.`}</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5" data-testid="spread-basis">{`Dollar figures: ${SPREAD_BASIS}`}</p>
       </div>
       <div className="@container">
         <div className="grid grid-cols-1 @pair:grid-cols-2 @columns:grid-cols-4 gap-4">
@@ -448,6 +488,7 @@ function ChurnMonths({ memberChurn, dollarChurn }: { memberChurn: { months: Memb
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           Members, then what they are worth a month. Worth on the 1st, plus new, expansion and reactivation, less lost and contraction, is the worth at the end.
         </p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5" data-testid="spread-basis-months">{`Dollar columns: ${SPREAD_BASIS}`}</p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm" data-testid="churn-months">

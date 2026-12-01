@@ -46,7 +46,7 @@ describe("recurringValueAt", () => {
   const at = Date.parse("2026-06-01T04:00:00Z");
   const own: RecurringSources = {
     paidPeriods: [...payments("sub_a", "2026-05-10T15:00:00Z", 1), ...payments("sub_a", "2026-04-10T15:00:00Z", 1)],
-    programs: [{ start: Date.parse("2026-05-15T04:00:00Z"), end: Date.parse("2026-11-15T05:00:00Z"), paidCents: 120000 }],
+    programs: [{ start: Date.parse("2026-05-15T04:00:00Z"), end: Date.parse("2026-11-15T05:00:00Z"), valueCents: 120000 }],
   };
 
   it("counts a subscription paid for at the instant once, and a program's payments over its months", () => {
@@ -81,7 +81,7 @@ describe("computeDollarChurn", () => {
     const churn = computeDollarChurn({
       people: [ada],
       sources: sources([
-        ["ada", { paidPeriods: payments("sub_ada", "2025-01-10T15:00:00Z", 17), programs: [{ start: Date.parse("2026-06-15T04:00:00Z"), end: Date.parse("2026-12-15T05:00:00Z"), paidCents: 120000 }] }],
+        ["ada", { paidPeriods: payments("sub_ada", "2025-01-10T15:00:00Z", 17), programs: [{ start: Date.parse("2026-06-15T04:00:00Z"), end: Date.parse("2026-12-15T05:00:00Z"), valueCents: 120000 }] }],
       ]),
       nowMs: NOW,
     });
@@ -208,7 +208,7 @@ describe("computeDollarChurn", () => {
     const churn = computeDollarChurn({
       people,
       sources: sources([
-        ["ada", { paidPeriods: payments("sub_ada", "2025-01-10T15:00:00Z", 17, 3700), programs: [{ start: Date.parse("2026-06-15T04:00:00Z"), end: Date.parse("2026-12-15T05:00:00Z"), paidCents: 99900 }] }],
+        ["ada", { paidPeriods: payments("sub_ada", "2025-01-10T15:00:00Z", 17, 3700), programs: [{ start: Date.parse("2026-06-15T04:00:00Z"), end: Date.parse("2026-12-15T05:00:00Z"), valueCents: 99900 }] }],
         ["bea", { paidPeriods: [...payments("sub_bea", "2025-01-10T15:00:00Z", 14), ...payments("sub_bea", "2026-06-10T15:00:00Z", 6)] }],
         ["dot", { paidPeriods: [...payments("sub_dot", "2025-01-10T15:00:00Z", 13), ...payments("sub_dot2", "2026-05-03T15:00:00Z", 7)] }],
         ["gil", { paidPeriods: payments("sub_gil", "2026-08-15T15:00:00Z", 4) }],

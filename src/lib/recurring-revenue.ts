@@ -8,7 +8,8 @@
  *
  * Dollars, on a person's monthly recurring value: while the timeline has her active, the price per month of each
  * membership subscription she paid for the period covering the instant, plus, while a cohort of a program that includes
- * membership covers her, what she paid for that program spread evenly over the cohort's months. On hiatus or gone she is
+ * membership covers her, the program's full price (paid in full or by plan, missed instalments included, less
+ * refunds) spread evenly over the cohort's whole months: accrual, not cash. On hiatus or gone she is
  * worth nothing; comped, or paused with nothing paid, nothing either. Payment plans for retreats and courses are not
  * recurring revenue and are not counted. Between the 1st of one month and the next, each person's change in value is
  * exactly one of: new, reactivation (back from hiatus or came back), expansion, contraction (including going on
@@ -30,11 +31,14 @@ export interface PaidPeriod {
   monthlyCents: number;
 }
 
-/** A cohort of a program that includes membership, and what the person paid for it. */
+/**
+ * A cohort of a program that includes membership, and what it is worth for the person: the program's full price
+ * (a payment plan's every instalment, paid yet or not), less refunds.
+ */
 export interface ProgramCohortValue {
   start: number;
   end: number;
-  paidCents: number;
+  valueCents: number;
 }
 
 /** What one person's recurring value is made of. */
@@ -43,17 +47,20 @@ export interface RecurringSources {
   programs: readonly ProgramCohortValue[];
 }
 
-/** How many months a cohort runs, rounded, at least one. */
+/**
+ * How many months a cohort runs, by whole months: its length rounded (183 days is 6), at least one. A cohort that
+ * starts or ends mid-month is not cut into part-months: each of its months is an equal share of the price.
+ */
 export const cohortMonths = (start: number, end: number) => Math.max(1, Math.round((end - start) / AVERAGE_MONTH_MS));
 
 /**
  * A person's monthly recurring value in cents at an instant. Nothing unless she is active. Each membership
- * subscription paid for at that instant counts its monthly price once; each program cohort covering it counts what
- * she paid for the cohort over its months.
+ * subscription paid for at that instant counts its monthly price once; each program cohort covering it counts the
+ * program's full price over its months (spread over the time the service is delivered, not cash received).
  */
 export function recurringValueAt(state: MemberState, sources: RecurringSources | undefined, at: number): number {
   if (state !== "active" || !sources) return 0;
-  const programs = sources.programs.filter((p) => p.start <= at && at < p.end).reduce((sum, p) => sum + p.paidCents / cohortMonths(p.start, p.end), 0);
+  const programs = sources.programs.filter((p) => p.start <= at && at < p.end).reduce((sum, p) => sum + p.valueCents / cohortMonths(p.start, p.end), 0);
   const subscriptions = new Map<string, number>();
   for (const p of sources.paidPeriods) if (p.start <= at && at < p.end) subscriptions.set(p.subscriptionId, p.monthlyCents);
   return Math.round(programs + [...subscriptions.values()].reduce((sum, cents) => sum + cents, 0));
@@ -107,7 +114,7 @@ export function computeDollarChurn(input: { people: readonly PersonTimeline[]; s
     .filter((p) => !p.staff)
     .map((p) => {
       const own = sources.get(p.memberId);
-      const firstPaid = Math.min(...(own?.paidPeriods.map((x) => x.start) ?? []), ...(own?.programs.filter((x) => x.paidCents > 0).map((x) => x.start) ?? []));
+      const firstPaid = Math.min(...(own?.paidPeriods.map((x) => x.start) ?? []), ...(own?.programs.filter((x) => x.valueCents > 0).map((x) => x.start) ?? []));
       const stretches = stretchesOf(p.segments);
       return { stretches, sources: own, firstPaid, memberSince: stretches[0]?.start ?? Infinity };
     });

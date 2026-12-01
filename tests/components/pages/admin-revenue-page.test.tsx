@@ -309,5 +309,60 @@ describe("Revenue & Churn page", () => {
       "$594.00 of payments are matched to a member; $25.00 from 1 Stripe customer matches no member and is left out. 1 of 2 priced Kajabi one-time purchases in the last two years have no Stripe payment"
     );
     expect(screen.getByRole("link", { name: "Map the unmatched customers to members →" })).toHaveAttribute("href", "/admin/hygiene/unmatched-stripe");
+
+    // Cash collected per Eastern month: every payment that went through, matched or not, less refunds; the failed one is not cash.
+    const cash = within(screen.getByTestId("cash-by-month"));
+    const collected = (label: string) => within(cash.getByRole("rowheader", { name: label }).closest("tr") as HTMLElement).getByRole("cell").textContent;
+    expect(cash.getAllByRole("rowheader")).toHaveLength(13);
+    expect(collected("May 2026 (to date)")).toBe("$0.00");
+    expect(collected("February 2026")).toBe("$500.00");
+    expect(collected("January 2026")).toBe("$25.00");
+    expect(collected("June 2025")).toBe("$47.00");
+  });
+
+  it("labels each figure by its basis, spreads a program plan's full price with missed instalments, and counts plans of unknown length", async () => {
+    const invoiceAndCharge = (sub: string, customer: string, i: number, at: string, amount: number) => ({
+      invoice: { stripe_invoice_id: `in_${sub}_${i}`, stripe_customer_id: customer, stripe_subscription_id: sub, status: "paid", created_at_stripe: at },
+      charge: { stripe_charge_id: `ch_${sub}_${i}`, stripe_customer_id: customer, stripe_invoice_id: `in_${sub}_${i}`, status: "succeeded", amount, amount_refunded: 0, created_at_stripe: at, data: {} },
+    });
+    // Ada pays The Ready Writer by a six-payment plan and has paid only the first; Bea's plan says neither its length nor its end.
+    const billed = [invoiceAndCharge("sub_rw_ada", "cus_ada", 1, "2026-01-20T15:00:00Z", 20000), invoiceAndCharge("sub_rw_bea", "cus_bea", 1, "2026-01-20T15:00:00Z", 20000)];
+    const rwPlan = (id: string, customer: string, offer: string) => sub(id, customer, { data: { ...item("prod_rw", 20000), metadata: { kjb_offer_id: offer } } });
+    repos = createInMemoryRepos(
+      new InMemoryDataset({
+        members: [member(ADA, "Ada Example", "ada@example.test", { stripeCustomerId: "cus_ada" }), member(BEA, "Bea Example", "bea@example.test", { stripeCustomerId: "cus_bea" })],
+        kajabiOffers: [
+          { kajabi_offer_id: "off_rw_plan", name: "Example Ready Writer Plan", data: { attributes: { subscription: false, price_description: "6 monthly payments of $200.00 USD" } } },
+          { kajabi_offer_id: "off_rw_other", name: "Example Ready Writer Other Plan", data: { attributes: { subscription: false } } },
+        ],
+        programs: [{ id: "prog_rw", name: "The Ready Writer", includes_membership: true, kajabi_offer_names: ["Example Ready Writer Plan", "Example Ready Writer Other Plan"] }],
+        programCohorts: [{ id: "coh_1", program_id: "prog_rw", name: "Spring", starts_at: "2026-02-01", expires_at: "2026-08-01" }],
+        programEnrollments: [
+          { id: "enr_1", member_id: ADA, cohort_id: "coh_1", created_at: "2026-01-20T00:00:00Z" },
+          { id: "enr_2", member_id: BEA, cohort_id: "coh_1", created_at: "2026-01-20T00:00:00Z" },
+        ],
+        stripeProducts: [
+          { stripe_product_id: "prod_m", name: "Quill & Cup Membership" },
+          { stripe_product_id: "prod_rw", name: "Example Ready Writer Payment Plan" },
+        ],
+        stripeSubscriptions: [rwPlan("sub_rw_ada", "cus_ada", "off_rw_plan"), rwPlan("sub_rw_bea", "cus_bea", "off_rw_other")],
+        stripeInvoices: billed.map((b) => b.invoice),
+        stripeCharges: billed.map((b) => b.charge),
+      } as never)
+    );
+    await renderServerPage(RevenuePage, undefined);
+
+    // Ada: $1,200 over six months, $200 a month, though four instalments are missed. Bea: only the $200 paid, over six months.
+    const months = within(screen.getByTestId("churn-months"));
+    const cells = (label: string) => within(months.getByRole("rowheader", { name: label }).closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells("April 2026").slice(5, 12)).toEqual(["$233.33", "$0.00", "$0.00", "$0.00", "$0.00", "$0.00", "$233.33"]);
+
+    const basis = "Spread over the time the service is delivered, not cash received";
+    expect(screen.getByTestId("spread-basis")).toHaveTextContent(`Dollar figures: ${basis}`);
+    expect(screen.getByTestId("spread-basis")).toHaveTextContent("The books are kept on cash, so these won't match them.");
+    expect(screen.getByTestId("spread-basis-months")).toHaveTextContent(`Dollar columns: ${basis}`);
+    expect(screen.getByTestId("cash-basis")).toHaveTextContent("From payments received (cash)");
+    expect(screen.getByTestId("spread-explained")).toHaveTextContent("1 program payment plan has no known number of instalments, so only what has been paid on it is counted.");
+    expect(screen.queryByText(/Ada Example|Bea Example/)).not.toBeInTheDocument();
   });
 });

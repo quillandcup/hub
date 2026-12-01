@@ -135,3 +135,27 @@ export function kajabiPurchasesInStripe(
   const inStripe = priced.filter((p) => (byOffer.get(p.offerId) ?? []).some((at) => Math.abs(at - Date.parse(p.createdAt)) < DAY_MS)).length;
   return { total: priced.length, inStripe };
 }
+
+/** Cash collected in one Eastern month: succeeded charges, every product, less refunds. */
+export interface CashMonth {
+  /** `YYYY-MM`. */
+  month: string;
+  partial: boolean;
+  cents: number;
+}
+
+/**
+ * Cash collected per Eastern month, the current month (to date) first, then the `count - 1` complete months before
+ * it: every succeeded Stripe charge less what was refunded, all products and customers (matched to a member or not),
+ * at the time of the charge. The basis the books are kept on, to reconcile with them.
+ */
+export function cashCollectedByMonth(payments: readonly { netCents: number; at: string }[], nowMs: number, count = 13): CashMonth[] {
+  const current = easternMonth(nowMs);
+  const months: CashMonth[] = Array.from({ length: count }, (_, i) => ({ month: shiftMonth(current, i), partial: i === 0, cents: 0 }));
+  const byMonth = new Map(months.map((m) => [m.month, m]));
+  for (const p of payments) {
+    const row = byMonth.get(easternMonth(p.at));
+    if (row) row.cents += p.netCents;
+  }
+  return months;
+}
