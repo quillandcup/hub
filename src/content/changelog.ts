@@ -75,7 +75,8 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "- **Churn over the last year.** Members who left over the last twelve months against the average number active, with the counts next to it, so one or two departures don't look like a crisis.",
       "- **What isn't leaving.** A hiatus, moving into a program that includes the membership and back, a retreat payment plan ending, or a break of under two weeks.",
       "- **Who left and came back.** Open a month to see them, linked to their page.",
-      "Money figures are Stripe subscription prices before fees and expenses, not profit and loss. Admins only.",
+      "- **From what members paid.** Everything they paid through Stripe, less refunds, for the membership, courses, programs and retreats: whether last year's members are spending more or less than the year before (net revenue retention, where upgrades count), what members have paid on average by the year they joined, and an estimate of a member's lifetime value. A note says whether every Kajabi purchase has its Stripe payment.",
+      "Money figures are before fees and expenses, not profit and loss. Admins only.",
     ].join("\n\n"),
   },
   {

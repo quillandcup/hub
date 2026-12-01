@@ -25,6 +25,8 @@ export type StripeSubscriptionRow = Tables["stripe_subscriptions"]["Row"];
 export type StripeInvoiceRow = Tables["stripe_invoices"]["Row"];
 /** A Stripe charge (`bronze.stripe_charges`): amounts in cents, no card details, the failure code only. */
 export type StripeChargeRow = Tables["stripe_charges"]["Row"];
+/** A payment that went through: who, how much, how much was refunded, when, and the metadata (Kajabi's offer id). No raw record. */
+export type StripePayment = Pick<StripeChargeRow, "stripe_charge_id" | "stripe_customer_id" | "amount" | "amount_refunded" | "created_at_stripe"> & { metadata: Json | null };
 
 /** What the imports write: the columns of each table (the raw record included). */
 export type NewKajabiContact = Tables["kajabi_contacts"]["Insert"];
@@ -157,6 +159,8 @@ export interface BillingRepository {
   lastStripeSubscriptionImportAt(): Promise<string | null>;
   /** The subscriptions that were charged and then got every charge refunded in full: they cost the customer nothing, so they were never a membership. */
   fullyRefundedStripeSubscriptionIds(): Promise<Set<string>>;
+  /** Every succeeded charge, without its raw record (the metadata only), oldest first (then by id). Pages past 1000 rows. */
+  succeededStripePayments(): Promise<StripePayment[]>;
   /** Invoices, oldest created first (then by id), narrowed by the filter. Pages past 1000 rows. */
   stripeInvoices(filter?: StripeBillingFilter): Promise<StripeInvoiceRow[]>;
   /** The same invoices grouped per Stripe customer, each customer's oldest first. A customer with none is absent. */
@@ -539,6 +543,18 @@ export class SupabaseBillingRepository implements BillingRepository {
         return query.order("created_at_stripe").order("stripe_charge_id").range(from, to);
       });
     const rows = filter.customerIds ? await inChunks(filter.customerIds, read) : await read();
+    return byCreatedThenId(rows, (r) => r.stripe_charge_id);
+  }
+
+  async succeededStripePayments() {
+    const rows = await fetchAllRows<StripePayment>((from, to) =>
+      this.charges
+        .select("stripe_charge_id, stripe_customer_id, amount, amount_refunded, created_at_stripe, metadata:data->metadata")
+        .eq("status", "succeeded")
+        .order("created_at_stripe")
+        .order("stripe_charge_id")
+        .range(from, to)
+    );
     return byCreatedThenId(rows, (r) => r.stripe_charge_id);
   }
 
@@ -1071,6 +1087,16 @@ export class InMemoryBillingRepository implements BillingRepository {
       this.chargeRows().filter((r) => (!customers || (r.stripe_customer_id !== null && customers.has(r.stripe_customer_id))) && inRange(r.created_at_stripe, filter)),
       (r) => r.stripe_charge_id
     );
+  }
+
+  async succeededStripePayments() {
+    return byCreatedThenId(
+      this.chargeRows().filter((r) => r.status === "succeeded"),
+      (r) => r.stripe_charge_id
+    ).map((r): StripePayment => {
+      const data = r.data && typeof r.data === "object" && !Array.isArray(r.data) ? (r.data as Record<string, Json>) : null;
+      return { stripe_charge_id: r.stripe_charge_id, stripe_customer_id: r.stripe_customer_id, amount: r.amount, amount_refunded: r.amount_refunded, created_at_stripe: r.created_at_stripe, metadata: data?.metadata ?? null };
+    });
   }
 
   async stripeChargesForKajabiOffers(offerIds: string[]) {

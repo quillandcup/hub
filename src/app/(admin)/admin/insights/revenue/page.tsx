@@ -5,8 +5,9 @@ import { ORG_TIMEZONE } from "@/lib/config";
 import { getServiceRepos } from "@/lib/data/server";
 import { formatDateInZone } from "@/lib/formatters";
 import { formatCents } from "@/lib/member-transactions";
-import { GAP_GRACE_DAYS, type MovementMonth } from "@/lib/membership-movement";
+import { GAP_GRACE_DAYS, type MovementMonth, type TrailingChurn } from "@/lib/membership-movement";
 import { loadRevenueInsight } from "@/lib/revenue-metrics-loader";
+import type { PaymentCoverage, RevenueRetention } from "@/lib/revenue-retention";
 
 export const maxDuration = 60;
 
@@ -39,7 +40,7 @@ const MONTH_COLUMNS: { key: keyof MovementMonth; label: string }[] = [
  */
 export default async function RevenuePage() {
   await requirePermission("analytics.revenue.read");
-  const { now, inProgramNow, movement, names } = await loadRevenueInsight(getServiceRepos());
+  const { now, inProgramNow, movement, retention, coverage, names } = await loadRevenueInsight(getServiceRepos());
   const { months, trailing } = movement;
   const withPeople = months.filter((m) => m.departures.length > 0 || m.returns.length > 0);
   const name = (id: string) => names[id] ?? "A removed member";
@@ -94,6 +95,8 @@ export default async function RevenuePage() {
             {`${plural(trailing.churned, "member")} left from ${monthLabel(trailing.from)} to ${monthLabel(trailing.to)}, out of ${trailing.averageActive.toFixed(1)} active on an average month.`}
           </p>
         </section>
+
+        <PaymentsSection retention={retention} coverage={coverage} trailing={trailing} />
 
         <section aria-labelledby="months-heading" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800">
@@ -192,6 +195,87 @@ export default async function RevenuePage() {
         </section>
       </main>
     </div>
+  );
+}
+
+/** What people actually paid: net revenue retention, lifetime value per join year, the estimate, and whether payments are all in Stripe. */
+function PaymentsSection({ retention, coverage, trailing }: { retention: RevenueRetention; coverage: PaymentCoverage; trailing: TrailingChurn }) {
+  const { nrr, cohorts, estimate } = retention;
+  const kajabiMissing = coverage.kajabiOneTime - coverage.kajabiOneTimeInStripe;
+  return (
+    <section aria-labelledby="payments-heading" className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 space-y-5">
+      <div>
+        <h2 id="payments-heading" className="text-base font-semibold text-slate-800 dark:text-slate-100">
+          From what members paid
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          Stripe payments that went through, less refunds, for everything: membership, courses, programs and retreats. Staff are left out.
+        </p>
+      </div>
+
+      <div className="@container">
+        <div className="grid grid-cols-1 @pair:grid-cols-2 gap-4">
+          <div data-testid="nrr">
+            <div className="text-sm font-medium text-slate-700 dark:text-slate-300">Net revenue retention</div>
+            <div className="text-3xl font-bold text-plum-600 dark:text-plum-400 tabular-nums">{percent(nrr.rate)}</div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {`The ${plural(nrr.cohort, "member")} on ${monthLabel(nrr.since)} 1 paid ${money(nrr.lastYearCents)} in the 12 months since, against ${money(nrr.priorYearCents)} in the 12 before. Above 100% means they spend more than they did, upgrades included.`}
+            </p>
+          </div>
+          <div data-testid="ltv-estimate">
+            <div className="text-sm font-medium text-slate-700 dark:text-slate-300">Lifetime value, estimated</div>
+            <div className="text-3xl font-bold text-plum-600 dark:text-plum-400 tabular-nums">{estimate.estimateCents === null ? "—" : money(estimate.estimateCents)}</div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {estimate.monthlyRevenuePerActiveCents === null || estimate.monthlyChurn === null
+                ? "Not enough history to estimate."
+                : `An estimate: ${money(estimate.monthlyRevenuePerActiveCents)} a month per active member, over the ${percent(estimate.monthlyChurn)} who leave in a month (${plural(trailing.churned, "member")} in the last 12 months).`}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <caption className="text-left text-sm font-medium text-slate-700 dark:text-slate-300 pb-2">Lifetime value so far, by the year members first joined</caption>
+          <thead className="bg-slate-50 dark:bg-slate-800/50 text-left text-xs text-slate-500 dark:text-slate-400">
+            <tr>
+              <th scope="col" className="px-4 py-2 font-medium">Joined in</th>
+              <th scope="col" className="px-4 py-2 font-medium text-right">Members</th>
+              <th scope="col" className="px-4 py-2 font-medium text-right">Still members</th>
+              <th scope="col" className="px-4 py-2 font-medium text-right">Paid on average</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+            {cohorts.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="px-4 py-3 text-slate-500 dark:text-slate-400">
+                  No members yet.
+                </td>
+              </tr>
+            ) : (
+              cohorts.map((c) => (
+                <tr key={c.year}>
+                  <th scope="row" className="px-4 py-2 text-left font-medium text-slate-700 dark:text-slate-200">
+                    {c.recent ? `${c.year} (still early)` : String(c.year)}
+                  </th>
+                  <td className="px-4 py-2 text-right">{c.people}</td>
+                  <td className="px-4 py-2 text-right">{c.stillMembers}</td>
+                  <td className="px-4 py-2 text-right">{money(c.averageCents)}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Members who joined recently, and those still members, are still paying: their figures will grow.</p>
+      </div>
+
+      <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="payment-coverage">
+        {`${money(coverage.matchedCents)} of payments are matched to a member${coverage.unmatchedCents !== 0 ? `; ${money(coverage.unmatchedCents)} from ${plural(coverage.unmatchedCustomers, "Stripe customer")} matches no member and is left out` : ""}. `}
+        {kajabiMissing > 0
+          ? `${kajabiMissing} of ${coverage.kajabiOneTime} priced Kajabi one-time purchases in the last two years have no Stripe payment: money paid outside Stripe is not counted here.`
+          : `Every priced Kajabi one-time purchase in the last two years (${coverage.kajabiOneTime}) has its Stripe payment. Money paid outside both Kajabi and Stripe is not counted.`}
+      </p>
+    </section>
   );
 }
 
