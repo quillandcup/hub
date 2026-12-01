@@ -225,6 +225,7 @@ export const OUTCOME_ACTIONS = [
   "zoom_meetings_decided",
   "billing_row_acknowledged",
   "billing_acknowledgement_revoked",
+  "stripe_customer_mapped",
   // Supported access (staff)
   "supported_access_added",
   "supported_access_changed",

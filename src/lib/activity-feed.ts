@@ -10,6 +10,7 @@ import { milestoneLabel } from "@/lib/finishers";
 import { FEATURE_PREVIEWS } from "@/lib/features";
 import { withReferenceNames } from "@/lib/audit-references";
 import { careActivitySentence, careEventOfAudit, careSentence } from "@/lib/care-events";
+import { STRIPE_CUSTOMER_MAPPED, stripeCustomerMappedSentence } from "@/lib/stripe-customer-mapping-events";
 import { ROLE_LABELS, isStaffRole } from "@/lib/permissions";
 import { periodNumber } from "@/lib/care";
 import { allTimeStart, describeRange, parseDayRange, rangeInstants, type DayRange } from "@/lib/activity-range";
@@ -841,6 +842,7 @@ export function describeRow(row: ActivityFeedRow): string {
     const care = careActivitySentence({ activity_type: row.event_type, data: row.data, description: row.description });
     if (care) return care;
   }
+  if (row.event_type === STRIPE_CUSTOMER_MAPPED) return stripeCustomerMappedSentence();
   const base = row.title ?? humanize(row.event_type);
   // Check-ins and check-outs say where they happened: "(via Slack)" vs "(via web)".
   const via = row.data?.via;

@@ -1,12 +1,12 @@
 import { clock } from "@/lib/clock";
 import type { Repos } from "@/lib/data/repos";
-import { buildAliasMap, resolveEmail } from "@/lib/email-aliases";
 import { kajabiOfferIdOf } from "@/lib/kajabi-charge-metadata";
 import { MEMBERSHIP_PRODUCT_NAMES } from "@/lib/membership";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { computeMembershipMovement, easternDayStart, type MembershipMovement } from "@/lib/membership-movement";
 import { buildMemberTimelines, loadTimelineInputs } from "@/lib/membership-timelines-batch";
 import { computeRevenueNow, toRevenueSubscription, type RevenueNow } from "@/lib/revenue-metrics";
+import { matchStripeCustomersToMembers } from "@/lib/stripe-customer-owners";
 import { computeRevenueRetention, kajabiPurchasesInStripe, type PaymentCoverage, type PersonPayment, type RevenueRetention } from "@/lib/revenue-retention";
 
 export interface RevenueInsight {
@@ -58,15 +58,7 @@ export async function loadRevenueInsight(repos: Pick<Repos, "aliases" | "billing
   const movement = computeMembershipMovement({ people, nowMs });
 
   // Payments to people: the member linked to the Stripe customer, else the member whose email (through the aliases) is the customer's.
-  const aliasMap = buildAliasMap(inputs.emailAliases);
-  const memberByCustomer = new Map(inputs.members.flatMap((m) => (m.stripeCustomerId ? [[m.stripeCustomerId, m.id] as const] : [])));
-  const memberByEmail = new Map(inputs.members.map((m) => [resolveEmail(m.email, aliasMap), m.id]));
-  for (const c of stripeCustomers) {
-    if (!memberByCustomer.has(c.stripe_customer_id) && c.email) {
-      const id = memberByEmail.get(resolveEmail(c.email, aliasMap));
-      if (id) memberByCustomer.set(c.stripe_customer_id, id);
-    }
-  }
+  const memberByCustomer = matchStripeCustomersToMembers({ members: inputs.members, emailAliases: inputs.emailAliases, stripeCustomers });
   const personPayments: PersonPayment[] = [];
   let unmatchedCents = 0;
   const unmatchedCustomers = new Set<string>();

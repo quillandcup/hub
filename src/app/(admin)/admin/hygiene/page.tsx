@@ -16,7 +16,7 @@ import { buildAliasMap } from "@/lib/email-aliases";
 import { groupByCanonical } from "@/lib/external-conflicts";
 import { findMembersWithDisposableEmail } from "@/lib/disposable-email-members";
 import { Suspense } from "react";
-import { BillingIssuesCard, ReconciliationCardPlaceholder, SubscriptionMismatchCard } from "./ReconciliationCards";
+import { BillingIssuesCard, ReconciliationCardPlaceholder, SubscriptionMismatchCard, UnmatchedStripeCard } from "./ReconciliationCards";
 import { requirePermission } from "@/lib/admin-auth";
 import { formatDateInZone } from "@/lib/formatters";
 import { getViewerTimeZone } from "@/lib/timezone";
@@ -482,6 +482,9 @@ export default async function DataHygienePage() {
               </Suspense>
               <Suspense fallback={<ReconciliationCardPlaceholder which="subscriptions" />}>
                 <SubscriptionMismatchCard viewer={viewer} />
+              </Suspense>
+              <Suspense fallback={<ReconciliationCardPlaceholder which="unmatched-stripe" />}>
+                <UnmatchedStripeCard />
               </Suspense>
             </div>
           </div>

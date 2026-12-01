@@ -274,6 +274,7 @@ function PaymentsSection({ retention, coverage, trailing }: { retention: Revenue
         {kajabiMissing > 0
           ? `${kajabiMissing} of ${coverage.kajabiOneTime} priced Kajabi one-time purchases in the last two years have no Stripe payment: money paid outside Stripe is not counted here.`
           : `Every priced Kajabi one-time purchase in the last two years (${coverage.kajabiOneTime}) has its Stripe payment. Money paid outside both Kajabi and Stripe is not counted.`}
+        {coverage.unmatchedCents !== 0 && <> <Link href="/admin/hygiene/unmatched-stripe" className="underline hover:text-plum-600">Map the unmatched customers to members →</Link></>}
       </p>
     </section>
   );

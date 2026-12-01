@@ -11,6 +11,8 @@ How `/admin/insights/revenue` counts what the membership brings in now, how memb
 | Now, from Stripe subscriptions (pure) | `src/lib/revenue-metrics.ts` |
 | Month by month, from the membership timeline (pure) | `src/lib/membership-movement.ts` |
 | From what members paid: retention, lifetime value, Stripe coverage (pure) | `src/lib/revenue-retention.ts` |
+| Which member a Stripe customer's payments belong to (pure, shared with the Unmatched Stripe Customers page) | `src/lib/stripe-customer-owners.ts` |
+| Stripe customers who paid but match no member, and mapping them | `src/lib/unmatched-stripe-customers.ts`, `src/app/(admin)/admin/hygiene/unmatched-stripe/` |
 
 ## Two sources, on purpose
 
@@ -37,7 +39,7 @@ How `/admin/insights/revenue` counts what the membership brings in now, how memb
 
 `src/lib/revenue-retention.ts`, from every Stripe charge that succeeded (`succeededStripePayments`), less what was refunded, for every product: membership, courses, programs, retreats. A payment is counted at the time of the charge, refund included.
 
-- **Whose payment.** The member linked to the Stripe customer (`members.stripe_customer_id`), else the member whose email, through the email aliases, is the customer's (a retreat bought under a second Stripe customer). A payment matching no member is left out and its total shown. Staff are left out.
+- **Whose payment.** The member linked to the Stripe customer (`members.stripe_customer_id`), else the member whose email, through the email aliases, is the customer's (a retreat bought under a second Stripe customer). One matcher does this, `matchStripeCustomersToMembers` (`src/lib/stripe-customer-owners.ts`), shared with the Unmatched Stripe Customers page. A payment matching no member is left out and its total shown, with a link to that page (`/admin/hygiene/unmatched-stripe`, `data.hygiene.manage`), where staff map each customer to a member: mapping adds the customer's email as an email alias of the member, so the money counts here at once (an alias, not `members.stripe_customer_id`, which the members pipeline rewrites on every run). The mapping writes a `stripe_customer_mapped` line in the member's Activity Log (staff, no address) and records its outcome. Staff are left out.
 - **Net revenue retention**: the people who were members (active or on hiatus) on the 1st twelve complete months ago; what they paid in those 12 months over what they paid in the 12 before. Upgrades (a program's own payments) push it above 100%, people who left pull it down.
 - **Lifetime value so far** by the Eastern year of a person's first membership: members, how many are still members, and the average paid. This year's and last year's are marked as early.
 - **Lifetime value, estimated**: what an active member brings in a month (members' payments over the last 12 complete months, over 12, over the average active) divided by the monthly churn (the trailing churn over 12). Labelled as an estimate; none when nobody left.

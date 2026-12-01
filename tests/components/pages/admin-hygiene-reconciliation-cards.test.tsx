@@ -17,7 +17,7 @@ vi.mock("@/lib/data/repos", async () => ({
 }));
 vi.mock("@/lib/data/server", () => ({ getServiceRepos: () => repos }));
 
-import { BillingIssuesCard, ReconciliationCardPlaceholder, SubscriptionMismatchCard } from "@/app/(admin)/admin/hygiene/ReconciliationCards";
+import { BillingIssuesCard, ReconciliationCardPlaceholder, SubscriptionMismatchCard, UnmatchedStripeCard } from "@/app/(admin)/admin/hygiene/ReconciliationCards";
 
 const ADMIN = { roles: ["admin"] };
 const COMMUNITY_MANAGER = { roles: ["community_manager"] };
@@ -172,6 +172,7 @@ describe("card placeholders", () => {
       <>
         <ReconciliationCardPlaceholder which="billing" />
         <ReconciliationCardPlaceholder which="subscriptions" />
+        <ReconciliationCardPlaceholder which="unmatched-stripe" />
       </>
     );
     const links = screen.getAllByRole("link");
@@ -179,5 +180,48 @@ describe("card placeholders", () => {
     expect(links[0]).toHaveAttribute("href", "/admin/hygiene/reconciliation");
     expect(links[1]).toHaveTextContent("Subscription Reconciliation");
     expect(links[1]).toHaveAttribute("href", "/admin/hygiene/reconciliation/subscriptions");
+    expect(links[2]).toHaveTextContent("Unmatched Stripe Customers");
+    expect(links[2]).toHaveAttribute("href", "/admin/hygiene/unmatched-stripe");
+  });
+});
+
+describe("Unmatched Stripe Customers card", () => {
+  const charge = (id: string, customer: string, amount: number) => ({
+    stripe_charge_id: id, stripe_customer_id: customer, status: "succeeded", amount, amount_refunded: 0, created_at_stripe: "2026-04-01T16:00:00Z",
+  });
+  const data = (charges: unknown[]) =>
+    new InMemoryDataset({
+      members: [{ id: ADA, name: "Ada Example", email: "ada@example.test", status: "active", stripeCustomerId: "cus_ada" }],
+      stripeCustomers: [
+        { stripe_customer_id: "cus_ada", email: "ada@example.test" },
+        { stripe_customer_id: "cus_x", email: "x@example.test" },
+        { stripe_customer_id: "cus_y", email: "y@example.test" },
+      ],
+      stripeCharges: charges,
+    } as never);
+
+  it("counts the customers matching no member and what they paid, linking to the page", async () => {
+    repos = createInMemoryRepos(data([charge("ch_a", "cus_ada", 4700), charge("ch_x", "cus_x", 2500), charge("ch_y", "cus_y", 10000)]));
+    await renderCard(UnmatchedStripeCard());
+    expect(cardLink()).toHaveAttribute("href", "/admin/hygiene/unmatched-stripe");
+    expect(screen.getByText("2")).toBeInTheDocument();
+    expect(screen.getByText("customers matching no member, $125.00 paid")).toBeInTheDocument();
+    expect(screen.getByText("Map them to members →")).toHaveClass("text-orange-600");
+  });
+
+  it("is green when every payer is a member", async () => {
+    repos = createInMemoryRepos(data([charge("ch_a", "cus_ada", 4700)]));
+    await renderCard(UnmatchedStripeCard());
+    expect(screen.getByText("0")).toBeInTheDocument();
+    expect(screen.getByText("Every payer is a member ✓")).toHaveClass("text-green-700");
+  });
+
+  it("says so when the count fails", async () => {
+    repos = createInMemoryRepos(data([]));
+    vi.spyOn(repos.billing, "succeededStripePayments").mockRejectedValueOnce(new Error("down"));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await renderCard(UnmatchedStripeCard());
+    expect(cardLink()).toHaveTextContent("Couldn't count the unmatched Stripe customers right now");
+    error.mockRestore();
   });
 });
