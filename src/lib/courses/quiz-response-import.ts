@@ -68,19 +68,72 @@ export interface ResponseImportDeps {
 const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
 
 /**
+ * A title as compared between a submission and the Hub's question: tags and entities gone, case and spacing ignored. The Hub's prompts
+ * are plain text and the parser reduces a submission's title to plain text too; this makes the comparison indifferent to whichever
+ * still carries markup.
+ */
+export function normTitle(text: string): string {
+  let t = text;
+  for (let previous = ""; previous !== t; ) {
+    previous = t;
+    t = t.replace(/<[^<>]*>/g, " ");
+  }
+  return t
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;|&#0*34;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, "&")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Words of a normalised title, for telling a lightly reworded title from another question. */
+const words = (title: string) => new Set(title.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+
+/** Two normalised titles are alike when they share at least this share of their words (Jaccard). Conservative on purpose: a miss only leaves an answer unlinked. */
+const LIKE_TITLE = 0.6;
+function alikeTitles(a: string, b: string): boolean {
+  const wa = words(a);
+  const wb = words(b);
+  if (wa.size === 0 || wb.size === 0) return false;
+  let shared = 0;
+  for (const w of wa) if (wb.has(w)) shared++;
+  return shared / (wa.size + wb.size - shared) >= LIKE_TITLE;
+}
+
+/**
  * The question of the Hub's quiz an answer belongs to. Kajabi's editor keys a question by its id; a submission's answer may carry that
- * id, or only the question's title and 1-based position (the real shape). By id when there is one; otherwise by position in the quiz
- * with the title as a check: a quiz edited after the answer was given no longer lines up, and then there is no link (null), never a
- * guess. The kind the submission names, when it names one, must agree too.
+ * id, or only the question's title and position (the real shape). The rule, in order:
+ *  1. By id, when the answer carries one the Hub knows.
+ *  2. By NORMALISED TITLE inside the quiz (case, spacing, tags and entities ignored). One question with that title is the one. Several
+ *     (a title used twice) are told apart by position: Kajabi's answer positions are 0-BASED (Bronze keeps them as given) and the Hub's
+ *     `quiz_questions.position` is 1-BASED, so the answer's position + 1 is compared; no question at that place means no link.
+ *  3. No question has that title (a lightly edited one): the question at position + 1, only when the submission names a kind that is
+ *     that question's and the titles are at least roughly alike. Otherwise no link.
+ * In every step a kind the submission names must agree with the question's (checkboxes and multiple choice are both `choice`).
+ * No link (null) means the answer is kept with its own wording; never a guess.
  */
 export function questionOfAnswer(questions: readonly QuizQuestionRecord[], stored: StoredAnswer): QuizQuestionRecord | null {
   const byId = questions.find((q) => q.sourceKey !== null && q.sourceKey === stored.questionKey);
   if (byId) return byId;
-  if (stored.position === null || stored.position === undefined || !stored.prompt) return null;
-  const candidate = [...questions].sort((a, b) => a.position - b.position)[stored.position - 1];
-  if (!candidate || norm(candidate.prompt) !== norm(stored.prompt)) return null;
+  if (!stored.prompt) return null;
+  const title = normTitle(stored.prompt);
+  if (!title) return null;
   const named = kindOfTypeName(stored.questionType);
-  return named && named !== candidate.kind ? null : candidate;
+  const kindAgrees = (q: QuizQuestionRecord) => !named || named === q.kind;
+
+  const sameTitle = questions.filter((q) => normTitle(q.prompt) === title && kindAgrees(q));
+  if (sameTitle.length === 1) return sameTitle[0];
+  const hasPosition = stored.position !== null && stored.position !== undefined;
+  if (sameTitle.length > 1) return hasPosition ? (sameTitle.find((q) => q.position === stored.position! + 1) ?? null) : null;
+
+  if (!hasPosition || !named) return null;
+  const atPlace = questions.find((q) => q.position === stored.position! + 1);
+  return atPlace && atPlace.kind === named && alikeTitles(title, normTitle(atPlace.prompt)) ? atPlace : null;
 }
 
 /** What a Bronze answer becomes for the question it answers, or why it can't. */
