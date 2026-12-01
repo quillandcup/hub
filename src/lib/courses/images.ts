@@ -26,6 +26,11 @@ const SEARCH_PAGE = 200;
 export type { CourseImageKind };
 
 const SOURCE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
+/**
+ * A file host that doesn't say what it serves (an image uploaded without a type comes back as a generic binary file).
+ * It isn't refused on its label: `storeImage` inspects the bytes and refuses anything that isn't an image we can store.
+ */
+const UNLABELLED_TYPES = new Set(["", "application/octet-stream", "binary/octet-stream"]);
 
 function withoutQuery(url: string): string {
   return url.split("?")[0];
@@ -94,7 +99,7 @@ export async function copyCourseImages(supabase: SupabaseClient, courseKajabiId:
         const response = await download(url);
         if (!response.ok) throw new Error(`source answered ${response.status}`);
         const contentType = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-        if (!SOURCE_TYPES.has(contentType)) throw new Error(`not an image we can store (${contentType || "no content type"})`);
+        if (!SOURCE_TYPES.has(contentType) && !UNLABELLED_TYPES.has(contentType)) throw new Error(`not an image we can store (${contentType || "no content type"})`);
         const body = Buffer.from(await response.arrayBuffer());
         if (body.byteLength > MAX_COURSE_IMAGE_BYTES) throw new Error(`larger than ${MAX_COURSE_IMAGE_BYTES / (1024 * 1024)} MB`);
         const stored = await storeImage(media, supabase.storage, { bytes: body, title: item.title, tags, source: "kajabi", sourceKey: source });
