@@ -19,6 +19,7 @@ export const ISSUE_GROUPS = [
   { id: "collect", label: "Collect money", hint: "Unpaid invoices (behind, or paying again with earlier months unpaid), billing days with no invoice, and overdue invoices for event balances sold in Stripe and other Stripe products" },
   { id: "hiatus", label: "Hiatus and program billing", hint: "Charged during a hiatus, a pause or a program, not billed after one ended, and billing gaps that do not match the Hub's hiatus" },
   { id: "disagree", label: "Hub and Stripe disagree", hint: "The Hub's status (hiatus, cancelled, active) does not match the Stripe subscription" },
+  { id: "pause", label: "Pause and program dates", hint: "A paused membership inside a program that includes it resumes before the program ends (billed while covered), after it (unbilled), has no resume date, or is still paused after the program ended" },
   { id: "purchases", label: "Event, program and course purchases", hint: "Bought with no Stripe payment, paid with no explanation, or granted with no override on record" },
   { id: "unexpected", label: "Unexpected payments", hint: "A payment that matches no billing day or purchase" },
 ] as const;
@@ -31,6 +32,11 @@ export function issueGroupOf(purchaseType: PurchaseType, row: RowKind): IssueGro
       return "disagree";
     case "unexpected":
       return "unexpected";
+    case "pause_resumes_early":
+    case "pause_resumes_late":
+    case "pause_no_resume":
+    case "pause_program_ended":
+      return "pause";
     case "unpaid_behind":
     case "unpaid_earlier":
     case "invoice_overdue":

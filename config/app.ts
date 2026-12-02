@@ -254,6 +254,14 @@ export const appConfig = {
     webCacheSeconds: 60,
   },
 
+  /**
+   * Billing reconciliation, the paused membership of a member in a program that includes it (src/lib/billing-pause-vs-program.ts,
+   * docs/architecture/BILLING_RECONCILIATION.md, "A pause inside a program"). Billing should resume on the day the program ends.
+   * `earlyToleranceDays`: how many days before the program ends a resume date can fall and still count as lined up.
+   * `lateToleranceDays`: how many days after it can fall and still count as lined up (the membership unbilled for that long).
+   */
+  pauseVsProgram: { earlyToleranceDays: 0, lateToleranceDays: 3 },
+
   writerProfiles: {
     handleMinLength: 3,
     handleMaxLength: 30,

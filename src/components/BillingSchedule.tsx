@@ -97,6 +97,11 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
           two or more, or no resume date, as a hiatus. Stripe does not keep when a pause began, so it is counted from the first billing day after the last payment.
         </p>
       )}
+      {summary.byStatus.pause_resumes_early + summary.byStatus.pause_resumes_late + summary.byStatus.pause_no_resume + summary.byStatus.pause_program_ended > 0 && (
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          A paused membership in a program that includes it should resume on the day the program ends. The resume date is read from Stripe, and it is changed there: the Hub only reports it.
+        </p>
+      )}
       {schedules.map((schedule) => {
         const rows = schedule.rows.filter((r) => !onlyProblems || (r.needsAttention && !settled(r.key))).slice().reverse();
         const canMark = canAcknowledge && canAcknowledgePurchaseType(schedule.purchaseType);

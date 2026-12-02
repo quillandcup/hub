@@ -1,4 +1,5 @@
 import { ORG_TIMEZONE } from "@/lib/config";
+import { checkPauseAgainstProgram, type PauseProgramOutcome, type PauseProgramTolerance } from "@/lib/billing-pause-vs-program";
 import type { SponsorKind } from "@/lib/sponsored-access";
 
 /**
@@ -31,7 +32,7 @@ import type { SponsorKind } from "@/lib/sponsored-access";
 const PURCHASE_TYPES = ["membership", "program", "course", "event", "other"] as const;
 export type PurchaseType = (typeof PURCHASE_TYPES)[number];
 
-export const ROW_STATUSES = ["paid", "refunded", "missed", "failed", "open", "unpaid_behind", "unpaid_earlier", "charged_when_not_expected", "unexpected", "not_expected", "hub_stripe_disagree", "paused_short", "hiatus_confirmed", "hiatus_mismatch", "unrecorded_gap", "gap_short", "missing_payment", "unexplained_payment", "forfeited", "marked_not_attending", "gifted", "comped", "transferred", "granted_paid_stripe", "granted_not_recorded", "invoice_overdue", "scholarship"] as const;
+export const ROW_STATUSES = ["paid", "refunded", "missed", "failed", "open", "unpaid_behind", "unpaid_earlier", "charged_when_not_expected", "unexpected", "not_expected", "hub_stripe_disagree", "paused_short", "pause_resumes_early", "pause_resumes_late", "pause_no_resume", "pause_program_ended", "hiatus_confirmed", "hiatus_mismatch", "unrecorded_gap", "gap_short", "missing_payment", "unexplained_payment", "forfeited", "marked_not_attending", "gifted", "comped", "transferred", "granted_paid_stripe", "granted_not_recorded", "invoice_overdue", "scholarship"] as const;
 export type RowStatus = (typeof ROW_STATUSES)[number];
 
 export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
@@ -47,6 +48,10 @@ export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
   not_expected: "Not expected",
   hub_stripe_disagree: "Hub and Stripe disagree",
   paused_short: "Paused, short",
+  pause_resumes_early: "Resumes before the program ends",
+  pause_resumes_late: "Resumes after the program ends",
+  pause_no_resume: "Paused, no resume date",
+  pause_program_ended: "Program ended, still paused",
   hiatus_confirmed: "Hiatus confirmed by billing",
   hiatus_mismatch: "Hiatus and billing gap differ",
   unrecorded_gap: "Unrecorded gap",
@@ -201,6 +206,8 @@ export interface ReconSubscription {
   /** `pause_collection.behavior` and `.resumes_at` (an ISO instant): when set, billing resumes on that day; when not, the pause is indefinite. */
   pauseBehavior?: string | null;
   pauseResumesAt?: string | null;
+  /** The Stripe product id of each item: tells the membership from a payment plan. Absent when unknown (read as the membership). */
+  productIds?: string[];
   /** The Kajabi offer id in the subscription's metadata (`kjb_offer_id`) when Kajabi created it. */
   kajabiOfferId?: string | null;
   /**
@@ -241,7 +248,18 @@ export interface ReconInput {
   membershipName?: string;
   /** How many months back the schedule goes: default 12, `null` for the member's whole billing history. */
   lookbackMonths?: number | null;
+  /** How far a paused membership's resume date may sit from the end of the member's program and still line up (default: config/app.ts `pauseVsProgram`). */
+  pauseTolerance?: PauseProgramTolerance;
 }
+
+/** The row statuses of a paused membership resuming at the wrong time for the member's program, and the check's outcome each one reports. */
+export const PAUSE_PROGRAM_STATUSES = {
+  pause_resumes_early: "early",
+  pause_resumes_late: "late",
+  pause_no_resume: "no_resume",
+  pause_program_ended: "ended_paused",
+} as const satisfies Partial<Record<RowStatus, PauseProgramOutcome>>;
+export const isPauseProgramStatus = (status: string): status is keyof typeof PAUSE_PROGRAM_STATUSES => status in PAUSE_PROGRAM_STATUSES;
 
 const DEFAULT_LOOKBACK_MONTHS = 12;
 /** A transaction matches an expected day at most this many days away. */
@@ -670,7 +688,8 @@ function buildMembershipSchedule(
   today: string,
   lookbackMonths: number | null,
   left: { otherInvoices: number; oneOffCharges: number },
-  membershipName = "Membership"
+  membershipName = "Membership",
+  pauseCheck: { membershipProductIds: ReadonlySet<string>; tolerance?: PauseProgramTolerance } = { membershipProductIds: new Set() }
 ): PurchaseSchedule | null {
   const firstDay = lookbackMonths === null ? "0000-01-01" : `${addMonths(monthOf(today), -lookbackMonths)}-01`;
   const subs = subscriptions.filter((s) => s.status !== "incomplete_expired");
@@ -853,9 +872,45 @@ function buildMembershipSchedule(
 
   rollUpUnpaid(rows, unpaidRows, txs, today, active);
 
+  // A paused membership inside (or just after) a program that includes membership: billing should resume the day the program ends.
+  const hiatusNow = member.status === "on_hiatus" || hiatuses.some((h) => touches(today, h));
+  const pausedMembership = subs.filter(
+    (s) => LIVE_SUBSCRIPTION.has(s.status) && !s.canceledAt && s.paused && (!s.productIds || s.productIds.length === 0 || s.productIds.some((id) => pauseCheck.membershipProductIds.has(id)))
+  );
+  const lastPaymentDay = txs.filter((t) => t.keptCents > 0).map((t) => t.day).sort().at(-1) ?? null;
+  const membershipPrice = lastPaidAmount("9999-12-31", null);
+  const pauseResult =
+    active && !hiatusNow && pausedMembership.length > 0
+      ? checkPauseAgainstProgram({
+          today,
+          programs,
+          pauses: pausedMembership.map((s) => ({ resumesOn: s.pauseResumesAt ? easternDay(s.pauseResumesAt) : null })),
+          lastPaidDay: lastPaymentDay,
+          monthlyCents: membershipPrice?.cents ?? null,
+          currency: membershipPrice?.currency,
+          tolerance: pauseCheck.tolerance,
+        })
+      : null;
+  const pauseStatus = pauseResult && (Object.keys(PAUSE_PROGRAM_STATUSES) as (keyof typeof PAUSE_PROGRAM_STATUSES)[]).find((k) => PAUSE_PROGRAM_STATUSES[k] === pauseResult.outcome);
+  if (pauseResult && pauseStatus) {
+    rows.push({
+      expectedDate: pauseResult.outcome === "early" ? pauseResult.resumesOn : pauseResult.outcome === "late" || pauseResult.outcome === "ended_paused" ? pauseResult.programEnd : null,
+      expectedAmountCents: pauseResult.amountCents,
+      month: monthOf(today),
+      currency: pauseResult.currency,
+      status: pauseStatus,
+      reason: `${pauseResult.reason} ${pauseResult.action}`,
+      needsAttention: true,
+      cause: "program",
+      transactions: [],
+    });
+  }
+  // The program already ended and the pause is checked above: that row says it all, so the two rows that would repeat it stay quiet.
+  const pauseExplainsEnded = pauseResult !== null && pauseResult.programEnd < today;
+
   // The switch from a program to membership: the program is over, the member is active, and nothing bills them.
   const graceEnd = addDays(today, -PROGRAM_END_GRACE_DAYS);
-  if (active && programs.length > 0 && !programs.some((p) => p.endDate === null || p.endDate >= graceEnd) && !sponsored.some((p) => touches(today, p))) {
+  if (!pauseExplainsEnded && active && programs.length > 0 && !programs.some((p) => p.endDate === null || p.endDate >= graceEnd) && !sponsored.some((p) => touches(today, p))) {
     const lastEnd = programs.map((p) => p.endDate as string).sort().at(-1) as string;
     const live = subs.some((s) => LIVE_SUBSCRIPTION.has(s.status) && !s.canceledAt && !s.paused);
     const billedSince = txs.some((t) => t.keptCents > 0 && t.day >= lastEnd);
@@ -887,8 +942,7 @@ function buildMembershipSchedule(
   for (const audit of auditHiatuses(gaps, hiatuses)) if (audit.gap.resumed >= firstDay) rows.push(auditRow(audit));
 
   // Where the Hub and Stripe disagree about now: Stripe's subscription is the truth about who is paused or cancelled today.
-  const lastPaidDay = txs.filter((t) => t.keptCents > 0).map((t) => t.day).sort().at(-1) ?? null;
-  const disagreement = hubStripeDisagreement(member, subs, hiatuses, programs, today, lastPaidDay, sponsored);
+  const disagreement = pauseExplainsEnded ? null : hubStripeDisagreement(member, subs, hiatuses, programs, today, lastPaymentDay, sponsored);
   if (disagreement) {
     rows.push({
       expectedDate: null,
@@ -978,7 +1032,8 @@ export function buildSchedules(input: ReconInput): PurchaseSchedule[] {
         otherInvoices: member.stripeCustomerIds.reduce((n, c) => n + (allInvoicesByCustomer.get(c)?.length ?? 0), 0) - invoices.length,
         oneOffCharges: member.stripeCustomerIds.reduce((n, c) => n + (oneOffByCustomer.get(c)?.length ?? 0), 0),
       },
-      input.membershipName
+      input.membershipName,
+      { membershipProductIds: input.membershipProductIds, tolerance: input.pauseTolerance }
     );
     if (schedule) schedules.push(schedule);
   }

@@ -2,6 +2,7 @@ import { clock } from "@/lib/clock";
 import { buildOtherProductSchedules, isOverdue } from "@/lib/billing-other-products";
 import { buildPurchaseSchedules, type ReconOffer, type ReconSponsoredPurchase } from "@/lib/billing-purchases";
 import { getMemberDisplayName } from "@/lib/member-display-name";
+import { productIdsOf } from "@/lib/revenue-metrics";
 import { sponsorPhrase, type SponsoredAccess } from "@/lib/sponsored-access";
 import { countUnrecognisedKajabiMetadata, kajabiOfferIdOf } from "@/lib/kajabi-charge-metadata";
 import { membersForPurchases } from "@/lib/kajabi-purchase-members";
@@ -96,6 +97,7 @@ export function toReconSubscription(row: StripeSubscriptionRow): ReconSubscripti
     paused: pause !== null,
     pauseBehavior: typeof pause?.behavior === "string" ? pause.behavior : null,
     pauseResumesAt: typeof pause?.resumes_at === "number" ? new Date(pause.resumes_at * 1000).toISOString() : null,
+    productIds: productIdsOf(row.data),
     kajabiOfferId: kajabiOfferIdOf(data),
     collectionMethod: typeof data.collection_method === "string" ? data.collection_method : null,
   };

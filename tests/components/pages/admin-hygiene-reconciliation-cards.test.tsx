@@ -78,6 +78,22 @@ describe("Hiatus & Billing card", () => {
     expect(screen.getByText("issue for 1 member, $47.00 at stake")).toBeInTheDocument();
   });
 
+  it("says how many of the issues are program members whose paused membership resumes at the wrong time", async () => {
+    repos = createInMemoryRepos(
+      billingData({
+        members: [{ id: ADA, name: "Ada Example", email: "ada@example.test", status: "active", stripeCustomerId: "cus_ada" }],
+        stripeSubscriptions: [{ ...sub("sub_a", "cus_ada"), created_at_stripe: "2026-01-09T15:00:00Z", data: { pause_collection: { behavior: "keep_as_draft", resumes_at: Date.parse("2026-08-10T16:00:00Z") / 1000 } } }],
+        stripeInvoices: [invoice("in_a1", "cus_ada", "2026-01-09T15:00:00Z")],
+        programs: [{ id: "prog_rw", name: "The Ready Writer", includes_membership: true }],
+        programCohorts: [{ id: "coh_1", program_id: "prog_rw", name: "Spring", starts_at: "2026-02-01", expires_at: "2026-08-01" }],
+        programEnrollments: [{ id: "enr_1", member_id: ADA, cohort_id: "coh_1", created_at: "2026-01-20T00:00:00Z" }],
+      })
+    );
+    await renderCard(BillingIssuesCard({ viewer: ADMIN }));
+    expect(screen.getByText("issue for 1 member, $14.10 at stake")).toBeInTheDocument();
+    expect(screen.getByText("1 program member's paused membership resumes at the wrong time")).toBeInTheDocument();
+  });
+
   it("says all is lined up when nothing needs a look", async () => {
     repos = createInMemoryRepos(
       billingData({ stripeInvoices: [invoice("in_a1", "cus_ada", "2026-03-09T15:00:00Z"), invoice("in_a2", "cus_ada", "2026-04-09T15:00:00Z"), invoice("in_a3", "cus_ada", "2026-05-09T15:00:00Z")], stripeSubscriptions: [sub("sub_a", "cus_ada")] })

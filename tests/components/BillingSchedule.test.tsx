@@ -51,6 +51,14 @@ describe("BillingSchedule", () => {
     expect(screen.getByText("from 2026-01-09")).toBeInTheDocument();
   });
 
+  it("explains a paused membership that resumes at the wrong time for the member's program, and that the date is changed in Stripe", () => {
+    const rows = [row("p", null, "pause_resumes_late", { needsAttention: true, cause: "program", reason: "Billing resumes 56 days after the program ends." })];
+    render(<BillingSchedule schedules={[schedule(rows)]} />);
+    expect(within(screen.getByLabelText("Summary")).getByText("Resumes after the program ends: 1")).toBeInTheDocument();
+    expect(screen.getByText("Billing resumes 56 days after the program ends.")).toBeInTheDocument();
+    expect(screen.getByText(/should resume on the day the program ends.*changed there: the Hub only reports it/)).toBeInTheDocument();
+  });
+
   it("says what the schedule leaves out", () => {
     render(<BillingSchedule schedules={[{ ...schedule([row("a", "2026-02-09", "paid")]), notes: ["2 draft or void invoices billed nothing and are not listed."] }]} />);
     expect(screen.getByText("2 draft or void invoices billed nothing and are not listed.")).toBeInTheDocument();

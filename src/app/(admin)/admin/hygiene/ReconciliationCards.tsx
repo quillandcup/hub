@@ -97,6 +97,11 @@ export async function BillingIssuesCard({ viewer }: { viewer: Actor }) {
         todo="Review billing →"
         done="All lined up ✓"
       />
+      {totals.pausePrograms > 0 && (
+        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+          {plural(totals.pausePrograms, "program member's paused membership resumes", "program members' paused memberships resume")} at the wrong time
+        </p>
+      )}
     </Card>
   );
 }

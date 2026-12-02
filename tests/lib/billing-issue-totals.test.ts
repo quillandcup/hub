@@ -15,6 +15,6 @@ describe("moneyAtStake", () => {
 describe("openBillingIssueTotals", () => {
   it("reports no rows and the invoice count for an overview with nothing to line up", () => {
     const overview = { schedules: [], members: new Map(), today: "2026-05-20", counts: { invoices: 0 } } as unknown as BillingOverview;
-    expect(openBillingIssueTotals(overview)).toEqual({ invoices: 0, rows: 0, members: 0, money: "$0.00" });
+    expect(openBillingIssueTotals(overview)).toEqual({ invoices: 0, rows: 0, members: 0, money: "$0.00", pausePrograms: 0 });
   });
 });
