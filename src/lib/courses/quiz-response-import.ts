@@ -91,49 +91,102 @@ export function normTitle(text: string): string {
     .trim();
 }
 
-/** Words of a normalised title, for telling a lightly reworded title from another question. */
-const words = (title: string) => new Set(title.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+/** The edit distance between two strings (insertions, deletions and substitutions). */
+function levenshtein(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
 
-/** Two normalised titles are alike when they share at least this share of their words (Jaccard). Conservative on purpose: a miss only leaves an answer unlinked. */
-const LIKE_TITLE = 0.6;
-function alikeTitles(a: string, b: string): boolean {
-  const wa = words(a);
-  const wb = words(b);
-  if (wa.size === 0 || wb.size === 0) return false;
-  let shared = 0;
-  for (const w of wa) if (wb.has(w)) shared++;
-  return shared / (wa.size + wb.size - shared) >= LIKE_TITLE;
+/** Titles this alike count as the same question reworded in passing (a Levenshtein ratio, 1 is equal). */
+const LIKE_TITLE = 0.9;
+/** A title that merely contains the other counts only when the shorter is this long and is at least `CONTAINED_SHARE` of the longer. */
+const CONTAINED_MIN_LENGTH = 15;
+const CONTAINED_SHARE = 0.6;
+
+/**
+ * Whether two normalised titles are one question lightly reworded: equal, one containing the other (the shorter long enough and most
+ * of the longer), or a Levenshtein ratio of at least 0.9. Strict on purpose: sharing a few words ("what are you currently ...") is not
+ * enough, and a miss only leaves an answer unlinked and kept with its own wording.
+ */
+export function alikeTitles(a: string, b: string): boolean {
+  if (a === b) return a !== "";
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length >= CONTAINED_MIN_LENGTH && long.includes(short) && short.length / long.length >= CONTAINED_SHARE) return true;
+  return 1 - levenshtein(a, b) / Math.max(a.length, b.length) >= LIKE_TITLE;
+}
+
+const hasPlace = (stored: StoredAnswer) => stored.position !== null && stored.position !== undefined;
+
+/** Steps 1 and 2 of the rule below: the editor's id, or the question with the same normalised title (a repeated title told apart by position + 1). Taken questions are not skipped here: the caller decides. */
+function exactMatch(questions: readonly QuizQuestionRecord[], stored: StoredAnswer): { question: QuizQuestionRecord | null; titleExists: boolean } {
+  const byId = questions.find((q) => q.sourceKey !== null && q.sourceKey === stored.questionKey);
+  if (byId) return { question: byId, titleExists: true };
+  if (!stored.prompt) return { question: null, titleExists: false };
+  const title = normTitle(stored.prompt);
+  if (!title) return { question: null, titleExists: false };
+  const named = kindOfTypeName(stored.questionType);
+  const sameTitle = questions.filter((q) => normTitle(q.prompt) === title && (!named || named === q.kind));
+  if (sameTitle.length === 1) return { question: sameTitle[0], titleExists: true };
+  if (sameTitle.length > 1) return { question: hasPlace(stored) ? (sameTitle.find((q) => q.position === stored.position! + 1) ?? null) : null, titleExists: true };
+  return { question: null, titleExists: false };
+}
+
+/** Step 3: the question at position + 1, only when it is free, the submission names its kind and it is that question's, and the titles are alike (`alikeTitles`). */
+function fuzzyMatch(questions: readonly QuizQuestionRecord[], stored: StoredAnswer, taken: ReadonlySet<string>): QuizQuestionRecord | null {
+  if (!stored.prompt || !hasPlace(stored)) return null;
+  const named = kindOfTypeName(stored.questionType);
+  if (!named) return null;
+  const atPlace = questions.find((q) => q.position === stored.position! + 1);
+  return atPlace && !taken.has(atPlace.id) && atPlace.kind === named && alikeTitles(normTitle(stored.prompt), normTitle(atPlace.prompt)) ? atPlace : null;
 }
 
 /**
- * The question of the Hub's quiz an answer belongs to. Kajabi's editor keys a question by its id; a submission's answer may carry that
- * id, or only the question's title and position (the real shape). The rule, in order:
- *  1. By id, when the answer carries one the Hub knows.
- *  2. By NORMALISED TITLE inside the quiz (case, spacing, tags and entities ignored). One question with that title is the one. Several
- *     (a title used twice) are told apart by position: Kajabi's answer positions are 0-BASED (Bronze keeps them as given) and the Hub's
- *     `quiz_questions.position` is 1-BASED, so the answer's position + 1 is compared; no question at that place means no link.
- *  3. No question has that title (a lightly edited one): the question at position + 1, only when the submission names a kind that is
- *     that question's and the titles are at least roughly alike. Otherwise no link.
- * In every step a kind the submission names must agree with the question's (checkboxes and multiple choice are both `choice`).
+ * The questions of the Hub's quiz that each answer of ONE attempt belongs to, in the answers' order (null: no link). A Hub question is
+ * linked to at most one answer of the attempt, so nothing is ever attached twice and nothing silently overwrites another answer.
+ * Kajabi's editor keys a question by its id; a submission's answer may carry that id, or only the question's title and position (the
+ * real shape). The rule, in two passes:
+ *  1. Every answer with an EXACT match claims it, in order: by id when the answer carries one the Hub knows; otherwise by NORMALISED
+ *     TITLE inside the quiz (case, spacing, tags and entities ignored). One question with that title is the one. Several (a title used
+ *     twice) are told apart by position: Kajabi's answer positions are 0-BASED (Bronze keeps them as given) and the Hub's
+ *     `quiz_questions.position` is 1-BASED, so the answer's position + 1 is compared; no question at that place means no link. A kind
+ *     the submission names must agree with the question's (checkboxes and multiple choice are both `choice`). A question already
+ *     claimed is not claimed again: the later answer is unlinked.
+ *  2. Only the answers left over try the position fallback, only against questions still free: the question at position + 1, when
+ *     the submission names its kind and it is that question's and the titles are alike (`alikeTitles`). An answer whose title exists
+ *     in the quiz but was claimed by another answer never falls back to a different question.
  * No link (null) means the answer is kept with its own wording; never a guess.
  */
-export function questionOfAnswer(questions: readonly QuizQuestionRecord[], stored: StoredAnswer): QuizQuestionRecord | null {
-  const byId = questions.find((q) => q.sourceKey !== null && q.sourceKey === stored.questionKey);
-  if (byId) return byId;
-  if (!stored.prompt) return null;
-  const title = normTitle(stored.prompt);
-  if (!title) return null;
-  const named = kindOfTypeName(stored.questionType);
-  const kindAgrees = (q: QuizQuestionRecord) => !named || named === q.kind;
+export function matchAnswers(questions: readonly QuizQuestionRecord[], answers: readonly StoredAnswer[]): (QuizQuestionRecord | null)[] {
+  const taken = new Set<string>();
+  const result: (QuizQuestionRecord | null)[] = answers.map(() => null);
+  const leftover: number[] = [];
+  answers.forEach((stored, i) => {
+    const { question, titleExists } = exactMatch(questions, stored);
+    if (question && !taken.has(question.id)) {
+      taken.add(question.id);
+      result[i] = question;
+    } else if (!titleExists) leftover.push(i);
+  });
+  for (const i of leftover) {
+    const question = fuzzyMatch(questions, answers[i], taken);
+    if (question) {
+      taken.add(question.id);
+      result[i] = question;
+    }
+  }
+  return result;
+}
 
-  const sameTitle = questions.filter((q) => normTitle(q.prompt) === title && kindAgrees(q));
-  if (sameTitle.length === 1) return sameTitle[0];
-  const hasPosition = stored.position !== null && stored.position !== undefined;
-  if (sameTitle.length > 1) return hasPosition ? (sameTitle.find((q) => q.position === stored.position! + 1) ?? null) : null;
-
-  if (!hasPosition || !named) return null;
-  const atPlace = questions.find((q) => q.position === stored.position! + 1);
-  return atPlace && atPlace.kind === named && alikeTitles(title, normTitle(atPlace.prompt)) ? atPlace : null;
+/** The question one answer belongs to when it is the only one being matched (see `matchAnswers`); `taken` are question ids already claimed. */
+export function questionOfAnswer(questions: readonly QuizQuestionRecord[], stored: StoredAnswer, taken: ReadonlySet<string> = new Set()): QuizQuestionRecord | null {
+  const { question, titleExists } = exactMatch(questions, stored);
+  if (question) return taken.has(question.id) ? null : question;
+  return titleExists ? null : fuzzyMatch(questions, stored, taken);
 }
 
 /** What a Bronze answer becomes for the question it answers, or why it can't. */
@@ -230,8 +283,10 @@ export async function importKajabiQuizResponses(
       const unlinked: UnlinkedAnswer[] = [];
       let filesCopied = 0;
       let filesNotCopied = 0;
-      for (const stored of answersFromJson(row.answers)) {
-        const question = questionOfAnswer(questions, stored);
+      const storedAnswers = answersFromJson(row.answers);
+      const matched = matchAnswers(questions, storedAnswers);
+      for (const [i, stored] of storedAnswers.entries()) {
+        const question = matched[i];
         if (!question) {
           const kept = await keepUnlinked(stored, memberId, deps, dryRun);
           if (!kept) {
@@ -267,7 +322,16 @@ export async function importKajabiQuizResponses(
           filesCopied++;
           file = { path: to, name: mapped.file.name.slice(0, 200), bytes: Math.min(mapped.file.bytes ?? 0, QUIZ_ANSWERS.maxFileBytes) };
         }
-        answers.push({ questionId: question.id, selectedOptionIds: mapped.selectedOptionIds, isCorrect: null, answerText: mapped.answerText, file, promptSnapshot: stored.prompt });
+        answers.push({
+          questionId: question.id,
+          selectedOptionIds: mapped.selectedOptionIds,
+          isCorrect: null,
+          answerText: mapped.answerText,
+          file,
+          promptSnapshot: stored.prompt,
+          // Only used if two answers still reach one question (the repository never drops one): it is then kept with its own wording.
+          fallback: stored.position === null || stored.position === undefined ? undefined : { position: stored.position, prompt: stored.prompt, kind: kindOfTypeName(stored.questionType) ?? question.kind, text: stored.text?.trim() || mapped.answerText, labels: stored.optionLabels, file },
+        });
       }
 
       if (dryRun) {
