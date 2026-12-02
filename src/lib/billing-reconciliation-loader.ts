@@ -128,7 +128,7 @@ export function sponsoredInputs(rows: readonly SponsoredAccess[], nameOf: (membe
     if (row.covers === "membership") {
       if (row.startsOn) periods.push({ memberId: row.memberId, startDate: row.startsOn, endDate: row.endsOn, kind: row.kind, phrase });
     } else {
-      purchases.push({ memberId: row.memberId, kajabiPurchaseId: row.kajabiPurchaseId, eventId: row.eventId, kind: row.kind, phrase });
+      purchases.push({ id: row.id, covers: row.covers, giverId: row.giverMemberId, memberId: row.memberId, kajabiPurchaseId: row.kajabiPurchaseId, eventId: row.eventId, kind: row.kind, phrase });
     }
   }
   return { periods, purchases };
@@ -173,7 +173,7 @@ export async function loadPurchaseSchedules(
   repos: Repos,
   scope: PurchaseScope
 ): Promise<{ schedules: PurchaseSchedule[]; purchases: number; /** The Stripe products linked to an event: their invoices are the event's, never an "other" product's. */ eventProductIds: Set<string> }> {
-  const [coverage, offerRows, events, links, tickets, marks, productLinkRows] = await Promise.all([
+  const [coverage, offerRows, events, links, tickets, marks, productLinkRows, eventRows] = await Promise.all([
     loadOfferCoverage(repos),
     repos.billing.kajabiOfferRows(),
     repos.events.listWithPhotoCounts(),
@@ -181,7 +181,10 @@ export async function loadPurchaseSchedules(
     repos.events.ticketRecords(),
     repos.events.notAttendingMarks(),
     repos.events.linkedStripeProducts(),
+    repos.sponsoredAccess.allEventRows(),
   ]);
+  // Comped and gifted tickets are sponsored access rows for the event, every member's (a giver's receivers are other members' rows).
+  const ticketRows = (await loadSponsoredInputs(repos, eventRows)).purchases;
   const eventById = new Map(events.map((e) => [e.id, e]));
   const productLinks = productLinkRows.filter((l) => eventById.has(l.event_id));
   const eventProductIds = new Set(productLinks.map((l) => l.stripe_product_id));
@@ -265,7 +268,7 @@ export async function loadPurchaseSchedules(
     invoices: invoices.map(toReconInvoice),
     charges: charges.map(toReconCharge),
     subscriptions: subscriptions.map(toReconSubscription).filter((s): s is ReconSubscription => s !== null),
-    sponsored: scope.sponsored,
+    sponsored: [...(scope.sponsored ?? []), ...ticketRows],
     eventProducts: productLinks.map((l) => ({ eventId: l.event_id, productId: l.stripe_product_id, name: productNames.get(l.stripe_product_id) ?? null })),
   });
   return { schedules, purchases: purchases.length, eventProductIds };

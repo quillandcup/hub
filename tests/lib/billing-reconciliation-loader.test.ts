@@ -124,8 +124,8 @@ describe("sponsoredInputs", () => {
     );
     expect(inputs.periods).toEqual([{ memberId: BEA, startDate: "2026-05-01", endDate: "2026-06-30", kind: "comped", phrase: "Comped through 2026-06-30" }]);
     expect(inputs.purchases).toEqual([
-      { memberId: BEA, kajabiPurchaseId: "kp_1", eventId: null, kind: "gifted", phrase: "Gifted by Ada E." },
-      { memberId: BEA, kajabiPurchaseId: null, eventId: "evt_1", kind: "gifted", phrase: "Gifted by a member" },
+      { id: "spon_AAAAAAAAAAA1", covers: "course", giverId: ADA, memberId: BEA, kajabiPurchaseId: "kp_1", eventId: null, kind: "gifted", phrase: "Gifted by Ada E." },
+      { id: "spon_AAAAAAAAAAA1", covers: "event", giverId: "mbr_ZZZZZZZZZZZZ", memberId: BEA, kajabiPurchaseId: null, eventId: "evt_1", kind: "gifted", phrase: "Gifted by a member" },
     ]);
   });
 

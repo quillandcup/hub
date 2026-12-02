@@ -1,6 +1,6 @@
 # Member Merge
 
-> **Status:** living. **Last reviewed:** 2026-12-01. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-02. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Merging combines two member records into one, transferring all associated data to the primary (kept) member and permanently deleting the secondary (duplicate).
 
@@ -19,14 +19,14 @@ All three flows call the same API endpoint: `POST /api/admin/members/merge`.
 | `prickle_attendance` | `member_id` | Reassigned to primary |
 | `member_activities` | `member_id` | Reassigned to primary |
 | `member_hiatus_history` | `member_id` | Reassigned to primary |
-| `sponsored_access` | `member_id`, `giver_member_id` | Who paid for the secondary's access is reassigned to primary (it cascades), and gifts the secondary gave name the primary as the giver (it is `ON DELETE SET NULL`). A gifted row between the two loses its giver link and keeps its kind, since the database refuses a member as their own giver (`SponsoredAccessRepository.moveMember`) |
+| `sponsored_access` | `member_id`, `giver_member_id` | Who paid for the secondary's access is reassigned to primary (it cascades), and gifts the secondary gave name the primary as the giver (it is `ON DELETE SET NULL`). A gifted row between the two loses its giver link and keeps its kind, since the database refuses a member as their own giver (`SponsoredAccessRepository.moveMember`). This includes comped and gifted event tickets (`covers = 'event'`), so a ticket the duplicate got or gave survives the merge |
 | `stripe_customer_decisions` | `member_id` | The Stripe customers staff linked to the secondary by id (customers with no email) are reassigned to primary, so their payments stay with the kept member (`StripeCustomerDecisionRepository.moveMember`) |
 | `prickles` | `host` | Reassigned to primary |
 | `prickle_schedules` | `host_id` | Reassigned to primary (it cascades, so an untransferred weekly schedule would be deleted) |
 | `prickle_types` | `default_host_id` | Reassigned to primary |
 | `member_program_enrollments` | `member_id` | Reassigned to primary; a cohort the primary is already enrolled in is left (and goes with the secondary) |
 | `event_buyers_not_attending` | `member_id` | Marks of a ticket buyer who is not attending an event move to the primary (`EventRepository.moveNotAttending`), after the attendances: an event where the primary already has a mark or attends keeps the primary's side and the secondary's mark is dropped |
-| `event_attendees` | `member_id` | Reassigned to primary with its ticket source, note, giver and origin event (they are columns of the row; the origin is an event, so it needs no repointing); an event the primary already attends is skipped, and that row goes with the secondary (`EventRepository.moveAttendances`). Other attendees' `ticket_giver_id` (gifted by the secondary) is repointed to the primary (`moveTicketGiver`), since the FK is `ON DELETE SET NULL` and would otherwise lose it |
+| `event_attendees` | `member_id` | Reassigned to primary with its ticket source, note, giver and origin event (they are columns of the row; the origin is an event, so it needs no repointing); an event the primary already attends is skipped, and that row goes with the secondary (`EventRepository.moveAttendances`). Other attendees' `ticket_giver_id` (gifted by the secondary, the older column) is repointed to the primary (`moveTicketGiver`), since the FK is `ON DELETE SET NULL` and would otherwise lose it. Comped and gifted tickets are `sponsored_access` rows for the event: they move with that table (next row), so the duplicate's tickets and the gifts it gave follow the same rules |
 | `member_badges` | `member_id` | Reassigned to primary; an event award the primary already has for the same event is skipped (it would show twice), hand-given awards all move (`BadgeRepository.moveAwards`) |
 | `mentorships` | `mentor_member_id`, `new_member_id` | Big Sister matches, as the big sister or as the new member, reassigned to primary. A match between the two members stays behind (it would pair a member with themselves), and one that would be a second live match for the same arrival is left with the secondary (`MentorshipRepository.moveMemberRecords`) |
 | `big_sister_volunteers` | `member_id` | The volunteer record is reassigned to primary (same method), unless the primary already has one |

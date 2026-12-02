@@ -4,12 +4,13 @@ import { membersForPurchases } from "@/lib/kajabi-purchase-members";
 import { resolveMatchDate } from "@/lib/kajabi-cohort-matching";
 import type { NotAttendingReason } from "@/lib/event-not-attending";
 import type { TicketSource } from "@/lib/event-tickets";
+import { attendeesWithSponsoredTickets } from "@/lib/event-ticket-sponsorship";
 import { hasWindow, purchaseCountsForEvent } from "@/lib/event-offer-window";
 import { stripePaymentsForEvent, type StripePayments } from "@/lib/event-stripe-payments";
 import { isPurchaseInvoice } from "@/lib/event-stripe-products";
 import type { StripeInvoiceRow } from "@/lib/data/billing";
 
-type EventRepos = Pick<Repos, "aliases" | "billing" | "events" | "members">;
+type EventRepos = Pick<Repos, "aliases" | "billing" | "events" | "members" | "sponsoredAccess">;
 
 /** Most Kajabi contacts looked up in one search, and how many at once. */
 const GRANT_LOOKUP_LIMIT = 25;
@@ -171,7 +172,7 @@ export async function findKajabiMatchesForEvent(
   const [offers, allPurchases, attendees, allLinks, marks, moved, productInvoices, products] = await Promise.all([
     offerIds.length > 0 ? repos.billing.kajabiOffersByIds(offerIds) : [],
     offerIds.length > 0 ? repos.billing.kajabiPurchases({ offerIds }) : [],
-    repos.events.attendeesOf(eventId),
+    attendeesWithSponsoredTickets(repos, eventId),
     repos.events.linkedOffers(),
     repos.events.notAttendingOf(eventId),
     repos.events.ticketsMovedAwayFrom(eventId),

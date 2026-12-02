@@ -216,6 +216,12 @@ export interface EventRepository {
    * transferred, so changing the source away from it clears the origin.
    */
   setAttendeeTicket(eventId: string, memberId: string, ticket: TicketInput): Promise<SetTicketResult>;
+  /**
+   * Clears a comped or gifted source (and its giver) kept on the attendee row from before those tickets moved to
+   * `sponsored_access`; a transferred or empty source is left alone. Returns whether a row changed. Until the contract
+   * step drops the columns, the reads fall back to them, so a sponsored row that is deleted must not leave one behind.
+   */
+  clearLegacySponsoredTicket(eventId: string, memberId: string): Promise<boolean>;
   /** Moves the "gifted by" link of every attendee from one member to another (a member merge); returns how many moved. Without it deleting the duplicate would clear them. */
   moveTicketGiver(fromMemberId: string, toMemberId: string): Promise<number>;
   /**
@@ -853,6 +859,18 @@ export class SupabaseEventRepository implements EventRepository {
     return "set";
   }
 
+  async clearLegacySponsoredTicket(eventId: string, memberId: string) {
+    const { data, error } = await this.db
+      .from("event_attendees")
+      .update({ ticket_source: null, ticket_giver_id: null })
+      .eq("event_id", eventId)
+      .eq("member_id", memberId)
+      .in("ticket_source", ["comped", "gifted"])
+      .select("id");
+    if (error) throw new Error(error.message);
+    return (data ?? []).length > 0;
+  }
+
   async moveTicketGiver(fromMemberId: string, toMemberId: string) {
     const { data, error } = await this.db.from("event_attendees").update({ ticket_giver_id: toMemberId }).eq("ticket_giver_id", fromMemberId).select("id");
     if (error) throw new Error(error.message);
@@ -1416,6 +1434,14 @@ export class InMemoryEventRepository implements EventRepository {
     if (ticket.fromEventId !== undefined) row.ticket_from_event_id = ticket.fromEventId;
     if (ticket.source !== undefined && ticket.source !== "transferred") row.ticket_from_event_id = null;
     return "set";
+  }
+
+  async clearLegacySponsoredTicket(eventId: string, memberId: string) {
+    const row = this.data.eventAttendees.find((a) => a.event_id === eventId && a.member_id === memberId);
+    if (!row || (row.ticket_source !== "comped" && row.ticket_source !== "gifted")) return false;
+    row.ticket_source = null;
+    row.ticket_giver_id = null;
+    return true;
   }
 
   async moveTicketGiver(fromMemberId: string, toMemberId: string) {

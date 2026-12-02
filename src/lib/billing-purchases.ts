@@ -131,6 +131,12 @@ export interface ReconNotAttending {
 
 /** A purchase someone else paid for (`sponsored_access`), by Kajabi purchase id or event, with who paid (the row status it gives) and in a few words. */
 export interface ReconSponsoredPurchase {
+  /** The row's id: the same row read twice (the member's own rows and the event rows) counts once. */
+  id?: string;
+  /** What the row covers. An `event` row is the whole ticket: payments on it are real, and only what is still unpaid is excused. */
+  covers?: "event" | "course" | "program";
+  /** Who gave it, for a gifted row: the giver's other receivers for the event are counted from it. */
+  giverId?: string | null;
   memberId: string;
   kajabiPurchaseId: string | null;
   eventId: string | null;
@@ -404,7 +410,8 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
     const day = block.purchase ? dayOf(block.purchase) : null;
     return { expectedDate: day, expectedAmountCents: block.purchase?.amountCents || null, month: (day ?? input.today).slice(0, 7), currency: "usd", status, reason, needsAttention, cause, transactions: [] };
   };
-  const sponsored = input.sponsored ?? [];
+  // The same row can arrive twice (the member's rows and the event rows): it counts once.
+  const sponsored = [...new Map((input.sponsored ?? []).map((s, i) => [s.id ?? `#${i}`, s])).values()];
   /** The sponsored access that covers a block: by its Kajabi purchase, else (an event) by the event. */
   const coverOf = (memberId: string, purchase: ReconKajabiPurchase | null, eventId: string | null) =>
     (purchase ? sponsored.find((s) => s.memberId === memberId && s.kajabiPurchaseId === purchase.purchaseId) : undefined) ??
@@ -422,7 +429,8 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
       if (payments.length === 0) block.rows.push(noPaymentRow(block, cover.kind, `No payment is expected: ${cover.phrase}.`, false, "sponsored"));
       for (const tx of payments) {
         block.rows.push(
-          tx.keptCents > 0
+          // A comped event ticket with a payment on it is a deposit: the payment is real, and the rest is what is excused.
+          tx.keptCents > 0 && cover.covers !== "event"
             ? paymentRow(tx, { status: "unexplained_payment", reason: `${txReason(tx, transactionStatus(tx))} Recorded as sponsored access (${cover.phrase}), so no payment was expected.`, needsAttention: true, cause: "sponsored" })
             : paymentRow(tx)
         );
@@ -458,7 +466,12 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
   const selling = new Set([...input.eventLinks.map((l) => l.eventId), ...productLinks.map((l) => l.eventId)]);
   const eventIds = new Set([...input.attendees.map((a) => a.eventId), ...blocks.flatMap((b) => (b.eventId ? [b.eventId] : []))].filter((id) => selling.has(id)));
   const receivers = new Map<string, number>();
-  for (const a of input.attendees) if (a.source === "gifted" && a.giverId) receivers.set(`${a.eventId}:${a.giverId}`, (receivers.get(`${a.eventId}:${a.giverId}`) ?? 0) + 1);
+  // Tickets given: a gifted event row of sponsored access, or (until the columns are dropped) a gifted attendee row with no event row.
+  const ticketRows = sponsored.filter((s) => s.covers === "event" && s.eventId);
+  const hasTicketRow = (eventId: string, memberId: string) => ticketRows.some((s) => s.eventId === eventId && s.memberId === memberId);
+  const giveTicket = (eventId: string, giverId: string) => receivers.set(`${eventId}:${giverId}`, (receivers.get(`${eventId}:${giverId}`) ?? 0) + 1);
+  for (const s of ticketRows) if (s.kind === "gifted" && s.giverId && s.eventId && attendeeOf(s.memberId, s.eventId)) giveTicket(s.eventId, s.giverId);
+  for (const a of input.attendees) if (a.source === "gifted" && a.giverId && !hasTicketRow(a.eventId, a.memberId)) giveTicket(a.eventId, a.giverId);
   const movedAway = new Set(input.attendees.filter((a) => a.source === "transferred" && a.fromEventId).map((a) => `${a.fromEventId}:${a.memberId}`));
   const markOf = new Map(input.notAttending.map((m) => [`${m.eventId}:${m.memberId}`, m]));
 
@@ -479,17 +492,29 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
         if (!mine[0]) verdictBlocks.push(target);
       };
       const refundedAll = anyPayment && !paid;
-      const eventCover = !paid ? (sponsored.find((s) => s.memberId === memberId && (s.eventId === eventId || mine.some((b) => b.purchase && b.purchase.purchaseId === s.kajabiPurchaseId))) ?? null) : null;
-      if (attendee && attendee.source === null && eventCover && ((!mine.some((b) => b.purchase) && payments.length === 0) || refundedAll)) {
-        // Someone else paid for the ticket: a block for the purchase already says so; an attendee with none gets the row here.
-        if (!mine.some((b) => b.purchase)) verdict(eventCover.kind, `On the attendee list with no payment, and none is expected: ${eventCover.phrase}.`, false);
+      // The sponsored row for this ticket: by the event, or by the Kajabi purchase of this event.
+      const cover = sponsored.find((s) => s.memberId === memberId && (s.eventId === eventId || mine.some((b) => b.purchase && b.purchase.purchaseId === s.kajabiPurchaseId))) ?? null;
+      if (cover && cover.covers === "event" && paid) {
+        // Paid something (a deposit) and the rest is not owed: the payments stay paid, the remainder is comped.
+        verdict(cover.kind, `Paid so far, and nothing more is owed: ${cover.phrase}.`, false);
+        continue;
+      }
+      const legacyKind = attendee?.source === "comped" || attendee?.source === "gifted" ? attendee.source : null;
+      // A payment on a whole-purchase row (a course, a program) is flagged by its block, not here.
+      const ticketCover = paid ? null : cover;
+      const sponsorKind = ticketCover ? ticketCover.kind : legacyKind;
+      if (attendee && attendee.source !== "transferred" && sponsorKind) {
+        if (paid) verdict("unexplained_payment", `Recorded as a ${sponsorKind} ticket, which expects no payment here, but Stripe shows a payment.`, true);
+        else if (ticketCover ? !mine.some((b) => b.purchase) : mine.length === 0) {
+          // Someone else paid for the ticket: a block for the purchase already says so; an attendee with none gets the row here.
+          verdict(sponsorKind, ticketCover ? `On the attendee list with no payment, and none is expected: ${ticketCover.phrase}.` : `A ${sponsorKind} ticket: no payment is expected.`, false);
+        }
       } else if (attendee && attendee.source === null) {
         if (!mine.some((b) => b.purchase) && payments.length === 0) verdict("missing_payment", "On the attendee list as a ticket they bought, but there is no Kajabi purchase or Stripe payment for this event.", true);
         else if (refundedAll) verdict("missing_payment", "Everything paid for this event was refunded, but they are still on the attendee list as a ticket they bought.", true);
       } else if (attendee) {
-        const label = attendee.source === "comped" ? "comped" : attendee.source === "gifted" ? "gifted" : "transferred";
-        if (paid) verdict("unexplained_payment", `Recorded as a ${label} ticket, which expects no payment here, but Stripe shows a payment.`, true);
-        else if (mine.length === 0) verdict(attendee.source as RowStatus, attendee.source === "transferred" ? "Transferred from another event: its payment belongs to the origin event." : `A ${label} ticket: no payment is expected.`, false);
+        if (paid) verdict("unexplained_payment", "Recorded as a transferred ticket, which expects no payment here, but Stripe shows a payment.", true);
+        else if (mine.length === 0) verdict("transferred", "Transferred from another event: its payment belongs to the origin event.", false);
       } else if (anyPayment || paid) {
         const mark = markOf.get(`${eventId}:${memberId}`);
         // A linked Stripe product bought (a balance, a plan's instalments) is one ticket, as on the event page.
@@ -504,6 +529,20 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
     }
   }
   blocks.push(...verdictBlocks);
+
+  // A comped event ticket excuses what is still unpaid on the member's purchases for the event: an invoice still open or
+  // overdue, or a failed payment, is not owed. What was paid stays paid (a deposit), and nothing is totalled against a price.
+  const UNPAID: readonly RowStatus[] = ["open", "failed", "invoice_overdue"];
+  for (const block of blocks) {
+    if (!block.eventId) continue;
+    const ticket = sponsored.find((s) => s.memberId === block.memberId && s.covers === "event" && (s.eventId === block.eventId || (block.purchase && s.kajabiPurchaseId === block.purchase.purchaseId)));
+    if (!ticket) continue;
+    block.rows = block.rows.map((row) =>
+      UNPAID.includes(row.status)
+        ? { ...row, status: ticket.kind, reason: `${row.reason} Nothing more is owed on it: ${ticket.phrase}.`, needsAttention: false, cause: "sponsored" as const }
+        : row
+    );
+  }
 
   // ---- assemble the schedules.
   const schedules: PurchaseSchedule[] = [];

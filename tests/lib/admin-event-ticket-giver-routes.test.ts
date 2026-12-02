@@ -45,6 +45,7 @@ beforeEach(() => {
   state.repos = createInMemoryRepos(dataset);
 });
 
+const ticketRow = () => dataset.sponsoredAccess.find((r) => r.member_id === BO && r.event_id === EVENT);
 const params = { params: Promise.resolve({ id: EVENT, memberId: BO }) };
 const patch = (body: unknown) => PATCH(new NextRequest("http://localhost/x", { method: "PATCH", body: JSON.stringify(body) }), params);
 const add = (body: unknown) => POST(new NextRequest("http://localhost/x", { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id: EVENT }) });
@@ -65,10 +66,13 @@ describe("ticket giver routes", () => {
   it("needs a giver in the same request to set gifted, unless the row already has one", async () => {
     await patch({ ticketSource: "comped" });
     expect((await patch({ ticketSource: "gifted" })).status).toBe(400);
-    expect(dataset.eventAttendees[0].ticket_source).toBe("comped");
+    expect(ticketRow()).toMatchObject({ kind: "comped", giver_member_id: null });
     expect((await patch({ ticketSource: "gifted", ticketGiverId: ADA })).status).toBe(200);
     expect((await patch({ ticketNote: "thanks" })).status).toBe(200);
-    expect(dataset.eventAttendees[0]).toMatchObject({ ticket_source: "gifted", ticket_giver_id: ADA });
+    // Comped and gifted are sponsored access for the event; the attendee row keeps only the note.
+    expect(ticketRow()).toMatchObject({ kind: "gifted", giver_member_id: ADA, covers: "event", event_id: EVENT, member_id: BO });
+    expect(dataset.eventAttendees[0]).toMatchObject({ ticket_source: null, ticket_giver_id: null, ticket_note: "thanks" });
+    expect(dataset.sponsoredAccess).toHaveLength(1);
   });
 
   it("refuses a gifted attendee without a giver, or with an unknown one, and adds nobody", async () => {
@@ -90,7 +94,7 @@ describe("ticket giver routes", () => {
   it("clears the giver when the source changes away from gifted", async () => {
     await patch({ ticketGiverId: ADA });
     await patch({ ticketSource: "comped" });
-    expect(dataset.eventAttendees[0].ticket_giver_id).toBeNull();
+    expect(ticketRow()).toMatchObject({ kind: "comped", giver_member_id: null });
   });
 
   it("accepts a giver when adding a gifted attendee, and refuses one on another source or a self-gift", async () => {
@@ -101,7 +105,7 @@ describe("ticket giver routes", () => {
     // The add function is faked, so put the attendee row where it would have.
     dataset.eventAttendees.push({ id: "a2", event_id: EVENT, member_id: ADA });
     expect((await add({ memberId: ADA, ticketSource: "gifted", ticketGiverId: BO })).status).toBe(201);
-    expect(dataset.eventAttendees.find((a) => a.member_id === ADA)?.ticket_giver_id).toBe(BO);
+    expect(dataset.sponsoredAccess.find((r) => r.member_id === ADA)).toMatchObject({ kind: "gifted", giver_member_id: BO, event_id: EVENT });
   });
 
   it("says when the member is not an attendee", async () => {

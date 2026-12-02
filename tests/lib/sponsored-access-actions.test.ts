@@ -129,6 +129,20 @@ describe("the sponsored access actions", () => {
     expect(await deleteSponsoredAccess("nope")).toEqual({ ok: false, error: "Not found. Reload the page." });
   });
 
+  it("delete an event ticket row without leaving the old comped source on the attendee row to read as a fallback, and keep a transferred one", async () => {
+    const EVENT = "evt_AAAAAAAAAAA1";
+    own.eventAttendees.push(
+      { id: "a1", event_id: EVENT, member_id: ADA, created_at: "2026-01-01T00:00:00Z", created_by: null, ticket_source: "comped", ticket_giver_id: null } as never,
+      { id: "a2", event_id: EVENT, member_id: BEA, created_at: "2026-01-01T00:00:00Z", created_by: null, ticket_source: "transferred", ticket_from_event_id: "evt_AAAAAAAAAAA2" } as never
+    );
+    const ticket = { covers: "event" as const, eventId: EVENT, kind: "comped" as const };
+    const adas = (await addSponsoredAccess(ADA, ticket)) as { id: string };
+    const beas = (await addSponsoredAccess(BEA, ticket)) as { id: string };
+    expect(await deleteSponsoredAccess(adas.id)).toEqual({ ok: true });
+    expect(await deleteSponsoredAccess(beas.id)).toEqual({ ok: true });
+    expect(own.eventAttendees.map((a) => a.ticket_source)).toEqual([null, "transferred"]);
+  });
+
   it("accept only spon_ ids: the earlier supa_ prefix is not an id any more", async () => {
     const { id } = (await addSponsoredAccess(ADA, period)) as { id: string };
     expect(id).toMatch(/^spon_/);

@@ -9,6 +9,7 @@ import {
   periodTouches,
   sponsorPhrase,
   sponsorablePurchases,
+  withEventChoices,
   sponsoredInputError,
   type SponsoredAccessInput,
 } from "@/lib/sponsored-access";
@@ -147,5 +148,26 @@ describe("sponsorablePurchases", () => {
 
   it("names a purchase without a day by its label alone", () => {
     expect(sponsorablePurchases([{ purchaseType: "program", label: "Ready Writers", purchase: { purchaseId: "kp_3", day: null, offerName: "Ready Writers" } }])[0].label).toBe("Ready Writers");
+  });
+});
+
+describe("withEventChoices", () => {
+  const events = [
+    { id: "evt_AAAAAAAAAAA1", title: "Spring Retreat", starts_at: "2026-04-10T13:00:00Z" },
+    { id: "evt_AAAAAAAAAAA2", title: "Fall Retreat", starts_at: "2026-10-10T13:00:00Z" },
+    { id: "evt_AAAAAAAAAAA3", title: "Open House", starts_at: "2026-10-10T13:00:00Z" },
+  ];
+
+  it("adds the events the member's schedules do not name, newest first (by title on a tie), after their purchases", () => {
+    const purchases = [{ covers: "event" as const, kajabiPurchaseId: "kp_1", eventId: "evt_AAAAAAAAAAA1", label: "Spring Retreat, bought 2026-01-05" }];
+    expect(withEventChoices(purchases, events)).toEqual([
+      purchases[0],
+      { covers: "event", kajabiPurchaseId: null, eventId: "evt_AAAAAAAAAAA2", label: "Fall Retreat, 2026-10-10, no purchase on record" },
+      { covers: "event", kajabiPurchaseId: null, eventId: "evt_AAAAAAAAAAA3", label: "Open House, 2026-10-10, no purchase on record" },
+    ]);
+  });
+
+  it("leaves the list alone when there are no events", () => {
+    expect(withEventChoices([], [])).toEqual([]);
   });
 });

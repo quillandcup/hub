@@ -12,7 +12,7 @@ import { can } from "@/lib/permissions";
 import { loadMemberSchedules } from "@/lib/billing-reconciliation-loader";
 import { buildTransactions, stripeLookupEmails, type TransactionRow } from "@/lib/member-transactions";
 import { getMemberDisplayName } from "@/lib/member-display-name";
-import { sponsorablePurchases, type SponsorablePurchase, type SponsoredAccessView } from "@/lib/sponsored-access";
+import { sponsorablePurchases, withEventChoices, type SponsorablePurchase, type SponsoredAccessView } from "@/lib/sponsored-access";
 import type { Repos } from "@/lib/data/repos";
 
 export type TransactionsResult =
@@ -56,7 +56,7 @@ async function sponsoredViews(repos: Repos, memberId: string, purchases: Sponsor
 /** What the tab adds about sponsored access, for whoever may read it. */
 async function sponsoredPart(auth: Parameters<typeof can>[0], memberId: string, schedules: PurchaseSchedule[]) {
   if (!can(auth, "members.sponsored_access.read")) return {};
-  const purchases = sponsorablePurchases(schedules);
+  const purchases = withEventChoices(sponsorablePurchases(schedules), await getServiceRepos().events.choices());
   return {
     today: easternDay(new Date(clock.now()).toISOString()),
     sponsored: await sponsoredViews(getServiceRepos(), memberId, purchases),
