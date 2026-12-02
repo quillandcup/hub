@@ -1,4 +1,4 @@
--- pgTAP test for 20271213100000_event_tickets_to_sponsored_access.sql: comped and gifted attendees become sponsored access rows
+-- pgTAP test for 20271216100000_event_tickets_to_sponsored_access.sql: comped and gifted attendees become sponsored access rows
 -- for the event; transferred and plain attendees do not; the attendee rows are left as they were; running it again adds nothing;
 -- an attendee who already has a row for the event is skipped; a gift with no giver still copies; an empty table is a no-op.
 -- The INSERT below is the migration's, copied (the runner copies this file alone, so it can't \i the migration); keep it in step.
