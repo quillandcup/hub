@@ -188,6 +188,7 @@ describe("BillingOverview filters", () => {
       "Collect money (3)",
       "Hiatus and program billing (1)",
       "Hub and Stripe disagree (1)",
+      "Pause and program dates (0)",
       "Event, program and course purchases (2)",
       "Unexpected payments (1)",
     ]);
@@ -344,5 +345,31 @@ describe("BillingOverview paging and keys", () => {
     document.removeEventListener("click", onClick, true);
     expect(clicked).toEqual([`/admin/members/${BEA}/transactions`]);
     expect(document.querySelectorAll('tr[data-kbd-active="true"]')).toHaveLength(1);
+  });
+});
+
+describe("BillingOverview, paused memberships in a program", () => {
+  const pauseSchedules = (): PurchaseSchedule[] => [
+    membership(ADA, [row("ada:early", "pause_resumes_early", { cause: "program", expectedDate: "2026-06-07", expectedAmountCents: 4700, reason: "Billing resumes 7 days before the program ends (2026-06-07 vs 2026-06-14). Change the resume date in Stripe to 2026-06-14." })]),
+    membership(BEA, [row("bea:late", "pause_resumes_late", { cause: "program", expectedDate: "2026-06-14", expectedAmountCents: 8773, reason: "Billing resumes 56 days after the program ends." })]),
+    membership(CY, [row("cy:none", "pause_no_resume", { cause: "program", expectedAmountCents: 4700 }), row("cy:ended", "pause_program_ended", { cause: "program", expectedDate: "2026-05-01", expectedAmountCents: 4700 })]),
+  ];
+
+  it("shows the rows with their status and a chip counting them, and the member's name as a link", () => {
+    render(<BillingOverview overview={overview(pauseSchedules())} filter="pause" />);
+    expect(chip("Pause and program dates (4)")).toHaveAttribute("aria-current", "page");
+    expect(chip("All (4)")).toHaveAttribute("href", "/admin/hygiene/reconciliation");
+    expect(bodyRows()).toHaveLength(4);
+    expect(within(issueTable()).getByText("Resumes before the program ends")).toBeInTheDocument();
+    expect(within(issueTable()).getByText("Resumes after the program ends")).toBeInTheDocument();
+    expect(within(issueTable()).getByText("Paused, no resume date")).toBeInTheDocument();
+    expect(within(issueTable()).getByText("Program ended, still paused")).toBeInTheDocument();
+    expect(within(issueTable()).getByRole("link", { name: /Ada E\./ })).toHaveAttribute("href", `/admin/members/${ADA}/transactions`);
+    expect(screen.getByTestId("issue-totals")).toHaveTextContent("4 issues for 3 members");
+  });
+
+  it("leaves the other groups out when it is chosen", () => {
+    render(<BillingOverview overview={overview([...schedules(), ...pauseSchedules()])} filter="pause" />);
+    expect(bodyRows()).toHaveLength(4);
   });
 });

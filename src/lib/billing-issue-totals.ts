@@ -1,6 +1,7 @@
 import { loadAcknowledgements } from "@/lib/billing-acknowledgements-loader";
 import type { AckRecord } from "@/lib/billing-acknowledgements";
 import { buildIssues, issueTotals, moneyAtStake, splitByAcknowledgement } from "@/lib/billing-issues";
+import { isPauseProgramStatus } from "@/lib/billing-reconciliation";
 import { loadBillingOverview, type BillingOverview } from "@/lib/billing-reconciliation-loader";
 import type { Repos } from "@/lib/data/repos";
 
@@ -13,6 +14,8 @@ export type OpenBillingIssueTotals = {
   rows: number;
   members: number;
   money: string;
+  /** Of those rows, the paused memberships that resume at the wrong time for the member's program (the date is changed in Stripe). */
+  pausePrograms: number;
 };
 
 /**
@@ -24,8 +27,15 @@ export function openBillingIssueTotals(
   acks: ReadonlyMap<string, AckRecord> = new Map(),
   staff: ReadonlyMap<string, string> = new Map()
 ): OpenBillingIssueTotals {
-  const totals = issueTotals(splitByAcknowledgement(buildIssues(overview, acks, staff)).open);
-  return { invoices: overview.counts.invoices, rows: totals.rows, members: totals.members, money: moneyAtStake(totals.byCurrency) };
+  const open = splitByAcknowledgement(buildIssues(overview, acks, staff)).open;
+  const totals = issueTotals(open);
+  return {
+    invoices: overview.counts.invoices,
+    rows: totals.rows,
+    members: totals.members,
+    money: moneyAtStake(totals.byCurrency),
+    pausePrograms: open.filter((i) => isPauseProgramStatus(i.status)).length,
+  };
 }
 
 /** Loads the overview and the acknowledgements (service repositories: callers check `billing.reconciliation.read` first). */

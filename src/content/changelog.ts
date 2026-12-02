@@ -62,6 +62,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "billing-reconciliation-pause-vs-program",
+    date: "2026-12-01",
+    audience: "staff",
+    category: "new",
+    title: "Billing reconciliation flags a paused membership that resumes at the wrong time for the member's program",
+    summary: "A member in a program that includes membership has the membership paused in Stripe, and billing starts again by itself on the resume date. The Billing tab now says when that date is before the program ends, after it, missing, or the program is over and the membership is still paused.",
+    body: [
+      "When a member joins a program such as The Ready Writer, her membership is paused in Stripe and starts billing again on the resume date. If that date is wrong, she is billed while the program still covers her membership, or the membership goes unbilled. Nothing compared the two before; now the Billing tab does, in a group called Pause and program dates.",
+      "- **Resumes before the program ends.** Says how many days early and the date of the first charge.",
+      "- **Resumes after the program ends.** Says how many days the membership goes unbilled and about what that is (the monthly price for each day, divided by 30).",
+      "- **Paused with no resume date.** Billing would never start again.",
+      "- **Program ended, still paused.** It should be billing now.",
+      "Each row says what to do: change the resume date in Stripe to the day the program ends. The Hub only reports it; nothing is changed in Stripe. A resume date up to 3 days after the program ends counts as lined up (that and the early allowance are settings, 0 days early and 3 days late). Cohorts that run back to back count as one program, so the date to aim for is the end of the last one. The Hiatus & Billing card on Data Health says how many of the open issues are these.",
+      "- **Detail.** `docs/architecture/BILLING_RECONCILIATION.md`, \"A pause inside a program\".",
+    ].join("\n\n"),
+  },
+  {
     slug: "payment-plans-paid-up-or-behind",
     date: "2026-12-01",
     audience: "staff",
