@@ -13,7 +13,7 @@ vi.mock("@/app/(admin)/admin/hygiene/reconciliation/actions", () => ({ acknowled
 import BillingAcknowledge from "@/components/BillingAcknowledge";
 
 const KEY = "mbr_AAAAAAAAAAA1:event:evt_1:kp_1:1";
-const view = (extra: Partial<AckView> = {}): AckView => ({ reason: "comp", note: "Seed launch, promised", by: "dana@example.test", day: "2026-05-30", statusAtAck: "missing_payment", amountCentsAtAck: 69700, state: "applies", ...extra });
+const view = (extra: Partial<AckView> = {}): AckView => ({ reason: "dismissed", note: "Seed launch, promised", by: "dana@example.test", day: "2026-05-30", statusAtAck: "missing_payment", amountCentsAtAck: 69700, state: "applies", ...extra });
 
 beforeEach(() => {
   actions.acknowledge.mockResolvedValue({ ok: true });
@@ -34,18 +34,10 @@ describe("BillingAcknowledge", () => {
   });
 
   it("shows the decision as a dismissal, with who and when and the note, but no controls, to someone who cannot dismiss", () => {
-    renderControl({ ack: view({ reason: "other" }), canAcknowledge: false });
+    renderControl({ ack: view({ reason: "dismissed" }), canAcknowledge: false });
     expect(screen.getByTestId("ack-summary")).toHaveTextContent("Dismissed By dana@example.test on 2026-05-30.");
     expect(screen.getByText("Seed launch, promised")).toBeInTheDocument();
-    expect(screen.queryByText(/before reasons were dropped/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  });
-
-  it("shows a mark made with an old reason as dismissed, with the old reason kept as history", () => {
-    renderControl({ ack: view({ reason: "comp" }), canAcknowledge: false });
-    expect(screen.getByTestId("ack-summary")).toHaveTextContent("Dismissed By dana@example.test on 2026-05-30.");
-    expect(screen.getByText("Marked as complimentary before reasons were dropped.")).toBeInTheDocument();
-    expect(screen.queryByText("Complimentary")).not.toBeInTheDocument();
   });
 
   it("asks for a note only, no reason, and points to Sponsored access for what someone else paid", async () => {

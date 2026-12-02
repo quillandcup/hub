@@ -9,7 +9,7 @@ const ack = (id: string, key: string, extra: Record<string, unknown> = {}) => ({
   row_key: key,
   member_id: MEMBER,
   purchase_type: "membership",
-  reason: "gift",
+  reason: "dismissed",
   note: null,
   status_at_ack: "missed",
   amount_cents_at_ack: 4700,
@@ -45,7 +45,7 @@ describe("loadAcknowledgements", () => {
     );
     const { acks, staff } = await loadAcknowledgements(repos);
     expect([...acks.keys()]).toEqual([`${MEMBER}:membership:2026-03`, `${MEMBER}:membership:2026-04`]);
-    expect(acks.get(`${MEMBER}:membership:2026-03`)).toMatchObject({ reason: "gift", acknowledgedBy: "user-1" });
+    expect(acks.get(`${MEMBER}:membership:2026-03`)).toMatchObject({ reason: "dismissed", acknowledgedBy: "user-1" });
     expect([...staff]).toEqual([["user-1", "dana@example.test"]]);
   });
 });

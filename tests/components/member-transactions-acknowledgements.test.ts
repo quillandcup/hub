@@ -43,7 +43,7 @@ beforeEach(() => {
         row_key: KEY,
         member_id: MEMBER,
         purchase_type: "membership",
-        reason: "gift",
+        reason: "dismissed",
         note: "A gifted month",
         status_at_ack: "missed",
         amount_cents_at_ack: 4700,
@@ -62,7 +62,7 @@ describe("loadMemberTransactions, acknowledgements", () => {
     const result = await loadMemberTransactions(MEMBER);
     if ("error" in result) throw new Error(result.error);
     expect(result.canAcknowledge).toBe(true);
-    expect(result.acknowledgements).toEqual({ [KEY]: { reason: "gift", note: "A gifted month", by: "dana@example.test", day: "2026-05-30", statusAtAck: "missed", amountCentsAtAck: 4700, state: "applies" } });
+    expect(result.acknowledgements).toEqual({ [KEY]: { reason: "dismissed", note: "A gifted month", by: "dana@example.test", day: "2026-05-30", statusAtAck: "missed", amountCentsAtAck: 4700, state: "applies" } });
   });
 
   it("judges the decision against the row as it is now", async () => {

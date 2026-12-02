@@ -155,7 +155,7 @@ describe("reconciliation page, Billing tab", () => {
       row_key: `${ADA}:membership:2026-04`,
       member_id: ADA,
       purchase_type: "membership",
-      reason: "comp",
+      reason: "dismissed",
       note: null,
       status_at_ack: "unpaid_behind",
       amount_cents_at_ack: 9400,

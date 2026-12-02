@@ -98,5 +98,5 @@ export function ackInputError(note: string | null): string | null {
   return null;
 }
 
-/** "Was dismissed on 2026-11-27, but it has changed since." for the row that came back (marks made with an old reason read the same). */
+/** "Was dismissed on 2026-11-27, but it has changed since." for the row that came back. */
 export const changedSinceText = (ack: Pick<AckView, "day">): string => `Was dismissed on ${ack.day}, but it has changed since.`;

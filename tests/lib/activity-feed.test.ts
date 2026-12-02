@@ -310,20 +310,14 @@ describe("describeRow for member actions", () => {
     );
   });
 
-  it("reads a billing dismissal and its undo as sentences, never with the note, and says what an old mark was called", () => {
+  it("reads a billing dismissal and its undo as sentences, never with the note", () => {
     const change = (o: unknown, n: unknown) => ({ old: o, new: n });
     const mark = (reason: string, member_name: string | null = "Ada Example") =>
       describeRow(row({ entity_type: "billing_acknowledgement", event_type: "insert", member_name, data: { reason: change(null, reason), note: change(null, "[redacted]") } }));
-    expect(mark("other")).toBe("dismissed Ada Example's billing row");
-    expect(mark("other", null)).toBe("dismissed a member's billing row");
-    expect(mark("comp")).toBe("dismissed Ada Example's billing row (marked as complimentary at the time)");
-    expect(mark("gift")).toBe("dismissed Ada Example's billing row (marked as a gift at the time)");
-    expect(mark("forfeited")).toBe("dismissed Ada Example's billing row (marked as forfeited at the time)");
-    expect(mark("paid_elsewhere")).toBe("dismissed Ada Example's billing row (marked as paid outside Stripe at the time)");
-    expect(mark("nonsense")).toBe("dismissed Ada Example's billing row");
+    expect(mark("dismissed")).toBe("dismissed Ada Example's billing row");
+    expect(mark("dismissed", null)).toBe("dismissed a member's billing row");
     const undo = describeRow(row({ entity_type: "billing_acknowledgement", event_type: "update", member_name: "Ada & <Co>", data: { revoked_at: change(null, "2026-11-28T00:00:00Z"), revoked_by: change(null, "u") } }));
     expect(undo).toBe("undid the dismissal of Ada & <Co>'s billing row");
-    expect(mark("comp")).not.toMatch(/redacted/);
   });
 
   it("reads sponsored access as sentences, saying who paid but never what staff typed", () => {

@@ -63,7 +63,7 @@ const record = (extra: Partial<AckRecord> = {}): AckRecord => ({
   rowKey: SEED,
   memberId: ADA,
   purchaseType: "event",
-  reason: "comp",
+  reason: "dismissed",
   note: "Seed launch, promised",
   statusAtAck: "missing_payment",
   amountCentsAtAck: 69700,

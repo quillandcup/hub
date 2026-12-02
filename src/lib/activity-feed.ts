@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { pageBounds } from "@/lib/pagination";
 import { isAnyId, isId } from "@/lib/ids";
-import { ACK_REASON_PHRASES, isAckReason, isLegacyAckReason } from "@/lib/billing-ack-reasons";
 import { withMentionNames } from "@/lib/chat/names";
 import { createRepos } from "@/lib/data/repos";
 import { throwIfDbError } from "@/lib/db-error";
@@ -657,13 +656,11 @@ function specialAuditPhrase(row: ActivityFeedRow): string | null {
     const course = row.description ? ` “${formatValue(row.description)}”` : "";
     return row.event_type === "insert" ? `added ${who} as an instructor of${course || " a course"}` : `removed ${who} as an instructor of${course || " a course"}`;
   }
-  // A billing reconciliation row dismissed, or the dismissal undone. Marks made before dismissing replaced reasons say what they were called at the time; the note staff typed is redacted and never shown.
+  // A billing reconciliation row dismissed, or the dismissal undone. The note staff typed is redacted and never shown.
   if (row.entity_type === "billing_acknowledgement") {
     const who = row.member_name ? `${row.member_name}'s` : "a member's";
     if (row.event_type === "insert") {
-      const reason = fields.reason?.new;
-      const old = typeof reason === "string" && isAckReason(reason) && isLegacyAckReason(reason) ? ` (marked as ${ACK_REASON_PHRASES[reason]} at the time)` : "";
-      return `dismissed ${who} billing row${old}`;
+      return `dismissed ${who} billing row`;
     }
     if (row.event_type === "update" && fields.revoked_at) return `undid the dismissal of ${who} billing row`;
   }
