@@ -24,7 +24,7 @@ type ResultRepos = Pick<Repos, "activities" | "memberInteractions" | "staff" | "
  * enrollments). The caller passes service-role repositories after checking who is asking; only the derived answer
  * (member, on hiatus, not a member, and program names) leaves this module.
  */
-export type CarePrivilegedRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs" | "sponsoredAccess">;
+export type CarePrivilegedRepos = Pick<Repos, "aliases" | "billing" | "kajabiCourses" | "memberStatus" | "members" | "programs" | "sponsoredAccess">;
 
 /** Whether an instant falls in a window ([from, to)). */
 function inWindow(iso: string | null, window: CareWindow): boolean {

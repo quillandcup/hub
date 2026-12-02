@@ -8,7 +8,7 @@ import { buildMembershipTimeline, type TimelineSegment } from "@/lib/membership-
 import { fetchTrialWindows, pickTrialWindow } from "@/lib/trial-window";
 import { loadMemberCoverage } from "@/lib/membership-coverage-loader";
 
-type ArrivalsRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs" | "sponsoredAccess">;
+type ArrivalsRepos = Pick<Repos, "aliases" | "billing" | "kajabiCourses" | "memberStatus" | "members" | "programs" | "sponsoredAccess">;
 
 // Who just arrived: the new members who each get a big sister. Nobody types a start date. An
 // arrival is found in the data:

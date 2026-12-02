@@ -12,6 +12,9 @@
  *   one covers up to today and no further (a member on a paused subscription is not active; a hiatus says why), and an
  *   ended one up to the day it ended.
  *
+ * - **Membership granted in Kajabi** (`src/lib/granted-membership.ts`): a holder of a membership offer with no purchase
+ *   of it (Kajabi's purchases list leaves out what staff grant), from the grant day, open while the grant stands.
+ *
  * The members processing (`/api/process/members`, `reprocess_members_atomic`), the membership timeline and tenure, the
  * Hedgieversaries and the Revenue & Churn counts all read these windows, so "active" means the same thing everywhere.
  * docs/architecture/BILLING_RECONCILIATION.md, "Sponsored access" and "Membership paid directly in Stripe".
@@ -31,7 +34,7 @@ export interface CoverageWindow {
   end: string | null;
   label: string;
   /** Where it comes from. */
-  source: "sponsored" | "direct_stripe";
+  source: "sponsored" | "direct_stripe" | "granted";
 }
 
 /** What is read of a Stripe subscription: the bronze row's columns the rule needs. */
