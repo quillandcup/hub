@@ -1,4 +1,4 @@
--- pgTAP tests for 20271210100000_stripe_customer_decisions.sql: what staff decided about a Stripe customer no member matched.
+-- pgTAP tests for 20271212100001_stripe_customer_decisions.sql: what staff decided about a Stripe customer no member matched.
 --   * the table's checks: a member decision has a member and no reason, a not-a-member decision has a reason and no member,
 --     'other' needs a note, one decision per Stripe customer, a known kind and reason, a customer id that is not blank
 --   * ids are scdc_ ids; the member link cascades on delete
