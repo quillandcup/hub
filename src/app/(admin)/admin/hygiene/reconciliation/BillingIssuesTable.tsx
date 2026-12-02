@@ -12,7 +12,7 @@ import TableKeyboardNav from "@/components/TableKeyboardNav";
 import { useDataTable } from "@/lib/hooks/useDataTable";
 import BillingAcknowledge from "@/components/BillingAcknowledge";
 import CoverWithSponsoredAccess from "@/components/CoverWithSponsoredAccess";
-import { ACK_REASON_LABELS, canAcknowledgePurchaseType, isAcknowledged } from "@/lib/billing-acknowledgements";
+import { canAcknowledgePurchaseType, isAcknowledged } from "@/lib/billing-acknowledgements";
 import { ISSUE_GROUPS, type Issue } from "@/lib/billing-issues";
 import { formatCents } from "@/lib/member-transactions";
 
@@ -45,7 +45,7 @@ function sortValue(issue: Issue, column: Column) {
 }
 
 const searchText = (issue: Issue) =>
-  [issue.memberName, issue.legalName ?? "", issue.purchaseLabel, issue.offerName ?? "", issue.event?.title ?? "", issue.statusLabel, groupLabel(issue.group), issue.hubStatusLabel, issue.reason, issue.ack ? ACK_REASON_LABELS[issue.ack.reason] : "", issue.ack?.note ?? ""].join(" ");
+  [issue.memberName, issue.legalName ?? "", issue.purchaseLabel, issue.offerName ?? "", issue.event?.title ?? "", issue.statusLabel, groupLabel(issue.group), issue.hubStatusLabel, issue.reason, issue.ack ? "Dismissed" : "", issue.ack?.note ?? ""].join(" ");
 
 function IssueDetail({ issue, canAcknowledge, canSponsor }: { issue: Issue; canAcknowledge: boolean; canSponsor: boolean }) {
   return (

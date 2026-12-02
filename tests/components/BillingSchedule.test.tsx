@@ -139,7 +139,7 @@ describe("BillingSchedule", () => {
     expect(within(table).getByText("$94.00")).toBeInTheDocument();
     expect(within(table).getByText("$235.00")).toBeInTheDocument();
 
-    const ack: AckView = { reason: "comp", note: null, by: null, day: "2026-11-30", statusAtAck: "unpaid_behind", amountCentsAtAck: 9400, state: "applies" };
+    const ack: AckView = { reason: "dismissed", note: null, by: null, day: "2026-11-30", statusAtAck: "unpaid_behind", amountCentsAtAck: 9400, state: "applies" };
     rerender(<BillingSchedule schedules={[schedule(rows)]} acknowledgements={{ b: ack }} />);
     expect(screen.getByLabelText("At stake")).toHaveTextContent("1 row needs a look, $235.00 at stake");
   });

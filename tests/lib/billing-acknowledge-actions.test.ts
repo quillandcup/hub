@@ -80,7 +80,7 @@ describe("acknowledgeBillingRow", () => {
       rowKey: KEY,
       memberId: MEMBER,
       purchaseType: "event",
-      reason: "other",
+      reason: "dismissed",
       note: "Seed launch, promised",
       statusAtAck: "missing_payment",
       amountCentsAtAck: 69700,
@@ -129,9 +129,9 @@ describe("acknowledgeBillingRow", () => {
   });
 
   it("ignores a reason sent along: a dismissal is always stored as one, whatever the client says", async () => {
-    const sneaky = { rowKey: KEY, note: NOTE, reason: "comp" } as unknown as Parameters<typeof acknowledgeBillingRow>[0];
+    const sneaky = { rowKey: KEY, note: NOTE, reason: "dismissed" } as unknown as Parameters<typeof acknowledgeBillingRow>[0];
     expect(await acknowledgeBillingRow(sneaky)).toEqual({ ok: true });
-    expect(await stored()).toMatchObject({ reason: "other" });
+    expect(await stored()).toMatchObject({ reason: "dismissed" });
   });
 
   it("is idempotent: marking the same thing again changes nothing", async () => {
@@ -149,15 +149,6 @@ describe("acknowledgeBillingRow", () => {
       ["second", false, null],
     ]);
     expect(await stored()).toMatchObject({ note: "second" });
-  });
-
-  it("dismissing again over a mark made with an old reason replaces it with a plain dismissal, the old one kept as revoked", async () => {
-    own.billingAcknowledgements.push({
-      id: "brak_old", row_key: KEY, member_id: MEMBER, purchase_type: "event", reason: "comp", note: NOTE, status_at_ack: "missing_payment", amount_cents_at_ack: 69700,
-      acknowledged_by: STAFF, acknowledged_at: "2026-11-27T15:00:00Z", revoked_by: null, revoked_at: null,
-    } as never);
-    expect(await acknowledgeBillingRow({ rowKey: KEY, note: NOTE })).toEqual({ ok: true });
-    expect(everyRow().map((r) => [r.reason, r.revoked_at !== null])).toEqual([["comp", true], ["other", false]]);
   });
 
   it("dismisses again a row whose amount grew since, recording what it is now", async () => {
@@ -194,7 +185,7 @@ describe("revokeBillingAcknowledgement", () => {
     expect(everyRow()[0]).toMatchObject({ acknowledged_by: STAFF, revoked_by: "user-eve" });
     expect(everyRow()[0].revoked_at).toBeTruthy();
     expect(await acknowledgeBillingRow({ rowKey: KEY, note: NOTE })).toEqual({ ok: true });
-    expect(await stored()).toMatchObject({ reason: "other" });
+    expect(await stored()).toMatchObject({ reason: "dismissed" });
   });
 
   it("treats nothing to undo as done, and rejects an empty key", async () => {

@@ -315,7 +315,7 @@ describe("acknowledgements in the overview", () => {
     rowKey: "k1",
     memberId: MEMBER,
     purchaseType: "event",
-    reason: "comp",
+    reason: "dismissed",
     note: null,
     statusAtAck: "missing_payment",
     amountCentsAtAck: 69700,
@@ -332,7 +332,7 @@ describe("acknowledgements in the overview", () => {
   it("carries the acknowledgement on its row, with who and the Eastern day it was marked", () => {
     const [i] = buildIssues(overview([purchase("missing_payment")]), new Map([["k1", record()]]), new Map([["user-1", "dana@example.test"]]));
     expect(i.purchaseType).toBe("event");
-    expect(i.ack).toEqual({ reason: "comp", note: null, by: "dana@example.test", day: "2026-05-31", statusAtAck: "missing_payment", amountCentsAtAck: 69700, state: "applies" });
+    expect(i.ack).toEqual({ reason: "dismissed", note: null, by: "dana@example.test", day: "2026-05-31", statusAtAck: "missing_payment", amountCentsAtAck: 69700, state: "applies" });
   });
 
   it("takes an acknowledgement off the to-do list only while the row is what staff saw", () => {

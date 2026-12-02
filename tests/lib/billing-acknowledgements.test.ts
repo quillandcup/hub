@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   ACK_NOTE_MAX,
-  ACK_REASONS,
-  ACK_REASON_LABELS,
-  ACK_REASON_PHRASES,
   ackInputError,
   ackStillApplies,
   ackViewFor,
@@ -11,9 +8,7 @@ import {
   changedSinceText,
   cleanNote,
   DISMISS_REASON,
-  isAckReason,
   isAcknowledged,
-  isLegacyAckReason,
   type AckRecord,
 } from "@/lib/billing-acknowledgements";
 
@@ -21,7 +16,7 @@ const record = (extra: Partial<AckRecord> = {}): AckRecord => ({
   rowKey: "mbr_AAAAAAAAAAA1:event:evt:p1:1",
   memberId: "mbr_AAAAAAAAAAA1",
   purchaseType: "event",
-  reason: "comp",
+  reason: "dismissed",
   note: "Seed launch",
   statusAtAck: "missing_payment",
   amountCentsAtAck: 69700,
@@ -33,21 +28,9 @@ const record = (extra: Partial<AckRecord> = {}): AckRecord => ({
 });
 const subject = (status = "missing_payment", amountCents: number | null = 69700) => ({ key: "mbr_AAAAAAAAAAA1:event:evt:p1:1", status, amountCents });
 
-describe("the reasons", () => {
-  it("keep the column's stored set, each with a label and a phrase for the Activity Log", () => {
-    expect([...ACK_REASONS]).toEqual(["gift", "comp", "forfeited", "paid_elsewhere", "other"]);
-    for (const reason of ACK_REASONS) {
-      expect(ACK_REASON_LABELS[reason]).toBeTruthy();
-      expect(ACK_REASON_PHRASES[reason]).toBeTruthy();
-    }
-    expect(isAckReason("comp")).toBe(true);
-    expect(isAckReason("because")).toBe(false);
-  });
-
-  it("write one reason, the column's own other (which the table needs a note for), and read the four older ones as history", () => {
-    expect(DISMISS_REASON).toBe("other");
-    expect(["gift", "comp", "forfeited", "paid_elsewhere"].every((r) => isLegacyAckReason(r as never))).toBe(true);
-    expect(isLegacyAckReason("other")).toBe(false);
+describe("the reason", () => {
+  it("is always dismissed", () => {
+    expect(DISMISS_REASON).toBe("dismissed");
   });
 });
 
@@ -99,7 +82,7 @@ describe("the view of an acknowledgement", () => {
   it("names who marked it and the Eastern day, whatever the hour in UTC", () => {
     const staff = new Map([["user-1", "dana@example.test"]]);
     // 01:30 UTC on the 28th is still the evening of the 27th in New York.
-    expect(ackViewFor(subject(), record({ acknowledgedAt: "2026-11-28T01:30:00Z" }), staff)).toMatchObject({ by: "dana@example.test", day: "2026-11-27", state: "applies", reason: "comp", note: "Seed launch" });
+    expect(ackViewFor(subject(), record({ acknowledgedAt: "2026-11-28T01:30:00Z" }), staff)).toMatchObject({ by: "dana@example.test", day: "2026-11-27", state: "applies", reason: "dismissed", note: "Seed launch" });
     expect(ackViewFor(subject(), record({ acknowledgedAt: "2026-11-28T06:30:00Z" }), staff)?.day).toBe("2026-11-28");
     expect(ackViewFor(subject(), record())?.by).toBeNull();
   });
@@ -114,16 +97,6 @@ describe("the view of an acknowledgement", () => {
   });
 });
 
-describe("old reasons", () => {
-  it("read as plain dismissals: the same state, the same effect on the count, the old reason kept as history", () => {
-    for (const reason of ["gift", "comp", "forfeited", "paid_elsewhere"] as const) {
-      const view = ackViewFor(subject(), record({ reason }));
-      expect(view).toMatchObject({ reason, state: "applies" });
-      expect(isAcknowledged(view)).toBe(true);
-      expect(isAcknowledged(ackViewFor(subject("paid"), record({ reason })))).toBe(false);
-    }
-  });
-});
 
 describe("the active acknowledgements", () => {
   it("are keyed by row and leave the revoked ones out", () => {

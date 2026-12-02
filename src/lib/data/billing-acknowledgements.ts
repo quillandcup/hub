@@ -1,6 +1,6 @@
 import { fetchAllRows } from "@/lib/supabase/paginate";
 import { clock } from "@/lib/clock";
-import { isAckReason, type AckReason } from "@/lib/billing-ack-reasons";
+import type { AckReason } from "@/lib/billing-ack-reasons";
 import type { AckRecord } from "@/lib/billing-acknowledgements";
 import type { PurchaseType } from "@/lib/billing-reconciliation";
 import type { Db, Row } from "./db";
@@ -46,9 +46,9 @@ function toRecord(row: AckRow): AckRecord {
   return {
     rowKey: row.row_key,
     memberId: row.member_id,
-    // The check constraints hold these to the sets below.
+    // The check constraints hold these to the sets below (and the reason to `dismissed`).
     purchaseType: row.purchase_type as PurchaseType,
-    reason: isAckReason(row.reason) ? row.reason : "other",
+    reason: row.reason as AckReason,
     note: row.note,
     statusAtAck: row.status_at_ack,
     amountCentsAtAck: row.amount_cents_at_ack,
@@ -123,7 +123,7 @@ export class InMemoryBillingAcknowledgementRepository implements BillingAcknowle
   async add(input: NewAcknowledgement) {
     if (!this.data.members.some((m) => m.id === input.memberId)) throw new Error('insert or update on table "billing_acknowledgements" violates foreign key constraint "billing_acknowledgements_member_id_fkey"');
     if (this.activeRows().some((r) => r.row_key === input.rowKey)) throw new AcknowledgementConflict('duplicate key value violates unique constraint "billing_acknowledgements_one_active"');
-    if (input.reason === "other" && !input.note?.trim()) throw new Error('new row for relation "billing_acknowledgements" violates check constraint "billing_acknowledgements_other_needs_note"');
+    if (!input.note?.trim()) throw new Error('new row for relation "billing_acknowledgements" violates check constraint "billing_acknowledgements_needs_note"');
     this.data.billingAcknowledgements.push({
       id: `brak_${String(this.data.billingAcknowledgements.length + 1).padStart(12, "A")}`,
       row_key: input.rowKey,

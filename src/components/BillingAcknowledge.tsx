@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Kbd from "@/components/Kbd";
 import Modal from "@/components/Modal";
 import { acknowledgeBillingRow, revokeBillingAcknowledgement } from "@/app/(admin)/admin/hygiene/reconciliation/actions";
-import { ACK_NOTE_MAX, ACK_REASON_LABELS, ackInputError, changedSinceText, cleanNote, isLegacyAckReason, type AckView } from "@/lib/billing-acknowledgements";
+import { ACK_NOTE_MAX, ackInputError, changedSinceText, cleanNote, type AckView } from "@/lib/billing-acknowledgements";
 
 const FIELD = "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
 const PRIMARY = "rounded bg-plum-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-plum-700 disabled:opacity-50";
@@ -14,7 +14,7 @@ const LINK = "text-sm text-plum-600 hover:underline dark:text-plum-400";
 
 /**
  * What the decision says, in one place for the table and the member's tab: "Dismissed by dana@example.test on 2026-11-27",
- * the note, the old reason of a mark made before dismissing replaced reasons (kept as history), and when the row has changed since.
+ * the note, and when the row has changed since.
  */
 export function AckSummary({ ack }: { ack: AckView }) {
   return (
@@ -24,7 +24,6 @@ export function AckSummary({ ack }: { ack: AckView }) {
         {ack.by ? `By ${ack.by} on ${ack.day}.` : `On ${ack.day}.`}
       </p>
       {ack.note && <p className="text-slate-700 dark:text-slate-300">{ack.note}</p>}
-      {isLegacyAckReason(ack.reason) && <p className="text-xs text-slate-600 dark:text-slate-400">Marked as {ACK_REASON_LABELS[ack.reason].toLowerCase()} before reasons were dropped.</p>}
       {ack.state === "changed" && <p className="font-medium text-orange-700 dark:text-orange-400">{changedSinceText(ack)}</p>}
     </div>
   );

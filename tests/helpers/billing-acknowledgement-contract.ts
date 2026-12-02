@@ -18,7 +18,7 @@ export function defineBillingAcknowledgementContract(name: string, setup: () => 
       rowKey: `${ctx.keyPrefix}:${suffix}`,
       memberId: ctx.members[0],
       purchaseType: "event",
-      reason: "comp",
+      reason: "dismissed",
       note: "Seed launch",
       statusAtAck: "missing_payment",
       amountCentsAtAck: 69700,
@@ -36,7 +36,7 @@ export function defineBillingAcknowledgementContract(name: string, setup: () => 
         rowKey: a.rowKey,
         memberId: a.memberId,
         purchaseType: "event",
-        reason: "comp",
+        reason: "dismissed",
         note: "Seed launch",
         statusAtAck: "missing_payment",
         amountCentsAtAck: 69700,
@@ -46,11 +46,11 @@ export function defineBillingAcknowledgementContract(name: string, setup: () => 
       });
     });
 
-    it("keeps a missing amount and note as none", async () => {
+    it("keeps a missing amount as none", async () => {
       const ctx = setup();
-      const a = input(ctx, "bare", { memberId: ctx.members[1], purchaseType: "membership", reason: "gift", note: null, amountCentsAtAck: null });
+      const a = input(ctx, "bare", { memberId: ctx.members[1], purchaseType: "membership", amountCentsAtAck: null });
       await ctx.repo().add(a);
-      expect(await ctx.repo().activeFor(a.rowKey)).toMatchObject({ purchaseType: "membership", reason: "gift", note: null, amountCentsAtAck: null });
+      expect(await ctx.repo().activeFor(a.rowKey)).toMatchObject({ purchaseType: "membership", reason: "dismissed", amountCentsAtAck: null });
     });
 
     it("lists the active acknowledgements in row key order", async () => {
@@ -65,8 +65,8 @@ export function defineBillingAcknowledgementContract(name: string, setup: () => 
       const ctx = setup();
       const a = input(ctx, "once");
       await ctx.repo().add(a);
-      await expect(ctx.repo().add({ ...a, reason: "gift" })).rejects.toBeInstanceOf(AcknowledgementConflict);
-      expect(await ctx.repo().activeFor(a.rowKey)).toMatchObject({ reason: "comp" });
+      await expect(ctx.repo().add({ ...a, note: "A second try" })).rejects.toBeInstanceOf(AcknowledgementConflict);
+      expect(await ctx.repo().activeFor(a.rowKey)).toMatchObject({ note: "Seed launch" });
     });
 
     it("revokes once, keeps who and when, drops it from the active list, and lets the row be marked again", async () => {
@@ -78,8 +78,8 @@ export function defineBillingAcknowledgementContract(name: string, setup: () => 
       expect((await mine(ctx)).some((r) => r.rowKey === a.rowKey)).toBe(false);
       expect(await ctx.repo().revoke(a.rowKey, ctx.staff)).toBe(false);
 
-      await ctx.repo().add({ ...a, reason: "forfeited", note: null });
-      expect(await ctx.repo().activeFor(a.rowKey)).toMatchObject({ reason: "forfeited", revokedAt: null });
+      await ctx.repo().add({ ...a, note: "Marked again" });
+      expect(await ctx.repo().activeFor(a.rowKey)).toMatchObject({ note: "Marked again", revokedAt: null });
     });
 
     it("has nothing to revoke for a row never marked", async () => {
@@ -87,9 +87,9 @@ export function defineBillingAcknowledgementContract(name: string, setup: () => 
       expect(await ctx.repo().revoke(`${ctx.keyPrefix}:never`, ctx.staff)).toBe(false);
     });
 
-    it("refuses reason other without a note, and a member that does not exist", async () => {
+    it("refuses a dismissal without a note, and a member that does not exist", async () => {
       const ctx = setup();
-      await expect(ctx.repo().add(input(ctx, "other", { reason: "other", note: null }))).rejects.toThrow();
+      await expect(ctx.repo().add(input(ctx, "other", { note: null }))).rejects.toThrow();
       await expect(ctx.repo().add(input(ctx, "ghost", { memberId: "mbr_ZZZZZZZZZZZZ" }))).rejects.toThrow();
       expect(await ctx.repo().activeFor(`${ctx.keyPrefix}:other`)).toBeNull();
     });

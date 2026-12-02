@@ -199,7 +199,7 @@ describe("Revenue & Churn page", () => {
         programEnrollments: [{ id: "enr_1", member_id: CORA, cohort_id: "coh_1", created_at: "2026-01-20T00:00:00Z" }],
         // An old Complimentary mark is only a dismissal now: it no longer explains Eve's pause (sponsored access, a hiatus or a program does).
         billingAcknowledgements: [
-          { id: "ack_1", row_key: "eve:membership", member_id: EVE, purchase_type: "membership", reason: "comp", note: null, status_at_ack: "paused", amount_cents_at_ack: null, acknowledged_by: null, acknowledged_at: "2026-05-01T00:00:00Z", revoked_at: null, revoked_by: null },
+          { id: "ack_1", row_key: "eve:membership", member_id: EVE, purchase_type: "membership", reason: "dismissed", note: null, status_at_ack: "paused", amount_cents_at_ack: null, acknowledged_by: null, acknowledged_at: "2026-05-01T00:00:00Z", revoked_at: null, revoked_by: null },
         ],
         stripeProducts: [
           { stripe_product_id: "prod_m", name: "Quill & Cup Membership" },

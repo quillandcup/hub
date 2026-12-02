@@ -30,7 +30,7 @@ const row = (key: string, status: ScheduleRow["status"], needsAttention: boolean
   currency: "usd",
 });
 const schedule = (rows: ScheduleRow[]): PurchaseSchedule => ({ purchaseType: "membership", label: "Membership", memberId: "mbr_AAAAAAAAAAA1", start: "2026-01-09", end: null, rows, notes: [] });
-const ack = (extra: Partial<AckView> = {}): AckView => ({ reason: "gift", note: null, by: "dana@example.test", day: "2026-05-30", statusAtAck: "missed", amountCentsAtAck: 4700, state: "applies", ...extra });
+const ack = (extra: Partial<AckView> = {}): AckView => ({ reason: "dismissed", note: null, by: "dana@example.test", day: "2026-05-30", statusAtAck: "missed", amountCentsAtAck: 4700, state: "applies", ...extra });
 
 describe("BillingSchedule on a member's Transactions tab, with acknowledgements", () => {
   it("counts a row an acknowledgement settles as no longer needing a look, and hides it with the others", () => {

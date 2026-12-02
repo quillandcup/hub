@@ -49,27 +49,29 @@ SET LOCAL ROLE authenticated;
 -- Dana (admin).
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-0000000ac0a3", "email": "ack-dana@example.test", "role": "authenticated"}', true);
 SELECT pg_temp.try('admin_marks', $$INSERT INTO public.billing_acknowledgements (id, row_key, member_id, purchase_type, reason, note, status_at_ack, amount_cents_at_ack, acknowledged_by)
-  VALUES ('brak_AAAAAAAAAk01', 'mbr_AAAAAAAAAk02:event:evt_1:p1:1', 'mbr_AAAAAAAAAk02', 'event', 'comp', 'Seed launch, a private note', 'missing_payment', 69700, '00000000-0000-4000-a000-0000000ac0a3')$$);
-SELECT pg_temp.try('admin_marks_again', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, status_at_ack, acknowledged_by)
-  VALUES ('mbr_AAAAAAAAAk02:event:evt_1:p1:1', 'mbr_AAAAAAAAAk02', 'event', 'gift', 'missing_payment', '00000000-0000-4000-a000-0000000ac0a3')$$);
-SELECT pg_temp.try('other_needs_note', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, status_at_ack, acknowledged_by)
-  VALUES ('mbr_AAAAAAAAAk02:membership:2026-10', 'mbr_AAAAAAAAAk02', 'membership', 'other', 'missed', '00000000-0000-4000-a000-0000000ac0a3')$$);
-SELECT pg_temp.try('bad_reason', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, status_at_ack)
-  VALUES ('mbr_AAAAAAAAAk02:membership:2026-10', 'mbr_AAAAAAAAAk02', 'membership', 'because', 'missed')$$);
-SELECT pg_temp.try('edit_reason', $$UPDATE public.billing_acknowledgements SET reason = 'gift' WHERE id = 'brak_AAAAAAAAAk01'$$);
+  VALUES ('brak_AAAAAAAAAk01', 'mbr_AAAAAAAAAk02:event:evt_1:p1:1', 'mbr_AAAAAAAAAk02', 'event', 'dismissed', 'Seed launch, a private note', 'missing_payment', 69700, '00000000-0000-4000-a000-0000000ac0a3')$$);
+SELECT pg_temp.try('admin_marks_again', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, note, status_at_ack, acknowledged_by)
+  VALUES ('mbr_AAAAAAAAAk02:event:evt_1:p1:1', 'mbr_AAAAAAAAAk02', 'event', 'dismissed', 'A note', 'missing_payment', '00000000-0000-4000-a000-0000000ac0a3')$$);
+SELECT pg_temp.try('needs_note', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, status_at_ack, acknowledged_by)
+  VALUES ('mbr_AAAAAAAAAk02:membership:2026-10', 'mbr_AAAAAAAAAk02', 'membership', 'dismissed', 'missed', '00000000-0000-4000-a000-0000000ac0a3')$$);
+SELECT pg_temp.try('old_reason', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, note, status_at_ack, acknowledged_by)
+  VALUES ('mbr_AAAAAAAAAk02:membership:2026-11', 'mbr_AAAAAAAAAk02', 'membership', 'comp', 'A note', 'missed', '00000000-0000-4000-a000-0000000ac0a3')$$);
+SELECT pg_temp.try('bad_reason', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, note, status_at_ack)
+  VALUES ('mbr_AAAAAAAAAk02:membership:2026-10', 'mbr_AAAAAAAAAk02', 'membership', 'because', 'A note', 'missed')$$);
+SELECT pg_temp.try('edit_reason', $$UPDATE public.billing_acknowledgements SET note = 'Edited after the fact' WHERE id = 'brak_AAAAAAAAAk01'$$);
 SELECT pg_temp.try('admin_delete', $$DELETE FROM public.billing_acknowledgements WHERE id = 'brak_AAAAAAAAAk01'$$);
 INSERT INTO result SELECT 'admin_sees', to_jsonb(count(*)) FROM public.billing_acknowledgements;
 
 -- Cora (community manager) and Carol (a member): see and change nothing.
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-0000000ac0a2", "email": "ack-cora@example.test", "role": "authenticated"}', true);
 INSERT INTO result SELECT 'manager_sees', to_jsonb(count(*)) FROM public.billing_acknowledgements;
-SELECT pg_temp.try('manager_marks', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, status_at_ack)
-  VALUES ('mbr_AAAAAAAAAk02:membership:2026-09', 'mbr_AAAAAAAAAk02', 'membership', 'gift', 'missed')$$);
+SELECT pg_temp.try('manager_marks', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, note, status_at_ack)
+  VALUES ('mbr_AAAAAAAAAk02:membership:2026-09', 'mbr_AAAAAAAAAk02', 'membership', 'dismissed', 'A note', 'missed')$$);
 SELECT pg_temp.try('manager_revokes', $$UPDATE public.billing_acknowledgements SET revoked_at = now(), revoked_by = '00000000-0000-4000-a000-0000000ac0a2' WHERE id = 'brak_AAAAAAAAAk01'$$);
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-0000000ac0a1", "email": "ack-carol@example.test", "role": "authenticated"}', true);
 INSERT INTO result SELECT 'member_sees', to_jsonb(count(*)) FROM public.billing_acknowledgements;
-SELECT pg_temp.try('member_marks', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, status_at_ack)
-  VALUES ('mbr_AAAAAAAAAk01:membership:2026-09', 'mbr_AAAAAAAAAk01', 'membership', 'gift', 'missed')$$);
+SELECT pg_temp.try('member_marks', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, note, status_at_ack)
+  VALUES ('mbr_AAAAAAAAAk01:membership:2026-09', 'mbr_AAAAAAAAAk01', 'membership', 'dismissed', 'A note', 'missed')$$);
 
 -- Signed out.
 RESET ROLE;
@@ -81,9 +83,10 @@ RESET ROLE;
 SELECT is((SELECT value FROM result WHERE label = 'admin_marks'), '1'::jsonb, 'an admin marks a row');
 SELECT is((SELECT value FROM result WHERE label = 'admin_marks_again'), '"23505"'::jsonb, 'one active acknowledgement per row key');
 SELECT ok(
-  (SELECT value = '"23514"'::jsonb FROM result WHERE label = 'other_needs_note')
-  AND (SELECT value = '"23514"'::jsonb FROM result WHERE label = 'bad_reason'),
-  'reason other needs a note, and the reason is one of the fixed set');
+  (SELECT value = '"23514"'::jsonb FROM result WHERE label = 'needs_note')
+  AND (SELECT value = '"23514"'::jsonb FROM result WHERE label = 'bad_reason')
+  AND (SELECT value = '"23514"'::jsonb FROM result WHERE label = 'old_reason'),
+  'a dismissal needs a note, and dismissed is the only reason the table accepts (the old ones are refused)');
 SELECT is((SELECT value FROM result WHERE label = 'edit_reason'), '"P0001"'::jsonb, 'an acknowledgement can only be revoked, not edited');
 SELECT is((SELECT value FROM result WHERE label = 'admin_delete'), '"42501"'::jsonb, 'nobody deletes one: there is no delete grant');
 SELECT is((SELECT value FROM result WHERE label = 'admin_sees'), '1'::jsonb, 'an admin reads them');
@@ -103,8 +106,8 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-0000000ac0a3", "email": "ack-dana@example.test", "role": "authenticated"}', true);
 UPDATE public.billing_acknowledgements SET revoked_at = now(), revoked_by = '00000000-0000-4000-a000-0000000ac0a3' WHERE id = 'brak_AAAAAAAAAk01';
 SELECT pg_temp.try('revoke_again', $$UPDATE public.billing_acknowledgements SET revoked_at = now() + interval '1 day' WHERE id = 'brak_AAAAAAAAAk01'$$);
-SELECT pg_temp.try('mark_after_revoke', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, status_at_ack, acknowledged_by)
-  VALUES ('mbr_AAAAAAAAAk02:event:evt_1:p1:1', 'mbr_AAAAAAAAAk02', 'event', 'gift', 'missing_payment', '00000000-0000-4000-a000-0000000ac0a3')$$);
+SELECT pg_temp.try('mark_after_revoke', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, note, status_at_ack, acknowledged_by)
+  VALUES ('mbr_AAAAAAAAAk02:event:evt_1:p1:1', 'mbr_AAAAAAAAAk02', 'event', 'dismissed', 'A note', 'missing_payment', '00000000-0000-4000-a000-0000000ac0a3')$$);
 RESET ROLE;
 SELECT is((SELECT value FROM result WHERE label = 'revoke_again'), '"P0001"'::jsonb, 'a revoked acknowledgement cannot be changed again');
 SELECT is((SELECT value FROM result WHERE label = 'mark_after_revoke'), '1'::jsonb, 'after a revoke the row can be marked again');

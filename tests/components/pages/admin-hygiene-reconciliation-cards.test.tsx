@@ -69,7 +69,7 @@ describe("Hiatus & Billing card", () => {
 
   it("leaves acknowledged rows out, like the Billing tab", async () => {
     const ack = {
-      id: "brak_AAAAAAAAAAA1", row_key: `${BEA}:membership:2026-04`, member_id: BEA, purchase_type: "membership", reason: "comp", note: null,
+      id: "brak_AAAAAAAAAAA1", row_key: `${BEA}:membership:2026-04`, member_id: BEA, purchase_type: "membership", reason: "dismissed", note: null,
       status_at_ack: "missed", amount_cents_at_ack: 4700, acknowledged_by: null, acknowledged_at: "2026-05-18T16:00:00Z", revoked_by: null, revoked_at: null,
     };
     repos = createInMemoryRepos(billingData({ billingAcknowledgements: [ack] }));
