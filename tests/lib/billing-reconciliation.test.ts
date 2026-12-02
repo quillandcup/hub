@@ -463,6 +463,15 @@ describe("a short pause is not a hiatus", () => {
     expect(disagree(rows)).toBeUndefined();
   });
 
+  it("carries the skipped billing day and the day before the member resumes, to start the sponsored access form", () => {
+    // The last payment is 2026-03-09; April 9 is the one skipped billing day, and she resumes on April 20 (Eastern).
+    expect(short(paused("2026-04-20T15:00:00Z"))).toMatchObject({ coverFrom: "2026-04-09", coverTo: "2026-04-19" });
+    // Resuming on the billing day itself skips nothing: there is no month to cover.
+    const none = short(paused("2026-04-09T15:00:00Z"));
+    expect(none?.coverFrom).toBeUndefined();
+    expect(none?.coverTo).toBeUndefined();
+  });
+
   it("reads a pause of two billing periods as a hiatus the Hub does not have", () => {
     const rows = paused("2026-05-20T15:00:00Z");
     expect(short(rows)).toBeUndefined();

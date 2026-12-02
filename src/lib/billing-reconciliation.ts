@@ -110,6 +110,12 @@ export interface ScheduleRow {
   cause: RowCause;
   transactions: ScheduleTransaction[];
   currency: string;
+  /**
+   * For a short Stripe pause (possibly a gifted month): the first skipped billing day and the last day before the member
+   * resumes. They start the "Cover with sponsored access" form, since the row has no expected day or payment to start from.
+   */
+  coverFrom?: string;
+  coverTo?: string;
 }
 
 /** What the purchase is, as Kajabi's Purchases tab shows it. */
@@ -380,20 +386,25 @@ function membershipTxState(tx: ScheduleTransaction): "paid" | "refunded" | "unpa
 }
 
 /**
- * How many billing days a pause covers: from the first billing day after the last payment (or the subscription's
- * start when nothing was paid) up to, not including, the resume day. Null when there is no resume day (indefinite).
+ * The billing days a pause skips: from the first billing day after the last payment (or the subscription's
+ * start when nothing was paid) up to, not including, the resume day. Empty when there is no resume day (indefinite).
  */
-function pausePeriods(sub: ReconSubscription, lastPaidDay: string | null): number | null {
-  if (!sub.pauseResumesAt) return null;
+function pauseBillingDays(sub: ReconSubscription, lastPaidDay: string | null): string[] {
+  if (!sub.pauseResumesAt) return [];
   const resumes = easternDay(sub.pauseResumesAt);
   const anchorDay = Number(easternDay(sub.billingAnchor ?? sub.createdAt).slice(8, 10));
   const from = lastPaidDay ?? easternDay(sub.createdAt);
-  let count = 0;
+  const days: string[] = [];
   for (let month = monthOf(from); month <= monthOf(resumes); month = addMonths(month, 1)) {
     const date = billingDate(month, anchorDay);
-    if (date > from && date < resumes) count += 1;
+    if (date > from && date < resumes) days.push(date);
   }
-  return count;
+  return days;
+}
+
+/** How many billing days a pause skips; null when there is no resume day (indefinite). */
+function pausePeriods(sub: ReconSubscription, lastPaidDay: string | null): number | null {
+  return sub.pauseResumesAt ? pauseBillingDays(sub, lastPaidDay).length : null;
 }
 
 /** A run of billing periods with no payment between two paid invoices. */
@@ -523,7 +534,7 @@ function hubStripeDisagreement(
   today: string,
   lastPaidDay: string | null,
   sponsored: ReconWindow[] = []
-): { reason: string; cause: RowCause; short?: boolean } | null {
+): { reason: string; cause: RowCause; short?: boolean; coverFrom?: string; coverTo?: string } | null {
   const alive = subs.filter((s) => LIVE_SUBSCRIPTION.has(s.status) && !s.canceledAt);
   const paused = alive.filter((s) => s.paused);
   const billing = alive.filter((s) => !s.paused);
@@ -538,7 +549,9 @@ function hubStripeDisagreement(
     const shorts = paused.map((s) => ({ s, periods: pausePeriods(s, lastPaidDay) }));
     if (shorts.every((p) => p.periods !== null && p.periods <= SHORT_PAUSE_MAX_BILLING_PERIODS)) {
       const until = easternDay(shorts[0].s.pauseResumesAt as string);
-      return { reason: `The Stripe subscription is paused until ${until}, about ${shorts[0].periods === 0 ? "less than one" : "one"} billing period: possibly a gifted month, so not treated as a hiatus (a guess from the pause length).`, cause: null, short: true };
+      const skipped = pauseBillingDays(shorts[0].s, lastPaidDay);
+      const cover = skipped.length > 0 ? { coverFrom: skipped[0], coverTo: addDays(until, -1) } : {};
+      return { ...cover, reason: `The Stripe subscription is paused until ${until}, about ${shorts[0].periods === 0 ? "less than one" : "one"} billing period: possibly a gifted month, so not treated as a hiatus (a guess from the pause length).`, cause: null, short: true };
     }
     return { reason: "The Stripe subscription is paused, but the Hub has no hiatus covering today.", cause: "hiatus" };
   }
@@ -954,6 +967,7 @@ function buildMembershipSchedule(
       needsAttention: !disagreement.short,
       cause: disagreement.cause,
       transactions: [],
+      ...(disagreement.coverFrom && disagreement.coverTo ? { coverFrom: disagreement.coverFrom, coverTo: disagreement.coverTo } : {}),
     });
   }
 
