@@ -91,7 +91,7 @@ const EPOCH = "1970-01-01T00:00:00.000Z";
  * The Kajabi and Stripe billing data as the imports keep it in Bronze: contacts, customers, purchases
  * and offers from Kajabi, customers, products and subscriptions from Stripe. Who is a member, and
  * whether a trial converted, is derived from these elsewhere (src/lib/kajabi/membership-history.ts,
- * src/lib/stripe-matching.ts); this is where they are read from. Every read that can pass 1000 rows pages
+ * src/lib/stripe-customer-owners.ts); this is where they are read from. Every read that can pass 1000 rows pages
  * through a stable order (the table's natural key), every id or email list is chunked, and a database
  * error throws instead of reading as an empty table.
  */

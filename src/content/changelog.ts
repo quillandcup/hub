@@ -62,6 +62,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "one-stripe-customer-matcher",
+    date: "2026-12-01",
+    audience: "engineering",
+    category: "improved",
+    title: "One matcher decides which member owns a Stripe customer",
+    summary: "Every place that asks who a Stripe customer belongs to now uses the same matcher, so the Reconciliation page's Stripe Orphans check, the Unmatched Stripe Customers page and the Revenue page can no longer disagree.",
+    body: `The Stripe Orphans check used to match customers with its own older rules (a Kajabi id in the customer's metadata, then email), so it could call a customer an orphan that Revenue & Churn already counted for a member, or the other way round. \`matchStripeCustomersToMembers\` (\`src/lib/stripe-customer-owners.ts\`) is now the only code that answers "whose is this customer": a staff decision first, then the member linked to the customer, then email through the aliases. The old module is gone.
+
+- **Rule.** New code that needs the owner of a Stripe customer calls the shared matcher, and leaves out a customer staff set aside with \`notMemberCustomerIds\`. Don't write another email or id match.
+- **Hooks.** \`findStripeOrphans\` (\`src/lib/stripe-orphans.ts\`) keeps the orphan check's own question (active membership subscriptions with no owner, one row per customer) on top of the matcher; \`tests/lib/stripe-orphans.test.ts\` feeds one fixture through it and the unmatched-customers list and asserts they agree.
+- **Detail.** \`docs/architecture/REVENUE_INSIGHT.md\`, "Unmatched Stripe customers".`,
+  },
+  {
     slug: "member-merge-keeps-slack-links-and-profile",
     date: "2026-12-01",
     audience: "staff",

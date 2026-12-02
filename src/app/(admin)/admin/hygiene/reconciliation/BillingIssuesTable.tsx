@@ -52,8 +52,8 @@ function IssueDetail({ issue, canAcknowledge, canSponsor }: { issue: Issue; canA
     <div className="space-y-3">
       <p className="text-sm text-slate-800 dark:text-slate-200">{issue.reason}</p>
       <BillingAcknowledge rowKey={issue.key} label={`${issue.memberName}: ${issue.purchaseLabel} (${issue.statusLabel})`} ack={issue.ack} canAcknowledge={canAcknowledge && canAcknowledgePurchaseType(issue.purchaseType)} />
-      {canSponsor && issue.purchaseType === "membership" && issue.sinceDay && (
-        <CoverWithSponsoredAccess memberId={issue.memberId} memberName={issue.memberName} prefill={{ covers: "membership", startsOn: issue.sinceDay, endsOn: null }} />
+      {canSponsor && issue.purchaseType === "membership" && issue.sponsorCover && (
+        <CoverWithSponsoredAccess memberId={issue.memberId} memberName={issue.memberName} prefill={{ covers: "membership", ...issue.sponsorCover }} />
       )}
       {issue.transactions.length === 0 ? (
         <p className="text-sm text-slate-600 dark:text-slate-400">No Stripe invoice or payment is behind this row.</p>

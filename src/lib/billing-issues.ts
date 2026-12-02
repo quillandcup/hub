@@ -139,6 +139,8 @@ export interface Issue {
   currency: string;
   /** The Eastern day the problem dates from: the expected billing day, else the first transaction. */
   sinceDay: string | null;
+  /** The period "Cover with sponsored access" starts with (`sponsoredCoverFor`), null when the row has no good day. */
+  sponsorCover: { startsOn: string; endsOn: string | null } | null;
   /**
    * Days from `sinceDay` to today (Eastern days), or null with no day. For the pause-and-program rows, whose day is when
    * something takes effect, it is negative while that day is still ahead (-6: in 6 days), so the closest sorts as the most urgent.
@@ -215,6 +217,20 @@ export function issueSinceDay(row: Pick<ScheduleRow, "expectedDate" | "transacti
   return row.transactions.map((t) => t.day).sort()[0] ?? null;
 }
 
+/**
+ * What "Cover with sponsored access" starts a membership row with, or null when there is no good day. A short pause carries the
+ * skipped billing days; a pause-and-program row carries the stretch the membership goes unbilled (from the day the program ended,
+ * to the day before billing resumes, open-ended with no resume date), and an early resume none, since the program still covers
+ * the membership; its `sinceDay` is a future resume date, not a day to start coverage on. Any other row starts on its first
+ * unpaid day, open-ended.
+ */
+export function sponsoredCoverFor(row: Pick<ScheduleRow, "status" | "expectedDate" | "transactions" | "coverFrom" | "coverTo">): { startsOn: string; endsOn: string | null } | null {
+  if (row.coverFrom && (row.coverTo || isPauseProgramStatus(row.status))) return { startsOn: row.coverFrom, endsOn: row.coverTo ?? null };
+  if (isPauseProgramStatus(row.status)) return null;
+  const day = issueSinceDay(row);
+  return day ? { startsOn: day, endsOn: null } : null;
+}
+
 function toIssue(schedule: PurchaseSchedule, row: ScheduleRow, member: ReturnType<BillingOverview["members"]["get"]>, today: string, acks: ReadonlyMap<string, AckRecord>, staff: ReadonlyMap<string, string>): Issue {
   const shown = member ? getMemberDisplayName({ name: member.name, display_name: member.displayName }) : schedule.memberId;
   const sinceDay = issueSinceDay(row);
@@ -237,6 +253,7 @@ function toIssue(schedule: PurchaseSchedule, row: ScheduleRow, member: ReturnTyp
     amountCents,
     currency: row.currency,
     sinceDay,
+    sponsorCover: sponsoredCoverFor(row),
     ...issueTiming(row.status, sinceDay, today),
     hubStatus: member?.status ?? "",
     hubStatusLabel: member ? hubStatusLabel(member.status) : "",

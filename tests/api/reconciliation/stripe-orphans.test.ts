@@ -6,7 +6,7 @@ import { apiFetch } from '../../helpers/api-fetch'
  * Integration tests for GET /api/analyze/stripe-orphans
  *
  * An "orphan" is an active Stripe membership subscription with no matching
- * member record (matched by kajabi_id metadata or email, including aliases).
+ * member record, by the shared matcher (linked stripe customer id, then email including aliases, with staff decisions).
  */
 describe('Stripe Orphans', () => {
   const supabase = getTestSupabaseAdminClient()

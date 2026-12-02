@@ -1,6 +1,6 @@
 import { createRepos } from "@/lib/data/repos";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
-import { buildReverseAliasMap, getMemberEmails } from "@/lib/stripe-matching";
+import { buildReverseAliasMap, getMemberEmails } from "@/lib/email-aliases";
 import { NextRequest, NextResponse } from "next/server";
 
 export interface MemberExternalStatus {
