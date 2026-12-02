@@ -62,6 +62,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "member-merge-keeps-slack-links-and-profile",
+    date: "2026-12-01",
+    audience: "staff",
+    category: "improved",
+    title: "Merging members keeps the duplicate's Slack accounts and profile text",
+    summary: "When you merge a duplicate into another member, the Slack accounts matched to the duplicate and the bio and links it had saved now go to the member you keep instead of being deleted.",
+    body: [
+      "The merge dialog used to list these two as deleted, not moved. Now they move.",
+      "- **Slack accounts.** Every Slack account linked to the duplicate is linked to the kept member.",
+      "- **Bio and links.** Anything the kept member already has stays as it is. Where she has nothing, the duplicate's bio, Instagram, Facebook or X link is filled in, with who can see it.",
+      "- **Photo.** The duplicate's profile photo is still not moved.",
+    ].join("\n\n"),
+  },
+  {
     slug: "billing-reconciliation-pause-vs-program",
     date: "2026-12-01",
     audience: "staff",

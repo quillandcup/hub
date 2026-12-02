@@ -208,6 +208,56 @@ export function defineMemberStatusContract(name: string, setup: () => MemberStat
       it("refuses an override for a member that does not exist", async () => {
         await expect(ctx.repo().saveProfileOverride(ctx.missingMemberId, { bio: "x" }, ctx.userId)).rejects.toThrow();
       });
+
+      describe("moving a duplicate's override to the kept member (a merge)", () => {
+        const kept = () => ctx.members[ada].id;
+        const dup = () => ctx.members[bo].id;
+
+        it("gives the kept member the duplicate's fields and levels, but not its photo file, when the kept member has none", async () => {
+          const repo = ctx.repo();
+          await repo.saveProfileOverride(dup(), { bio: "Dup bio", photo_path: `${dup()}/p.webp` }, ctx.userId);
+          await repo.saveProfileVisibility(dup(), "bio", "private", ctx.userId);
+
+          await repo.moveProfileOverride(dup(), kept());
+
+          expect(await repo.profileOverrideOf(kept())).toEqual({ bio: "Dup bio", instagram_url: null, facebook_url: null, twitter_url: null, photo_path: null });
+          expect((await repo.profileVisibilitiesOf(kept())).bio).toBe("private");
+        });
+
+        it("keeps every value the kept member has and fills the empty fields (not the photo), each with its own visibility", async () => {
+          const repo = ctx.repo();
+          await repo.saveProfileOverride(kept(), { bio: "Kept bio" }, ctx.userId);
+          await repo.saveProfileVisibility(kept(), "bio", "public", ctx.userId);
+          await repo.saveProfileOverride(dup(), { bio: "Dup bio", instagram_url: "https://instagram.example/bo", photo_path: `${dup()}/p.webp` }, ctx.userId);
+          await repo.saveProfileVisibility(dup(), "bio", "private", ctx.userId);
+          await repo.saveProfileVisibility(dup(), "instagram", "private", ctx.userId);
+
+          await repo.moveProfileOverride(dup(), kept());
+
+          expect(await repo.profileOverrideOf(kept())).toEqual({ bio: "Kept bio", instagram_url: "https://instagram.example/bo", facebook_url: null, twitter_url: null, photo_path: null });
+          expect(await repo.profileVisibilitiesOf(kept())).toEqual({ bio: "public", photo: "community", instagram: "private", facebook: "community", x: "community" });
+        });
+
+        it("changes nothing when the kept member has every field the duplicate has", async () => {
+          const repo = ctx.repo();
+          await repo.saveProfileOverride(kept(), { bio: "Kept bio" }, ctx.userId);
+          await repo.saveProfileOverride(dup(), { bio: "Dup bio" }, ctx.userId);
+          await repo.saveProfileVisibility(dup(), "bio", "private", ctx.userId);
+
+          await repo.moveProfileOverride(dup(), kept());
+
+          expect(await repo.profileOverrideOf(kept())).toMatchObject({ bio: "Kept bio" });
+          expect((await repo.profileVisibilitiesOf(kept())).bio).toBe("community");
+        });
+
+        it("does nothing when the duplicate has no row", async () => {
+          const repo = ctx.repo();
+          await repo.saveProfileOverride(kept(), { bio: "Kept bio" }, ctx.userId);
+          await repo.moveProfileOverride(dup(), kept());
+          expect(await repo.profileOverrideOf(kept())).toMatchObject({ bio: "Kept bio" });
+          expect(await repo.profileOverrideOf(dup())).toBeNull();
+        });
+      });
     });
   });
 }
