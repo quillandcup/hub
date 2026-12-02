@@ -105,6 +105,17 @@ async function prepareBrowser(page: Page, testInfo: TestInfo) {
 
 export { expect } from "playwright/test";
 
+/**
+ * Scroll an element into view, trying again when the page replaces it while this runs. `scrollIntoViewIfNeeded` fails
+ * at once with "Element is not attached to the DOM" if a list re-renders under it (a chat channel does while its
+ * messages load), which only showed on the slower CI runner. Use it instead of calling the method on a chat message.
+ */
+export async function scrollIntoView(locator: Locator) {
+  await expect(async () => {
+    await locator.scrollIntoViewIfNeeded({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 interface ConsoleMessage {
   route: string;
   level: "error" | "warning";

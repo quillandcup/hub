@@ -1,4 +1,4 @@
-import { expect, shot, test } from "../fixtures";
+import { expect, scrollIntoView, shot, test } from "../fixtures";
 import { demoChannelId } from "../video/slack-stand-in";
 
 /**
@@ -11,7 +11,7 @@ test("inline code is red monospace and a code block is a neutral bordered box", 
   await page.goto(`/chat/${await demoChannelId("craft-talk")}`);
 
   const inline = page.locator("code", { hasText: /^suddenly$/ });
-  await inline.scrollIntoViewIfNeeded();
+  await scrollIntoView(inline);
   const body = page.locator("p, div", { has: inline }).last();
   const bodyColor = await body.evaluate((el) => getComputedStyle(el).color);
 
