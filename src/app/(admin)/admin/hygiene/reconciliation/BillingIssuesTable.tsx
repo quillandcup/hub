@@ -151,7 +151,7 @@ export default function BillingIssuesTable({
                 <SortableTh label="Purchase" className={HEAD} {...table.sortProps("purchase")} />
                 <SortableTh label="Issue" className={HEAD} {...table.sortProps("issue")} />
                 <SortableTh label="Amount" align="right" className={HEAD} {...table.sortProps("amount")} />
-                <SortableTh label="Age" className={HEAD} {...table.sortProps("age")} />
+                <SortableTh label="Age / when" className={HEAD} {...table.sortProps("age")} />
                 <SortableTh label="Hub status" className={HEAD} {...table.sortProps("hub")} />
               </tr>
             </thead>
@@ -203,8 +203,14 @@ export default function BillingIssuesTable({
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">{issue.amountCents === null ? "" : formatCents(issue.amountCents, issue.currency)}</td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        {issue.ageDays === null ? "" : issue.ageDays === 0 ? "Today" : plural(issue.ageDays)}
-                        {issue.sinceDay && <span className={MUTED}>since {issue.sinceDay}</span>}
+                        {issue.whenLabel !== null ? (
+                          issue.whenLabel
+                        ) : (
+                          <>
+                            {issue.ageDays === null ? "" : issue.ageDays === 0 ? "Today" : plural(issue.ageDays)}
+                            {issue.sinceDay && <span className={MUTED}>since {issue.sinceDay}</span>}
+                          </>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">{issue.hubStatusLabel}</td>
                     </tr>

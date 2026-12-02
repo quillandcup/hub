@@ -69,6 +69,7 @@ const issue = (key: string, extra: Partial<Issue> = {}): Issue => ({
   currency: "usd",
   sinceDay: null,
   ageDays: null,
+  whenLabel: null,
   hubStatus: "active",
   hubStatusLabel: "Active",
   transactions: [],
