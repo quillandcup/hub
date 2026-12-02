@@ -1,4 +1,4 @@
--- pgTAP tests for 20271212100000_withdraw_comp_acknowledgements.sql: the old Complimentary billing marks are revoked
+-- pgTAP tests for 20271212100002_withdraw_comp_acknowledgements.sql: the old Complimentary billing marks are revoked
 -- (kept as history, never deleted), the other reasons stay as they are, and a dismissal (reason other, with a note) is
 -- still accepted and still needs one. The migration's own UPDATE is repeated here on test rows, since the migration has
 -- already run by the time the tests do. Runs in one transaction that is rolled back. Run with `pnpm test:pgtap`.
