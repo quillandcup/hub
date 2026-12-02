@@ -4,7 +4,7 @@ import { fetchMembershipHistory } from "@/lib/kajabi/membership-history";
 import { buildMembershipTimeline } from "@/lib/membership-timeline";
 import { loadMemberCoverage } from "@/lib/membership-coverage-loader";
 
-type MemberStatusRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs" | "sponsoredAccess">;
+type MemberStatusRepos = Pick<Repos, "aliases" | "billing" | "kajabiCourses" | "memberStatus" | "members" | "programs" | "sponsoredAccess">;
 
 export type MemberStatus = "lead" | "active" | "on_hiatus" | "cancelled";
 
@@ -81,7 +81,8 @@ export async function memberStatusTimeline(
       if (current?.state === "active") return "active";
       // A lapsed real subscription or a lapsed program-only enrollment both count as "was a member, left" (Step 4c)
       // rather than "never subscribed".
-      return membershipHistory.length > 0 || programOverrides.length > 0 ? "cancelled" : "lead";
+      // A grant staff made in Kajabi and later revoked counts the same (a grant is a membership, not sponsored help).
+      return membershipHistory.length > 0 || programOverrides.length > 0 || otherCoverage.some((w) => w.source === "granted") ? "cancelled" : "lead";
     },
   };
 }

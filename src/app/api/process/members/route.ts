@@ -16,6 +16,7 @@ import { applyProfileOverride, type ProfileOverride } from "@/lib/member-profile
 import { pickStripeCustomerByEmail } from "@/lib/stripe-customer-link";
 import { attendanceMatchInputsChanged } from "@/lib/processing/attendance";
 import { directStripeWindowsByCustomer, isLiveDirectStripeMembership, sponsoredMembershipWindows } from "@/lib/membership-coverage";
+import { grantedWindowsByEmail, isLiveGrant, membershipOfferIds } from "@/lib/granted-membership";
 import { coverageToday, membershipProductIds } from "@/lib/membership-coverage-loader";
 
 // toSocialUrl, the "Instagram Handle" custom-field handle, and the Instagram
@@ -95,6 +96,11 @@ export async function POST(request: NextRequest) {
       createRepos(supabase).sponsoredAccess.all(),
       membershipProductIds(createRepos(supabase)),
     ]);
+
+    // Holders of the membership offers in Kajabi: membership staff granted leaves no purchase, so this is the only place
+    // it shows (src/lib/granted-membership.ts).
+    const grantMembershipOfferIds = membershipOfferIds(offers ?? []);
+    const grantHolders = grantMembershipOfferIds.size > 0 ? await createRepos(supabase).kajabiCourses.offerHolders([...grantMembershipOfferIds]) : [];
 
     // Email alias resolution. Aliases point at a member (member_id); each
     // resolves to the email that member will have after this run — their
@@ -281,6 +287,20 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Membership granted in the Kajabi admin: a holder of a membership offer with no purchase of it is a member from
+    // the grant day (a window like sponsored access); a live one makes its member active below, a revoked one only
+    // leaves the dated window behind. Matched to the member through the contact's address and the aliases.
+    const grantContactEmail = new Map<string, string>();
+    for (const c of contacts ?? []) if (c.email) grantContactEmail.set(c.kajabi_contact_id, resolveEmail(c.email));
+    const boughtOffersByEmail = new Map<string, Set<string>>();
+    for (const [email, list] of purchasesByEmail) boughtOffersByEmail.set(email, new Set(list.map((p) => p.kajabi_offer_id).filter(Boolean)));
+    const grantedByEmail = grantedWindowsByEmail(grantHolders, grantMembershipOfferIds, (id) => grantContactEmail.get(id) ?? null, boughtOffersByEmail);
+    const liveGrantedEmails = new Set<string>();
+    for (const [email, windows] of grantedByEmail) {
+      otherCoverageByEmail.set(email, [...(otherCoverageByEmail.get(email) ?? []), ...windows]);
+      if (windows.some(isLiveGrant)) liveGrantedEmails.add(email);
+    }
+
     // STEP 3: Process Kajabi contacts into members
     const kajabiMembers = [];
 
@@ -320,11 +340,13 @@ export async function POST(request: NextRequest) {
         // its trial window never converted, so it doesn't count toward
         // "cancelled" — that person is still a "lead".
         let status: "lead" | "active" | "on_hiatus" | "cancelled";
-        if (activePurchase || liveDirectStripeEmails.has(email)) {
-          // A live membership paid directly in Stripe counts as much as Kajabi's (hiatus still wins, in the SQL).
+        if (activePurchase || liveDirectStripeEmails.has(email) || liveGrantedEmails.has(email)) {
+          // A live membership paid directly in Stripe, or granted in the Kajabi admin, counts as much as Kajabi's
+          // (hiatus still wins, in the SQL).
           status = "active";
         } else {
-          const hadRealSubscription = contactPurchases.some(p =>
+          // A grant staff later revoked was a membership too: "cancelled", not "lead".
+          const hadRealSubscription = grantedByEmail.has(email) || contactPurchases.some(p =>
             isRealMembershipStint(p, offerMap.get(p.kajabi_offer_id), email, stripeTrialInfoByEmail)
           );
           status = hadRealSubscription ? "cancelled" : "lead";

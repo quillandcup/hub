@@ -138,6 +138,15 @@ Some members pay for the membership with a subscription made in Stripe, not thro
 - **Coverage over time:** from the Eastern day it was created; open while live and unpaused, up to today while paused, and up to the day it ended (`ended_at`, else `canceled_at`) once over. The timeline, tenure, inactive gaps and Revenue & Churn read these windows.
 - It replaced the `direct_stripe` status override: nothing is recorded by hand. The subscription reconciliation shows "Paid in Stripe" for such a member.
 
+### Membership granted in Kajabi
+
+Staff can grant a membership offer in the Kajabi admin ("Yes, girl! I see you!", "Quill & Cup Membership"). Kajabi's purchases list leaves such an offer out, so the member has no purchase and no stint, and was read as a lead. The only trace is the offer holders import (`bronze.kajabi_offer_holders`, `src/lib/courses/offer-holders.ts`). The rule is in `src/lib/granted-membership.ts`:
+
+- **Who:** a holder of an offer that is a membership (a subscription whose name says membership, the same test as a Kajabi stint) with no purchase of their own for that offer, of any status. A holder who also bought it is a buyer: the purchase is their stint, so nothing is counted twice. Matched to the member through the contact's address and the aliases.
+- **When:** from the grant day, `granted_on` (read from Kajabi's admin, `docs/product/COURSES.md`) when captured, else the Eastern day the Hub first saw the holder (`first_seen_at`, never earlier than the real grant). Open while the holder is live; a revoked holder (`deleted_at`) ends the day the Hub noticed, so a revoked grant reads as "cancelled", not "lead".
+- **Where it enters:** as a `CoverageWindow` (source `granted`) beside sponsored access and direct Stripe, so the members processing (which sets the cached status; no change to `reprocess_members_atomic`, hiatus still wins in its Step 4b), the member's timeline (`loadMemberCoverage`), tenure, Arrivals and the batch counts (`membership-timelines-batch.ts`) agree.
+- **Limits:** only holders the import stores (offers attached to a live course); Kajabi does not say who granted it or whether a grant was for free or paid elsewhere (record that as sponsored access).
+
 ## Adding a purchase type
 
 `PURCHASE_TYPES` names them. Membership is built in `buildSchedules`; other Stripe products' overdue invoices in `buildOtherProductSchedules`; Kajabi purchases in `buildPurchaseSchedules`, which skips an offer whose kind is not event, program or course (`ReconOffer.kind`). Return `PurchaseSchedule`s with a unique `key`; the component and the overview need no change.

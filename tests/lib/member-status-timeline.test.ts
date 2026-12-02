@@ -85,6 +85,47 @@ describe("memberStatusTimeline", () => {
     });
   });
 
+  describe("a membership granted in Kajabi (no purchase)", () => {
+    const holder = (extra: Record<string, unknown> = {}) => ({
+      offer_kajabi_id: "off_member",
+      contact_kajabi_id: "con_ada",
+      first_seen_at: "2026-02-10T15:00:00Z",
+      fetched_at: "2026-02-10T15:00:00Z",
+      granted_on: "2026-02-01",
+      deleted_at: null,
+      ...extra,
+    });
+    const granted = (holderExtra: Record<string, unknown> = {}, hiatuses: ReturnType<typeof hiatus>[] = []) =>
+      repos((data) => {
+        data.kajabiOffers = [{ kajabi_offer_id: "off_member", name: "Yes, girl! I see you!", data: { attributes: { subscription: true } } }] as never;
+        data.kajabiContacts = [{ kajabi_contact_id: "con_ada", email: "ada@example.test", name: "Ada Example" }] as never;
+        data.kajabiOfferHolders = [holder(holderExtra)] as never;
+        data.memberHiatuses = hiatuses;
+      });
+    const at = (day: string) => new Date(`${day}T12:00:00Z`);
+
+    it("is not active before the grant day and active from it on, as the cached status says", async () => {
+      const { repos: r } = granted();
+      const timeline = await memberStatusTimeline(r, ADA);
+      expect(timeline?.statusAt(at("2026-01-15"))).not.toBe("active");
+      expect(timeline?.statusAt(at("2026-03-15"))).toBe("active");
+      expect(await recomputeMemberStatus(r, ADA)).toBe("active");
+      expect((await r.members.byId(ADA))?.status).toBe("active");
+    });
+
+    it("lets a hiatus win over the grant", async () => {
+      const { repos: r } = granted({}, [hiatus("2026-03-01", null)]);
+      expect((await memberStatusTimeline(r, ADA))?.statusAt(at("2026-03-15"))).toBe("on_hiatus");
+    });
+
+    it("reads a revoked grant as cancelled after it ended, not as a lead", async () => {
+      const { repos: r } = granted({ deleted_at: "2026-03-01T15:00:00Z" });
+      const timeline = await memberStatusTimeline(r, ADA);
+      expect(timeline?.statusAt(at("2026-02-15"))).toBe("active");
+      expect(timeline?.statusAt(at("2026-04-15"))).toBe("cancelled");
+    });
+  });
+
   it("reads staff as active whatever their history says", async () => {
     const data = new InMemoryDataset({ members: [{ id: ADA, name: "Ada Example", email: "ada@example.test", staffRole: "staff" }] });
     data.memberHiatuses = [hiatus("2000-01-01", null)];

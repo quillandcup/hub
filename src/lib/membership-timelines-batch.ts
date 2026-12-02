@@ -15,6 +15,7 @@ import type { Member } from "@/lib/data/members";
 import type { MembershipWindow } from "@/lib/data/programs";
 import type { HiatusOfMember } from "@/lib/data/member-status-overrides";
 import type { SponsoredAccess } from "@/lib/sponsored-access";
+import { grantedWindowsByEmail, membershipOfferIds, type GrantHolder } from "@/lib/granted-membership";
 import { directStripeWindowsByCustomer, sponsoredMembershipWindows, type CoverageWindow } from "@/lib/membership-coverage";
 import { coverageToday, membershipProductIds } from "@/lib/membership-coverage-loader";
 import { buildAliasMap, resolveEmail } from "@/lib/email-aliases";
@@ -40,6 +41,9 @@ export interface TimelineInputs {
   stripeCustomers: Pick<StripeCustomerRef, "stripe_customer_id" | "email">[];
   stripeSubscriptions: Pick<StripeSubscriptionRow, "stripe_customer_id" | "status" | "created_at_stripe" | "canceled_at" | "pause_collection" | "data">[];
   membershipProductIds: ReadonlySet<string>;
+  /** Holders of the membership offers in Kajabi (bought or granted), and the contacts (id to address) they are matched through. Absent = none. */
+  grantHolders?: GrantHolder[];
+  kajabiContacts?: { kajabi_contact_id: string; email: string | null }[];
   /** The Eastern day the direct Stripe windows are read for (a paused one covers up to it). */
   today: string;
 }
@@ -71,6 +75,14 @@ export function buildMemberTimelines(input: TimelineInputs): PersonTimeline[] {
     directByEmail.set(email, [...(directByEmail.get(email) ?? []), ...windows]);
   }
 
+  // Membership staff granted in Kajabi: a holder with no purchase of that offer (src/lib/granted-membership.ts).
+  const contactEmail = new Map((input.kajabiContacts ?? []).flatMap((c) => (c.email ? [[c.kajabi_contact_id, resolveEmail(c.email, aliasMap)] as const] : [])));
+  const boughtByEmail = new Map<string, Set<string>>();
+  for (const [email, customers] of customersByEmail) {
+    boughtByEmail.set(email, new Set(customers.flatMap((c) => (purchasesByCustomer.get(c.kajabi_customer_id) ?? []).flatMap((p) => (p.kajabi_offer_id ? [p.kajabi_offer_id] : [])))));
+  }
+  const grantedByEmail = grantedWindowsByEmail(input.grantHolders ?? [], membershipOfferIds(input.offers), (id) => contactEmail.get(id) ?? null, boughtByEmail);
+
   return input.members.map((member) => {
     const email = resolveEmail(member.email, aliasMap);
     const purchases = (customersByEmail.get(email) ?? []).flatMap((c) => purchasesByCustomer.get(c.kajabi_customer_id) ?? []);
@@ -84,7 +96,7 @@ export function buildMemberTimelines(input: TimelineInputs): PersonTimeline[] {
       stints,
       (hiatusesByMember.get(member.id) ?? []).map((h) => ({ id: h.id, start_date: h.start_date, end_date: h.end_date, reason: null, notes: null })),
       (programsByMember.get(member.id) ?? []).map((w) => ({ starts_at: w.startsAt, expires_at: w.expiresAt, reason: null })),
-      [...sponsoredMembershipWindows(sponsoredByMember.get(member.id) ?? []), ...(directByEmail.get(email) ?? [])],
+      [...sponsoredMembershipWindows(sponsoredByMember.get(member.id) ?? []), ...(directByEmail.get(email) ?? []), ...(grantedByEmail.get(email) ?? [])],
       { dayStart: easternDayStart }
     );
     return { memberId: member.id, staff: !!member.staffRole, segments };
@@ -93,7 +105,7 @@ export function buildMemberTimelines(input: TimelineInputs): PersonTimeline[] {
 
 /** Reads every member's timeline inputs in one batch (each read pages past 1000 rows). Service role repositories. */
 export async function loadTimelineInputs(
-  repos: Pick<Repos, "aliases" | "billing" | "members" | "memberStatus" | "programs" | "sponsoredAccess">
+  repos: Pick<Repos, "aliases" | "billing" | "kajabiCourses" | "members" | "memberStatus" | "programs" | "sponsoredAccess">
 ): Promise<Omit<TimelineInputs, "members"> & { members: Member[]; allOffers: KajabiOfferRow[] }> {
   const [members, emailAliases, kajabiCustomers, offerRows, hiatuses, programWindows, sponsored, stripeCustomers, stripeSubscriptions, productIds] = await Promise.all([
     repos.members.list(),
@@ -108,9 +120,11 @@ export async function loadTimelineInputs(
     membershipProductIds(repos),
   ]);
   const offers = offerRows.filter((o) => (o.data as { attributes?: { subscription?: boolean } } | null)?.attributes?.subscription === true && isMembershipOffer(o.name ?? ""));
-  const [purchases, stripeTrialInfo] = await Promise.all([
+  const [purchases, stripeTrialInfo, grantHolders, kajabiContacts] = await Promise.all([
     offers.length > 0 ? repos.billing.kajabiPurchases({ offerIds: offers.map((o) => o.kajabi_offer_id) }) : Promise.resolve([]),
     fetchStripeTrialInfoByEmail(repos, emailAliases),
+    offers.length > 0 ? repos.kajabiCourses.offerHolders(offers.map((o) => o.kajabi_offer_id)) : Promise.resolve([]),
+    repos.billing.kajabiContacts(),
   ]);
   return {
     members,
@@ -119,6 +133,8 @@ export async function loadTimelineInputs(
     purchases,
     offers,
     stripeTrialInfo,
+    grantHolders,
+    kajabiContacts,
     hiatuses,
     programWindows,
     sponsored,

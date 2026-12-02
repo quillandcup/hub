@@ -177,7 +177,7 @@ export function buildRecurringSources(input: {
  * repositories after the permission check (`analytics.revenue.read`).
  */
 export async function loadRevenueInsight(
-  repos: Pick<Repos, "aliases" | "billing" | "members" | "memberStatus" | "programs" | "sponsoredAccess" | "stripeCustomerDecisions">
+  repos: Pick<Repos, "aliases" | "billing" | "kajabiCourses" | "members" | "memberStatus" | "programs" | "sponsoredAccess" | "stripeCustomerDecisions">
 ): Promise<RevenueInsight> {
   const nowMs = clock.now();
   const [productRows, subscriptionRows, inputs, payments, stripeCustomers, purchaseRows, invoiceSubscriptions, sponsored, decisions] = await Promise.all([

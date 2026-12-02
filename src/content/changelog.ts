@@ -169,6 +169,19 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     ].join("\n\n"),
   },
   {
+    slug: "granted-membership",
+    date: "2026-12-02",
+    audience: "engineering",
+    category: "fixed",
+    title: "A membership staff grant in Kajabi counts as an active membership",
+    summary: "A person staff granted a membership offer in the Kajabi admin is now an active member in the Hub instead of a lead.",
+    body: `Kajabi's purchases list leaves out an offer staff grant, so a granted member had no stint and read as a lead. The offer holders import already lists them; a live holder of a membership offer with no purchase of it is now membership coverage.
+
+- **Rule.** \`src/lib/granted-membership.ts\` turns such a holder into a \`CoverageWindow\` (source \`granted\`): open from the grant day (\`granted_on\`, else the Eastern day the Hub first saw them), ended when the grant is revoked. A holder who also bought the offer is a buyer and is not counted twice.
+- **Hooks.** The window flows through the same inputs as sponsored access and direct Stripe: the members processing, \`loadMemberCoverage\`, the batch timelines. \`reprocess_members_atomic\` is unchanged, and a hiatus still wins.
+- **Detail.** \`docs/architecture/BILLING_RECONCILIATION.md\`, "Membership granted in Kajabi".`,
+  },
+  {
     slug: "membership-coverage",
     date: "2026-12-01",
     audience: "engineering",
