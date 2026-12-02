@@ -463,13 +463,24 @@ describe("a short pause is not a hiatus", () => {
     expect(disagree(rows)).toBeUndefined();
   });
 
-  it("carries the skipped billing day and the day before the member resumes, to start the sponsored access form", () => {
-    // The last payment is 2026-03-09; April 9 is the one skipped billing day, and she resumes on April 20 (Eastern).
-    expect(short(paused("2026-04-20T15:00:00Z"))).toMatchObject({ coverFrom: "2026-04-09", coverTo: "2026-04-19" });
+  it("carries the skipped billing day and the day before the next billing day, to start the sponsored access form", () => {
+    // The last payment is 2026-03-09; April 9 is the one skipped billing day, so the month it would have covered ends on May 8, whatever day she resumes.
+    expect(short(paused("2026-04-20T15:00:00Z"))).toMatchObject({ coverFrom: "2026-04-09", coverTo: "2026-05-08" });
+    expect(short(paused("2026-05-09T15:00:00Z"))).toMatchObject({ coverFrom: "2026-04-09", coverTo: "2026-05-08" });
     // Resuming on the billing day itself skips nothing: there is no month to cover.
     const none = short(paused("2026-04-09T15:00:00Z"));
     expect(none?.coverFrom).toBeUndefined();
     expect(none?.coverTo).toBeUndefined();
+  });
+
+  it("says who paid when sponsored access already covers the skipped month, and stops offering the form", () => {
+    const sponsoredPeriods = [{ memberId: MEMBER, startDate: "2026-04-09", endDate: "2026-05-08", kind: "comped" as const, phrase: "Comped (Quill & Cup), in exchange for helping" }];
+    const rows = rowsOf({ subscriptions: [sub({ paused: true, pauseResumesAt: "2026-04-20T15:00:00Z" })], invoices: monthly(["04", "05"]), sponsoredPeriods });
+    const row = rows.find((r) => r.reason.includes("nothing is owed for the skipped month"));
+    expect(row).toMatchObject({ status: "comped", needsAttention: false, cause: "sponsored" });
+    expect(row?.reason).toContain("Comped (Quill & Cup), in exchange for helping");
+    expect(row?.coverFrom).toBeUndefined();
+    expect(short(rows)).toBeUndefined();
   });
 
   it("reads a pause of two billing periods as a hiatus the Hub does not have", () => {
