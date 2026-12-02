@@ -79,6 +79,21 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     ].join("\n\n"),
   },
   {
+    slug: "billing-rows-dismiss",
+    date: "2026-12-01",
+    audience: "staff",
+    category: "improved",
+    title: "Billing rows are dismissed with a note; comps, gifts and scholarships are Sponsored access",
+    summary: "On the Reconciliation page, Mark as… is now Dismiss…: you write why nothing fits, and that is all. Who paid for someone is recorded as Sponsored access, not as a reason on a row.",
+    body: [
+      "A row that needs a look used to be marked with a reason (gift, complimentary, forfeited, paid elsewhere, other). The facts behind those reasons now have their own places, so the row action is smaller.",
+      "- **Dismiss….** Write what you looked at and why nothing fits; the note is required. The row leaves the count and the dollars at stake, and it comes back by itself if the row changes later. Undo is one click, as before.",
+      "- **Comped, gifted, scholarship.** Record it as Sponsored access on the member. The Reconciliation page then expects no payment for it, and the dialog says so.",
+      "- **Hiatus and programs** are recorded as themselves, as before. Dismiss only what nothing explains.",
+      "- **Earlier marks.** Marks made with a reason now show as Dismissed, with the old reason and the note kept beside them. The earlier Complimentary marks were already recorded as Sponsored access, so they were taken off and those rows are counted by what Sponsored access says. Revenue & Churn now counts a paused membership as explained only by Sponsored access, a hiatus or a program.",
+    ].join("\n\n"),
+  },
+  {
     slug: "payment-plans-paid-up-or-behind",
     date: "2026-12-01",
     audience: "staff",

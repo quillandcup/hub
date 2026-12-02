@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const load = vi.hoisted(() => vi.fn());
@@ -44,9 +44,10 @@ describe("MemberTransactions", () => {
     await screen.findByText(/No transactions imported/);
     await userEvent.click(screen.getByRole("button", { name: "Group by product" }));
     expect(load).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "Mark as…" }));
-    await userEvent.click(screen.getByRole("button", { name: /Mark it/ }));
-    expect(markRow).toHaveBeenCalledWith({ rowKey: row.key, reason: "comp", note: "" });
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss…" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Note/ }), "Nothing fits");
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Dismiss/ }));
+    expect(markRow).toHaveBeenCalledWith({ rowKey: row.key, note: "Nothing fits" });
     expect(load).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });

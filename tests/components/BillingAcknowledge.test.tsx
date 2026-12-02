@@ -33,60 +33,70 @@ describe("BillingAcknowledge", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows the decision, with who and when and the note, but no controls, to someone who cannot mark", () => {
-    renderControl({ ack: view(), canAcknowledge: false });
-    expect(screen.getByTestId("ack-summary")).toHaveTextContent("Complimentary Marked by dana@example.test on 2026-05-30.");
+  it("shows the decision as a dismissal, with who and when and the note, but no controls, to someone who cannot dismiss", () => {
+    renderControl({ ack: view({ reason: "other" }), canAcknowledge: false });
+    expect(screen.getByTestId("ack-summary")).toHaveTextContent("Dismissed By dana@example.test on 2026-05-30.");
     expect(screen.getByText("Seed launch, promised")).toBeInTheDocument();
+    expect(screen.queryByText(/before reasons were dropped/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("offers the reasons, and marks the row with the reason and note chosen", async () => {
+  it("shows a mark made with an old reason as dismissed, with the old reason kept as history", () => {
+    renderControl({ ack: view({ reason: "comp" }), canAcknowledge: false });
+    expect(screen.getByTestId("ack-summary")).toHaveTextContent("Dismissed By dana@example.test on 2026-05-30.");
+    expect(screen.getByText("Marked as complimentary before reasons were dropped.")).toBeInTheDocument();
+    expect(screen.queryByText("Complimentary")).not.toBeInTheDocument();
+  });
+
+  it("asks for a note only, no reason, and points to Sponsored access for what someone else paid", async () => {
     const user = userEvent.setup();
     const onChanged = vi.fn();
     renderControl({ onChanged });
-    await user.click(screen.getByRole("button", { name: "Mark as…" }));
-    const dialog = screen.getByRole("dialog");
-    const reason = within(dialog).getByRole("combobox", { name: /Reason/ });
-    expect(within(reason).getAllByRole("option").map((o) => o.textContent)).toEqual(["Gift", "Complimentary", "Forfeited", "Paid elsewhere", "Other"]);
-    expect(within(dialog).getByText("Complimentary: staff, a volunteer, or promised.")).toBeInTheDocument();
-    await user.selectOptions(reason, "paid_elsewhere");
-    expect(within(dialog).getByText(/Paid outside Stripe/)).toBeInTheDocument();
-    await user.type(within(dialog).getByRole("textbox", { name: /Note/ }), "PayPal, March");
-    await user.click(within(dialog).getByRole("button", { name: /Mark it/ }));
+    await user.click(screen.getByRole("button", { name: "Dismiss…" }));
+    const dialog = screen.getByRole("dialog", { name: "Dismiss this row" });
+    expect(within(dialog).queryByRole("combobox")).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/Sponsored access/)).toHaveTextContent(/comp, a gift or a scholarship/);
+    expect(within(dialog).getByText(/hiatus or a program/)).toBeInTheDocument();
+    await user.type(within(dialog).getByRole("textbox", { name: /Note \(required\)/ }), "Looked at Stripe, nothing fits");
+    await user.click(within(dialog).getByRole("button", { name: /^Dismiss/ }));
 
-    expect(actions.acknowledge).toHaveBeenCalledWith({ rowKey: KEY, reason: "paid_elsewhere", note: "PayPal, March" });
+    expect(actions.acknowledge).toHaveBeenCalledWith({ rowKey: KEY, note: "Looked at Stripe, nothing fits" });
     expect(nav.refresh).toHaveBeenCalledTimes(1);
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("starts on complimentary and sends no confirmation step", async () => {
+  it("will not send an empty or blank note, and says why, keeping the form open", async () => {
     const user = userEvent.setup();
     renderControl();
-    await user.click(screen.getByRole("button", { name: "Mark as…" }));
-    await user.click(screen.getByRole("button", { name: /Mark it/ }));
-    expect(actions.acknowledge).toHaveBeenCalledWith({ rowKey: KEY, reason: "comp", note: "" });
+    await user.click(screen.getByRole("button", { name: "Dismiss…" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Dismiss/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Add a note saying why nothing fits.");
+    await user.type(screen.getByRole("textbox", { name: /Note/ }), "   ");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Dismiss/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Add a note saying why nothing fits.");
+    expect(actions.acknowledge).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("submits with Ctrl+Enter from the note", async () => {
     const user = userEvent.setup();
     renderControl();
-    await user.click(screen.getByRole("button", { name: "Mark as…" }));
+    await user.click(screen.getByRole("button", { name: "Dismiss…" }));
     await user.type(screen.getByRole("textbox", { name: /Note/ }), "Volunteer");
     await user.keyboard("{Control>}{Enter}{/Control}");
-    expect(actions.acknowledge).toHaveBeenCalledWith({ rowKey: KEY, reason: "comp", note: "Volunteer" });
+    expect(actions.acknowledge).toHaveBeenCalledWith({ rowKey: KEY, note: "Volunteer" });
   });
 
-  it("keeps the form open and shows the reason when the server refuses, for example Other without a note", async () => {
+  it("keeps the form open and shows the reason when the server refuses", async () => {
     const user = userEvent.setup();
     const onChanged = vi.fn();
-    actions.acknowledge.mockResolvedValue({ ok: false, error: "Add a note saying what this is." });
+    actions.acknowledge.mockResolvedValue({ ok: false, error: "Couldn't save." });
     renderControl({ onChanged });
-    await user.click(screen.getByRole("button", { name: "Mark as…" }));
-    await user.selectOptions(screen.getByRole("combobox", { name: /Reason/ }), "other");
-    expect(screen.getByPlaceholderText("What is this? A note is needed for Other.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Mark it/ }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Add a note saying what this is.");
+    await user.click(screen.getByRole("button", { name: "Dismiss…" }));
+    await user.type(screen.getByRole("textbox", { name: /Note/ }), "Because");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Dismiss/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(onChanged).not.toHaveBeenCalled();
     expect(nav.refresh).not.toHaveBeenCalled();
@@ -95,7 +105,7 @@ describe("BillingAcknowledge", () => {
   it("closes the form on Cancel without saving", async () => {
     const user = userEvent.setup();
     renderControl();
-    await user.click(screen.getByRole("button", { name: "Mark as…" }));
+    await user.click(screen.getByRole("button", { name: "Dismiss…" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(actions.acknowledge).not.toHaveBeenCalled();
@@ -120,10 +130,10 @@ describe("BillingAcknowledge", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't undo.");
   });
 
-  it("says the row changed since it was marked, and still lets it be marked again or undone", () => {
+  it("says the row changed since it was dismissed, and still lets it be dismissed again or undone", () => {
     renderControl({ ack: view({ state: "changed" }) });
-    expect(screen.getByText("Was marked complimentary on 2026-05-30, but it has changed since.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mark again as…" })).toBeInTheDocument();
+    expect(screen.getByText("Was dismissed on 2026-05-30, but it has changed since.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dismiss again…" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
   });
 });

@@ -197,6 +197,7 @@ describe("Revenue & Churn page", () => {
         programs: [{ id: "prog_rw", name: "The Ready Writer", includes_membership: true, kajabi_offer_names: ["Example Ready Writer Offer"] }],
         programCohorts: [{ id: "coh_1", program_id: "prog_rw", name: "Spring", starts_at: "2026-02-01", expires_at: "2026-08-01" }],
         programEnrollments: [{ id: "enr_1", member_id: CORA, cohort_id: "coh_1", created_at: "2026-01-20T00:00:00Z" }],
+        // An old Complimentary mark is only a dismissal now: it no longer explains Eve's pause (sponsored access, a hiatus or a program does).
         billingAcknowledgements: [
           { id: "ack_1", row_key: "eve:membership", member_id: EVE, purchase_type: "membership", reason: "comp", note: null, status_at_ack: "paused", amount_cents_at_ack: null, acknowledged_by: null, acknowledged_at: "2026-05-01T00:00:00Z", revoked_at: null, revoked_by: null },
         ],
@@ -240,9 +241,9 @@ describe("Revenue & Churn page", () => {
     expect(cells("February 2026")).toEqual(["3", "1", "0", "33.3%", "33.3%", "$294.00", "$0.00", "$0.00", "$0.00", "$47.00", "$0.00", "$247.00", "16.0%", "16.0%"]);
     expect(cells("Last 12 months")).toEqual(["3", "1", "0", "33.3%", "33.3%", "$141.00", "$0.00", "$153.00", "$0.00", "$47.00", "$0.00", "$247.00", "33.3%", "−75.2%"]);
 
-    // Eve's pause is a comp: only in the paused total. Dot's has no reason: counted, and listed on the billing reconciliation, not here.
+    // Eve's old Complimentary mark explains nothing now, so her pause is unexplained like Dot's: both counted, and listed on the billing reconciliation, not here.
     expect(screen.getByTestId("stripe-difference")).toHaveTextContent("paused memberships ($141.00: on hiatus, covered by a program, or comped)");
-    expect(screen.getByTestId("unexplained-pauses")).toHaveTextContent("leave out 1 paused membership ($47.00 a month listed)");
+    expect(screen.getByTestId("unexplained-pauses")).toHaveTextContent("leave out 2 paused memberships ($94.00 a month listed)");
     expect(screen.queryByText(/Dot Example/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Eve Example/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Dot Example|Eve Example/ })).not.toBeInTheDocument();

@@ -60,13 +60,13 @@ function BillingPanel({ children }: { children: ReactNode }) {
       <p className="max-w-4xl text-sm text-slate-600 dark:text-slate-400 mb-8">
         Events, programs and courses are lined up from Kajabi&apos;s purchases: each one against the Stripe payments Kajabi collected for it (found by
         the offer, the day and the amount). An event also checks the attendee list: someone who bought a ticket should have paid; a gifted, comped or
-        transferred ticket expects no payment here; a payment from someone who is not attending needs a mark (forfeited or other), or a gifted or
+        transferred ticket expects no payment here; a payment from someone who is not attending needs a dismissal with a note, or a gifted or
         transferred ticket. A retreat can be paid in parts, so payments are listed, never totalled against a guessed price. Open a member and
         choose &ldquo;Group by product&rdquo; for the detail.
       </p>
       <p className="max-w-4xl text-sm text-slate-600 dark:text-slate-400 mb-8">
-        Not every row is a problem: a purchase can be comped, a month gifted, a payment kept after a cancellation, or paid outside Stripe. Open a row and mark it with the reason.
-        It leaves the count and the dollars at stake, stays on the page when you choose &ldquo;Show acknowledged&rdquo;, and comes back by itself if the row changes later.
+        Not every row is a problem. If someone else paid (a comp, a gift, a scholarship), record it as Sponsored access on the member; a hiatus or a program is recorded the same way, as itself.
+        A row nothing explains can be dismissed with a note saying why. It leaves the count and the dollars at stake, stays on the page when you choose &ldquo;Show dismissed&rdquo;, and comes back by itself if the row changes later.
       </p>
       {children}
     </div>

@@ -123,9 +123,9 @@ export default function BillingOverview({
         </div>
         {(settled.rows > 0 || showAcknowledged) && (
           <p className="border-b border-slate-200 px-6 py-2 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400" data-testid="acknowledged-totals">
-            {settled.rows} acknowledged{settledMoney ? `, ${settledMoney}` : ""}, left out of the count above.{" "}
+            {settled.rows} dismissed{settledMoney ? `, ${settledMoney}` : ""}, left out of the count above.{" "}
             <Link href={hrefFor(filterId, hubId, !showAcknowledged)} className="text-plum-600 hover:underline dark:text-plum-400">
-              {showAcknowledged ? "Hide acknowledged" : "Show acknowledged"}
+              {showAcknowledged ? "Hide dismissed" : "Show dismissed"}
             </Link>
           </p>
         )}

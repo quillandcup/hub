@@ -197,7 +197,7 @@ export default function BillingIssuesTable({
                         <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${isAcknowledged(issue.ack) ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400" : STATUS_CLASS[issue.status]}`}>{issue.statusLabel}</span>
                         {issue.ack && (
                           <span className={`mt-1 block text-xs font-medium ${isAcknowledged(issue.ack) ? "text-slate-600 dark:text-slate-300" : "text-orange-700 dark:text-orange-400"}`}>
-                            {isAcknowledged(issue.ack) ? `Acknowledged: ${ACK_REASON_LABELS[issue.ack.reason]}` : `Marked ${ACK_REASON_LABELS[issue.ack.reason].toLowerCase()}, changed since`}
+                            {isAcknowledged(issue.ack) ? "Dismissed" : "Dismissed, changed since"}
                           </span>
                         )}
                       </td>

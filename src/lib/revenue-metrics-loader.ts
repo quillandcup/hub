@@ -177,10 +177,10 @@ export function buildRecurringSources(input: {
  * repositories after the permission check (`analytics.revenue.read`).
  */
 export async function loadRevenueInsight(
-  repos: Pick<Repos, "aliases" | "billing" | "billingAcknowledgements" | "members" | "memberStatus" | "programs" | "sponsoredAccess" | "stripeCustomerDecisions">
+  repos: Pick<Repos, "aliases" | "billing" | "members" | "memberStatus" | "programs" | "sponsoredAccess" | "stripeCustomerDecisions">
 ): Promise<RevenueInsight> {
   const nowMs = clock.now();
-  const [productRows, subscriptionRows, inputs, payments, stripeCustomers, purchaseRows, invoiceSubscriptions, acknowledgements, sponsored, decisions] = await Promise.all([
+  const [productRows, subscriptionRows, inputs, payments, stripeCustomers, purchaseRows, invoiceSubscriptions, sponsored, decisions] = await Promise.all([
     repos.billing.stripeProductRows(),
     repos.billing.stripeSubscriptionRows(),
     loadTimelineInputs(repos),
@@ -188,7 +188,6 @@ export async function loadRevenueInsight(
     repos.billing.stripeCustomers(),
     repos.billing.kajabiPurchaseRows(),
     repos.billing.stripeInvoiceSubscriptions(),
-    repos.billingAcknowledgements.active(),
     repos.sponsoredAccess.all(),
     repos.stripeCustomerDecisions.all(),
   ]);
@@ -200,13 +199,12 @@ export async function loadRevenueInsight(
   const onHiatus = inputs.hiatuses.filter((h) => covers({ startsAt: h.start_date, expiresAt: h.end_date }, nowMs)).map((h) => h.member_id);
   const customersOf = (ids: Iterable<string>) => new Set([...ids].flatMap((id) => memberById.get(id)?.stripeCustomerId ?? []));
 
-  // Why a paused membership needs no payment, when the Hub says: a membership comp, or sponsored access.
+  // Why a paused membership needs no payment, when the Hub says: sponsored access (a comp, a gift or a scholarship). A dismissed billing row explains nothing.
   const today = dayFormat.format(new Date(nowMs));
   const coverByMember = new Map<string, PauseCover>();
   for (const s of sponsored) {
     if (s.covers === "membership" && (!s.startsOn || s.startsOn <= today) && (!s.endsOn || s.endsOn >= today)) coverByMember.set(s.memberId, "sponsored");
   }
-  for (const a of acknowledgements) if (a.reason === "comp" && a.purchaseType === "membership") coverByMember.set(a.memberId, "comp");
   const coveredNow = new Map<string, PauseCover>();
   for (const [memberId, cover] of coverByMember) {
     const customer = memberById.get(memberId)?.stripeCustomerId;

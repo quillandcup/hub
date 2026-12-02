@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 
@@ -44,37 +44,38 @@ describe("BillingSchedule on a member's Transactions tab, with acknowledgements"
     render(<BillingSchedule schedules={[schedule([row("a", "missed", true)])]} acknowledgements={{ a: ack() }} />);
     expect(screen.getByLabelText(/Only rows that need a look \(0\)/)).not.toBeChecked();
     expect(screen.getByText("reason a")).toBeInTheDocument();
-    expect(screen.getByTestId("ack-summary")).toHaveTextContent("Gift Marked by dana@example.test on 2026-05-30.");
-    expect(screen.queryByRole("button", { name: /Mark|Undo/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId("ack-summary")).toHaveTextContent("Dismissed By dana@example.test on 2026-05-30.");
+    expect(screen.queryByRole("button", { name: /Dismiss|Undo/ })).not.toBeInTheDocument();
   });
 
   it("keeps a row that changed since it was marked in the list, with the words, and counts it", () => {
     render(<BillingSchedule schedules={[schedule([row("a", "missed", true)])]} acknowledgements={{ a: ack({ state: "changed" }) }} />);
     expect(screen.getByLabelText(/Only rows that need a look \(1\)/)).toBeChecked();
-    expect(screen.getByText("Was marked gift on 2026-05-30, but it has changed since.")).toBeInTheDocument();
+    expect(screen.getByText("Was dismissed on 2026-05-30, but it has changed since.")).toBeInTheDocument();
   });
 
-  it("offers Mark as only on rows that need a look, and only to who may", () => {
+  it("offers Dismiss only on rows that need a look, and only to who may", () => {
     const rows = [row("a", "missed", true), row("b", "paid", false)];
     const { rerender } = render(<BillingSchedule schedules={[schedule(rows)]} />);
-    expect(screen.queryByRole("button", { name: "Mark as…" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dismiss…" })).not.toBeInTheDocument();
     rerender(<BillingSchedule schedules={[schedule(rows)]} canAcknowledge />);
-    expect(screen.getAllByRole("button", { name: "Mark as…" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Dismiss…" })).toHaveLength(1);
   });
 
-  it("does not offer Mark as on an overdue invoice of another Stripe product (it can't be stored yet)", () => {
+  it("does not offer Dismiss on an overdue invoice of another Stripe product (it can't be stored yet)", () => {
     const other: PurchaseSchedule = { ...schedule([row("o", "invoice_overdue", true)]), purchaseType: "other", label: "Autumn Retreat Balance" };
     render(<BillingSchedule schedules={[schedule([row("a", "missed", true)]), other]} canAcknowledge />);
     expect(screen.getByText("reason o")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Mark as…" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Dismiss…" })).toHaveLength(1);
   });
 
   it("marks a row from here and tells the page to read again", async () => {
     const onChange = vi.fn();
     render(<BillingSchedule schedules={[schedule([row("a", "missed", true)])]} canAcknowledge onAcknowledgementChange={onChange} />);
-    await userEvent.click(screen.getByRole("button", { name: "Mark as…" }));
-    await userEvent.click(screen.getByRole("button", { name: /Mark it/ }));
-    expect(actions.acknowledge).toHaveBeenCalledWith({ rowKey: "a", reason: "comp", note: "" });
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss…" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Note/ }), "Nothing fits");
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Dismiss/ }));
+    expect(actions.acknowledge).toHaveBeenCalledWith({ rowKey: "a", note: "Nothing fits" });
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
