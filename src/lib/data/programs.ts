@@ -135,8 +135,6 @@ export interface ProgramRepository {
   enrollmentsOf(memberId: string): Promise<MemberEnrollment[]>;
   /** The end of every member's cohorts, with the program. Paginated. */
   allEnrollmentCohorts(): Promise<EnrollmentCohortEnd[]>;
-  /** The start and end dates of every member's cohorts. Paginated. */
-  allEnrollmentWindows(): Promise<EnrollmentWindow[]>;
   /** The start and end dates of every member's cohorts in programs that include membership (their membership is covered by the program), with the program and its Kajabi offer names. Paginated. */
   membershipEnrollmentWindows(): Promise<MembershipWindow[]>;
   /** Enrollments in cohorts that start between these dates (inclusive, YYYY-MM-DD) of programs that include membership. Paginated. */
@@ -149,7 +147,6 @@ type ArrivalEmbedRow = {
   program_cohorts: { starts_at: string; programs: { name: string } | { name: string }[] | null };
   members: NonNullable<ProgramArrival["member"]> | NonNullable<ProgramArrival["member"]>[] | null;
 };
-type WindowEmbedRow = { member_id: string; program_cohorts: { starts_at: string; expires_at: string } | { starts_at: string; expires_at: string }[] | null };
 type MembershipProgramEmbed = { includes_membership: boolean; kajabi_offer_names: string[] | null };
 type MembershipCohortEmbed = { program_id: string; starts_at: string; expires_at: string; programs: MembershipProgramEmbed | MembershipProgramEmbed[] | null };
 type MembershipWindowEmbedRow = { member_id: string; program_cohorts: MembershipCohortEmbed | MembershipCohortEmbed[] | null };
@@ -332,17 +329,6 @@ export class SupabaseProgramRepository implements ProgramRepository {
     return rows.flatMap((row) => {
       const cohort = one(row.program_cohorts);
       return cohort ? [{ memberId: row.member_id, programId: cohort.program_id, expiresAt: cohort.expires_at }] : [];
-    });
-  }
-
-  async allEnrollmentWindows() {
-    const rows = await fetchAllRows<WindowEmbedRow>(
-      (from, to) =>
-        this.db.from("member_program_enrollments").select("member_id, program_cohorts(starts_at, expires_at)").order("id").range(from, to)
-    );
-    return rows.flatMap((row) => {
-      const cohort = one(row.program_cohorts);
-      return cohort ? [{ memberId: row.member_id, startsAt: cohort.starts_at, expiresAt: cohort.expires_at }] : [];
     });
   }
 
@@ -535,13 +521,6 @@ export class InMemoryProgramRepository implements ProgramRepository {
     return [...this.data.programEnrollments].sort(byKeyThenId((e) => e.id, (e) => e.id)).flatMap((e) => {
       const cohort = this.data.programCohorts.find((c) => c.id === e.cohort_id);
       return cohort ? [{ memberId: e.member_id, programId: cohort.program_id, expiresAt: cohort.expires_at }] : [];
-    });
-  }
-
-  async allEnrollmentWindows() {
-    return [...this.data.programEnrollments].sort(byKeyThenId((e) => e.id, (e) => e.id)).flatMap((e) => {
-      const cohort = this.data.programCohorts.find((c) => c.id === e.cohort_id);
-      return cohort ? [{ memberId: e.member_id, startsAt: cohort.starts_at, expiresAt: cohort.expires_at }] : [];
     });
   }
 
