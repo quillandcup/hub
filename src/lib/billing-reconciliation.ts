@@ -111,8 +111,8 @@ export interface ScheduleRow {
   transactions: ScheduleTransaction[];
   currency: string;
   /**
-   * For a short Stripe pause (possibly a gifted month): the first skipped billing day and the last day before the member
-   * resumes. They start the "Cover with sponsored access" form, since the row has no expected day or payment to start from.
+   * For a short Stripe pause (possibly a gifted month): the first skipped billing day and the day before the next billing day
+   * after the last skipped one (a skipped charge covers its whole month). They start the "Cover with sponsored access" form, since the row has no expected day or payment to start from.
    */
   coverFrom?: string;
   coverTo?: string;
@@ -389,10 +389,12 @@ function membershipTxState(tx: ScheduleTransaction): "paid" | "refunded" | "unpa
  * The billing days a pause skips: from the first billing day after the last payment (or the subscription's
  * start when nothing was paid) up to, not including, the resume day. Empty when there is no resume day (indefinite).
  */
+const billingAnchorDay = (sub: ReconSubscription) => Number(easternDay(sub.billingAnchor ?? sub.createdAt).slice(8, 10));
+
 function pauseBillingDays(sub: ReconSubscription, lastPaidDay: string | null): string[] {
   if (!sub.pauseResumesAt) return [];
   const resumes = easternDay(sub.pauseResumesAt);
-  const anchorDay = Number(easternDay(sub.billingAnchor ?? sub.createdAt).slice(8, 10));
+  const anchorDay = billingAnchorDay(sub);
   const from = lastPaidDay ?? easternDay(sub.createdAt);
   const days: string[] = [];
   for (let month = monthOf(from); month <= monthOf(resumes); month = addMonths(month, 1)) {
@@ -550,7 +552,9 @@ function hubStripeDisagreement(
     if (shorts.every((p) => p.periods !== null && p.periods <= SHORT_PAUSE_MAX_BILLING_PERIODS)) {
       const until = easternDay(shorts[0].s.pauseResumesAt as string);
       const skipped = pauseBillingDays(shorts[0].s, lastPaidDay);
-      const cover = skipped.length > 0 ? { coverFrom: skipped[0], coverTo: addDays(until, -1) } : {};
+      // The last skipped charge would have covered the month up to the next billing day, so that is where the cover ends.
+      const lastSkipped = skipped.at(-1);
+      const cover = lastSkipped ? { coverFrom: skipped[0], coverTo: addDays(billingDate(addMonths(monthOf(lastSkipped), 1), billingAnchorDay(shorts[0].s)), -1) } : {};
       return { ...cover, reason: `The Stripe subscription is paused until ${until}, about ${shorts[0].periods === 0 ? "less than one" : "one"} billing period: possibly a gifted month, so not treated as a hiatus (a guess from the pause length).`, cause: null, short: true };
     }
     return { reason: "The Stripe subscription is paused, but the Hub has no hiatus covering today.", cause: "hiatus" };
