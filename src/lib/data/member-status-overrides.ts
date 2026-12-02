@@ -71,6 +71,15 @@ export interface MemberStatusRepository {
   /** Saves the given fields (and who saved them), keeping the ones not given. Creates the member's row when there is none. */
   saveProfileOverride(memberId: string, fields: Partial<ProfileOverrideFields>, updatedBy: string | null): Promise<void>;
 
+  /**
+   * A member merge: the kept member keeps every value they have; each field they lack (null) is filled from the
+   * duplicate, with that field's visibility. A kept member with no row gets the duplicate's fields and visibilities.
+   * The photo is not moved: its file sits in the duplicate's own folder (the table's check ties `photo_path` to the
+   * member), so it needs a storage copy first (docs/TODO.md, "Member merge drops most of a member's data").
+   * The duplicate's row is left for the member delete to cascade. Must run before that delete.
+   */
+  moveProfileOverride(fromMemberId: string, toMemberId: string): Promise<void>;
+
   // --- who can see each profile item ---
   /** The level of each web item (bio, photo, Instagram, Facebook, X); community for any the member never changed. */
   profileVisibilitiesOf(memberId: string): Promise<Record<WebItem, Visibility>>;
@@ -185,6 +194,23 @@ export class SupabaseMemberStatusRepository implements MemberStatusRepository {
     };
   }
 
+  async moveProfileOverride(fromMemberId: string, toMemberId: string) {
+    const { data, error } = await this.db.from("member_profile_overrides").select("*").in("member_id", [fromMemberId, toMemberId]);
+    if (error) throw new Error(error.message);
+    const duplicate = data?.find((r) => r.member_id === fromMemberId);
+    if (!duplicate) return;
+    const kept = data?.find((r) => r.member_id === toMemberId);
+    if (!kept) {
+      const { error: insertError } = await this.db.from("member_profile_overrides").insert(profileRowWithoutPhoto(duplicate, toMemberId));
+      if (insertError) throw new Error(insertError.message);
+      return;
+    }
+    const fill = profileFillFrom(kept, duplicate);
+    if (Object.keys(fill).length === 0) return;
+    const { error: fillError } = await this.db.from("member_profile_overrides").update(fill).eq("member_id", toMemberId);
+    if (fillError) throw new Error(fillError.message);
+  }
+
   async saveProfileVisibility(memberId: string, item: WebItem, level: Visibility, updatedBy: string | null) {
     const column: Partial<Record<(typeof VISIBILITY_COLUMN)[WebItem], Visibility>> = { [VISIBILITY_COLUMN[item]]: level };
     const { error } = await this.db
@@ -192,6 +218,31 @@ export class SupabaseMemberStatusRepository implements MemberStatusRepository {
       .upsert({ member_id: memberId, ...column, updated_by: updatedBy }, { onConflict: "member_id" });
     if (error) throw new Error(error.message);
   }
+}
+
+/** The fields a merge can move, each with the column that says who sees it; they move together. The photo is not one of them. */
+const MOVABLE_FIELDS = [
+  ["bio", "bio_visibility"],
+  ["instagram_url", "instagram_visibility"],
+  ["facebook_url", "facebook_visibility"],
+  ["twitter_url", "twitter_visibility"],
+] as const;
+
+/** What a merge writes onto the kept member's row from the duplicate's: its null fields that the duplicate has, each with its visibility. */
+function profileFillFrom(kept: ProfileOverrideStoredRow, duplicate: ProfileOverrideStoredRow): Partial<ProfileOverrideStoredRow> {
+  const patch: Record<string, unknown> = {};
+  for (const [field, visibility] of MOVABLE_FIELDS) {
+    if (kept[field] === null && duplicate[field] !== null) {
+      patch[field] = duplicate[field];
+      patch[visibility] = duplicate[visibility];
+    }
+  }
+  return patch as Partial<ProfileOverrideStoredRow>;
+}
+
+/** The duplicate's row as the kept member's when they have none: every field and level but the photo file. */
+function profileRowWithoutPhoto(duplicate: ProfileOverrideStoredRow, memberId: string): ProfileOverrideStoredRow {
+  return { ...duplicate, member_id: memberId, photo_path: null };
 }
 
 /** In-memory twin over an `InMemoryDataset`. */
@@ -299,6 +350,18 @@ export class InMemoryMemberStatusRepository implements MemberStatusRepository {
       facebook: (row?.facebook_visibility as Visibility | undefined) ?? facebook,
       x: (row?.twitter_visibility as Visibility | undefined) ?? x,
     };
+  }
+
+  async moveProfileOverride(fromMemberId: string, toMemberId: string) {
+    const duplicate = this.data.memberProfileOverrides.find((p) => p.member_id === fromMemberId);
+    if (!duplicate) return;
+    const kept = this.data.memberProfileOverrides.find((p) => p.member_id === toMemberId);
+    if (!kept) {
+      this.data.memberProfileOverrides.push(profileRowWithoutPhoto(duplicate, toMemberId));
+      return;
+    }
+    const fill = profileFillFrom(kept, duplicate);
+    if (Object.keys(fill).length > 0) Object.assign(kept, fill, { updated_at: this.now() });
   }
 
   async saveProfileVisibility(memberId: string, item: WebItem, level: Visibility, updatedBy: string | null) {

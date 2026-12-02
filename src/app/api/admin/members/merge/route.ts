@@ -68,6 +68,9 @@ export async function POST(request: NextRequest) {
       createRepos(supabase).sponsoredAccess.moveMember(secondaryId, primaryId),
       // The Stripe customers staff linked to the secondary by id (no email to match by) cascade on delete too.
       createRepos(supabase).stripeCustomerDecisions.moveMember(secondaryId, primaryId),
+      // Their Slack accounts (the chat author links) and the profile fields they set (cascade on delete).
+      createRepos(supabase).chat.moveSlackAuthors(secondaryId, primaryId),
+      createRepos(supabase).memberStatus.moveProfileOverride(secondaryId, primaryId),
       // prickles.host (not host_id) -- a wrong column name here used to fail silently, and deleting
       // the secondary below then SET NULL'd every prickle they hosted.
       createRepos(supabase).prickles.reassignHost(secondaryId, primaryId),

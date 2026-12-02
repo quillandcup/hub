@@ -6,7 +6,7 @@ import { SupabaseMemberStatusRepository } from "@/lib/data/member-status-overrid
 function failingDb(): Db {
   const answer = { data: null, error: { message: "database is down" } };
   const chain: Record<string, unknown> = {};
-  for (const m of ["select", "insert", "update", "delete", "upsert", "eq", "lte", "or", "order", "range"]) chain[m] = () => chain;
+  for (const m of ["select", "insert", "update", "delete", "upsert", "eq", "in", "lte", "or", "order", "range"]) chain[m] = () => chain;
   chain.single = async () => answer;
   chain.maybeSingle = async () => answer;
   chain.then = (resolve: (v: unknown) => unknown) => resolve(answer);
@@ -29,6 +29,7 @@ describe("SupabaseMemberStatusRepository database errors", () => {
     ["joinDateOverrides", () => repo.joinDateOverrides()],
     ["profileOverrideOf", () => repo.profileOverrideOf(id)],
     ["profileOverrides", () => repo.profileOverrides()],
+    ["moveProfileOverride", () => repo.moveProfileOverride(id, "mbr_AAAAAAAAAAA2")],
     ["saveProfileOverride", () => repo.saveProfileOverride(id, { bio: "x" }, "user")],
   ])("%s throws the database's error", async (_name, run) => {
     await expect(run()).rejects.toThrow("database is down");

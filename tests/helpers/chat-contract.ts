@@ -899,6 +899,18 @@ export function defineChatContract(name: string, setup: () => ChatContractContex
         expect(await ctx.repo().slackUserIdsByMember([])).toEqual(new Map());
       });
 
+      it("moves every Slack user of a duplicate member to the kept member", async () => {
+        const [u1, u2, u3] = [ctx.unique("U"), ctx.unique("U"), ctx.unique("U")];
+        const [m1, m2, m3] = await ctx.seedAuthors([u1, u2, u3]);
+
+        await ctx.repo().moveSlackAuthors(m1, m2);
+        expect(await ctx.repo().memberIdsBySlackUser([u1, u2, u3])).toEqual(new Map([[u1, m2], [u2, m2], [u3, m3]]));
+        expect((await ctx.repo().slackUserIdsByMember([m1])).size).toBe(0);
+
+        await ctx.repo().moveSlackAuthors(m1, m3); // nothing left to move
+        expect((await ctx.repo().memberIdsBySlackUser([u1])).get(u1)).toBe(m2);
+      });
+
       it("chunks long id lists", async () => {
         const [u1] = [ctx.unique("U")];
         const [m1] = await ctx.seedAuthors([u1]);
