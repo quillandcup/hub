@@ -1,6 +1,6 @@
 # Big Sister program
 
-> **Status:** living. **Last reviewed:** 2026-11-25. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-01. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 The Big Sister program matches each new member with an existing member for their first 30 days, to show them around and invite them to prickles. Every new member is matched with an existing member (their **big sister**) for **30 days**: someone who shows them around, answers the questions that are easier to ask a person, and invites them to prickles. "New member" means anyone whose membership just began, however:
 
@@ -83,4 +83,4 @@ A new member gets a **Needs a Big Sister** item in the admin Work Queue (`buildB
 
 - Nothing nudges a big sister partway through (a check-in at the halfway mark, say), or reminds them to write the reason if they haven't.
 - A new member can't ask for a different big sister; staff reassign from the Matches tab.
-- Program membership: `member status` still treats any program enrollment as active, including Self-Editing Academy. The Big Sister rules above ignore programs without `includes_membership`, but that status logic is untouched.
+- Program membership: only programs with `includes_membership` count as membership, in the Big Sister rules above and in the members processing (status, active months, gaps, first and most recent joined). A student of Self-Editing Academy, a class anyone can take, is not a member.

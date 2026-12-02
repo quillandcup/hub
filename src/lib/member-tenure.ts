@@ -92,7 +92,7 @@ export function computeMemberTenure(
     a.created_at_kajabi.localeCompare(b.created_at_kajabi)
   );
 
-  // Program-cohort, sponsored access and direct Stripe time counts as being a member, so
+  // Membership-program cohort, sponsored access and direct Stripe time counts as being a member, so
   // it can move the first-joined date earlier than the first Kajabi stint.
   const firstJoinedAt = [
     toDateOnly(ascending[0].created_at_kajabi),

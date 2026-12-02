@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
       createRepos(supabase).memberStatus.allHiatuses(),
       createRepos(supabase).memberStatus.joinDateOverrides(),
       createRepos(supabase).memberStatus.profileOverrides(),
-      createRepos(supabase).programs.allEnrollmentWindows(),
+      createRepos(supabase).programs.membershipEnrollmentWindows(),
       createRepos(supabase).sponsoredAccess.all(),
       membershipProductIds(createRepos(supabase)),
     ]);
@@ -362,10 +362,10 @@ export async function POST(request: NextRequest) {
             ? joinDateOverride
             : tenure.mostRecentJoinedAt;
 
-        // total_active_months: the union of the Kajabi stints, program-cohort, sponsored access and
+        // total_active_months: the union of the Kajabi stints, membership-program, sponsored access and
         // direct Stripe coverage and, with a join-date override, everything since the override, minus
         // hiatus (computeTotalActiveMonths). Time two sources cover counts once. The SQL step in
-        // reprocess_members_atomic only keeps this from going below the longest program window.
+        // reprocess_members_atomic only keeps this from going below the longest membership-program window.
         const totalActiveMonths = computeTotalActiveMonths(
           stints,
           otherCoverageByEmail.get(email) ?? [],
