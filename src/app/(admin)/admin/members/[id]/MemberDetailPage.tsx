@@ -222,8 +222,9 @@ export default async function MemberDetailPage({
   // The address of each event a badge is linked to (admin event pages are at the slug).
   const eventIds = [...new Set(earnedBadges.flatMap((b) => (b.badgeType.event_id ? [b.badgeType.event_id] : [])))];
   const eventSlugs: Record<string, string> = {};
-  for (const event of await Promise.all(eventIds.map((eventId) => createRepos(supabase).events.byId(eventId).catch(() => null)))) {
-    if (event) eventSlugs[event.id] = event.slug;
+  // One read for all of them, not one per badge (Sentry HUB-2B, an N+1).
+  for (const event of eventIds.length > 0 ? await createRepos(supabase).events.byIds(eventIds).catch(() => []) : []) {
+    if (event.id && event.slug) eventSlugs[event.id] = event.slug;
   }
 
   const awards = rawAwards.map((a) => ({
