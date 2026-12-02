@@ -7742,6 +7742,47 @@ export type Database = {
           },
         ]
       }
+      stripe_customer_decisions: {
+        Row: {
+          decided_at: string
+          decided_by: string | null
+          id: string
+          kind: string
+          member_id: string | null
+          note: string | null
+          reason: string | null
+          stripe_customer_id: string
+        }
+        Insert: {
+          decided_at?: string
+          decided_by?: string | null
+          id?: string
+          kind: string
+          member_id?: string | null
+          note?: string | null
+          reason?: string | null
+          stripe_customer_id: string
+        }
+        Update: {
+          decided_at?: string
+          decided_by?: string | null
+          id?: string
+          kind?: string
+          member_id?: string | null
+          note?: string | null
+          reason?: string | null
+          stripe_customer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_customer_decisions_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       unmatched_calendar_events: {
         Row: {
           calendar_event_id: string

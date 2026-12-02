@@ -341,6 +341,27 @@ describe("describeRow for member actions", () => {
     expect(added("membership", "member")).not.toMatch(/redacted/);
   });
 
+  it("reads a Stripe customer decision, its undo and a merge as sentences, never with the note or the customer", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const sentence = (event_type: string, data: Record<string, unknown>, member_name: string | null = "Ada & <Co>") =>
+      describeRow(row({ entity_type: "stripe_customer_decision", event_type, member_name, data }));
+    const linked = { stripe_customer_id: change(null, "cus_TEST_gone"), kind: change(null, "member"), member_id: change(null, "mbr_AAAAAAAAAAA1"), note: change(null, "[redacted]") };
+    expect(sentence("insert", linked)).toBe("linked a Stripe customer's payments to Ada & <Co>");
+    expect(sentence("insert", linked, null)).toBe("linked a Stripe customer's payments to a member");
+    const notMember = (reason: string) => ({ stripe_customer_id: change(null, "cus_TEST_gone"), kind: change(null, "not_member"), reason: change(null, reason), note: change(null, "[redacted]") });
+    expect(sentence("insert", notMember("test"))).toBe("marked a Stripe customer as not a member (a test purchase)");
+    expect(sentence("insert", notMember("deleted_no_activity"))).toBe("marked a Stripe customer as not a member (deleted in Stripe with no activity)");
+    expect(sentence("insert", notMember("one_off_buyer"))).toBe("marked a Stripe customer as not a member (a one-off buyer)");
+    expect(sentence("insert", notMember("other"))).toBe("marked a Stripe customer as not a member (for another reason)");
+    expect(sentence("insert", notMember("nonsense"))).toBe("marked a Stripe customer as not a member");
+    expect(sentence("delete", { kind: change("not_member", null), reason: change("test", null) })).toBe("undid marking a Stripe customer as not a member");
+    expect(sentence("delete", { kind: change("member", null), member_id: change("mbr_AAAAAAAAAAA1", null) })).toBe("undid the link of a Stripe customer's payments to Ada & <Co>");
+    expect(sentence("update", { member_id: change("mbr_AAAAAAAAAAA2", "mbr_AAAAAAAAAAA1") })).toBe("moved a Stripe customer's link to Ada & <Co>");
+    for (const text of [sentence("insert", linked), sentence("insert", notMember("other")), sentence("delete", { kind: change("member", null) })]) {
+      expect(text).not.toMatch(/cus_|redacted|@/);
+    }
+  });
+
   it("reads channel restriction changes as sentences", () => {
     const restriction = (event_type: string) =>
       describeRow(row({ entity_type: "restricted_slack_channel", event_type, description: "inner-circle", data: {} }));

@@ -10,7 +10,7 @@ import { milestoneLabel } from "@/lib/finishers";
 import { FEATURE_PREVIEWS } from "@/lib/features";
 import { withReferenceNames } from "@/lib/audit-references";
 import { careActivitySentence, careEventOfAudit, careSentence } from "@/lib/care-events";
-import { STRIPE_CUSTOMER_MAPPED, stripeCustomerMappedSentence } from "@/lib/stripe-customer-mapping-events";
+import { STRIPE_CUSTOMER_MAPPED, stripeCustomerDecisionSentence, stripeCustomerMappedSentence } from "@/lib/stripe-customer-mapping-events";
 import { ROLE_LABELS, isStaffRole } from "@/lib/permissions";
 import { periodNumber } from "@/lib/care";
 import { allTimeStart, describeRange, parseDayRange, rangeInstants, type DayRange } from "@/lib/activity-range";
@@ -454,6 +454,7 @@ const ENTITY_LABELS: Record<string, string> = {
   care_engagement: "care plan",
   billing_acknowledgement: "billing acknowledgement",
   sponsored_access: "sponsored access",
+  stripe_customer_decision: "Stripe customer decision",
   landing_page: "page",
   landing_page_template: "template",
   landing_site_template: "site design",
@@ -666,6 +667,8 @@ function specialAuditPhrase(row: ActivityFeedRow): string | null {
     }
     if (row.event_type === "update" && fields.revoked_at) return `undid the acknowledgement of ${who} billing row`;
   }
+  // What staff decided about a Stripe customer no member matched: linked to a member, or not a member; and the undo. The note and the customer's id are never in the sentence.
+  if (row.entity_type === "stripe_customer_decision") return stripeCustomerDecisionSentence(row.event_type, fields, row.member_name);
   // Who paid for a member's access (comped or gifted). What staff typed (the note, what it was in exchange for) is redacted and never shown.
   if (row.entity_type === "sponsored_access") {
     const who = row.member_name ? `${row.member_name}'s` : "a member's";
