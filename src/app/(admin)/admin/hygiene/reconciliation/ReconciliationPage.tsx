@@ -6,7 +6,10 @@ import { loadBillingOverview } from "@/lib/billing-reconciliation-loader";
 import { loadPaymentPlanRows } from "@/lib/revenue-metrics-loader";
 import { getServiceRepos } from "@/lib/data/server";
 import { can, type Actor } from "@/lib/permissions";
+import { loadMemberBreakdown } from "@/lib/active-member-breakdown-loader";
+import type { BreakdownGroup } from "@/lib/active-member-breakdown";
 import BillingOverview from "./BillingOverview";
+import MembersPanel from "./MembersPanel";
 import PaymentPlansTable from "./PaymentPlansTable";
 import ReconciliationClient from "./ReconciliationClient";
 import {
@@ -80,16 +83,17 @@ function SubscriptionsPanel() {
 
 /**
  * The Reconciliation page (src/lib/tab-routes.ts): Billing at the base path, Payment plans at /payment-plans,
- * Subscriptions at /subscriptions. Shared by the routes, which have already run requirePermission for their own tab and pass the viewer it returned. Only the
+ * Members at /members and /members/<group> (every current member in one group, src/lib/active-member-breakdown.ts), Subscriptions at /subscriptions. Shared by the routes, which have already run requirePermission for their own tab and pass the viewer it returned. Only the
  * tabs the viewer holds the permission for are offered (the route's own always is); with one, there is no tab strip.
  * Every visible panel is rendered, since a tab click switches on the client without a server round trip.
  */
-export default async function ReconciliationPage({ tab, viewer, billing = {} }: { tab: ReconciliationTab; viewer: Actor; billing?: BillingParams }) {
+export default async function ReconciliationPage({ tab, viewer, billing = {}, group = "unexplained" }: { tab: ReconciliationTab; viewer: Actor; billing?: BillingParams; group?: BreakdownGroup }) {
   const visible = RECONCILIATION_TABS.filter((id) => id === tab || can(viewer, RECONCILIATION_TAB_PERMISSIONS[id]));
   const content: Record<ReconciliationTab, ReactNode> = {
     billing: visible.includes("billing") ? <BillingPanel>{await loadBillingTab(viewer, billing)}</BillingPanel> : null,
     // Payment data is service role only, read after the route's permission check (the tab is offered only with it).
     "payment-plans": visible.includes("payment-plans") ? <PaymentPlansTable plans={await loadPaymentPlanRows(getServiceRepos())} /> : null,
+    members: visible.includes("members") ? <MembersPanel breakdown={await loadMemberBreakdown(getServiceRepos())} group={group} /> : null,
     subscriptions: <SubscriptionsPanel />,
   };
   const tabs: TabPanel<ReconciliationTab>[] = visible.map((id) => ({

@@ -112,6 +112,13 @@ describe("Revenue & Churn page", () => {
     );
     await renderServerPage(RevenuePage, undefined);
 
+    // Every member the Hub counts, accounted for: Bea pays, Cora is in the program, Eve is unexplained, Dot is on hiatus. Each number links to its group.
+    const sentence = screen.getByTestId("member-breakdown");
+    expect(sentence).toHaveTextContent("4 members = 3 active (1 paying + 1 through a program + 1 unexplained) + 1 on hiatus");
+    expect(within(sentence).getByRole("link", { name: "1 paying" })).toHaveAttribute("href", "/admin/hygiene/reconciliation/members/paying");
+    expect(within(sentence).getByRole("link", { name: "1 unexplained" })).toHaveAttribute("href", "/admin/hygiene/reconciliation/members/unexplained");
+    expect(within(sentence).getByRole("link", { name: "1 on hiatus" })).toHaveAttribute("href", "/admin/hygiene/reconciliation/members/hiatus");
+    expect(within(sentence).getByRole("link", { name: "4 members" })).toHaveAttribute("href", "/admin/hygiene/reconciliation/members");
     const card = (label: string) => screen.getByText(label).parentElement as HTMLElement;
     expect(card("Paying for the membership")).toHaveTextContent("1Paying for the membership$47.00 a month");
     expect(card("Membership paused for a hiatus")).toHaveTextContent("1Membership paused for a hiatus$47.00 a month listed, not collected");

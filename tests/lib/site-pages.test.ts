@@ -28,6 +28,7 @@ const EXCLUDED: Record<string, string> = {
   "/admin/segments": "redirects to Previews, kept so old links and bookmarks work",
   "/admin/hygiene/reconciliation/subscriptions": "the Subscriptions tab of Reconciliation (a path-based tab)",
   "/admin/hygiene/reconciliation/payment-plans": "the Payment plans tab of Reconciliation (a path-based tab)",
+  "/admin/hygiene/reconciliation/members": "the Members tab of Reconciliation (a path-based tab)",
   "/admin/hygiene/billing-reconciliation": "redirects to the Billing tab of Reconciliation, kept so old links and bookmarks work",
   "/admin/player-spike": "temporary Video.js v10 player spike (docs/product/COURSES.md), reached by URL; delete with the real lesson player",
 };

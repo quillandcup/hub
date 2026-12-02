@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import MemberBreakdownSentence from "@/components/MemberBreakdownSentence";
+import { loadMemberBreakdown } from "@/lib/active-member-breakdown-loader";
 import { requirePermission } from "@/lib/admin-auth";
 import { ORG_TIMEZONE } from "@/lib/config";
 import { getServiceRepos } from "@/lib/data/server";
@@ -49,7 +51,11 @@ const MONTH_COLUMNS: { key: keyof MovementMonth; label: string }[] = [
  */
 export default async function RevenuePage() {
   await requirePermission("analytics.revenue.read");
-  const { now, inProgramNow, movement, memberChurn, dollarChurn, unknownPlanTotals, cashByMonth, paymentPlans, retention, coverage, names } = await loadRevenueInsight(getServiceRepos());
+  const repos = getServiceRepos();
+  const [{ now, inProgramNow, movement, memberChurn, dollarChurn, unknownPlanTotals, cashByMonth, paymentPlans, retention, coverage, names }, breakdown] = await Promise.all([
+    loadRevenueInsight(repos),
+    loadMemberBreakdown(repos),
+  ]);
   const { months, trailing } = movement;
   const withPeople = months.filter((m) => m.departures.length > 0 || m.returns.length > 0);
   const name = (id: string) => names[id] ?? "A removed member";
@@ -75,6 +81,7 @@ export default async function RevenuePage() {
           <h2 id="now-heading" className="text-base font-semibold text-slate-800 dark:text-slate-100">
             Now
           </h2>
+          <MemberBreakdownSentence breakdown={breakdown} />
           <div className="@container">
             <div className="grid grid-cols-1 @pair:grid-cols-2 @columns:grid-cols-3 gap-4">
               <StatCard value={String(now.payingMembers)} label="Paying for the membership" sub={`${money(now.payingMrrCents)} a month`} />
