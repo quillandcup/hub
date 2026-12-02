@@ -72,7 +72,7 @@ describe('Staff Member Status', () => {
       .single()
 
     expect(member?.status).toBe('active')
-    expect(member?.staff_role).toBe('staff')
+    expect(member?.staff_role).toBe('team member')
   })
 
   it('staff member with no Kajabi record at all is active', async () => {
@@ -96,7 +96,7 @@ describe('Staff Member Status', () => {
       .single()
 
     expect(member?.status).toBe('active')
-    expect(member?.staff_role).toBe('owner')
+    expect(member?.staff_role).toBe('team member')
     expect(member?.name).toBe('Staff Only')
   })
 
@@ -185,7 +185,7 @@ describe('Staff Member Status', () => {
       .single()
 
     expect(member?.status).toBe('active')
-    expect(member?.staff_role).toBe('owner')
+    expect(member?.staff_role).toBe('team member')
   })
 
   it('reprocessing preserves an existing members.user_id for a non-staff member', async () => {
@@ -228,6 +228,42 @@ describe('Staff Member Status', () => {
       expect(member?.user_id).toBe(authUser.user.id)
     } finally {
       await supabase.auth.admin.deleteUser(authUser.user.id).catch(() => {})
+    }
+  })
+
+  it('a staff login role alone makes a member team and active, and revoking it takes that away', async () => {
+    // A login (members.user_id) with the conversion_specialist role, and no staff row: the Users page is all it takes.
+    const email = `staff-status-test-role-only-${ts}@example.com`
+    const { data: authUser, error: authError } = await supabase.auth.admin.createUser({
+      email: `staff-status-test-role-auth-${ts}@example.com`,
+      email_confirm: true,
+    })
+    if (authError || !authUser.user) throw new Error(`Failed to create test auth user: ${authError?.message}`)
+    const userId = authUser.user.id
+
+    try {
+      await supabase.schema('bronze').from('kajabi_contacts').insert({
+        kajabi_contact_id: `role-only-${ts}`,
+        email,
+        name: 'Role Only',
+        created_at_kajabi: '2022-01-01T00:00:00Z',
+        data: {},
+      })
+      await processMembers()
+      await supabase.from('members').update({ user_id: userId }).eq('email', email)
+      await supabase.from('user_roles').insert({ user_id: userId, role: 'conversion_specialist' })
+
+      expect((await processMembers()).success).toBe(true)
+      const { data: team } = await supabase.from('members').select('status, staff_role').eq('email', email).single()
+      expect(team).toMatchObject({ status: 'active', staff_role: 'conversion specialist' })
+
+      await supabase.from('user_roles').delete().eq('user_id', userId)
+      expect((await processMembers()).success).toBe(true)
+      const { data: gone } = await supabase.from('members').select('status, staff_role').eq('email', email).single()
+      expect(gone).toMatchObject({ status: 'lead', staff_role: null })
+    } finally {
+      await supabase.from('user_roles').delete().eq('user_id', userId)
+      await supabase.auth.admin.deleteUser(userId).catch(() => {})
     }
   })
 

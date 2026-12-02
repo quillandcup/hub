@@ -21,7 +21,6 @@ import Tooltip from "@/components/Tooltip";
 
 type Role = "admin" | "assistant" | "community_manager" | "conversion_specialist" | "member";
 type HubRole = Exclude<Role, "member">;
-type StaffRole = "owner" | "staff" | "contractor";
 
 interface MemberRecord {
   id: string;
@@ -43,7 +42,6 @@ interface AppUser {
   lastActivityAt: string | null;
   staffId: string | null;
   staffName: string | null;
-  staffRole: StaffRole | null;
   memberId: string | null;
   memberName: string | null;
   memberDisplayName: string | null;
@@ -112,17 +110,11 @@ const ROLE_COLORS: Record<Role, string> = {
   member: "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300",
 };
 
-const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
-  owner: "Owner",
-  staff: "Staff",
-  contractor: "Contractor",
-};
-
-const STAFF_ROLE_COLORS: Record<StaffRole, string> = {
-  owner: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
-  staff: "bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-300",
-  contractor: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
-};
+/** The team badge: the staff-record name when they have one, and the login role. A staff record with no login role is a "Team member". Any login role puts someone on the team; no staff record is needed. */
+function teamBadgeLabel(user: AppUser): string {
+  const role = rolesHeld(user).length > 0 ? ROLE_LABELS[user.role] : "Team member";
+  return `${user.staffName ?? "Team"} · ${role}`;
+}
 
 type SortColumn = "profiles" | "role" | "features" | "created" | "lastActivity";
 
@@ -606,11 +598,6 @@ export default function UsersClient({ currentUserId }: { currentUserId: string }
                                 placeholder="Search by name or email..."
                               />
                             </div>
-                            {user.staffName && (
-                              <p className="text-xs text-slate-600 dark:text-slate-400">
-                                Staff role ({user.staffRole ? STAFF_ROLE_LABELS[user.staffRole] : ""}) is set on the staff record, not here.
-                              </p>
-                            )}
                           </div>
                         ) : (
                           <div className="flex flex-col gap-1">
@@ -619,13 +606,13 @@ export default function UsersClient({ currentUserId }: { currentUserId: string }
                                 <span className="text-slate-500 dark:text-slate-400">No linked profile</span>
                               )}
                             </div>
-                            {user.staffName ? (
+                            {isStaffUser(user) ? (
                               <div className="flex items-center gap-1">
-                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${STAFF_ROLE_COLORS[user.staffRole!]}`}>
-                                  {user.staffName} · {STAFF_ROLE_LABELS[user.staffRole!]}
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${ROLE_COLORS[user.role]}`}>
+                                  {teamBadgeLabel(user)}
                                 </span>
                                 {user.staffId && (
-                                  <RecordHistoryButton entityType="staff" entityId={user.staffId} label={`${user.staffName}'s staff record`} />
+                                  <RecordHistoryButton entityType="staff" entityId={user.staffId} label={`${user.staffName ?? "Team member"}'s staff record`} />
                                 )}
                               </div>
                             ) : null}

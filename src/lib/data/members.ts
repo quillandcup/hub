@@ -193,6 +193,8 @@ export interface MemberRepository {
   setEmail(id: string, email: string): Promise<EmailChange>;
   /** Sets the status and stamps `updated_at`. */
   setStatus(id: string, status: string): Promise<void>;
+  /** Sets the team role (`staff_role`), or clears it with null, and stamps `updated_at`. A member with one is on the team: always active, left out of member counts. */
+  setStaffRole(id: string, role: string | null): Promise<void>;
   /** Links the member to an auth user; with `onlyIfUnlinked`, leaves a member who already has an account alone. */
   linkAuthUser(memberId: string, userId: string, options?: { onlyIfUnlinked?: boolean }): Promise<void>;
   /** Links the member with exactly this email to an auth user, if they have no account yet. */
@@ -610,6 +612,11 @@ export class SupabaseMemberRepository implements MemberRepository {
     if (error) throw new Error(error.message);
   }
 
+  async setStaffRole(id: string, role: string | null): Promise<void> {
+    const { error } = await this.db.from("members").update({ staff_role: role, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) throw new Error(error.message);
+  }
+
   async linkAuthUser(memberId: string, userId: string, { onlyIfUnlinked = false }: { onlyIfUnlinked?: boolean } = {}): Promise<void> {
     let query = this.db.from("members").update({ user_id: userId }).eq("id", memberId);
     if (onlyIfUnlinked) query = query.is("user_id", null);
@@ -913,6 +920,13 @@ export class InMemoryMemberRepository implements MemberRepository {
     const m = this.find(id);
     if (!m) return;
     m.status = status;
+    m.updatedAt = new Date().toISOString();
+  }
+
+  async setStaffRole(id: string, role: string | null) {
+    const m = this.find(id);
+    if (!m) return;
+    m.staffRole = role;
     m.updatedAt = new Date().toISOString();
   }
 

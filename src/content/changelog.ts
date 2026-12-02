@@ -62,6 +62,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "staff-login-role-makes-team",
+    date: "2026-12-02",
+    audience: "engineering",
+    category: "improved",
+    title: "A staff login role is enough to be on the team",
+    summary: "Giving someone a staff role on the Users page now makes them a team member in the Hub (always active, left out of member counts), with no separate staff row.",
+    body: `Being on the team used to need a row in the \`staff\` roster as well as a login role, and nothing in the Hub wrote that row, so a person given a role on the Users page stayed a lead. \`src/lib/team-roles.ts\` is now the one place that decides it: a person is team when they hold any staff login role or are on the roster, and \`members.staff_role\` is derived from the login roles (primary role, in lower-case words), never typed in. The roster's own \`role\` column is no longer read.
+
+- **Rule.** Anything that asks "is this member team" reads \`members.staff_role\`; anything that changes a login role or a member's account link calls \`syncTeamRole\` so the member is right at once, and the members reprocess derives the same value for everyone.
+- **Hooks.** \`loginTeamByEmail\` (the reprocess), \`syncTeamRole\` (the Users routes), \`MemberRepository.setStaffRole\`.
+- **Detail.** \`docs/architecture/PERMISSIONS.md\`, "A staff role makes a person part of the team".`,
+  },
+  {
     slug: "one-stripe-customer-matcher",
     date: "2026-12-01",
     audience: "engineering",
