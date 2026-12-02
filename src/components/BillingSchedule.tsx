@@ -40,6 +40,8 @@ interface Props {
 /** What "Cover with sponsored access…" starts the form with for a row: a membership period from the row's first unpaid day, open-ended; or the row's purchase. */
 export function sponsorPrefill(schedule: PurchaseSchedule, row: PurchaseSchedule["rows"][number], purchases: readonly SponsorablePurchase[]): Partial<SponsoredAccessInput> | null {
   if (schedule.purchaseType === "membership") {
+    // A short pause has no expected day or payment: it carries the skipped billing day and the day before the member resumes.
+    if (row.coverFrom && row.coverTo) return { covers: "membership", startsOn: row.coverFrom, endsOn: row.coverTo };
     const day = issueSinceDay(row);
     return day ? { covers: "membership", startsOn: day, endsOn: null } : null;
   }
@@ -153,7 +155,7 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
                   <tbody>
                     {rows.map((row) => {
                       const amount = row.needsAttention ? issueAmountCents(row) : row.expectedAmountCents;
-                      const prefill = support && row.needsAttention ? sponsorPrefill(schedule, row, support.purchases) : null;
+                      const prefill = support && (row.needsAttention || row.coverFrom) ? sponsorPrefill(schedule, row, support.purchases) : null;
                       return (
                       <tr key={row.key} className="border-t border-slate-200 dark:border-slate-700 align-top">
                         <td className="px-3 py-2 whitespace-nowrap">

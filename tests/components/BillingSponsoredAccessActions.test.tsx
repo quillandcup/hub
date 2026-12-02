@@ -68,6 +68,11 @@ describe("sponsorPrefill", () => {
     expect(sponsorPrefill(membership([]), row("c", "hub_stripe_disagree", { expectedDate: null }), [])).toBeNull();
   });
 
+  it("starts a short pause on its skipped billing day and ends it the day before she resumes", () => {
+    const paused = row("p", "paused_short", { expectedDate: null, needsAttention: false, coverFrom: "2026-12-12", coverTo: "2027-01-11" });
+    expect(sponsorPrefill(membership([]), paused, [])).toEqual({ covers: "membership", startsOn: "2026-12-12", endsOn: "2027-01-11" });
+  });
+
   it("picks the row's purchase, or nothing when the purchase is not one the form can cover", () => {
     expect(sponsorPrefill(course([]), row("a", "missing_payment"), PURCHASES)).toEqual({ covers: "course", kajabiPurchaseId: "kp_2", eventId: null });
     expect(sponsorPrefill(course([]), row("a", "missing_payment"), [])).toBeNull();
@@ -96,6 +101,15 @@ describe("BillingSchedule: covering a row with sponsored access", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: /Save/ }));
     expect(actions.add).toHaveBeenCalledWith(ADA, expect.objectContaining({ covers: "membership", startsOn: "2026-03-09", endsOn: null, kind: "comped" }));
     expect(onChange).toHaveBeenCalled();
+  });
+
+  it("offers it on a short pause, which needs no look, and opens the form with the pause's days", async () => {
+    const paused = row("p", "paused_short", { expectedDate: null, needsAttention: false, coverFrom: "2026-12-12", coverTo: "2027-01-11" });
+    render(<BillingSchedule schedules={[membership([paused])]} problemsFirst={false} support={support} />);
+    await userEvent.click(screen.getByRole("button", { name: "Cover with sponsored access…" }));
+    const dialog = screen.getByRole("dialog", { name: "Add sponsored access" });
+    expect(within(dialog).getByLabelText("First day covered")).toHaveValue("2026-12-12");
+    expect(within(dialog).getByLabelText("Last day covered")).toHaveValue("2027-01-11");
   });
 
   it("shows a Comped row as it is, needing no look", () => {
