@@ -165,6 +165,26 @@ describe("MemberDetailPage", () => {
     expect(screen.getByText('event slugs {"evt_AAAAAAAAAAA1":"spring-retreat-2097-04-10"}')).toBeInTheDocument();
   });
 
+  it("gives every event-linked badge its event's address, two badges sharing one event", async () => {
+    vi.mocked(getMemberBadges).mockResolvedValueOnce([
+      { badgeType: { id: "bt1", event_id: "evt_AAAAAAAAAAA1" }, levelName: "Retreat", level: null, occurrences: 1, firstAwardedAt: null, lastAwardedAt: null, note: null },
+      { badgeType: { id: "bt2", event_id: "evt_AAAAAAAAAAA2" }, levelName: "Retreat", level: null, occurrences: 1, firstAwardedAt: null, lastAwardedAt: null, note: null },
+      { badgeType: { id: "bt3", event_id: "evt_AAAAAAAAAAA2" }, levelName: "Retreat", level: null, occurrences: 1, firstAwardedAt: null, lastAwardedAt: null, note: null },
+    ] as never);
+    useFakeSupabase(
+      memberTables({
+        community_event_details: {
+          data: [
+            { id: "evt_AAAAAAAAAAA1", slug: "one-2097-04-10", title: "One" },
+            { id: "evt_AAAAAAAAAAA2", slug: "two-2097-05-10", title: "Two" },
+          ],
+        },
+      })
+    );
+    await renderServerPage(MemberDetailPage, { id: MEMBER.id, tab: "overview" as const });
+    expect(screen.getByText('event slugs {"evt_AAAAAAAAAAA1":"one-2097-04-10","evt_AAAAAAAAAAA2":"two-2097-05-10"}')).toBeInTheDocument();
+  });
+
   it("still renders when an earned badge's event can't be found", async () => {
     vi.mocked(getMemberBadges).mockResolvedValueOnce([
       { badgeType: { id: "bt1", event_id: "evt_GONE00000001" }, levelName: "Retreat", level: null, occurrences: 1, firstAwardedAt: null, lastAwardedAt: null, note: null },
