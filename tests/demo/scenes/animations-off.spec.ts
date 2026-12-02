@@ -1,4 +1,4 @@
-import { expect, shot, test } from "../fixtures";
+import { expect, scrollIntoView, shot, test } from "../fixtures";
 import { demoChannelId } from "../video/slack-stand-in";
 
 /**
@@ -18,7 +18,7 @@ test("with animations off a GIF waits for play and an animated emoji is a still"
 
   await page.goto(`/chat/${await demoChannelId("daily-wins")}`);
   const gif = page.getByAltText("party-disc.gif");
-  await gif.scrollIntoViewIfNeeded();
+  await scrollIntoView(gif);
   await expect(page.locator("html")).toHaveAttribute("data-animations", "off");
 
   // The attachment is its first frame, and nothing moves until someone presses play.
