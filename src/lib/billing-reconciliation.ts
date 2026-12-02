@@ -113,6 +113,8 @@ export interface ScheduleRow {
   /**
    * For a short Stripe pause (possibly a gifted month): the first skipped billing day and the day before the next billing day
    * after the last skipped one (a skipped charge covers its whole month). They start the "Cover with sponsored access" form, since the row has no expected day or payment to start from.
+   * A pause-and-program row (late, no resume date, program ended) carries the unbilled stretch the same way: `coverFrom` is the
+   * day the program ended and `coverTo` the day before billing resumes, absent when nothing resumes it.
    */
   coverFrom?: string;
   coverTo?: string;
@@ -923,6 +925,10 @@ function buildMembershipSchedule(
       needsAttention: true,
       cause: "program",
       transactions: [],
+      // The unbilled stretch starts the day the program ends; an early resume leaves none (the program covers it).
+      ...(pauseResult.outcome !== "early"
+        ? { coverFrom: pauseResult.programEnd, ...(pauseResult.resumesOn && pauseResult.resumesOn > pauseResult.programEnd ? { coverTo: addDays(pauseResult.resumesOn, -1) } : {}) }
+        : {}),
     });
   }
   // The program already ended and the pause is checked above: that row says it all, so the two rows that would repeat it stay quiet.

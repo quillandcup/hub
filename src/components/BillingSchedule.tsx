@@ -6,7 +6,7 @@ import Link from "next/link";
 import { formatCents, stripeChargeUrl, stripeInvoiceUrl } from "@/lib/member-transactions";
 import BillingAcknowledge from "@/components/BillingAcknowledge";
 import { canAcknowledgePurchaseType, isAcknowledged, type AckView } from "@/lib/billing-acknowledgements";
-import { issueAmountCents, issueSinceDay, moneyAtStake, scheduleTotals } from "@/lib/billing-issues";
+import { issueAmountCents, moneyAtStake, sponsoredCoverFor, scheduleTotals } from "@/lib/billing-issues";
 import CoverWithSponsoredAccess from "@/components/CoverWithSponsoredAccess";
 import type { SponsorablePurchase, SponsoredAccessInput } from "@/lib/sponsored-access";
 import { STATUS_CLASS } from "@/components/billing-status-class";
@@ -40,10 +40,8 @@ interface Props {
 /** What "Cover with sponsored access…" starts the form with for a row: a membership period from the row's first unpaid day, open-ended; or the row's purchase. */
 export function sponsorPrefill(schedule: PurchaseSchedule, row: PurchaseSchedule["rows"][number], purchases: readonly SponsorablePurchase[]): Partial<SponsoredAccessInput> | null {
   if (schedule.purchaseType === "membership") {
-    // A short pause has no expected day or payment: it carries the skipped billing day and the day before the member resumes.
-    if (row.coverFrom && row.coverTo) return { covers: "membership", startsOn: row.coverFrom, endsOn: row.coverTo };
-    const day = issueSinceDay(row);
-    return day ? { covers: "membership", startsOn: day, endsOn: null } : null;
+    const cover = sponsoredCoverFor(row);
+    return cover ? { covers: "membership", startsOn: cover.startsOn, endsOn: cover.endsOn } : null;
   }
   const purchaseId = schedule.purchase?.purchaseId ?? null;
   const eventId = schedule.event?.id ?? null;

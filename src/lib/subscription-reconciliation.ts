@@ -1,7 +1,7 @@
 import { createRepos } from "@/lib/data/repos";
 import type { Db } from "@/lib/data/db";
 import { MEMBERSHIP_PRODUCT_NAMES } from "@/lib/membership";
-import { buildReverseAliasMap, getMemberEmails } from "@/lib/stripe-matching";
+import { buildReverseAliasMap, getMemberEmails } from "@/lib/email-aliases";
 import { DIRECT_STRIPE_LABEL, isDirectStripeMembership, sponsoredLabel } from "@/lib/membership-coverage";
 import { periodTouches } from "@/lib/sponsored-access";
 import { orgYmd } from "@/lib/org-week";
