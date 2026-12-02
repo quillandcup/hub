@@ -129,14 +129,15 @@ describe("the sponsored access actions", () => {
     expect(await deleteSponsoredAccess("nope")).toEqual({ ok: false, error: "Not found. Reload the page." });
   });
 
-  it("change, end and delete a row recorded under the earlier table name, which keeps its supa_ id", async () => {
+  it("accept only spon_ ids: the earlier supa_ prefix is not an id any more", async () => {
     const { id } = (await addSponsoredAccess(ADA, period)) as { id: string };
-    rows()[0].id = "supa_AAAAAAAAAAA1";
-    expect(await updateSponsoredAccess("supa_AAAAAAAAAAA1", { ...period, note: "Agreed by phone" })).toEqual({ ok: true, id: "supa_AAAAAAAAAAA1" });
-    expect(await endSponsoredAccess("supa_AAAAAAAAAAA1")).toEqual({ ok: true, id: "supa_AAAAAAAAAAA1" });
-    expect(await deleteSponsoredAccess("supa_AAAAAAAAAAA1")).toEqual({ ok: true });
-    expect(rows()).toEqual([]);
     expect(id).toMatch(/^spon_/);
+    const old = "supa_" + id.slice(5);
+    const notFound = { ok: false, error: "Not found. Reload the page." };
+    expect(await updateSponsoredAccess(old, { ...period, note: "Agreed by phone" })).toEqual(notFound);
+    expect(await endSponsoredAccess(old)).toEqual(notFound);
+    expect(await deleteSponsoredAccess(old)).toEqual(notFound);
+    expect(rows()).toHaveLength(1);
   });
 
   it("say they couldn't save when the database fails, without its message", async () => {
