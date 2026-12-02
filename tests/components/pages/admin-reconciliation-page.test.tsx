@@ -279,7 +279,7 @@ describe("reconciliation page, tabs", () => {
   it("offers every tab to a viewer who holds both permissions, Billing first and selected at the base path", async () => {
     await renderServerRoute(BillingReconciliationPage, { searchParams: Promise.resolve({}) });
     expect(screen.getByRole("heading", { level: 1, name: "Reconciliation" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Billing", "Payment plans", "Subscriptions"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Billing", "Payment plans", "Members", "Subscriptions"]);
     expect(screen.getByRole("tab", { name: "Billing" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText(/No Stripe invoices are imported yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "← Data Health Dashboard" })).toHaveAttribute("href", "/admin/hygiene");

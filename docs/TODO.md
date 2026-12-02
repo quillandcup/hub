@@ -2357,6 +2357,11 @@ The record exists (`member_milestones`, `docs/product/FINISHERS.md`): staff back
 
 ## Analytics & Matching
 
+### Say since when an Unexplained member's Stripe membership has been paused _(Needs Scheduling)_
+- **What is missing:** the Unexplained group on the Members tab of Reconciliation shows what Stripe lists (price a month, resume date if set) but not since when the subscription has been paused, because the imported subscription has `pause_collection` (behavior, `resumes_at`) and no start date.
+- **Why deferred:** the first version only had to account for every member; the pause start needs a source Bronze doesn't keep yet. It would help to tell a pause that has gone unnoticed for months from one that began this week.
+- **Where to start:** the Stripe `customer.subscription.updated` events (or the subscription's invoice history, the first billing day with no invoice) to date the pause; `src/lib/active-member-breakdown.ts` (`classifyMembers`, the unexplained reason) and `src/lib/active-member-breakdown-loader.ts`.
+
 ### Rename the Breaks & Returns permission _(Needs Scheduling)_
 - **What is wrong:** the Breaks & Returns page (`/admin/insights/breaks`, which replaced Resubscriptions) is still guarded by `analytics.resubscriptions.read`. Its description says what it covers, but the key names the old page.
 - **Why deferred:** renaming a permission key touches the role table, the guard test, the admin path list and every test that names it, which is noise in the PR that rebuilt the page. Nothing breaks meanwhile.
