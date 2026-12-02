@@ -130,7 +130,7 @@ describe('Admin Users API', () => {
     expect(found).toBeTruthy()
     // Fields exist on every user (null when unlinked)
     expect('staffName' in found).toBe(true)
-    expect('staffRole' in found).toBe(true)
+    expect('staffRole' in found).toBe(false) // the roster's role column is no longer read
     expect('memberId' in found).toBe(true)
     expect('memberName' in found).toBe(true)
   })
@@ -349,7 +349,7 @@ describe('Admin Users API', () => {
       expect(found.memberName).toBe('Test Member')
       // Staff role is derived via staff.member_id, not a separate link.
       expect(found.staffName).toBe('Test Member')
-      expect(found.staffRole).toBe('staff')
+      expect(found.staffRole).toBeUndefined()
       expect(found.staffId).toEqual(expect.any(String))
     })
 

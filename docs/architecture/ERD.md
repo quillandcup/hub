@@ -343,7 +343,7 @@ erDiagram
         text status "active | inactive | on_hiatus"
         text plan
         text source "kajabi | staff"
-        text staff_role "owner | staff | contractor | null"
+        text staff_role "team role derived from user_roles (e.g. admin), or 'team member' for a roster-only person; null = not team"
         uuid user_id FK "auth.users, ON DELETE SET NULL"
         text kajabi_id
         text stripe_customer_id

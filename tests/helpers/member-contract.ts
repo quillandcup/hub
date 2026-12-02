@@ -470,6 +470,17 @@ export function defineMemberContract(name: string, setup: () => MemberContractCo
       expect((await ctx.repo().byId(fern))?.userId).toBe(ctx.authUserIds[1]);
     });
 
+    it("sets and clears the team role, leaving other members alone", async () => {
+      const [ada, bo] = await ctx.seed([{ name: "Ada Example" }, { name: "Bo Example", staffRole: "owner" }]);
+
+      await ctx.repo().setStaffRole(ada, "conversion specialist");
+      expect((await ctx.repo().byId(ada))?.staffRole).toBe("conversion specialist");
+      expect((await ctx.repo().byId(bo))?.staffRole).toBe("owner");
+
+      await ctx.repo().setStaffRole(ada, null);
+      expect((await ctx.repo().byId(ada))?.staffRole).toBeNull();
+    });
+
     it("copies external ids onto a member, only the ones given", async () => {
       const [ada] = await ctx.seed([{ name: "Ada Example", kajabiId: "kaj-keep" }]);
       const before = await ctx.repo().byId(ada);

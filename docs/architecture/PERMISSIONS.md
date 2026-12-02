@@ -1,6 +1,6 @@
 # Permissions: what staff roles may do
 
-> **Status:** living. **Last reviewed:** 2026-12-01. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-02. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Access to the staff area is decided by **permissions**, not by "admin or not". A permission is an operation defined in code, a role is a named bundle of permissions, and every check goes through one function. This is the model for the Hub today and the shape meant to be reused in other apps.
 
@@ -44,6 +44,10 @@ Staff teams are small and people span roles (a conversion specialist who also he
 - **The token.** The access token hook adds `app_roles` (every staff role held, highest first). The proxy and `mayOpenAdminPath` use the union; the claim is still only an optimistic pre-filter and real authorization reads the database.
 - **Assigning.** The Users page (`system.users.manage`) edits a person's set with checkboxes; each role given or taken away is an Activity Log entry as the person who did it ("gave ada@example.test the role Community Manager"). Preview as a role stays single-role.
 - **Who may change whose roles.** No privilege escalation: an actor gives or takes away only roles **strictly below their own highest role**, and only on people strictly below it; an admin may manage any. So an assistant manages community manager and conversion specialist only, and nobody below admin can change a person who holds admin or assistant. Nobody removes their **own** admin role (another admin does it), and the **last admin** can't be removed. Anyone else (community manager, conversion specialist, member) changes no roles. The service role (scripts, tests) and a session with no user (migrations, jobs) are exempt, and deleting an account takes its roles with it by the same rules in the Users route. It is enforced in the database by `enforce_user_role_changes()` on `user_roles` (so `set_user_roles()`, a direct write and the old column all obey it, and the policies on the table allow only admins to write at all), in the route with the reason (`roleChangeRefusal`, `src/lib/permissions.ts`, one copy of the rules in code) and on the Users page, which disables what the person can't do (`changeableRoles`) and hides Delete for what they can't remove. The Roles page states the rules.
+
+## A staff role makes a person part of the team
+
+Giving someone a staff login role on the Users page is enough to make them a team member in the Hub: always active, and left out of member counts (`members.staff_role` is set; `src/lib/team-roles.ts`). No row in the `staff` roster is needed. `members.staff_role` is **derived**, never entered: the primary role (`STAFF_ROLES` order) in lower-case words ("conversion specialist", shown as "Team role: conversion specialist"); a person on the roster with no login role is still team and reads "team member". The roster's own `role` column (owner, staff, contractor) is no longer read by anything (`docs/TODO.md`, "Drop staff.role"). The members reprocess computes it for everyone (roles by `members.user_id`, else by the account's email through the aliases; a role holder with no member gets one), so a revoked role stops being team on the next run; and the Users route (`PATCH /api/admin/users/[id]`, role or member link changes, and `DELETE`) calls `syncTeamRole` to update that member's `staff_role` and status at once. Both paths use the same derivation, so they agree.
 
 ## Adding a permission
 

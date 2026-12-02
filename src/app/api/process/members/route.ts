@@ -18,6 +18,7 @@ import { attendanceMatchInputsChanged } from "@/lib/processing/attendance";
 import { directStripeWindowsByCustomer, isLiveDirectStripeMembership, sponsoredMembershipWindows } from "@/lib/membership-coverage";
 import { grantedWindowsByEmail, isLiveGrant, membershipOfferIds } from "@/lib/granted-membership";
 import { coverageToday, membershipProductIds } from "@/lib/membership-coverage-loader";
+import { loginTeamByEmail, TEAM_ONLY_ROLE } from "@/lib/team-roles";
 
 // toSocialUrl, the "Instagram Handle" custom-field handle, and the Instagram
 // precedence (custom field first, socials.instagram as fallback) live in
@@ -78,6 +79,8 @@ export async function POST(request: NextRequest) {
       enrollmentWindows,
       sponsoredRows,
       membershipStripeProductIds,
+      accountProfiles,
+      rolesByUser,
     ] = await Promise.all([
       createRepos(supabase).billing.kajabiContactRows() as Promise<any[]>,
       createRepos(supabase).billing.kajabiCustomerRows() as Promise<any[]>,
@@ -88,13 +91,16 @@ export async function POST(request: NextRequest) {
       createRepos(supabase).aliases.emailOwners(),
       createRepos(supabase).billing.stripeCustomers(),
       createRepos(supabase).billing.stripeSubscriptionRows(),
-      createRepos(supabase).members.list().then((rows) => rows.map((m) => ({ id: m.id, email: m.email, kajabi_id: m.kajabiId, name: m.name }))),
+      createRepos(supabase).members.list().then((rows) => rows.map((m) => ({ id: m.id, email: m.email, kajabi_id: m.kajabiId, name: m.name, userId: m.userId }))),
       createRepos(supabase).memberStatus.allHiatuses(),
       createRepos(supabase).memberStatus.joinDateOverrides(),
       createRepos(supabase).memberStatus.profileOverrides(),
       createRepos(supabase).programs.membershipEnrollmentWindows(),
       createRepos(supabase).sponsoredAccess.all(),
       membershipProductIds(createRepos(supabase)),
+      // Accounts and their roles are read with the service role: a caller that may run the pipeline but not read roles must not make everyone look role-less (which would take team status away).
+      createRepos(createServiceRoleClient()).profiles.all(),
+      createRepos(createServiceRoleClient()).profiles.allRoles(),
     ]);
 
     // Holders of the membership offers in Kajabi: membership staff granted leaves no purchase, so this is the only place
@@ -435,6 +441,17 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // STEP 4b: The team through a staff login role (admin, assistant, community manager, conversion
+    // specialist). A login role is enough to be on the team; a staff row is not required. The staff row,
+    // when there is one, still supplies the name and hire date; the role is always derived from the login roles (src/lib/team-roles.ts).
+    const loginTeamByEmailMap = loginTeamByEmail({
+      members: existingMembers || [],
+      profiles: accountProfiles,
+      rolesByUser,
+      runEmailByMemberId,
+      resolveEmail,
+    });
+
     // STEP 5: Dedupe Kajabi contacts down to one canonical member per email.
     // Must happen BEFORE the staff merge below — a staff member who also has
     // a stray alias Kajabi contact (e.g. an old personal email that got
@@ -466,9 +483,18 @@ export async function POST(request: NextRequest) {
     // Staff members are always active — they work for the company regardless of subscription status.
     for (const [email, member] of membersByEmail) {
       const staff = staffByEmail.get(email);
-      if (!staff) continue;
+      const loginTeam = loginTeamByEmailMap.get(email);
+      if (!staff && !loginTeam) continue;
+      loginTeamByEmailMap.delete(email);
+      if (!staff) {
+        // Team through a login role only: no hire date to merge.
+        member.staff_role = loginTeam!.role;
+        member.status = 'active';
+        member.inactive_periods = [];
+        continue;
+      }
 
-      member.staff_role = staff.role;
+      member.staff_role = loginTeam?.role ?? TEAM_ONLY_ROLE; // derived from the login roles; the staff row's own role column is not read
       member.status = 'active'; // Staff are always active
       member.inactive_periods = []; // ...so a lapsed Kajabi purchase is not a gap in their time (hiatus is still read live)
       // Use staff hire date if earlier than Kajabi joined_at
@@ -485,6 +511,8 @@ export async function POST(request: NextRequest) {
 
     // Add staff members who have NO Kajabi record — always active
     for (const [email, staff] of staffByEmail) {
+      const loginTeam = loginTeamByEmailMap.get(email);
+      loginTeamByEmailMap.delete(email);
       const staffJoinedAt = staff.hire_date || '2020-01-01';
       const staffHiatusWindows = hiatusWindowsByEmail.get(email) ?? [];
       const now = new Date();
@@ -501,7 +529,34 @@ export async function POST(request: NextRequest) {
         status: 'active' as const,
         plan: null,
         source: 'staff',
-        staff_role: staff.role,
+        staff_role: loginTeam?.role ?? TEAM_ONLY_ROLE,
+        kajabi_id: null,
+        stripe_customer_id: null,
+        photo_url: null,
+        bio: null,
+        instagram_url: null,
+        facebook_url: null,
+        twitter_url: null,
+        kajabi_tags: [],
+      });
+    }
+
+    // Team through a login role, with no Kajabi record and no staff row: still a member of the team, always active.
+    for (const [email, loginTeam] of loginTeamByEmailMap) {
+      if (membersByEmail.has(email)) continue;
+      const joinedAt = '2020-01-01';
+      membersByEmail.set(email, {
+        email,
+        name: loginTeam.name,
+        joined_at: joinedAt,
+        first_joined_at: joinedAt,
+        most_recent_joined_at: joinedAt,
+        total_active_months: Math.floor(computeActiveDays(joinedAt, new Date().toISOString(), hiatusWindowsByEmail.get(email) ?? [], new Date()) / 30),
+        inactive_periods: [],
+        status: 'active' as const,
+        plan: null,
+        source: 'staff',
+        staff_role: loginTeam.role,
         kajabi_id: null,
         stripe_customer_id: null,
         photo_url: null,
