@@ -73,6 +73,9 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "- **Slack accounts.** Every Slack account linked to the duplicate is linked to the kept member.",
       "- **Bio and links.** Anything the kept member already has stays as it is. Where she has nothing, the duplicate's bio, Instagram, Facebook or X link is filled in, with who can see it.",
       "- **Photo.** The duplicate's profile photo is still not moved.",
+    ].join("\n\n"),
+  },
+  {
     slug: "event-tickets-sponsored-access",
     date: "2026-12-02",
     audience: "staff",
