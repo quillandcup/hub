@@ -157,6 +157,7 @@ graph TB
 - `member_name_aliases` - manual name mappings for Zoom/Slack matching (`source`: zoom | slack)
 - `member_email_aliases` - manual/auto-detected email mappings for Kajabi contact deduplication (distinct table from `member_name_aliases` — different key, different purpose)
 - `member_hiatus_history` - hiatus periods, managed on the member page timeline — not inferred from subscription data (that detection never worked; see the deprecation comment on `subscription_history`)
+- `stripe_customer_decisions` - what staff decided about a Stripe customer no member matched: it belongs to this member (a customer with no email, so no alias can map it), or it is not a member (test, deleted with no activity, one-off buyer, other). One row per Stripe customer id; the shared matcher reads it first (`src/lib/stripe-customer-owners.ts`, `docs/architecture/REVENUE_INSIGHT.md`).
 - `sponsored_access` - membership periods (and purchases) someone else paid for, comped or gifted; they make a member active. A membership paid directly in Stripe is derived from Bronze instead (`src/lib/membership-coverage.ts`). It replaced `member_status_overrides`, dropped in 20271206100000.
 - `ignored_zoom_names`, `ignored_slack_users` - names/users to skip during matching
 - `ambiguous_zoom_names` - Zoom display names that matched more than one member, queued for admin resolution

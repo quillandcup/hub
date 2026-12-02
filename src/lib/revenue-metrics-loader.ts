@@ -25,7 +25,7 @@ import {
   type PaymentPlanSummary,
   type RevenueNow,
 } from "@/lib/revenue-metrics";
-import { matchStripeCustomersToMembers } from "@/lib/stripe-customer-owners";
+import { matchStripeCustomersToMembers, notMemberCustomerIds } from "@/lib/stripe-customer-owners";
 import { cashCollectedByMonth, computeRevenueRetention, kajabiPurchasesInStripe, type CashMonth, type PaymentCoverage, type PersonPayment, type RevenueRetention } from "@/lib/revenue-retention";
 
 export interface RevenueInsight {
@@ -177,10 +177,10 @@ export function buildRecurringSources(input: {
  * repositories after the permission check (`analytics.revenue.read`).
  */
 export async function loadRevenueInsight(
-  repos: Pick<Repos, "aliases" | "billing" | "billingAcknowledgements" | "members" | "memberStatus" | "programs" | "sponsoredAccess">
+  repos: Pick<Repos, "aliases" | "billing" | "billingAcknowledgements" | "members" | "memberStatus" | "programs" | "sponsoredAccess" | "stripeCustomerDecisions">
 ): Promise<RevenueInsight> {
   const nowMs = clock.now();
-  const [productRows, subscriptionRows, inputs, payments, stripeCustomers, purchaseRows, invoiceSubscriptions, acknowledgements, sponsored] = await Promise.all([
+  const [productRows, subscriptionRows, inputs, payments, stripeCustomers, purchaseRows, invoiceSubscriptions, acknowledgements, sponsored, decisions] = await Promise.all([
     repos.billing.stripeProductRows(),
     repos.billing.stripeSubscriptionRows(),
     loadTimelineInputs(repos),
@@ -190,6 +190,7 @@ export async function loadRevenueInsight(
     repos.billing.stripeInvoiceSubscriptions(),
     repos.billingAcknowledgements.active(),
     repos.sponsoredAccess.all(),
+    repos.stripeCustomerDecisions.all(),
   ]);
   const membershipNames = new Set<string>(MEMBERSHIP_PRODUCT_NAMES);
   const membershipProductIds = new Set(productRows.filter((p) => membershipNames.has(p.name)).map((p) => p.stripe_product_id));
@@ -221,15 +222,22 @@ export async function loadRevenueInsight(
   const movement = computeMembershipMovement({ people, nowMs });
 
   // Payments to people: the member linked to the Stripe customer, else the member whose email (through the aliases) is the customer's.
-  const memberByCustomer = matchStripeCustomersToMembers({ members: inputs.members, emailAliases: inputs.emailAliases, stripeCustomers });
+  // Staff decisions first: a customer staff linked to a member is that member's; one staff set aside as not a member is settled, not a gap.
+  const memberByCustomer = matchStripeCustomersToMembers({ members: inputs.members, emailAliases: inputs.emailAliases, stripeCustomers, decisions });
+  const notMembers = notMemberCustomerIds(decisions);
   const personPayments: PersonPayment[] = [];
   let unmatchedCents = 0;
   const unmatchedCustomers = new Set<string>();
+  let notMemberCents = 0;
+  const notMemberCustomers = new Set<string>();
   for (const p of payments) {
     const netCents = p.amount - p.amount_refunded;
     const memberId = p.stripe_customer_id ? memberByCustomer.get(p.stripe_customer_id) : undefined;
     if (memberId) personPayments.push({ memberId, netCents, at: p.created_at_stripe });
-    else {
+    else if (p.stripe_customer_id && notMembers.has(p.stripe_customer_id)) {
+      notMemberCents += netCents;
+      notMemberCustomers.add(p.stripe_customer_id);
+    } else {
       unmatchedCents += netCents;
       unmatchedCustomers.add(p.stripe_customer_id ?? "none");
     }
@@ -264,6 +272,8 @@ export async function loadRevenueInsight(
     matchedCents: personPayments.reduce((sum, p) => sum + p.netCents, 0),
     unmatchedCents,
     unmatchedCustomers: unmatchedCustomers.size,
+    notMemberCents,
+    notMemberCustomers: notMemberCustomers.size,
     ...kajabiCoverage(purchaseRows, payments, nowMs),
   };
 
@@ -338,7 +348,7 @@ export interface PaymentPlanRow extends PaymentPlan {
  * plans tab. Payment data is service role only: call with service repositories after the permission check
  * (`billing.reconciliation.read`).
  */
-export async function loadPaymentPlanRows(repos: Pick<Repos, "aliases" | "billing" | "members">): Promise<PaymentPlanRow[]> {
+export async function loadPaymentPlanRows(repos: Pick<Repos, "aliases" | "billing" | "members" | "stripeCustomerDecisions">): Promise<PaymentPlanRow[]> {
   const nowMs = clock.now();
   const [productRows, subscriptionRows, offerRows, stripeCustomers, members, emailAliases] = await Promise.all([
     repos.billing.stripeProductRows(),
@@ -348,11 +358,12 @@ export async function loadPaymentPlanRows(repos: Pick<Repos, "aliases" | "billin
     repos.members.list(),
     repos.aliases.emailAliases(),
   ]);
+  const decisions = await repos.stripeCustomerDecisions.all();
   const membershipNames = new Set<string>(MEMBERSHIP_PRODUCT_NAMES);
   const membershipProductIds = new Set(productRows.filter((p) => membershipNames.has(p.name)).map((p) => p.stripe_product_id));
   const invoices = await planInvoiceRows(repos, subscriptionRows, membershipProductIds);
   const plans = paymentPlansFrom({ subscriptionRows, invoices, productRows, offerRows, membershipProductIds, nowMs });
-  const memberByCustomer = matchStripeCustomersToMembers({ members, emailAliases, stripeCustomers });
+  const memberByCustomer = matchStripeCustomersToMembers({ members, emailAliases, stripeCustomers, decisions });
   const memberById = new Map(members.map((m) => [m.id, m]));
   return plans.map((p) => {
     const memberId = memberByCustomer.get(p.customerId) ?? null;

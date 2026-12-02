@@ -31,6 +31,7 @@ import { InMemoryMediaRepository, SupabaseMediaRepository, type MediaRepository 
 import { InMemoryKajabiCourseRepository, SupabaseKajabiCourseRepository, type KajabiCourseRepository } from "./kajabi-courses";
 import { InMemoryBillingRepository, SupabaseBillingRepository, type BillingRepository } from "./billing";
 import { InMemoryBillingAcknowledgementRepository, SupabaseBillingAcknowledgementRepository, type BillingAcknowledgementRepository } from "./billing-acknowledgements";
+import { InMemoryStripeCustomerDecisionRepository, SupabaseStripeCustomerDecisionRepository, type StripeCustomerDecisionRepository } from "./stripe-customer-decisions";
 import { InMemorySponsoredAccessRepository, SupabaseSponsoredAccessRepository, type SponsoredAccessRepository } from "./sponsored-access";
 import { InMemoryMemberStatusRepository, SupabaseMemberStatusRepository, type MemberStatusRepository } from "./member-status-overrides";
 import { InMemoryProspectRepository, SupabaseProspectRepository, type ProspectRepository } from "./prospects";
@@ -110,6 +111,7 @@ export interface Repos {
   kajabiCourses: KajabiCourseRepository;
   billing: BillingRepository;
   billingAcknowledgements: BillingAcknowledgementRepository;
+  stripeCustomerDecisions: StripeCustomerDecisionRepository;
   sponsoredAccess: SponsoredAccessRepository;
   memberStatus: MemberStatusRepository;
   books: BookRepository;
@@ -182,6 +184,7 @@ export function createRepos(db: Db): Repos {
     kajabiCourses: new SupabaseKajabiCourseRepository(db),
     billing: new SupabaseBillingRepository(db),
     billingAcknowledgements: new SupabaseBillingAcknowledgementRepository(db),
+    stripeCustomerDecisions: new SupabaseStripeCustomerDecisionRepository(db),
     sponsoredAccess: new SupabaseSponsoredAccessRepository(db),
     memberStatus: new SupabaseMemberStatusRepository(db),
     books: new SupabaseBookRepository(db),
@@ -257,6 +260,7 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     kajabiCourses: new InMemoryKajabiCourseRepository(dataset),
     billing: new InMemoryBillingRepository(dataset),
     billingAcknowledgements: new InMemoryBillingAcknowledgementRepository(dataset),
+    stripeCustomerDecisions: new InMemoryStripeCustomerDecisionRepository(dataset),
     sponsoredAccess: new InMemorySponsoredAccessRepository(dataset),
     memberStatus: new InMemoryMemberStatusRepository(dataset),
     books: new InMemoryBookRepository(dataset),

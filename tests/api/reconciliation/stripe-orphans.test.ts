@@ -19,6 +19,7 @@ describe('Stripe Orphans', () => {
   const aliasEmail = `orphan-alias-${ts}@example.com`
   const cancelledEmail = `orphan-cancelled-${ts}@example.com`
   const nonMembershipEmail = `orphan-retreat-${ts}@example.com`
+  const decidedEmail = `orphan-decided-${ts}@example.com`
 
   const ids = {
     memberCustomerId: `cus_orphan_member_${ts}`,
@@ -26,12 +27,14 @@ describe('Stripe Orphans', () => {
     aliasCustomerId: `cus_orphan_alias_${ts}`,
     cancelledCustomerId: `cus_orphan_cancelled_${ts}`,
     nonMembershipCustomerId: `cus_orphan_retreat_${ts}`,
+    decidedCustomerId: `cus_orphan_decided_${ts}`,
     retreatProductId: `prod_orphan_retreat_${ts}`,
     memberSubId: `sub_orphan_member_${ts}`,
     orphanSubId: `sub_orphan_stranger_${ts}`,
     aliasSubId: `sub_orphan_alias_${ts}`,
     cancelledSubId: `sub_orphan_cancelled_${ts}`,
     nonMembershipSubId: `sub_orphan_retreat_${ts}`,
+    decidedSubId: `sub_orphan_decided_${ts}`,
   }
 
   let memberId: string
@@ -58,12 +61,14 @@ describe('Stripe Orphans', () => {
       { stripe_customer_id: ids.aliasCustomerId, email: aliasEmail, data: {} },
       { stripe_customer_id: ids.cancelledCustomerId, email: cancelledEmail, data: {} },
       { stripe_customer_id: ids.nonMembershipCustomerId, email: nonMembershipEmail, data: {} },
+      { stripe_customer_id: ids.decidedCustomerId, email: decidedEmail, data: {} },
     ])
 
     // Active membership subscriptions
     await supabase.schema('bronze').from('stripe_subscriptions').insert([
       mkSub(ids.memberSubId, ids.memberCustomerId, 'active'),
       mkSub(ids.orphanSubId, ids.orphanCustomerId, 'active'),
+      mkSub(ids.decidedSubId, ids.decidedCustomerId, 'active'),
       mkSub(ids.aliasSubId, ids.aliasCustomerId, 'active'),
       { ...mkSub(ids.cancelledSubId, ids.cancelledCustomerId, 'canceled') },
       // Non-membership sub (different product)
@@ -101,6 +106,7 @@ describe('Stripe Orphans', () => {
   })
 
   afterAll(async () => {
+    await supabase.from('stripe_customer_decisions').delete().eq('stripe_customer_id', ids.decidedCustomerId)
     await supabase.from('member_email_aliases').delete().eq('alias_email', aliasEmail)
     await supabase.from('members').delete().in('id', [memberId, memberAliasId])
     await supabase.schema('bronze').from('stripe_subscriptions')
@@ -141,5 +147,19 @@ describe('Stripe Orphans', () => {
   it('excludes non-membership subscriptions', async () => {
     const { orphans } = await fetchOrphans()
     expect(orphans.some((o: any) => o.email === nonMembershipEmail)).toBe(false)
+  })
+
+  it('excludes a customer staff set aside as not a member, and brings it back when that is undone', async () => {
+    const inserted = await supabase.from('stripe_customer_decisions').insert({ stripe_customer_id: ids.decidedCustomerId, kind: 'not_member', reason: 'test' })
+    expect(inserted.error).toBeNull()
+    expect((await fetchOrphans()).orphans.some((o: any) => o.email === decidedEmail)).toBe(false)
+    await supabase.from('stripe_customer_decisions').delete().eq('stripe_customer_id', ids.decidedCustomerId)
+    expect((await fetchOrphans()).orphans.some((o: any) => o.email === decidedEmail)).toBe(true)
+  })
+
+  it('excludes a customer staff linked to a member by its Stripe id', async () => {
+    const inserted = await supabase.from('stripe_customer_decisions').insert({ stripe_customer_id: ids.decidedCustomerId, kind: 'member', member_id: memberId })
+    expect(inserted.error).toBeNull()
+    expect((await fetchOrphans()).orphans.some((o: any) => o.email === decidedEmail)).toBe(false)
   })
 })

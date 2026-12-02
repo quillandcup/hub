@@ -226,6 +226,8 @@ export const OUTCOME_ACTIONS = [
   "billing_row_acknowledged",
   "billing_acknowledgement_revoked",
   "stripe_customer_mapped",
+  "stripe_customer_marked_not_member",
+  "stripe_customer_decision_undone",
   // Sponsored access (staff)
   "sponsored_access_added",
   "sponsored_access_changed",

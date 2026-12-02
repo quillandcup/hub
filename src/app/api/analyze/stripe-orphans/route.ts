@@ -22,11 +22,15 @@ export async function GET(request: NextRequest) {
       stripeProducts,
       members,
       emailAliases,
+      decisions,
     ] = await Promise.all([
       billing.stripeProductsByName([...MEMBERSHIP_PRODUCT_NAMES]),
       createRepos(supabase).members.list(),
       createRepos(supabase).aliases.emailAliases(),
+      createRepos(supabase).stripeCustomerDecisions.all(),
     ]);
+    // A customer staff decided about on the Unmatched Stripe Customers page (linked to a member, or not a member) is not an orphan.
+    const decidedCustomerIds = new Set(decisions.map((d) => d.stripeCustomerId));
 
     const membershipProductIds = new Set(
       (stripeProducts ?? []).map((p) => p.stripe_product_id)
@@ -66,7 +70,7 @@ export async function GET(request: NextRequest) {
       if (!customer) continue;
 
       const match = matchStripeCustomerToMember(customer, members ?? [], reverseAliasMap);
-      if (!match) {
+      if (!match && !decidedCustomerIds.has(sub.stripe_customer_id)) {
         orphans.push({
           stripe_customer_id: sub.stripe_customer_id,
           email: customer.email ?? null,
