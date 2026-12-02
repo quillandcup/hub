@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import AttendeePaymentStatus from "./AttendeePaymentStatus";
+import type { EventPaymentStatus } from "@/lib/event-payment-status";
 import Link from "next/link";
 import { track } from "@/lib/analytics/client";
 import PhotoLightbox from "@/components/PhotoLightbox";
@@ -38,6 +40,8 @@ interface Attendee {
   ticketFromEvent?: { id: string; title: string } | null;
   /** Holds an active purchase of the event's linked Kajabi offers (derived by the server). */
   purchasedInKajabi: boolean;
+  /** Where they stand on what Stripe billed them for the linked products; null when nothing is known. */
+  payment?: EventPaymentStatus | null;
 }
 
 interface BadgeTypeLink {
@@ -515,6 +519,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                 >
                   {removingId === attendee.memberId ? "Removing..." : "Remove"}
                 </button>
+                {attendee.payment && <AttendeePaymentStatus payment={attendee.payment} />}
                 </span>
               </li>
             ))}

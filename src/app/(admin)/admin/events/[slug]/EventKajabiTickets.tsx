@@ -437,25 +437,6 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
             </div>
           )}
 
-          {(matches.attendeePayments ?? []).length > 0 && (
-            <div>
-              <h3 className="text-sm font-semibold mb-1">What attendees paid in Stripe ({(matches.attendeePayments ?? []).length})</h3>
-              <ul className="text-sm space-y-0.5">
-                {(matches.attendeePayments ?? []).map((attendee) => (
-                  <li key={attendee.member_id}>
-                    <Link href={`/admin/members/${attendee.member_id}`} className="font-medium text-plum-600 dark:text-plum-400 hover:underline">
-                      {attendee.member_name}
-                    </Link>
-                    <span className={`ml-2 text-xs ${attendee.stripe.owed_cents > 0 ? "font-medium text-amber-700 dark:text-amber-400" : "text-slate-500 dark:text-slate-400"}`}>
-                      {stripePaymentsText(attendee.stripe)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">From the stored Stripe data. Still owed is the unpaid part of open invoices for the linked Stripe products.</p>
-            </div>
-          )}
-
           {matches.passedOn.length + matches.movedAway.length + matches.notAttending.length > 0 && (
             <div>
               <h3 className="text-sm font-semibold mb-1">Not attending ({matches.passedOn.length + matches.movedAway.length + matches.notAttending.length})</h3>

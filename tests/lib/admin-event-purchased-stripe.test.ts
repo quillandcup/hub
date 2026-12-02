@@ -72,5 +72,8 @@ describe("GET /api/admin/events/[id] attendees who bought a linked Stripe produc
       ["Ada Example", true],
       ["Bo Example", false],
     ]);
+    // Ada has an open balance invoice dated 2099, so it is not due yet: on track. Bo has nothing.
+    expect(body.attendees[0].payment).toMatchObject({ kind: "on_track" });
+    expect(body.attendees[1].payment).toBeNull();
   });
 });

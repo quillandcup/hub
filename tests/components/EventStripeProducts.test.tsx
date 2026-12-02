@@ -103,7 +103,7 @@ describe("Stripe products on an event", () => {
     expect(await screen.findByText("Failed to load the Stripe products")).toBeInTheDocument();
   });
 
-  it("in the tickets panel: offers the search with only a product linked, and shows what attendees paid and still owe", async () => {
+  it("in the tickets panel: offers the search with only a product linked, and no longer lists raw paid and owed figures per attendee", async () => {
     matches = {
       offersLinked: true,
       attendeePayments: [
@@ -119,9 +119,8 @@ describe("Stripe products on an event", () => {
       attendeesWithoutTicket: [],
     };
     render(<EventKajabiTickets eventId={EVENT} onAttendeesChanged={vi.fn()} />);
-    expect(await screen.findByText("What attendees paid in Stripe (2)")).toBeInTheDocument();
-    expect(screen.getByText("$250 paid · $616 still owed")).toBeInTheDocument();
-    expect(screen.getByText("$866 paid")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Find Kajabi matches" })).toBeInTheDocument();
+    expect(screen.queryByText(/What attendees paid in Stripe/)).not.toBeInTheDocument();
+    expect(screen.queryByText("$250 paid · $616 still owed")).not.toBeInTheDocument();
   });
 });
