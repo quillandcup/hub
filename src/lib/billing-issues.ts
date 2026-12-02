@@ -1,4 +1,4 @@
-import { ROW_STATUS_LABELS, transactionStatus, type PurchaseSchedule, type PurchaseType, type RowStatus, type ScheduleRow } from "@/lib/billing-reconciliation";
+import { ROW_STATUS_LABELS, isPauseProgramStatus, transactionStatus, type PurchaseSchedule, type PurchaseType, type RowStatus, type ScheduleRow } from "@/lib/billing-reconciliation";
 import { ackViewFor, isAcknowledged, type AckRecord, type AckView } from "@/lib/billing-acknowledgements";
 import type { BillingOverview } from "@/lib/billing-reconciliation-loader";
 import { getMemberDisplayName } from "@/lib/member-display-name";
@@ -139,8 +139,13 @@ export interface Issue {
   currency: string;
   /** The Eastern day the problem dates from: the expected billing day, else the first transaction. */
   sinceDay: string | null;
-  /** Days from `sinceDay` to today (Eastern days), or null with no day. */
+  /**
+   * Days from `sinceDay` to today (Eastern days), or null with no day. For the pause-and-program rows, whose day is when
+   * something takes effect, it is negative while that day is still ahead (-6: in 6 days), so the closest sorts as the most urgent.
+   */
   ageDays: number | null;
+  /** What the Age column says for a pause-and-program row (it tells when, not how old); null for every other row, which shows its age. */
+  whenLabel: string | null;
   hubStatus: string;
   hubStatusLabel: string;
   transactions: IssueTransaction[];
@@ -161,6 +166,32 @@ export function daysBetween(from: string, to: string): number {
 /** How long a day has been waiting, counted in Eastern days up to `today` (never negative). */
 export function ageInDays(day: string | null, today: string): number | null {
   return day === null ? null : Math.max(0, daysBetween(day, today));
+}
+
+/** An Eastern day as month/day ("2026-12-07" is "12/7"). */
+export const shortDay = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
+
+const inDays = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+
+/**
+ * Age and the Age column's text for a row. Most rows are as old as their day. A pause-and-program row's day is when it
+ * matters, which is usually ahead: a resume date (billing starts charging) or a program end, so the column says "in N days"
+ * and the number is negative (sorting the closest first), never a clamped 0 that reads "Today" for a date months away.
+ */
+export function issueTiming(status: RowStatus, sinceDay: string | null, today: string): { ageDays: number | null; whenLabel: string | null } {
+  if (!isPauseProgramStatus(status)) return { ageDays: ageInDays(sinceDay, today), whenLabel: null };
+  if (sinceDay === null) return { ageDays: null, whenLabel: status === "pause_no_resume" ? "No resume date" : null };
+  const toGo = daysBetween(today, sinceDay);
+  const date = shortDay(sinceDay);
+  const verb = status === "pause_resumes_early" ? "Billing resumes" : "Program ends";
+  if (status === "pause_program_ended") {
+    const age = Math.max(0, -toGo);
+    return { ageDays: age, whenLabel: age === 0 ? `Program ended today (${date})` : `Program ended ${inDays(age)} ago (${date})` };
+  }
+  if (toGo > 0) return { ageDays: -toGo, whenLabel: `${verb} in ${inDays(toGo)} (${date})` };
+  if (toGo === 0) return { ageDays: 0, whenLabel: `${verb} today (${date})` };
+  const past = status === "pause_resumes_early" ? "Billing resumed" : "Program ended";
+  return { ageDays: -toGo, whenLabel: `${past} ${inDays(-toGo)} ago (${date})` };
 }
 
 const UNPAID: ReadonlySet<RowStatus> = new Set(["unpaid_behind", "unpaid_earlier", "invoice_overdue"]);
@@ -206,7 +237,7 @@ function toIssue(schedule: PurchaseSchedule, row: ScheduleRow, member: ReturnTyp
     amountCents,
     currency: row.currency,
     sinceDay,
-    ageDays: ageInDays(sinceDay, today),
+    ...issueTiming(row.status, sinceDay, today),
     hubStatus: member?.status ?? "",
     hubStatusLabel: member ? hubStatusLabel(member.status) : "",
     transactions: row.transactions.map((t) => ({
@@ -273,8 +304,12 @@ export function compareUrgency(
   if (behind !== 0) return behind;
   const amount = (b.amountCents ?? 0) - (a.amountCents ?? 0);
   if (amount !== 0) return amount;
-  const age = (b.ageDays ?? -1) - (a.ageDays ?? -1);
-  if (age !== 0) return age;
+  // Oldest first; a date still ahead is a negative age, so the closest comes before the far ones; no age at all is last.
+  if (a.ageDays !== b.ageDays) {
+    if (a.ageDays === null) return 1;
+    if (b.ageDays === null) return -1;
+    return b.ageDays - a.ageDays;
+  }
   return a.memberName.localeCompare(b.memberName) || a.key.localeCompare(b.key);
 }
 

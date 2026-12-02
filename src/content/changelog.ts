@@ -88,7 +88,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "- **Resumes after the program ends.** Says how many days the membership goes unbilled and about what that is (the monthly price for each day, divided by 30).",
       "- **Paused with no resume date.** Billing would never start again.",
       "- **Program ended, still paused.** It should be billing now.",
-      "Each row says what to do: change the resume date in Stripe to the day the program ends. The Hub only reports it; nothing is changed in Stripe. A resume date up to 3 days after the program ends counts as lined up (that and the early allowance are settings, 0 days early and 3 days late). Cohorts that run back to back count as one program, so the date to aim for is the end of the last one. The Hiatus & Billing card on Data Health says how many of the open issues are these.",
+      "The Age column on these rows says when it matters (\"Billing resumes in 6 days (12/7)\", \"Program ends in 13 days (12/14)\"), and the closest comes first. Each row says what to do: change the resume date in Stripe to the day the program ends. The Hub only reports it; nothing is changed in Stripe. A resume date up to 3 days after the program ends counts as lined up (that and the early allowance are settings, 0 days early and 3 days late). Cohorts that run back to back count as one program, so the date to aim for is the end of the last one. The Hiatus & Billing card on Data Health says how many of the open issues are these.",
       "- **Detail.** `docs/architecture/BILLING_RECONCILIATION.md`, \"A pause inside a program\".",
     ].join("\n\n"),
   },
