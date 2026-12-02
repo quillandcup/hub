@@ -473,6 +473,16 @@ describe("a short pause is not a hiatus", () => {
     expect(none?.coverTo).toBeUndefined();
   });
 
+  it("says who paid when sponsored access already covers the skipped month, and stops offering the form", () => {
+    const sponsoredPeriods = [{ memberId: MEMBER, startDate: "2026-04-09", endDate: "2026-05-08", kind: "comped" as const, phrase: "Comped (Quill & Cup), in exchange for helping" }];
+    const rows = rowsOf({ subscriptions: [sub({ paused: true, pauseResumesAt: "2026-04-20T15:00:00Z" })], invoices: monthly(["04", "05"]), sponsoredPeriods });
+    const row = rows.find((r) => r.reason.includes("nothing is owed for the skipped month"));
+    expect(row).toMatchObject({ status: "comped", needsAttention: false, cause: "sponsored" });
+    expect(row?.reason).toContain("Comped (Quill & Cup), in exchange for helping");
+    expect(row?.coverFrom).toBeUndefined();
+    expect(short(rows)).toBeUndefined();
+  });
+
   it("reads a pause of two billing periods as a hiatus the Hub does not have", () => {
     const rows = paused("2026-05-20T15:00:00Z");
     expect(short(rows)).toBeUndefined();

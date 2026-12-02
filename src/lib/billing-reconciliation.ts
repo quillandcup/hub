@@ -535,8 +535,8 @@ function hubStripeDisagreement(
   programs: ReconWindow[],
   today: string,
   lastPaidDay: string | null,
-  sponsored: ReconWindow[] = []
-): { reason: string; cause: RowCause; short?: boolean; coverFrom?: string; coverTo?: string } | null {
+  sponsored: ReconSponsoredWindow[] = []
+): { reason: string; cause: RowCause; short?: boolean; coverFrom?: string; coverTo?: string; covered?: ReconSponsoredWindow } | null {
   const alive = subs.filter((s) => LIVE_SUBSCRIPTION.has(s.status) && !s.canceledAt);
   const paused = alive.filter((s) => s.paused);
   const billing = alive.filter((s) => !s.paused);
@@ -554,6 +554,9 @@ function hubStripeDisagreement(
       const skipped = pauseBillingDays(shorts[0].s, lastPaidDay);
       // The last skipped charge would have covered the month up to the next billing day, so that is where the cover ends.
       const lastSkipped = skipped.at(-1);
+      // Someone already recorded who paid for the skipped month: say so, and stop offering to record it again.
+      const covered = skipped[0] ? sponsored.find((p) => touches(skipped[0], p)) : undefined;
+      if (covered) return { reason: `The Stripe subscription is paused until ${until}, and nothing is owed for the skipped month: ${covered.phrase}.`, cause: "sponsored", short: true, covered };
       const cover = lastSkipped ? { coverFrom: skipped[0], coverTo: addDays(billingDate(addMonths(monthOf(lastSkipped), 1), billingAnchorDay(shorts[0].s)), -1) } : {};
       return { ...cover, reason: `The Stripe subscription is paused until ${until}, about ${shorts[0].periods === 0 ? "less than one" : "one"} billing period: possibly a gifted month, so not treated as a hiatus (a guess from the pause length).`, cause: null, short: true };
     }
@@ -966,7 +969,7 @@ function buildMembershipSchedule(
       expectedAmountCents: null,
       month: monthOf(today),
       currency: "usd",
-      status: disagreement.short ? "paused_short" : "hub_stripe_disagree",
+      status: disagreement.covered ? disagreement.covered.kind : disagreement.short ? "paused_short" : "hub_stripe_disagree",
       reason: disagreement.reason,
       needsAttention: !disagreement.short,
       cause: disagreement.cause,
