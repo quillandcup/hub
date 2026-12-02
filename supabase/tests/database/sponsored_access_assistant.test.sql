@@ -52,19 +52,19 @@ SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-000000
 INSERT INTO result SELECT 'assistant_is_assistant', to_jsonb(public.is_assistant());
 INSERT INTO result SELECT 'assistant_is_admin', to_jsonb(public.is_admin());
 SELECT pg_temp.try('assistant_adds', $$INSERT INTO public.sponsored_access (id, member_id, covers, starts_on, kind, created_by)
-  VALUES ('supa_AAAAAAAAAt01', 'mbr_AAAAAAAAAt02', 'membership', '2026-06-01', 'comped', '00000000-0000-4000-a000-00000005c0a1')$$);
+  VALUES ('spon_AAAAAAAAAt01', 'mbr_AAAAAAAAAt02', 'membership', '2026-06-01', 'comped', '00000000-0000-4000-a000-00000005c0a1')$$);
 SELECT pg_temp.try('assistant_adds_second', $$INSERT INTO public.sponsored_access (id, member_id, covers, kajabi_purchase_id, kind)
-  VALUES ('supa_AAAAAAAAAt02', 'mbr_AAAAAAAAAt02', 'course', 'kp_assist_1', 'comped')$$);
-SELECT pg_temp.try('assistant_ends', $$UPDATE public.sponsored_access SET ends_on = '2026-08-31' WHERE id = 'supa_AAAAAAAAAt01'$$);
+  VALUES ('spon_AAAAAAAAAt02', 'mbr_AAAAAAAAAt02', 'course', 'kp_assist_1', 'comped')$$);
+SELECT pg_temp.try('assistant_ends', $$UPDATE public.sponsored_access SET ends_on = '2026-08-31' WHERE id = 'spon_AAAAAAAAAt01'$$);
 INSERT INTO result SELECT 'assistant_sees', to_jsonb(count(*)) FROM public.sponsored_access WHERE member_id = 'mbr_AAAAAAAAAt02';
-SELECT pg_temp.try('assistant_deletes', $$DELETE FROM public.sponsored_access WHERE id = 'supa_AAAAAAAAAt02'$$);
+SELECT pg_temp.try('assistant_deletes', $$DELETE FROM public.sponsored_access WHERE id = 'spon_AAAAAAAAAt02'$$);
 
 -- Dana (admin): still reads and changes.
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-00000005c0a3", "email": "spona-dana@example.test", "role": "authenticated"}', true);
 INSERT INTO result SELECT 'admin_is_assistant', to_jsonb(public.is_assistant());
 INSERT INTO result SELECT 'admin_sees', to_jsonb(count(*)) FROM public.sponsored_access WHERE member_id = 'mbr_AAAAAAAAAt02';
 SELECT pg_temp.try('admin_adds', $$INSERT INTO public.sponsored_access (member_id, covers, starts_on, kind) VALUES ('mbr_AAAAAAAAAt02', 'membership', '2025-01-01', 'comped')$$);
-SELECT pg_temp.try('admin_changes', $$UPDATE public.sponsored_access SET note = 'Checked' WHERE id = 'supa_AAAAAAAAAt01'$$);
+SELECT pg_temp.try('admin_changes', $$UPDATE public.sponsored_access SET note = 'Checked' WHERE id = 'spon_AAAAAAAAAt01'$$);
 
 -- Cora (community manager) and Mel (a member): see and change nothing.
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-00000005c0a2", "email": "spona-cora@example.test", "role": "authenticated"}', true);
@@ -74,8 +74,8 @@ SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-000000
 INSERT INTO result SELECT 'member_is_assistant', to_jsonb(public.is_assistant());
 INSERT INTO result SELECT 'member_sees', to_jsonb(count(*)) FROM public.sponsored_access;
 SELECT pg_temp.try('member_adds', $$INSERT INTO public.sponsored_access (member_id, covers, starts_on, kind) VALUES ('mbr_AAAAAAAAAt01', 'membership', '2026-06-01', 'comped')$$);
-SELECT pg_temp.try('member_changes', $$UPDATE public.sponsored_access SET ends_on = NULL WHERE id = 'supa_AAAAAAAAAt01'$$);
-SELECT pg_temp.try('member_deletes', $$DELETE FROM public.sponsored_access WHERE id = 'supa_AAAAAAAAAt01'$$);
+SELECT pg_temp.try('member_changes', $$UPDATE public.sponsored_access SET ends_on = NULL WHERE id = 'spon_AAAAAAAAAt01'$$);
+SELECT pg_temp.try('member_deletes', $$DELETE FROM public.sponsored_access WHERE id = 'spon_AAAAAAAAAt01'$$);
 
 RESET ROLE;
 
@@ -100,11 +100,11 @@ SELECT ok(
   'an assistant changes a row and reads them');
 SELECT ok(
   (SELECT value = '1'::jsonb FROM result WHERE label = 'assistant_deletes')
-  AND NOT EXISTS (SELECT 1 FROM public.sponsored_access WHERE id = 'supa_AAAAAAAAAt02'),
+  AND NOT EXISTS (SELECT 1 FROM public.sponsored_access WHERE id = 'spon_AAAAAAAAAt02'),
   'an assistant deletes a row');
 SELECT ok(
   (SELECT count(*) = 1 FROM public.audit_log
-    WHERE entity_type = 'sponsored_access' AND entity_id = 'supa_AAAAAAAAAt01' AND action = 'insert'
+    WHERE entity_type = 'sponsored_access' AND entity_id = 'spon_AAAAAAAAAt01' AND action = 'insert'
       AND changed_by = '00000000-0000-4000-a000-00000005c0a1' AND actor_kind = 'staff'),
   'the Activity Log names the assistant as staff');
 SELECT ok(
@@ -120,7 +120,7 @@ SELECT ok(
   AND (SELECT value = '0'::jsonb FROM result WHERE label = 'member_deletes'),
   'a community manager and a member see nothing, and a member adds, changes or deletes nothing');
 SELECT is(
-  (SELECT ends_on FROM public.sponsored_access WHERE id = 'supa_AAAAAAAAAt01'),
+  (SELECT ends_on FROM public.sponsored_access WHERE id = 'spon_AAAAAAAAAt01'),
   '2026-08-31'::date,
   'the member''s attempts left the row as the assistant set it');
 
