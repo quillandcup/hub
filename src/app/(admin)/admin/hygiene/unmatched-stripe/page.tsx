@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { requirePermission } from "@/lib/admin-auth";
 import { getServiceRepos } from "@/lib/data/server";
 import { formatCents } from "@/lib/member-transactions";
-import { loadUnmatchedStripeCustomers, summarizeUnmatchedStripeCustomers } from "@/lib/unmatched-stripe-customers";
+import { loadUnmatchedStripePage, summarizeUnmatchedStripeCustomers } from "@/lib/unmatched-stripe-customers";
 import UnmatchedStripeTable from "./UnmatchedStripeTable";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default async function UnmatchedStripeCustomersPage() {
   await requirePermission("data.hygiene.manage");
   const repos = getServiceRepos();
-  const [rows, members] = await Promise.all([loadUnmatchedStripeCustomers(repos), repos.members.identities()]);
+  const [{ rows, handled }, members] = await Promise.all([loadUnmatchedStripePage(repos), repos.members.identities()]);
   const summary = summarizeUnmatchedStripeCustomers(rows);
 
   return (
@@ -42,8 +42,8 @@ export default async function UnmatchedStripeCustomersPage() {
           .
         </p>
         <p className="text-sm text-slate-600 dark:text-slate-400 mb-8">
-          Mapping one to a member adds the customer&apos;s email as an email alias of that member, so their payments count for that member at once. You can turn
-          the alias off on the member&apos;s page.
+          Mapping one to a member adds the customer&apos;s email as an email alias of that member, so their payments count for that member at once (you can turn
+          the alias off on the member&apos;s page). A customer with no email in Stripe (deleted there) is linked to the member by its Stripe customer id instead. A customer who is no member (a test, a one-off buyer) can be set aside with a reason: it leaves this list and stays under Handled customers, where you can undo it.
         </p>
 
         <section className="bg-white dark:bg-slate-900 rounded-lg shadow border border-slate-200 dark:border-slate-800">
@@ -53,7 +53,7 @@ export default async function UnmatchedStripeCustomersPage() {
               {summary.customers} · {formatCents(summary.paidCents, "usd")}
             </span>
           </div>
-          <UnmatchedStripeTable rows={rows} members={members} />
+          <UnmatchedStripeTable rows={rows} members={members} handled={handled} />
         </section>
       </div>
     </div>

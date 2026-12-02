@@ -331,7 +331,7 @@ function PaymentsSection({ retention, coverage, trailing, cashByMonth }: { reten
       </div>
 
       <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="payment-coverage">
-        {`${money(coverage.matchedCents)} of payments are matched to a member${coverage.unmatchedCents !== 0 ? `; ${money(coverage.unmatchedCents)} from ${plural(coverage.unmatchedCustomers, "Stripe customer")} matches no member and is left out` : ""}. `}
+        {`${money(coverage.matchedCents)} of payments are matched to a member${coverage.unmatchedCents !== 0 ? `; ${money(coverage.unmatchedCents)} from ${plural(coverage.unmatchedCustomers, "Stripe customer")} matches no member and is left out` : ""}${coverage.notMemberCustomers > 0 ? `; ${money(coverage.notMemberCents)} from ${plural(coverage.notMemberCustomers, "Stripe customer")} staff set aside as not members is left out too` : ""}. `}
         {kajabiMissing > 0
           ? `${kajabiMissing} of ${coverage.kajabiOneTime} priced Kajabi one-time purchases in the last two years have no Stripe payment: money paid outside Stripe is not counted here.`
           : `Every priced Kajabi one-time purchase in the last two years (${coverage.kajabiOneTime}) has its Stripe payment. Money paid outside both Kajabi and Stripe is not counted.`}

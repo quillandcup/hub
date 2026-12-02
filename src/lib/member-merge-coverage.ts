@@ -27,6 +27,7 @@ export const MOVED = [
   "prickle_types",
   "prickles",
   "sponsored_access",
+  "stripe_customer_decisions",
 ] as const;
 
 /** Rebuilt by processing, or keyed by the member's own id: nothing to move. */
@@ -108,6 +109,7 @@ export const MERGE_TABLE_LABELS: Record<string, string> = {
   big_sister_volunteers: "Big Sister volunteer record",
   billing_acknowledgements: "Billing reconciliation acknowledgements",
   sponsored_access: "Sponsored access (who paid for their access)",
+  stripe_customer_decisions: "Stripe customers staff linked to them",
   calendar_feed_items: "Calendar feed items",
   calendar_feed_tokens: "Calendar feed link",
   chat_channel_members: "Chat conversations",

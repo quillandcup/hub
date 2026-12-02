@@ -82,4 +82,19 @@ describe("POST /api/admin/members/merge keeps sponsored access", () => {
   it("tells the merge dialog that sponsored access is moved, not lost", () => {
     expect(mergeFate("sponsored_access")).toBe("moved");
   });
+
+  it("moves the Stripe customers staff linked to the duplicate by id, so their payments stay with the kept member", async () => {
+    dataset.stripeCustomerDecisions.push(
+      { id: "scdc_AAAAAAAAAAA1", stripe_customer_id: "cus_TEST_gone", kind: "member", member_id: DUP, reason: null, note: null, decided_by: null, decided_at: "2026-03-05T15:00:00Z" },
+      { id: "scdc_AAAAAAAAAAA2", stripe_customer_id: "cus_TEST_other", kind: "member", member_id: OTHER, reason: null, note: null, decided_by: null, decided_at: "2026-03-05T15:00:00Z" },
+      { id: "scdc_AAAAAAAAAAA3", stripe_customer_id: "cus_TEST_test", kind: "not_member", member_id: null, reason: "test", note: null, decided_by: null, decided_at: "2026-03-05T15:00:00Z" }
+    );
+    expect((await merge()).status).toBe(200);
+    expect(dataset.stripeCustomerDecisions.map((d) => [d.stripe_customer_id, d.member_id])).toEqual([
+      ["cus_TEST_gone", KEEP],
+      ["cus_TEST_other", OTHER],
+      ["cus_TEST_test", null],
+    ]);
+    expect(mergeFate("stripe_customer_decisions")).toBe("moved");
+  });
 });

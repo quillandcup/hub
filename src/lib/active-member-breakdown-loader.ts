@@ -6,7 +6,7 @@ import { getMemberDisplayName } from "@/lib/member-display-name";
 import { toRevenueSubscription } from "@/lib/revenue-metrics";
 import { matchStripeCustomersToMembers } from "@/lib/stripe-customer-owners";
 
-type BreakdownRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs" | "sponsoredAccess" | "staff">;
+type BreakdownRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs" | "sponsoredAccess" | "staff" | "stripeCustomerDecisions">;
 
 /** When Stripe says a paused subscription resumes (ISO), from the raw subscription's `pause_collection.resumes_at` (Unix seconds). */
 function resumesAtOf(pause: unknown): string | null {
@@ -21,7 +21,7 @@ function resumesAtOf(pause: unknown): string | null {
  */
 export async function loadMemberBreakdown(repos: BreakdownRepos): Promise<ActiveMemberBreakdown> {
   const nowMs = clock.now();
-  const [active, onHiatus, staffIds, productRows, subscriptionRows, stripeCustomers, emailAliases, hiatuses, windows, programs, sponsored] = await Promise.all([
+  const [active, onHiatus, staffIds, productRows, subscriptionRows, stripeCustomers, emailAliases, hiatuses, windows, programs, sponsored, decisions] = await Promise.all([
     repos.members.list({ status: "active" }),
     repos.members.list({ status: "on_hiatus" }),
     repos.staff.memberIds(),
@@ -33,6 +33,7 @@ export async function loadMemberBreakdown(repos: BreakdownRepos): Promise<Active
     repos.programs.membershipEnrollmentWindows(),
     repos.programs.names(),
     repos.sponsoredAccess.all(),
+    repos.stripeCustomerDecisions.all(),
   ]);
   const members = [...active, ...onHiatus];
   const membershipNames = new Set<string>(MEMBERSHIP_PRODUCT_NAMES);
@@ -50,7 +51,7 @@ export async function loadMemberBreakdown(repos: BreakdownRepos): Promise<Active
     members: members.map((m) => ({ id: m.id, name: getMemberDisplayName({ name: m.name, display_name: m.displayName }), status: m.status, staffRole: m.staffRole })),
     staffIds,
     subscriptions: subscriptionRows.map((row) => toRevenueSubscription(row, membershipProductIds, nowMs)),
-    memberByCustomer: matchStripeCustomersToMembers({ members, emailAliases, stripeCustomers }),
+    memberByCustomer: matchStripeCustomersToMembers({ members, emailAliases, stripeCustomers, decisions }),
     resumesAt,
     programWindows: windows.map((w) => ({ memberId: w.memberId, startsAt: w.startsAt, expiresAt: w.expiresAt, programName: programName.get(w.programId) ?? null })),
     sponsored,

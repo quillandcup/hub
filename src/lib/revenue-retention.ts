@@ -113,6 +113,9 @@ export interface PaymentCoverage {
   matchedCents: number;
   unmatchedCents: number;
   unmatchedCustomers: number;
+  /** Payments of the Stripe customers staff set aside as not members (a test purchase, a one-off buyer): settled, neither matched nor a gap. */
+  notMemberCents: number;
+  notMemberCustomers: number;
   /** Kajabi one-time purchases with a price (the last 24 months), and how many have a Stripe payment for their offer within a day. */
   kajabiOneTime: number;
   kajabiOneTimeInStripe: number;
