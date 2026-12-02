@@ -1,6 +1,7 @@
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { createRepos } from "@/lib/data/repos";
 import { getServiceRepos } from "@/lib/data/server";
+import { eventPaymentStatuses, type EventPaymentStatus } from "@/lib/event-payment-status";
 import { purchasersOfEvent } from "@/lib/kajabi-event-matching";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { NextRequest, NextResponse } from "next/server";
@@ -66,10 +67,21 @@ export async function GET(
     console.error("Error reading the event's Kajabi purchasers:", error);
   }
 
+  // Where each attendee stands on what Stripe billed them for the linked products (a failure leaves the badge out).
+  let payments = new Map<string, EventPaymentStatus>();
+  try {
+    const service = getServiceRepos();
+    const members = attendees.length > 0 ? await service.members.byIds(attendees.map((a) => a.member_id)) : [];
+    payments = await eventPaymentStatuses(service, await service.events.stripeProductIdsOf(id), new Map(members.map((m) => [m.id, m.stripeCustomerId])), purchasers);
+  } catch (error) {
+    console.error("Error reading the event's payment statuses:", error);
+  }
+
   const attendeeRows = attendees.map((a) => ({
     id: a.id,
     memberId: a.member_id,
     purchasedInKajabi: purchasers.has(a.member_id),
+    payment: payments.get(a.member_id) ?? null,
     ticketSource: a.ticket_source,
     ticketNote: a.ticket_note,
     ticketFromEvent: a.ticket_from_event,
