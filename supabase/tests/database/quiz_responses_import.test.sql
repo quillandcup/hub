@@ -9,7 +9,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = extensions, public;
 
-SELECT plan(22);
+SELECT plan(25);
 
 INSERT INTO auth.users (id, instance_id, aud, role, email) VALUES
   ('00000000-0000-4000-a000-0000000d03a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'qr-alice@example.test'),
@@ -74,6 +74,14 @@ SELECT is((SELECT count(*)::int FROM public.quiz_attempts WHERE source_key IS NU
 SELECT isnt(pg_temp.failure($$INSERT INTO public.quiz_attempts (quiz_id, member_id, question_count, correct_count, score_percent, passed, imported_from) VALUES ('quiz_AAAAAAAAQr01', 'mbr_AAAAAAAAQrA2', 0, 0, 0, true, 'kajabi')$$), '', 'an attempt marked from Kajabi needs its key');
 SELECT isnt(pg_temp.failure($$INSERT INTO public.quiz_attempts (quiz_id, member_id, question_count, correct_count, score_percent, passed, source_key) VALUES ('quiz_AAAAAAAAQr01', 'mbr_AAAAAAAAQrA2', 0, 0, 0, true, 'k')$$), '', 'and a key needs the mark');
 SELECT isnt(pg_temp.failure($$INSERT INTO public.quiz_attempts (quiz_id, member_id, question_count, correct_count, score_percent, passed, imported_from, source_key) VALUES ('quiz_AAAAAAAAQr01', 'mbr_AAAAAAAAQrA2', 0, 0, 0, true, 'elsewhere', 'k')$$), '', 'and the mark is a source we know');
+
+-- The function never drops an answer: a second answer for a question the attempt already has is kept, with its own wording, among the unlinked ones.
+SELECT is(public.import_quiz_attempt('{"quiz_id":"quiz_AAAAAAAAQr01","member_id":"mbr_AAAAAAAAQrA4","source_key":"dup-1","answers":[
+  {"question_id":"qques_AAAAAAAAQr11","answer_text":"first","prompt_snapshot":"What stood out?"},
+  {"question_id":"qques_AAAAAAAAQr11","answer_text":"second","prompt_snapshot":"What worried you?","fallback":{"position":3,"prompt":"What worried you?","kind":"short_answer","text":"second","labels":[],"file":null}},
+  {"question_id":"qques_AAAAAAAAQr11","answer_text":"third","prompt_snapshot":"Third wording"}]}'::jsonb), 'inserted', 'an attempt with three answers for one question is inserted');
+SELECT is((SELECT answer_text FROM public.quiz_attempt_answers WHERE attempt_id = (SELECT id FROM public.quiz_attempts WHERE source_key = 'dup-1')), 'first', 'the first answer keeps the question');
+SELECT is((SELECT jsonb_array_length(unlinked_answers) FROM public.quiz_attempts WHERE source_key = 'dup-1'), 2, 'the other two are kept among the unlinked answers, none dropped');
 
 -- Who may run it, and who may read what.
 SET LOCAL ROLE authenticated;

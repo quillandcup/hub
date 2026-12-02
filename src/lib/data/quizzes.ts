@@ -78,6 +78,8 @@ export type NewQuizAnswer = {
   file?: AnswerFile | null;
   /** The question as it was worded when answered (always set for an imported answer). */
   promptSnapshot?: string | null;
+  /** Imported answers: how this answer is kept when its question is already taken by an earlier answer of the same attempt (it is never dropped). */
+  fallback?: UnlinkedAnswer;
 };
 /** One submission imported from Kajabi's Results tab: the attempt (never scored) and its answers, keyed by Kajabi's submission key. */
 export type ImportedAttempt = { quizId: string; memberId: string; sourceKey: string; submittedAt: string | null; answers: NewQuizAnswer[]; unlinked?: UnlinkedAnswer[] };
@@ -87,7 +89,7 @@ export type ImportedAttempt = { quizId: string; memberId: string; sourceKey: str
  * kept on the attempt with the question's own wording, never attached to a question it may not belong to, never dropped.
  */
 export type UnlinkedAnswer = {
-  /** The question's place in the quiz as Kajabi numbered it (1-based). */
+  /** The question's place in the quiz as Kajabi numbered it (0-based). */
   position: number;
   prompt: string | null;
   kind: QuestionKind | null;
@@ -97,6 +99,28 @@ export type UnlinkedAnswer = {
 };
 
 /** The unlinked answers of an attempt row, read defensively (it is JSON in a column). */
+/**
+ * An attempt's answers with at most one per question: when two answers map to one question (by any path) the first keeps it and the
+ * others move to the attempt's unlinked answers, with their own wording. Nothing is ever dropped, so answers stored + unlinked kept
+ * always equals the answers given.
+ */
+export function claimAnswers(attempt: ImportedAttempt): { answers: NewQuizAnswer[]; unlinked: UnlinkedAnswer[]; moved: number } {
+  const taken = new Set<string>();
+  const answers: NewQuizAnswer[] = [];
+  const unlinked: UnlinkedAnswer[] = [...(attempt.unlinked ?? [])];
+  let moved = 0;
+  for (const a of attempt.answers) {
+    if (!taken.has(a.questionId)) {
+      taken.add(a.questionId);
+      answers.push(a);
+      continue;
+    }
+    moved++;
+    unlinked.push(a.fallback ?? { position: 0, prompt: a.promptSnapshot ?? null, kind: null, text: a.answerText ?? null, labels: [], file: a.file ?? null });
+  }
+  return { answers, unlinked, moved };
+}
+
 export function unlinkedOf(json: unknown): UnlinkedAnswer[] {
   if (!Array.isArray(json)) return [];
   return json.flatMap((raw): UnlinkedAnswer[] => {
@@ -414,7 +438,8 @@ export class SupabaseQuizRepository implements QuizRepository {
     return new Set(rows.map((r) => `${r.quiz_id}|${r.source_key}`));
   }
 
-  async importAttempt(attempt: ImportedAttempt) {
+  async importAttempt(original: ImportedAttempt) {
+    const attempt = { ...original, ...claimAnswers(original) };
     const { data, error } = await this.db.rpc("import_quiz_attempt", {
       p_attempt: {
         quiz_id: attempt.quizId,
@@ -430,6 +455,7 @@ export class SupabaseQuizRepository implements QuizRepository {
           file_path: a.file?.path ?? null,
           file_name: a.file?.name ?? null,
           file_bytes: a.file?.bytes ?? null,
+          fallback: a.fallback ?? null,
         })),
       },
     });
@@ -743,7 +769,8 @@ export class InMemoryQuizRepository implements QuizRepository {
     return new Set(this.data.quizAttempts.filter((a) => wanted.has(a.quiz_id) && a.source_key !== null).map((a) => `${a.quiz_id}|${a.source_key}`));
   }
 
-  async importAttempt(attempt: ImportedAttempt) {
+  async importAttempt(original: ImportedAttempt) {
+    const attempt = { ...original, ...claimAnswers(original) };
     if (!this.quiz(attempt.quizId)) throw new Error('insert or update on table "quiz_attempts" violates foreign key constraint');
     if (this.data.quizAttempts.some((a) => a.quiz_id === attempt.quizId && a.source_key === attempt.sourceKey)) return "exists" as const;
     const row: Row<"quiz_attempts"> = {
@@ -761,7 +788,6 @@ export class InMemoryQuizRepository implements QuizRepository {
     };
     this.data.quizAttempts.push(row);
     for (const a of attempt.answers) {
-      if (this.data.quizAttemptAnswers.some((x) => x.attempt_id === row.id && x.question_id === a.questionId)) continue;
       this.data.quizAttemptAnswers.push(answerRow(row.id, { ...a, isCorrect: null }));
     }
     return "inserted" as const;
