@@ -24,7 +24,7 @@ export class AcknowledgementConflict extends Error {}
 
 /**
  * Acknowledgements of billing reconciliation rows (`billing_acknowledgements`, docs/architecture/BILLING_RECONCILIATION.md,
- * "Acknowledging a row"): why staff say a row is as it is, bound to the status and amount they saw. Local data, admin only
+ * "Dismissing a row"): why staff say a row is as it is, bound to the status and amount they saw. Local data, admin only
  * (row-level security): the server's service role reads them for the overview, an admin's own client writes, so the audit
  * log names the person. Revoked, never deleted: a revoke sets `revoked_at` and `revoked_by`, and marking again is a new row.
  * Every method throws on a database error.

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { pageBounds } from "@/lib/pagination";
 import { isAnyId, isId } from "@/lib/ids";
-import { ACK_REASON_PHRASES, isAckReason } from "@/lib/billing-ack-reasons";
+import { ACK_REASON_PHRASES, isAckReason, isLegacyAckReason } from "@/lib/billing-ack-reasons";
 import { withMentionNames } from "@/lib/chat/names";
 import { createRepos } from "@/lib/data/repos";
 import { throwIfDbError } from "@/lib/db-error";
@@ -657,15 +657,15 @@ function specialAuditPhrase(row: ActivityFeedRow): string | null {
     const course = row.description ? ` “${formatValue(row.description)}”` : "";
     return row.event_type === "insert" ? `added ${who} as an instructor of${course || " a course"}` : `removed ${who} as an instructor of${course || " a course"}`;
   }
-  // A billing reconciliation row marked as a decision (gift, comp, ...) or the mark undone. The reason is one of a fixed set; the note staff typed is redacted and never shown.
+  // A billing reconciliation row dismissed, or the dismissal undone. Marks made before dismissing replaced reasons say what they were called at the time; the note staff typed is redacted and never shown.
   if (row.entity_type === "billing_acknowledgement") {
     const who = row.member_name ? `${row.member_name}'s` : "a member's";
     if (row.event_type === "insert") {
       const reason = fields.reason?.new;
-      const phrase = typeof reason === "string" && isAckReason(reason) ? ACK_REASON_PHRASES[reason] : "settled";
-      return `acknowledged ${who} billing row as ${phrase}`;
+      const old = typeof reason === "string" && isAckReason(reason) && isLegacyAckReason(reason) ? ` (marked as ${ACK_REASON_PHRASES[reason]} at the time)` : "";
+      return `dismissed ${who} billing row${old}`;
     }
-    if (row.event_type === "update" && fields.revoked_at) return `undid the acknowledgement of ${who} billing row`;
+    if (row.event_type === "update" && fields.revoked_at) return `undid the dismissal of ${who} billing row`;
   }
   // What staff decided about a Stripe customer no member matched: linked to a member, or not a member; and the undo. The note and the customer's id are never in the sentence.
   if (row.entity_type === "stripe_customer_decision") return stripeCustomerDecisionSentence(row.event_type, fields, row.member_name);

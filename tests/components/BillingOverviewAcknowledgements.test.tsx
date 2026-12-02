@@ -86,10 +86,10 @@ describe("BillingOverview with acknowledgements", () => {
     render(<BillingOverview overview={overview(schedules())} acknowledgements={acks()} staff={staff} />);
     expect(names()).toEqual(["Bea Example"]);
     expect(screen.getByTestId("issue-totals")).toHaveTextContent("1 issue for 1 member, $47.00 at stake");
-    expect(screen.getByTestId("acknowledged-totals")).toHaveTextContent("1 acknowledged, $697.00, left out of the count above.");
+    expect(screen.getByTestId("acknowledged-totals")).toHaveTextContent("1 dismissed, $697.00, left out of the count above.");
     expect(chip(/^All \(1\)$/)).toBeInTheDocument();
     expect(chip(/Event, program and course purchases \(0\)/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Show acknowledged" })).toHaveAttribute("href", "/admin/hygiene/reconciliation?ack=1");
+    expect(screen.getByRole("link", { name: "Show dismissed" })).toHaveAttribute("href", "/admin/hygiene/reconciliation?ack=1");
   });
 
   it("has no acknowledged line when nothing is acknowledged", () => {
@@ -103,10 +103,10 @@ describe("BillingOverview with acknowledgements", () => {
     expect(names()).toEqual(["Bea Example", "Ada Example"]);
     const settled = bodyRows()[1];
     expect(settled).toHaveAttribute("data-acknowledged", "true");
-    expect(within(settled).getByText("Acknowledged: Complimentary")).toBeInTheDocument();
+    expect(within(settled).getByText("Dismissed")).toBeInTheDocument();
     expect(screen.getByTestId("issue-totals")).toHaveTextContent("1 issue for 1 member, $47.00 at stake");
-    expect(screen.getByTestId("acknowledged-totals")).toHaveTextContent("1 acknowledged, $697.00");
-    expect(screen.getByRole("link", { name: "Hide acknowledged" })).toHaveAttribute("href", "/admin/hygiene/reconciliation");
+    expect(screen.getByTestId("acknowledged-totals")).toHaveTextContent("1 dismissed, $697.00");
+    expect(screen.getByRole("link", { name: "Hide dismissed" })).toHaveAttribute("href", "/admin/hygiene/reconciliation");
   });
 
   it("keeps the choice in the links of the filters while acknowledged rows are shown", () => {
@@ -121,16 +121,16 @@ describe("BillingOverview with acknowledgements", () => {
     expect(screen.queryByTestId("acknowledged-totals")).not.toBeInTheDocument();
     const ada = bodyRows().find((r) => within(r).queryByRole("link", { name: "Ada Example" })) as HTMLElement;
     expect(ada).not.toHaveAttribute("data-acknowledged");
-    expect(within(ada).getByText("Marked complimentary, changed since")).toBeInTheDocument();
+    expect(within(ada).getByText("Dismissed, changed since")).toBeInTheDocument();
     await userEvent.click(within(ada).getByRole("button", { name: /Show details/ }));
-    expect(screen.getByText("Was marked complimentary on 2026-05-30, but it has changed since.")).toBeInTheDocument();
+    expect(screen.getByText("Was dismissed on 2026-05-30, but it has changed since.")).toBeInTheDocument();
   });
 
   it("says nothing is left when everything is acknowledged", () => {
     const only: PurchaseSchedule[] = [schedules()[0]];
     render(<BillingOverview overview={overview(only)} acknowledgements={acks()} staff={staff} />);
     expect(screen.getByText("Nothing is left to look at.")).toBeInTheDocument();
-    expect(screen.getByTestId("acknowledged-totals")).toHaveTextContent("1 acknowledged");
+    expect(screen.getByTestId("acknowledged-totals")).toHaveTextContent("1 dismissed");
   });
 
   it("finds an acknowledged row by its reason or note in the search", async () => {
@@ -142,17 +142,17 @@ describe("BillingOverview with acknowledgements", () => {
   it("shows the decision to everyone, and the controls only to who may acknowledge", async () => {
     const { unmount } = render(<BillingOverview overview={overview(schedules())} acknowledgements={acks()} staff={staff} ack="1" />);
     await userEvent.click(within(rowOf("Ada Example")).getByRole("button", { name: /Show details/ }));
-    expect(screen.getByTestId("ack-summary")).toHaveTextContent("Complimentary Marked by dana@example.test on 2026-05-30.");
+    expect(screen.getByTestId("ack-summary")).toHaveTextContent("Dismissed By dana@example.test on 2026-05-30.");
     expect(screen.getByText("Seed launch, promised")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Mark/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Dismiss/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
     unmount();
 
     render(<BillingOverview overview={overview(schedules())} acknowledgements={acks()} staff={staff} ack="1" canAcknowledge />);
     await userEvent.click(within(rowOf("Bea Example")).getByRole("button", { name: /Show details/ }));
-    expect(screen.getByRole("button", { name: "Mark as…" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dismiss…" })).toBeInTheDocument();
     await userEvent.click(within(rowOf("Ada Example")).getByRole("button", { name: /Show details/ }));
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mark again as…" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dismiss again…" })).toBeInTheDocument();
   });
 });

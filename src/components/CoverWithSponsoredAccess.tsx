@@ -11,7 +11,7 @@ const SECONDARY = "rounded border border-slate-300 px-3 py-1.5 text-sm text-slat
 /**
  * "Cover with sponsored access…" on a billing reconciliation row that needs a look: opens the sponsored access form
  * prefilled with the member and the row's first unpaid day (open-ended until staff set the last day), so a month given
- * for free is recorded where it is noticed. Beside "Mark as…", which it leaves as it is. Shown only to who may write
+ * for free is recorded where it is noticed. Beside "Dismiss…", which it leaves as it is. Shown only to who may write
  * sponsored access (`members.sponsored_access.write`, decided on the server).
  */
 export default function CoverWithSponsoredAccess({

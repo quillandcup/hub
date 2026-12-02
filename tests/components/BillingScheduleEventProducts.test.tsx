@@ -62,7 +62,7 @@ describe("BillingSchedule with a Stripe product linked to an event", () => {
     expect(within(deposit).getByRole("link", { name: "ch_dep" })).toBeInTheDocument();
   });
 
-  it("flags the overdue instalments in the plan's block, with what is owed and the emailed-invoice note, and offers Mark as", () => {
+  it("flags the overdue instalments in the plan's block, with what is owed and the emailed-invoice note, and offers Dismiss", () => {
     render(<BillingSchedule schedules={schedules} canAcknowledge />);
     expect(within(screen.getByLabelText("Summary")).getByText("Invoice overdue: 1")).toBeInTheDocument();
     expect(screen.getByLabelText("At stake")).toHaveTextContent("1 row needs a look, $308.00 at stake");
@@ -70,7 +70,7 @@ describe("BillingSchedule with a Stripe product linked to an event", () => {
     expect(within(plan).getByText("Invoice overdue")).toBeInTheDocument();
     expect(within(plan).getByText(/Stripe emails these invoices and never charges a card/)).toBeInTheDocument();
     expect(within(plan).getByRole("link", { name: "in_2026-03" })).toHaveAttribute("href", "https://dashboard.stripe.com/invoices/in_2026-03");
-    expect(within(plan).getByRole("button", { name: "Mark as…" })).toBeInTheDocument();
+    expect(within(plan).getByRole("button", { name: "Dismiss…" })).toBeInTheDocument();
     expect(screen.queryByText("Missing payment")).not.toBeInTheDocument();
   });
 });

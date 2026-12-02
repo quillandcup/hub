@@ -194,18 +194,18 @@ describe("reconciliation page, Billing tab", () => {
       await renderServerRoute(BillingReconciliationPage, { searchParams: Promise.resolve({}) });
       expect(screen.queryByRole("link", { name: "Ada Example" })).not.toBeInTheDocument();
       expect(screen.getByTestId("issue-totals")).toHaveTextContent("1 issue for 1 member, $47.00 at stake");
-      expect(screen.getByTestId("acknowledged-totals")).toHaveTextContent("1 acknowledged, $94.00");
+      expect(screen.getByTestId("acknowledged-totals")).toHaveTextContent("1 dismissed, $94.00");
       cleanup();
       await renderServerRoute(BillingReconciliationPage, { searchParams: Promise.resolve({ ack: "1" }) });
       expect(screen.getByRole("link", { name: "Ada Example" })).toBeInTheDocument();
-      expect(screen.getByText("Acknowledged: Complimentary")).toBeInTheDocument();
+      expect(screen.getByText("Dismissed")).toBeInTheDocument();
     });
 
     it("puts the row back with a note that it changed when what staff saw is no longer so", async () => {
       seed(ackRow({ status_at_ack: "unpaid_earlier" }));
       await renderServerRoute(BillingReconciliationPage, { searchParams: Promise.resolve({}) });
       expect(screen.getByRole("link", { name: "Ada Example" })).toBeInTheDocument();
-      expect(screen.getByText("Marked complimentary, changed since")).toBeInTheDocument();
+      expect(screen.getByText("Dismissed, changed since")).toBeInTheDocument();
       expect(screen.getByTestId("issue-totals")).toHaveTextContent("2 issues for 2 members, $141.00 at stake");
     });
 
@@ -214,12 +214,12 @@ describe("reconciliation page, Billing tab", () => {
       guard.mockImplementationOnce(async () => ({ roles: ["admin"] }) as never);
       await renderServerRoute(BillingReconciliationPage, { searchParams: Promise.resolve({}) });
       await userEvent.click(screen.getAllByRole("button", { name: /Show details for Ada Example/ })[0]);
-      expect(screen.getByRole("button", { name: "Mark as…" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Dismiss…" })).toBeInTheDocument();
       cleanup();
       guard.mockImplementationOnce(async () => ({ roles: ["community_manager"] }) as never);
       await renderServerRoute(BillingReconciliationPage, { searchParams: Promise.resolve({}) });
       await userEvent.click(screen.getAllByRole("button", { name: /Show details for Ada Example/ })[0]);
-      expect(screen.queryByRole("button", { name: "Mark as…" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Dismiss…" })).not.toBeInTheDocument();
     });
   });
 

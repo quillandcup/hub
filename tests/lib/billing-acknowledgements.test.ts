@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   ACK_NOTE_MAX,
   ACK_REASONS,
-  ACK_REASON_HINTS,
   ACK_REASON_LABELS,
   ACK_REASON_PHRASES,
   ackInputError,
@@ -11,7 +10,10 @@ import {
   activeByKey,
   changedSinceText,
   cleanNote,
+  DISMISS_REASON,
+  isAckReason,
   isAcknowledged,
+  isLegacyAckReason,
   type AckRecord,
 } from "@/lib/billing-acknowledgements";
 
@@ -32,28 +34,33 @@ const record = (extra: Partial<AckRecord> = {}): AckRecord => ({
 const subject = (status = "missing_payment", amountCents: number | null = 69700) => ({ key: "mbr_AAAAAAAAAAA1:event:evt:p1:1", status, amountCents });
 
 describe("the reasons", () => {
-  it("are the fixed set, each with a label, a hint and a phrase for the Activity Log", () => {
+  it("keep the column's stored set, each with a label and a phrase for the Activity Log", () => {
     expect([...ACK_REASONS]).toEqual(["gift", "comp", "forfeited", "paid_elsewhere", "other"]);
     for (const reason of ACK_REASONS) {
       expect(ACK_REASON_LABELS[reason]).toBeTruthy();
-      expect(ACK_REASON_HINTS[reason]).toBeTruthy();
       expect(ACK_REASON_PHRASES[reason]).toBeTruthy();
     }
+    expect(isAckReason("comp")).toBe(true);
+    expect(isAckReason("because")).toBe(false);
+  });
+
+  it("write one reason, the column's own other (which the table needs a note for), and read the four older ones as history", () => {
+    expect(DISMISS_REASON).toBe("other");
+    expect(["gift", "comp", "forfeited", "paid_elsewhere"].every((r) => isLegacyAckReason(r as never))).toBe(true);
+    expect(isLegacyAckReason("other")).toBe(false);
   });
 });
 
 describe("checking what staff typed", () => {
-  it("wants a reason from the set", () => {
-    expect(ackInputError("comp", null)).toBeNull();
-    expect(ackInputError("because", null)).toBe("Choose a reason.");
-    expect(ackInputError(undefined, null)).toBe("Choose a reason.");
+  it("requires a note: empty and whitespace-only are refused", () => {
+    expect(ackInputError(null)).toBe("Add a note saying why nothing fits.");
+    expect(ackInputError(cleanNote("   "))).toBe("Add a note saying why nothing fits.");
+    expect(ackInputError("Looked at Stripe and Kajabi, nothing fits")).toBeNull();
   });
 
-  it("requires a note for other only, and caps its length", () => {
-    expect(ackInputError("other", null)).toBe("Add a note saying what this is.");
-    expect(ackInputError("other", "A cash payment at the retreat")).toBeNull();
-    expect(ackInputError("gift", "x".repeat(ACK_NOTE_MAX))).toBeNull();
-    expect(ackInputError("gift", "x".repeat(ACK_NOTE_MAX + 1))).toMatch(/500 characters/);
+  it("caps the note's length", () => {
+    expect(ackInputError("x".repeat(ACK_NOTE_MAX))).toBeNull();
+    expect(ackInputError("x".repeat(ACK_NOTE_MAX + 1))).toMatch(/500 characters/);
   });
 
   it("trims the note and turns a blank one into none", () => {
@@ -103,7 +110,18 @@ describe("the view of an acknowledgement", () => {
     expect(isAcknowledged(view)).toBe(false);
     expect(isAcknowledged(ackViewFor(subject(), record()))).toBe(true);
     expect(isAcknowledged(null)).toBe(false);
-    expect(changedSinceText({ reason: "comp", day: "2026-11-27" })).toBe("Was marked complimentary on 2026-11-27, but it has changed since.");
+    expect(changedSinceText({ day: "2026-11-27" })).toBe("Was dismissed on 2026-11-27, but it has changed since.");
+  });
+});
+
+describe("old reasons", () => {
+  it("read as plain dismissals: the same state, the same effect on the count, the old reason kept as history", () => {
+    for (const reason of ["gift", "comp", "forfeited", "paid_elsewhere"] as const) {
+      const view = ackViewFor(subject(), record({ reason }));
+      expect(view).toMatchObject({ reason, state: "applies" });
+      expect(isAcknowledged(view)).toBe(true);
+      expect(isAcknowledged(ackViewFor(subject("paid"), record({ reason })))).toBe(false);
+    }
   });
 });
 

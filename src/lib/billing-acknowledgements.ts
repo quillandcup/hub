@@ -1,12 +1,12 @@
-import { ACK_NOTE_MAX, ACK_REASON_LABELS, isAckReason, type AckReason } from "@/lib/billing-ack-reasons";
+import { ACK_NOTE_MAX, type AckReason } from "@/lib/billing-ack-reasons";
 import { easternDay, type PurchaseType } from "@/lib/billing-reconciliation";
 
 /**
- * Acknowledgements of billing reconciliation rows: staff record WHY a row is as it is (a purchase that was comped, a
- * month gifted, a payment kept after a cancellation, a payment made outside Stripe), and the row leaves the to-do count
- * while the decision stays visible and reversible. Pure: the table, the repository and the actions are elsewhere; this
+ * Dismissals of billing reconciliation rows (stored as acknowledgements): staff looked, nothing the Hub records
+ * explains the row, and a note says why. The row leaves the to-do count while the decision stays visible and
+ * reversible. What explains a row has its own record instead: Sponsored access for who paid, a hiatus, a program. Pure: the table, the repository and the actions are elsewhere; this
  * is the vocabulary and the rule for when an acknowledgement still applies. Docs: docs/architecture/BILLING_RECONCILIATION.md,
- * "Acknowledging a row".
+ * "Dismissing a row".
  */
 
 export * from "@/lib/billing-ack-reasons";
@@ -91,14 +91,12 @@ export function activeByKey(records: readonly AckRecord[]): Map<string, AckRecor
 /** What staff typed, trimmed to what is stored; null when empty. */
 export const cleanNote = (note: string | null | undefined): string | null => note?.trim() || null;
 
-/** Why an acknowledgement cannot be made as asked, or null when it can. */
-export function ackInputError(reason: unknown, note: string | null): string | null {
-  if (!isAckReason(reason)) return "Choose a reason.";
-  if (note && note.length > ACK_NOTE_MAX) return `Keep the note to ${ACK_NOTE_MAX} characters.`;
-  if (reason === "other" && !note) return "Add a note saying what this is.";
+/** Why a dismissal cannot be made as asked, or null when it can. The note is required: it is the whole record. */
+export function ackInputError(note: string | null): string | null {
+  if (!note) return "Add a note saying why nothing fits.";
+  if (note.length > ACK_NOTE_MAX) return `Keep the note to ${ACK_NOTE_MAX} characters.`;
   return null;
 }
 
-/** "was marked comp on 2026-11-27, but it has changed since" for the row that came back. */
-export const changedSinceText = (ack: Pick<AckView, "reason" | "day">): string =>
-  `Was marked ${ACK_REASON_LABELS[ack.reason].toLowerCase()} on ${ack.day}, but it has changed since.`;
+/** "Was dismissed on 2026-11-27, but it has changed since." for the row that came back (marks made with an old reason read the same). */
+export const changedSinceText = (ack: Pick<AckView, "day">): string => `Was dismissed on ${ack.day}, but it has changed since.`;
