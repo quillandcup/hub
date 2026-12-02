@@ -58,7 +58,7 @@ SELECT pg_temp.try('old_reason', $$INSERT INTO public.billing_acknowledgements (
   VALUES ('mbr_AAAAAAAAAk02:membership:2026-11', 'mbr_AAAAAAAAAk02', 'membership', 'comp', 'A note', 'missed', '00000000-0000-4000-a000-0000000ac0a3')$$);
 SELECT pg_temp.try('bad_reason', $$INSERT INTO public.billing_acknowledgements (row_key, member_id, purchase_type, reason, note, status_at_ack)
   VALUES ('mbr_AAAAAAAAAk02:membership:2026-10', 'mbr_AAAAAAAAAk02', 'membership', 'because', 'A note', 'missed')$$);
-SELECT pg_temp.try('edit_reason', $$UPDATE public.billing_acknowledgements SET reason = 'dismissed' WHERE id = 'brak_AAAAAAAAAk01'$$);
+SELECT pg_temp.try('edit_reason', $$UPDATE public.billing_acknowledgements SET note = 'Edited after the fact' WHERE id = 'brak_AAAAAAAAAk01'$$);
 SELECT pg_temp.try('admin_delete', $$DELETE FROM public.billing_acknowledgements WHERE id = 'brak_AAAAAAAAAk01'$$);
 INSERT INTO result SELECT 'admin_sees', to_jsonb(count(*)) FROM public.billing_acknowledgements;
 
