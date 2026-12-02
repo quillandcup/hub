@@ -73,6 +73,18 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "- **Slack accounts.** Every Slack account linked to the duplicate is linked to the kept member.",
       "- **Bio and links.** Anything the kept member already has stays as it is. Where she has nothing, the duplicate's bio, Instagram, Facebook or X link is filled in, with who can see it.",
       "- **Photo.** The duplicate's profile photo is still not moved.",
+    slug: "event-tickets-sponsored-access",
+    date: "2026-12-02",
+    audience: "staff",
+    category: "improved",
+    title: "Comped and gifted event tickets are sponsored access, and a ticket can be comped for what is left to pay",
+    summary: "A comped or gifted ticket is now recorded the same way as a comped membership, on the member's Sponsored access list, and a ticket whose deposit was paid can be comped for the rest.",
+    body: [
+      "Who got into an event without paying used to live on the attendee list, apart from everything else that says who paid. It is now one place.",
+      "- **Same list as memberships.** Pick Comped or Gifted for an attendee on the event page, as before: it is saved as sponsored access for that event, with the giver for a gift. It also shows on the member's Transactions tab, where you can add one for any event, change it or delete it. The tickets already on the attendee lists were moved over. Transferred tickets stay on the attendee list, because nobody paid for them.",
+      "- **Comp what is left.** If a member paid a deposit and the rest of the ticket is not owed, record the ticket as comped. Reconciliation shows the deposit as Paid and the rest as Comped, and an invoice still open for the balance stops asking to be chased. What was paid stays paid.",
+      "- **Merges.** Merging two members keeps the tickets either of them got or gave.",
+      "Admins only.",
     ].join("\n\n"),
   },
   {

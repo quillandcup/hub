@@ -1,4 +1,5 @@
 import { createRepos } from "@/lib/data/repos";
+import { setAttendeeTicketSource } from "@/lib/event-ticket-sponsorship";
 import { originRefusal, parseTicketInput, SET_TICKET_REFUSALS } from "@/lib/event-tickets";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { NextRequest, NextResponse } from "next/server";
@@ -58,7 +59,7 @@ export async function POST(
   // Metadata about the ticket, set after the atomic add (the function's signature stays as it is).
   if (ticket) {
     try {
-      const result = await createRepos(supabase).events.setAttendeeTicket(id, body.memberId, ticket);
+      const result = await setAttendeeTicketSource(createRepos(supabase), id, body.memberId, ticket, user.id);
       if (result !== "set") {
         const message = result === "not_attendee" ? "Added, but the ticket could not be recorded" : SET_TICKET_REFUSALS[result];
         return NextResponse.json({ error: message }, { status: result === "not_attendee" ? 500 : 400 });

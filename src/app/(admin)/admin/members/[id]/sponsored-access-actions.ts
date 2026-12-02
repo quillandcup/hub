@@ -110,6 +110,8 @@ async function deleteImpl(id: string): Promise<SponsoredAccessResult> {
     const existing = await repos.sponsoredAccess.byId(id);
     if (!existing) return { ok: true };
     await repos.sponsoredAccess.remove(id);
+    // A comped or gifted ticket the attendee row still holds from before tickets moved here would come back as the fallback.
+    if (existing.covers === "event" && existing.eventId && existing.kind !== "scholarship") await repos.events.clearLegacySponsoredTicket(existing.eventId, existing.memberId);
     await refresh(repos, existing.memberId);
     return { ok: true };
   } catch (error) {

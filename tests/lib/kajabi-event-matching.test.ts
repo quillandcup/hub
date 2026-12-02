@@ -325,6 +325,39 @@ describe("findKajabiMatchesForEvent", () => {
       expect(passedOn).toEqual([{ giver_id: "mbr_AAAAAAAAAAA1", giver_name: "Ada E", tickets: 1, receivers: ["Cy Example"] }]);
     });
 
+    it("reads a gift recorded as sponsored access for the event the same way, and a comped one as explained without a purchase", async () => {
+      const sponsored = (id: string, member: string, kind: string, giver: string | null) => ({
+        id,
+        member_id: member,
+        covers: "event",
+        starts_on: null,
+        ends_on: null,
+        kajabi_purchase_id: null,
+        event_id: EVENT,
+        kind,
+        giver_member_id: giver,
+        in_exchange_for: null,
+        note: null,
+        created_by: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      });
+      const r = repos({
+        kajabiPurchases: [purchase("p1", "c1", FULL), purchase("p2", "c2", FULL)],
+        eventAttendees: [
+          { id: "a1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: null },
+          { id: "a2", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA4", ticket_source: null },
+        ],
+        sponsoredAccess: [sponsored("spon_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA3", "gifted", "mbr_AAAAAAAAAAA1"), sponsored("spon_AAAAAAAAAAA2", "mbr_AAAAAAAAAAA4", "comped", null)],
+      });
+
+      const { buyers, passedOn, attendeesWithoutTicket } = await findKajabiMatchesForEvent(r, EVENT);
+
+      expect(buyers.map((b) => b.member_id)).toEqual(["mbr_AAAAAAAAAAA2"]);
+      expect(passedOn).toEqual([{ giver_id: "mbr_AAAAAAAAAAA1", giver_name: "Ada E", tickets: 1, receivers: ["Cy Example"] }]);
+      expect(attendeesWithoutTicket).toEqual([]);
+    });
+
     it("counts a deactivated purchase as a ticket that was paid for and could be given away", async () => {
       // Access was revoked (a lapsed member), but the payment went through and the ticket went to someone.
       const r = repos({

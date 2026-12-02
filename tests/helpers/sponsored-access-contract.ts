@@ -129,6 +129,32 @@ export function defineSponsoredAccessContract(name: string, setup: () => Sponsor
       expect(await ctx.repo().moveMember(dup, keep)).toBe(0);
     });
 
+    it("lists the rows that cover an event, every member's, and only those", async () => {
+      const ctx = setup();
+      const [ada, bea, cy] = ctx.members;
+      const ticket = (extra: Partial<SponsoredAccessInput> = {}) => period({ covers: "event", startsOn: null, endsOn: null, eventId: ctx.eventId, inExchangeFor: null, note: "Moved from the ticket list", ...extra });
+      const adas = await ctx.repo().add(ada, ticket(), ctx.staff);
+      const beas = await ctx.repo().add(bea, ticket({ kind: "gifted", giverMemberId: cy }), ctx.staff);
+      const course = await ctx.repo().add(cy, period({ covers: "course", startsOn: null, endsOn: null, kajabiPurchaseId: "kp_event_contract" }), ctx.staff);
+      const onlyPurchase = await ctx.repo().add(cy, period({ covers: "event", startsOn: null, endsOn: null, kajabiPurchaseId: "kp_event_contract_2" }), ctx.staff);
+      await ctx.repo().add(cy, period(), ctx.staff);
+
+      const ofEvent = await ctx.repo().ofEvent(ctx.eventId);
+      // The event is shared with the other tests, so look at these rows, not the whole list.
+      const ids = ofEvent.map((r) => r.id);
+      expect(ids).toEqual(expect.arrayContaining([adas, beas]));
+      expect(ids).not.toContain(course);
+      expect(ids).not.toContain(onlyPurchase);
+      expect(ofEvent.every((r) => r.covers === "event" && r.eventId === ctx.eventId)).toBe(true);
+      expect(ofEvent.find((r) => r.id === beas)).toMatchObject({ covers: "event", eventId: ctx.eventId, kind: "gifted", giverMemberId: cy, memberId: bea });
+
+      const all = (await ctx.repo().allEventRows()).map((r) => r.id);
+      expect(all).toEqual(expect.arrayContaining([adas, beas]));
+      expect(all).not.toContain(course);
+      expect(all).not.toContain(onlyPurchase);
+      expect(await ctx.repo().ofEvent("evt_ZZZZZZZZZZZZ")).toEqual([]);
+    });
+
     it("refuses a change that breaks a rule, and keeps the row as it was", async () => {
       const ctx = setup();
       const [ada] = ctx.members;

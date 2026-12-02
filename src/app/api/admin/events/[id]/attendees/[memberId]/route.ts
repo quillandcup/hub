@@ -1,4 +1,5 @@
 import { createRepos } from "@/lib/data/repos";
+import { setAttendeeTicketSource } from "@/lib/event-ticket-sponsorship";
 import { parseTicketInput, SET_TICKET_REFUSALS } from "@/lib/event-tickets";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { NextRequest, NextResponse } from "next/server";
@@ -33,7 +34,7 @@ export async function PATCH(
   const auth = await requireApiPermission(request, "events.manage");
   if (!auth.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (auth.forbidden) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  const { supabase } = auth;
+  const { supabase, user } = auth;
   const { id, memberId } = await params;
 
   const body = await request.json().catch(() => undefined);
@@ -46,7 +47,7 @@ export async function PATCH(
 
   let result;
   try {
-    result = await createRepos(supabase).events.setAttendeeTicket(id, memberId, ticket);
+    result = await setAttendeeTicketSource(createRepos(supabase), id, memberId, ticket, user.id);
   } catch (error) {
     console.error("Error updating event attendee ticket:", error);
     return NextResponse.json({ error: "Failed to update the ticket" }, { status: 500 });

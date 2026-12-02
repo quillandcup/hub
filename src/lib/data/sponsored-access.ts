@@ -16,6 +16,10 @@ export interface SponsoredAccessRepository {
   /** One member's rows, newest period first (purchases after the periods). */
   ofMember(memberId: string): Promise<SponsoredAccess[]>;
   byId(id: string): Promise<SponsoredAccess | null>;
+  /** The rows that cover one event (`covers = 'event'` with this `event_id`), every member's: the comped and gifted tickets. Oldest first. */
+  ofEvent(eventId: string): Promise<SponsoredAccess[]>;
+  /** Every row that covers an event (with an `event_id`), every event's and member's. Paginated. For the billing reconciliation and the event rosters. */
+  allEventRows(): Promise<SponsoredAccess[]>;
   /** Records a row for the member as `createdBy`; returns its id. */
   add(memberId: string, input: SponsoredAccessInput, createdBy: string | null): Promise<string>;
   /** Replaces what staff entered. Returns whether the row exists. */
@@ -88,6 +92,16 @@ export class SupabaseSponsoredAccessRepository implements SponsoredAccessReposit
     const { data, error } = await this.db.from("sponsored_access").select("*").eq("id", id).maybeSingle();
     if (error) throw new Error(error.message);
     return data ? toRecord(data) : null;
+  }
+
+  async ofEvent(eventId: string) {
+    const rows = await fetchAllRows<SponsoredRow>((from, to) => this.db.from("sponsored_access").select("*").eq("covers", "event").eq("event_id", eventId).order("created_at").order("id").range(from, to));
+    return rows.map(toRecord);
+  }
+
+  async allEventRows() {
+    const rows = await fetchAllRows<SponsoredRow>((from, to) => this.db.from("sponsored_access").select("*").eq("covers", "event").not("event_id", "is", null).order("id").range(from, to));
+    return rows.map(toRecord);
   }
 
   async add(memberId: string, input: SponsoredAccessInput, createdBy: string | null) {
@@ -168,6 +182,20 @@ export class InMemorySponsoredAccessRepository implements SponsoredAccessReposit
   async byId(id: string) {
     const row = this.data.sponsoredAccess.find((r) => r.id === id);
     return row ? toRecord(row) : null;
+  }
+
+  async ofEvent(eventId: string) {
+    return this.data.sponsoredAccess
+      .filter((r) => r.covers === "event" && r.event_id === eventId)
+      .sort((a, b) => compareText(a.created_at, b.created_at) || compareText(a.id, b.id))
+      .map(toRecord);
+  }
+
+  async allEventRows() {
+    return this.data.sponsoredAccess
+      .filter((r) => r.covers === "event" && r.event_id !== null)
+      .sort((a, b) => compareText(a.id, b.id))
+      .map(toRecord);
   }
 
   async add(memberId: string, input: SponsoredAccessInput, createdBy: string | null) {

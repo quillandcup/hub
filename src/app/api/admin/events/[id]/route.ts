@@ -2,6 +2,7 @@ import { getMemberDisplayName } from "@/lib/member-display-name";
 import { createRepos } from "@/lib/data/repos";
 import { getServiceRepos } from "@/lib/data/server";
 import { eventPaymentStatuses, type EventPaymentStatus } from "@/lib/event-payment-status";
+import { attendeesWithSponsoredTickets } from "@/lib/event-ticket-sponsorship";
 import { purchasersOfEvent } from "@/lib/kajabi-event-matching";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { NextRequest, NextResponse } from "next/server";
@@ -50,7 +51,7 @@ export async function GET(
 
   let photos, badgeType, attendees, choices;
   try {
-    [photos, badgeType, attendees, choices] = await Promise.all([repos.events.allPhotosOf(id), repos.badges.typeForEvent(id), repos.events.attendeesOf(id), repos.events.choices()]);
+    [photos, badgeType, attendees, choices] = await Promise.all([repos.events.allPhotosOf(id), repos.badges.typeForEvent(id), attendeesWithSponsoredTickets(repos, id), repos.events.choices()]);
   } catch (error) {
     console.error("Error fetching event details:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to load event" }, { status: 500 });

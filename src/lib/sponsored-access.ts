@@ -167,6 +167,20 @@ export function sponsorablePurchases(schedules: readonly ScheduleLike[]): Sponso
   return [...out.values()].sort((a, b) => a.day.localeCompare(b.day) || a.purchase.label.localeCompare(b.purchase.label)).map((entry) => entry.purchase);
 }
 
+/**
+ * The purchases a row can cover, plus the events no schedule of the member names: comped or gifted tickets of an event they
+ * have no purchase for (a ticket given in the Kajabi admin, or one that is only on the attendee list). Newest event first, after
+ * the purchases; an event already in `purchases` is not repeated.
+ */
+export function withEventChoices(purchases: SponsorablePurchase[], events: readonly { id: string; title: string; starts_at: string }[]): SponsorablePurchase[] {
+  const known = new Set(purchases.flatMap((p) => (p.eventId ? [p.eventId] : [])));
+  const extra = events
+    .filter((e) => !known.has(e.id))
+    .sort((a, b) => b.starts_at.localeCompare(a.starts_at) || a.title.localeCompare(b.title))
+    .map((e): SponsorablePurchase => ({ covers: "event", kajabiPurchaseId: null, eventId: e.id, label: `${e.title}, ${e.starts_at.slice(0, 10)}, no purchase on record` }));
+  return [...purchases, ...extra];
+}
+
 /** A row as the member's page shows it: the giver's display name, and the purchase it covers in words. */
 export interface SponsoredAccessView extends SponsoredAccess {
   giverName: string | null;

@@ -79,6 +79,20 @@ describe("POST /api/admin/members/merge keeps sponsored access", () => {
     expect(byId("spon_AAAAAAAAAAA4")).toMatchObject({ member_id: OTHER, giver_member_id: null });
   });
 
+  it("carries comped and gifted event tickets: the duplicate's own, and the ones the duplicate gave", async () => {
+    const ticket = (id: string, memberId: string, extra: Record<string, unknown> = {}) =>
+      row(id, memberId, { covers: "event", starts_on: null, event_id: "evt_AAAAAAAAAAA9", kind: "comped", ...extra });
+    dataset.sponsoredAccess.push(
+      ticket("spon_AAAAAAAAAAA5", DUP),
+      ticket("spon_AAAAAAAAAAA6", OTHER, { kind: "gifted", giver_member_id: DUP }),
+      ticket("spon_AAAAAAAAAAA7", KEEP, { kind: "gifted", giver_member_id: DUP })
+    );
+    expect((await merge()).status).toBe(200);
+    expect(byId("spon_AAAAAAAAAAA5")).toMatchObject({ member_id: KEEP, covers: "event", event_id: "evt_AAAAAAAAAAA9", kind: "comped" });
+    expect(byId("spon_AAAAAAAAAAA6")).toMatchObject({ member_id: OTHER, kind: "gifted", giver_member_id: KEEP });
+    expect(byId("spon_AAAAAAAAAAA7")).toMatchObject({ member_id: KEEP, kind: "gifted", giver_member_id: null });
+  });
+
   it("tells the merge dialog that sponsored access is moved, not lost", () => {
     expect(mergeFate("sponsored_access")).toBe("moved");
   });

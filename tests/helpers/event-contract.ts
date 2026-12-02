@@ -318,6 +318,29 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         expect(await giverOf()).toBeNull();
       });
 
+      it("clears a comped or gifted source (and giver) kept on the attendee row, and leaves a transferred or empty one alone", async () => {
+        const ids = await ctx.seed([
+          { key: "e", title: "Legacy tickets", startsAt: "2097-03-01T09:00:00Z" },
+          { key: "from", title: "Origin", startsAt: "2097-02-01T09:00:00Z" },
+        ]);
+        const ada = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
+        const bo = await ctx.member({ name: "Bo Example", displayName: null, email: "bo@example.com" });
+        const cy = await ctx.member({ name: "Cy Example", displayName: null, email: "cy@example.com" });
+        const dee = await ctx.member({ name: "Dee Example", displayName: null, email: "dee@example.com" });
+        for (const m of [ada, bo, cy]) await ctx.attend(ids.e, m, "2097-01-01T00:00:00Z");
+        await ctx.repo().setAttendeeTicket(ids.e, ada, { source: "gifted", giverId: dee });
+        await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "transferred", fromEventId: ids.from });
+        const source = async (m: string) => (await ctx.repo().attendeesOf(ids.e)).find((a) => a.member_id === m)!;
+
+        expect(await ctx.repo().clearLegacySponsoredTicket(ids.e, ada)).toBe(true);
+        expect(await source(ada)).toMatchObject({ ticket_source: null, ticket_giver: null });
+        expect(await ctx.repo().clearLegacySponsoredTicket(ids.e, ada)).toBe(false);
+        expect(await ctx.repo().clearLegacySponsoredTicket(ids.e, bo)).toBe(false);
+        expect((await source(bo)).ticket_source).toBe("transferred");
+        expect(await ctx.repo().clearLegacySponsoredTicket(ids.e, cy)).toBe(false);
+        expect(await ctx.repo().clearLegacySponsoredTicket(ids.e, dee)).toBe(false);
+      });
+
       it("moves the gifted-by link from one member to another, never leaving a member their own giver", async () => {
         const ids = await ctx.seed([{ key: "e", title: "Merge guests", startsAt: "2097-03-01T09:00:00Z" }]);
         const dup = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });

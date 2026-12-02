@@ -318,6 +318,9 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
             No badge is linked to this event yet -- attendance is just recorded here for now.
           </p>
         )}
+        <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+          Comped and gifted tickets are recorded as sponsored access for this event, so they also show on the member&apos;s Transactions tab, where a partly paid ticket can be comped for the rest.
+        </p>
 
         <form onSubmit={handleAddAttendee} className="flex flex-wrap items-start gap-2 mb-4">
           <div className="flex-1 min-w-[16rem] max-w-sm">
