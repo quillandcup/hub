@@ -10,8 +10,8 @@ import { primaryRole, STAFF_ROLES, type StaffRole } from "@/lib/permissions";
  *
  * `members.staff_role` is DERIVED, never typed in: the primary login role (STAFF_ROLES order) in lower-case words
  * ("conversion specialist", so "Team role: conversion specialist" reads well). A person with a roster row but no login
- * role (a hire date and nothing else) is still on the team and gets `TEAM_ONLY_ROLE`. The roster row's own `role`
- * column (owner, staff, contractor) is not read by anything: it duplicated `user_roles` (`docs/TODO.md`, "Drop staff.role").
+ * role (a hire date and nothing else) is still on the team and gets `TEAM_ONLY_ROLE`. The roster row had a `role`
+ * column (owner, staff, contractor) once; it duplicated `user_roles` and was dropped.
  */
 
 /** The team role of someone on the roster who holds no login role. */

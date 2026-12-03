@@ -5,7 +5,7 @@ import { loginTeamByEmail, loginTeamRole, syncTeamRole, teamRoleOf, TEAM_ONLY_RO
 
 const ADA = "mbr_AAAAAAAAAAA1";
 const ADA_USER = "11111111-1111-4111-8111-111111111111";
-const STAFF_ROW = { id: "staff_AAAAAAAAAAA1", email: "ada@example.test", name: "Ada Example", role: "owner", member_id: ADA, hire_date: "2024-01-01", notes: null, created_at: null, updated_at: null };
+const STAFF_ROW = { id: "staff_AAAAAAAAAAA1", email: "ada@example.test", name: "Ada Example", member_id: ADA, hire_date: "2024-01-01", notes: null, created_at: null, updated_at: null };
 
 describe("teamRoleOf", () => {
   it("is the primary login role in words, whatever order they are held in", () => {

@@ -980,7 +980,7 @@ describe("tracking Slack DMs", () => {
         { id: CM_USER.id, email: CM_USER.email, role: "community_manager" },
         { id: ADMIN_USER.id, email: ADMIN_USER.email!, role: "admin" },
       ],
-      staff: [{ id: "staff_AAAAAAAAAAA1", email: "staffer@example.test", name: "Sam Staffer", role: "host", member_id: STAFF_MEMBER, hire_date: null, notes: null, created_at: null, updated_at: null }],
+      staff: [{ id: "staff_AAAAAAAAAAA1", email: "staffer@example.test", name: "Sam Staffer", member_id: STAFF_MEMBER, hire_date: null, notes: null, created_at: null, updated_at: null }],
       chatSlackAuthors: [
         { slack_user_id: U.cm, member_id: CM_MEMBER },
         { slack_user_id: U.ada, member_id: ADA },

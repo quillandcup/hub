@@ -11,8 +11,8 @@ export type StaffMemberLink = { id: string; member_id: string | null };
 
 /**
  * The staff table (`staff`): a small Local-layer roster the members processing reads for the team's names and hire dates,
- * and keeps linked to the member with the same email. Its `role` column is NOT read (the team role is derived from the
- * login roles: `src/lib/team-roles.ts`); it waits to be dropped (`docs/TODO.md`, "Drop staff.role"). Every method throws on a database error.
+ * and keeps linked to the member with the same email. The team role is derived from the login roles
+ * (`src/lib/team-roles.ts`), not stored here. Every method throws on a database error.
  */
 export interface StaffRepository {
   /** Every staff row, ordered by name then id. Paginated. */

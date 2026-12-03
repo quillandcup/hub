@@ -219,7 +219,6 @@ erDiagram
         uuid id PK
         text name
         text email UK
-        text role "owner | staff | contractor"
         date hire_date
         uuid user_id FK "auth.users, ON DELETE SET NULL"
         timestamptz created_at
