@@ -309,7 +309,6 @@ describe('Admin Users API', () => {
       await supabase.from('staff').insert({
         name: 'Test Member',
         email: memberEmail,
-        role: 'staff',
         member_id: memberRecordId,
       })
     })

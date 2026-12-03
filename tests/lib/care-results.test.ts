@@ -24,7 +24,7 @@ const engagement: Pick<{ member_id: string; opened_by: string | null }, "member_
 
 const member = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, name, email: `${name.toLowerCase()}@example.test`, ...extra });
 const staffRow = (id: string, memberId: string | null) =>
-  ({ id, name: "Staff Example", email: `${id}@example.test`, role: "staff", member_id: memberId, user_id: null, hired_at: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }) as never;
+  ({ id, name: "Staff Example", email: `${id}@example.test`, member_id: memberId, user_id: null, hired_at: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }) as never;
 const activity = (type: string, at: string, related: string, source = type.startsWith("slack") ? "slack" : "prickle_attendance") => ({
   id: `act_${related}`,
   member_id: ADA,

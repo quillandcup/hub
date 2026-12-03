@@ -79,7 +79,6 @@ describe('Staff Member Status', () => {
     await supabase.from('staff').insert({
       email: staffOnlyEmail,
       name: 'Staff Only',
-      role: 'owner',
       hire_date: '2020-01-01',
     })
 
@@ -168,7 +167,6 @@ describe('Staff Member Status', () => {
     await supabase.from('staff').insert({
       email: staffCanonicalEmail,
       name: 'Staff Canonical',
-      role: 'owner',
       hire_date: '2020-01-01',
     })
 
