@@ -92,7 +92,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         if: steps.pick.outputs.run == 'true'
 
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v1
         if: steps.pick.outputs.run == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
