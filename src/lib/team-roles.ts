@@ -72,7 +72,7 @@ export function loginTeamByEmail(input: LoginTeamInput): Map<string, LoginTeamEn
   return out;
 }
 
-type SyncRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs" | "sponsoredAccess" | "profiles" | "staff">;
+type SyncRepos = Pick<Repos, "aliases" | "billing" | "kajabiCourses" | "memberStatus" | "members" | "programs" | "sponsoredAccess" | "profiles" | "staff">;
 
 /**
  * Brings one member's team role and status in line with what they hold now, without waiting for the reprocess: call it
