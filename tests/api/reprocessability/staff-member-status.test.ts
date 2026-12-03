@@ -56,7 +56,6 @@ describe('Staff Member Status', () => {
     await supabase.from('staff').insert({
       email: staffWithKajabiEmail,
       name: 'Staff With Kajabi',
-      role: 'staff',
       hire_date: '2022-01-01',
     })
 
@@ -280,7 +279,6 @@ describe('Staff Member Status', () => {
     await supabase.from('staff').insert({
       email: backfillEmail,
       name: 'Backfill Staffer',
-      role: 'staff',
     })
 
     const result = await processMembers()

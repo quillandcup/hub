@@ -6,7 +6,7 @@ export type StaffContractContext = {
   /** Five members: staff rows can be linked to them, and they can sign in as accounts. */
   members: readonly { id: string }[];
   /** Replaces the context's staff rows with these (emails are made unique per run); returns their ids in order. */
-  seed: (staff: { name: string; role: "owner" | "staff" | "contractor"; hireDate?: string }[]) => Promise<string[]>;
+  seed: (staff: { name: string; hireDate?: string }[]) => Promise<string[]>;
   /** Replaces the context's sign-in accounts with these: `members[memberIndex]` signs in as an account with this role. */
   seedAccounts: (accounts: { memberIndex: number; role: string }[]) => Promise<void>;
 };
@@ -21,23 +21,23 @@ export function defineStaffContract(name: string, setup: () => StaffContractCont
 
     it("lists every staff row with its columns", async () => {
       const [ada, bo] = await ctx.seed([
-        { name: "Ada Example", role: "owner", hireDate: "2020-05-01" },
-        { name: "Bo Example", role: "contractor" },
+        { name: "Ada Example", hireDate: "2020-05-01" },
+        { name: "Bo Example" },
       ]);
 
       const rows = await ctx.repo().all();
       const ours = rows.filter((r) => r.id === ada || r.id === bo);
       expect(ours).toHaveLength(2);
-      expect(ours.find((r) => r.id === ada)).toMatchObject({ name: "Ada Example", role: "owner", hire_date: "2020-05-01", member_id: null });
-      expect(ours.find((r) => r.id === bo)).toMatchObject({ name: "Bo Example", role: "contractor", hire_date: null });
+      expect(ours.find((r) => r.id === ada)).toMatchObject({ name: "Ada Example", hire_date: "2020-05-01", member_id: null });
+      expect(ours.find((r) => r.id === bo)).toMatchObject({ name: "Bo Example", hire_date: null });
       expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
     });
 
     it("links staff rows to members, relinks them and clears the link, leaving other rows alone", async () => {
       const [ada, bo, cy] = await ctx.seed([
-        { name: "Ada Example", role: "owner" },
-        { name: "Bo Example", role: "staff" },
-        { name: "Cy Example", role: "staff" },
+        { name: "Ada Example" },
+        { name: "Bo Example" },
+        { name: "Cy Example" },
       ]);
       const repo = ctx.repo();
       const memberOf = async (id: string) => (await repo.all()).find((r) => r.id === id)?.member_id;
@@ -57,7 +57,7 @@ export function defineStaffContract(name: string, setup: () => StaffContractCont
     });
 
     it("memberIds: the one definition of a staff member", async () => {
-      const [ada] = await ctx.seed([{ name: "Ada Example", role: "staff" }]);
+      const [ada] = await ctx.seed([{ name: "Ada Example" }]);
       const repo = ctx.repo();
       // members[0] is linked in the staff roster, [1] signs in as an admin, [2] as a community manager, [3] as an assistant, [4] as a plain member.
       await repo.linkMembers([{ id: ada, member_id: ctx.members[0].id }]);

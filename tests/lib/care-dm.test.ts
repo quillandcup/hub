@@ -61,7 +61,7 @@ function world(over: { messages?: ReturnType<typeof msg>[]; connectionOver?: Rec
       { id: OTHER_USER, email: "olly@example.test", role: "community_manager" },
       { id: ADMIN_USER, email: "admin@example.test", role: "admin" },
     ],
-    staff: [{ id: "staff_AAAAAAAAAAA1", email: "staffer@example.test", name: "Sam Staffer", role: "host", member_id: STAFF_MEMBER, hire_date: null, notes: null, created_at: null, updated_at: null }],
+    staff: [{ id: "staff_AAAAAAAAAAA1", email: "staffer@example.test", name: "Sam Staffer", member_id: STAFF_MEMBER, hire_date: null, notes: null, created_at: null, updated_at: null }],
     chatSlackAuthors: [
       { slack_user_id: SLACK.cm, member_id: CM },
       { slack_user_id: SLACK.ada, member_id: ADA },

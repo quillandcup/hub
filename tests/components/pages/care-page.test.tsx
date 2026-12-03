@@ -1331,7 +1331,7 @@ const inChannel = (channel_id: string, ...users: string[]) => users.map((user_id
 /** The seeded world plus Slack: Cam (the community manager) connected with DM permissions, DMs with Ada, Bo and a staff member, and one between Ada and Bo. */
 function seedSlack({ bridge = true, connection = "ok" }: { bridge?: boolean; connection?: "ok" | "none" | "no_scopes" } = {}) {
   dataset.members.push({ ...dataset.members[0], id: STAFF_MEMBER, name: "Sam Staffer", displayName: null, email: "sam@example.test", userId: null });
-  dataset.staff.push({ id: "staff_AAAAAAAAAAA1", email: "sam@example.test", name: "Sam Staffer", role: "host", member_id: STAFF_MEMBER, hire_date: null, notes: null, created_at: null, updated_at: null });
+  dataset.staff.push({ id: "staff_AAAAAAAAAAA1", email: "sam@example.test", name: "Sam Staffer", member_id: STAFF_MEMBER, hire_date: null, notes: null, created_at: null, updated_at: null });
   dataset.chatSlackAuthors.push(
     { slack_user_id: U.cm, member_id: CM_MEMBER },
     { slack_user_id: U.ada, member_id: ADA },
