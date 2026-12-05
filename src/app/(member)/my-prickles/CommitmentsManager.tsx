@@ -3,12 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { OccurrenceStatus, ProgressCounts } from "@/lib/commitments";
-import { cancelCommitment, type MyCommitment } from "./commitment-actions";
+import { MAX_COMMITMENT_WEEKS, MIN_COMMITMENT_WEEKS, type OccurrenceStatus, type ProgressCounts } from "@/lib/commitments";
+import { cancelCommitment, updateCommitmentLength, type MyCommitment } from "./commitment-actions";
 import Tooltip from "@/components/Tooltip";
 
 // Commitments are made from All Prickles (pick slots from the table/calendar, then choose weeks;
-// see CommitPanel). This tab lists them with progress, and lets members cancel active ones.
+// see CommitPanel). This tab lists them with progress, and lets members change the length of, or cancel, active ones.
 
 const OCCURRENCE_STYLES: Record<OccurrenceStatus, { className: string; label: string }> = {
   kept: { className: "bg-emerald-500", label: "Kept" },
@@ -53,6 +53,8 @@ function OccurrenceDots({ commitment, slotIndex }: { commitment: MyCommitment; s
 function CommitmentCard({ commitment, onCancelled }: { commitment: MyCommitment; onCancelled: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [weeks, setWeeks] = useState(commitment.weeks);
   const [error, setError] = useState<string | null>(null);
   const multi = commitment.slots.length > 1;
 
@@ -67,6 +69,21 @@ function CommitmentCard({ commitment, onCancelled }: { commitment: MyCommitment;
     }
     onCancelled();
   }
+
+  async function handleSaveLength() {
+    setBusy(true);
+    setError(null);
+    const result = await updateCommitmentLength(commitment.id, weeks);
+    setBusy(false);
+    if ("error" in result) {
+      setError(result.error);
+      return;
+    }
+    setEditing(false);
+    onCancelled();
+  }
+
+  const weekOptions = Array.from({ length: MAX_COMMITMENT_WEEKS - MIN_COMMITMENT_WEEKS + 1 }, (_, i) => MIN_COMMITMENT_WEEKS + i);
 
   return (
     <li className="py-3 border-b border-slate-100 dark:border-slate-800 last:border-0">
@@ -98,7 +115,46 @@ function CommitmentCard({ commitment, onCancelled }: { commitment: MyCommitment;
           </div>
         </div>
         {commitment.status === "active" &&
-          (confirming ? (
+          (editing ? (
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <label className="text-xs text-slate-600 dark:text-slate-400" htmlFor={`weeks-${commitment.id}`}>
+                Weeks
+              </label>
+              <select
+                id={`weeks-${commitment.id}`}
+                value={weeks}
+                onChange={(e) => setWeeks(Number(e.target.value))}
+                disabled={busy}
+                className="text-xs rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-1 py-1"
+              >
+                {weekOptions.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              <button data-track="commitments-save-length"
+                type="button"
+                onClick={handleSaveLength}
+                disabled={busy || weeks === commitment.weeks}
+                className="text-xs px-2 py-1 rounded bg-plum-600 text-white hover:bg-plum-700 disabled:opacity-50"
+              >
+                {busy ? "Saving…" : "Save"}
+              </button>
+              <button data-track="commitments-edit-length-cancel"
+                type="button"
+                onClick={() => {
+                  setEditing(false);
+                  setWeeks(commitment.weeks);
+                  setError(null);
+                }}
+                disabled={busy}
+                className="text-xs px-2 py-1 rounded border border-slate-300 dark:border-slate-600"
+              >
+                Never mind
+              </button>
+            </div>
+          ) : confirming ? (
             <div className="flex gap-2 flex-shrink-0">
               <button data-track="commitments-yes-cancel"
                 type="button"
@@ -117,13 +173,22 @@ function CommitmentCard({ commitment, onCancelled }: { commitment: MyCommitment;
               </button>
             </div>
           ) : (
-            <button data-track="commitments-cancel"
-              type="button"
-              onClick={() => setConfirming(true)}
-              className="text-xs text-slate-600 hover:text-rose-600 dark:text-slate-400 flex-shrink-0"
-            >
-              Cancel
-            </button>
+            <div className="flex gap-3 flex-shrink-0">
+              <button data-track="commitments-edit-length"
+                type="button"
+                onClick={() => setEditing(true)}
+                className="text-xs text-slate-600 hover:text-plum-600 dark:text-slate-400"
+              >
+                Change length
+              </button>
+              <button data-track="commitments-cancel"
+                type="button"
+                onClick={() => setConfirming(true)}
+                className="text-xs text-slate-600 hover:text-rose-600 dark:text-slate-400"
+              >
+                Cancel
+              </button>
+            </div>
           ))}
       </div>
       {error && <p className="text-xs text-rose-600 mt-1">{error}</p>}

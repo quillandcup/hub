@@ -21,6 +21,7 @@ import {
   SCHEDULE_TIMEZONE,
   slotInTimeZone,
   validateCommitmentInput,
+  validateCommitmentWeeks,
   type CommitmentInput,
   type CommitmentProgress,
   type CommitmentSlot,
@@ -267,6 +268,48 @@ async function cancelCommitmentImpl(id: string): Promise<{ success: true } | { e
   return { success: true };
 }
 
+/**
+ * Changes how many weeks one of the acting member's active commitments runs; the start date and slots stay.
+ * Rejects a length out of range or one that would already be over, and a longer window that runs into
+ * another active commitment on the same slots (the database enforces the same rule).
+ */
+async function updateCommitmentLengthImpl(id: string, weeks: number): Promise<{ success: true } | { error: string }> {
+  const supabase = await createClient();
+
+  const user = await getCurrentUser();
+  if (!user) return { error: "Not authenticated" };
+  const effectiveIdentity = await getEffectiveIdentity(user);
+  if (!effectiveIdentity) return { error: "No member record" };
+
+  const repo = createRepos(supabase).prickleActivity;
+  const owner = await repo.commitmentOwner(id).catch(() => null);
+  if (!owner || owner.memberId !== effectiveIdentity.memberId) return { error: "Commitment not found" };
+  if (owner.status !== "active") return { error: "Only active commitments can be changed" };
+
+  const now = new Date();
+  const active = (await repo.commitmentsOf(effectiveIdentity.memberId, { status: "active" }).catch(() => [])).map(toPlainCommitment);
+  const mine = active.find((c) => c.id === id);
+  if (!mine) return { error: "Commitment not found" };
+  const validationError = validateCommitmentWeeks(mine.startDate, weeks, now);
+  if (validationError) return { error: validationError };
+
+  const overlap = findOverlappingCommitment({ startDate: mine.startDate, weeks, slots: mine.slots }, active.filter((c) => c.id !== id), now);
+  if (overlap) {
+    return { error: `That runs into another commitment you have on the same prickles, which starts ${overlap.startDate}` };
+  }
+
+  try {
+    if (!(await repo.updateCommitmentWeeks(id, effectiveIdentity.memberId, weeks, now.toISOString()))) return { error: "Commitment not found" };
+  } catch (error) {
+    if (error instanceof CommitmentConflictError) return { error: "That runs into another commitment you have on the same prickles" };
+    console.error("updateCommitmentLength: failed to save", error);
+    return { error: "Couldn't change that commitment" };
+  }
+
+  revalidatePath("/my-prickles", "layout");
+  return { success: true };
+}
+
 // Usage analytics: each action records whether it worked (src/lib/analytics/server.ts).
 export async function createCommitment(...args: Parameters<typeof createCommitmentImpl>): ReturnType<typeof createCommitmentImpl> {
   return withAction("commitment_created", () => createCommitmentImpl(...args));
@@ -274,4 +317,8 @@ export async function createCommitment(...args: Parameters<typeof createCommitme
 
 export async function cancelCommitment(...args: Parameters<typeof cancelCommitmentImpl>): ReturnType<typeof cancelCommitmentImpl> {
   return withAction("commitment_cancelled", () => cancelCommitmentImpl(...args));
+}
+
+export async function updateCommitmentLength(...args: Parameters<typeof updateCommitmentLengthImpl>): ReturnType<typeof updateCommitmentLengthImpl> {
+  return withAction("commitment_length_changed", () => updateCommitmentLengthImpl(...args));
 }

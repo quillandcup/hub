@@ -62,6 +62,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "change-commitment-length",
+    date: "2026-12-04",
+    audience: "product",
+    category: "improved",
+    title: "Change how long a commitment runs",
+    summary: "On the Commitments tab you can now make an active commitment longer or shorter, from 1 to 12 weeks, without cancelling it and starting over.",
+    body: "On **My Prickles → Commitments**, an active commitment now has a **Change length** button. Pick the number of weeks (1 to 12) and save. The prickles and the start date stay the same, and the weeks you have already kept still count.\n\nA commitment can't be stretched into another commitment you have on the same prickles, and it can't be shortened to end before today. If you want to stop, use **Cancel**.",
+  },
+  {
     slug: "staff-login-role-makes-team",
     date: "2026-12-02",
     audience: "engineering",

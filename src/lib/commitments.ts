@@ -457,6 +457,18 @@ export function validateCommitmentInput(input: Partial<CommitmentInput>, now: Da
 }
 
 /**
+ * Checks a new length for an existing commitment before any DB call: a whole number of weeks in range,
+ * and a window that still reaches today (local to the schedule), since one that ended already is a cancel.
+ */
+export function validateCommitmentWeeks(startDate: string, weeks: unknown, now: Date): string | null {
+  if (!Number.isInteger(weeks) || (weeks as number) < MIN_COMMITMENT_WEEKS || (weeks as number) > MAX_COMMITMENT_WEEKS)
+    return `Choose between ${MIN_COMMITMENT_WEEKS} and ${MAX_COMMITMENT_WEEKS} weeks`;
+  if (commitmentEndDate(startDate, weeks as number) < localDateFor(now, SCHEDULE_TIMEZONE))
+    return "That would end before today -- cancel the commitment instead";
+  return null;
+}
+
+/**
  * The earliest start date for which every slot's first occurrence is still ahead of `now`:
  * today (local) unless a picked slot's session today has already started, then tomorrow, etc.
  */

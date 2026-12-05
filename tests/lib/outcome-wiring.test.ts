@@ -21,7 +21,7 @@ vi.mock("@/lib/admin-auth", () => ({
 
 const TABLE: [() => Promise<Record<string, unknown>>, string, [string, string][]][] = [
   [() => import("@/app/(member)/prickles/checkin-actions"), "src/app/(member)/prickles/checkin-actions.ts", [["saveCheckin", "checkin_saved"], ["saveCheckinHalf", "checkin_half_saved"]]],
-  [() => import("@/app/(member)/my-prickles/commitment-actions"), "src/app/(member)/my-prickles/commitment-actions.ts", [["createCommitment", "commitment_created"], ["cancelCommitment", "commitment_cancelled"]]],
+  [() => import("@/app/(member)/my-prickles/commitment-actions"), "src/app/(member)/my-prickles/commitment-actions.ts", [["createCommitment", "commitment_created"], ["cancelCommitment", "commitment_cancelled"], ["updateCommitmentLength", "commitment_length_changed"]]],
   [() => import("@/app/(member)/my-prickles/calendar-feed-actions"), "src/app/(member)/my-prickles/calendar-feed-actions.ts", [["addPrickleToMyCalendar", "calendar_item_added"], ["addEventToMyCalendar", "calendar_item_added"], ["regenerateMyCalendarFeedToken", "calendar_feed_regenerated"], ["removeMyCalendarItem", "calendar_item_removed"]]],
   [() => import("@/app/(member)/prickle-picker/actions"), "src/app/(member)/prickle-picker/actions.ts", [["saveHostVibe", "host_vibe_saved"]]],
   [() => import("@/app/(member)/hosting/actions"), "src/app/(member)/hosting/actions.ts", [["requestToHost", "host_requested"], ["updateMySchedule", "hosting_schedule_updated"], ["withdrawMySchedule", "hosting_schedule_withdrawn"]]],

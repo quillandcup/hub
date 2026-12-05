@@ -89,6 +89,21 @@ export function definePrickleActivityContract(name: string, setup: () => Prickle
         await repo.createCommitment({ memberId: m2, startDate: "2097-01-05", weeks: 2, slots: [slot(t0.id, 1, "07:00")] });
       });
 
+      it("changes the weeks of a member's own active commitment, unless a longer window runs into another one on the same slot", async () => {
+        const [t0] = ctx.types;
+        const repo = ctx.repo();
+        const a = await repo.createCommitment({ memberId: m1, startDate: "2097-01-05", weeks: 2, slots: [slot(t0.id, 1, "07:00")] });
+        const next = await repo.createCommitment({ memberId: m1, startDate: "2097-01-19", weeks: 2, slots: [slot(t0.id, 1, "07:00")] });
+        expect(await repo.updateCommitmentWeeks(a, m2, 1, "2097-01-01T00:00:00.000Z")).toBe(false); // not theirs
+        expect(await repo.updateCommitmentWeeks(a, m1, 1, "2097-01-01T00:00:00.000Z")).toBe(true);
+        expect((await repo.commitmentsOf(m1)).find((c) => c.id === a)?.weeks).toBe(1);
+        expect(await repo.updateCommitmentWeeks(a, m1, 2, "2097-01-01T00:00:00.000Z")).toBe(true); // ends the day before the next starts
+        await expect(repo.updateCommitmentWeeks(a, m1, 3, "2097-01-01T00:00:00.000Z")).rejects.toBeInstanceOf(CommitmentConflictError);
+        expect((await repo.commitmentsOf(m1)).find((c) => c.id === a)?.weeks).toBe(2);
+        await repo.cancelCommitment(next, m1, "2097-01-01T00:00:00.000Z");
+        expect(await repo.updateCommitmentWeeks(next, m1, 4, "2097-01-01T00:00:00.000Z")).toBe(false); // no longer active
+      });
+
       it("marks only active commitments completed, and cancels only the member's own", async () => {
         const [t0, t1] = ctx.types;
         const repo = ctx.repo();

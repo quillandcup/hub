@@ -1,6 +1,6 @@
 # Commitments
 
-> **Status:** living. **Last reviewed:** 2026-11-04. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-04. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 A **commitment** is a member's promise to attend one or more recurring prickle slots for a set
 number of weeks. For example: "Mondays 7am Progress Prickle for the next 4 weeks", or "M/W/F 5am Sprint for 4
@@ -156,7 +156,10 @@ rule and the RPC's rollback.
   - The window and the total progress ("5 kept · 1 missed · 6 to go").
   - One row of weekly dots per slot (kept, missed, pending, upcoming, or no session), with that
     slot's kept count.
-  - A two-step cancel for active commitments.
+  - For active commitments, **Change length** (a 1-12 weeks picker, saved by `updateCommitmentLength`) and a two-step cancel.
+    Only `weeks` changes (the start date and slots stay, `end_date` follows). The action refuses a length that would
+    already be over (cancel instead) and a longer window that overlaps another active commitment on the same slot; the
+    overlap trigger fires on `weeks` updates too, so the database enforces it as well.
 - **Upcoming / Dashboard** (`src/lib/upcoming-prickles.ts`): an upcoming prickle matching **any** slot
   of an active commitment gets the commitment ranking tier (just below hosting) and the 📌 badge.
   The tooltip depends on how many sessions a week the commitment has:

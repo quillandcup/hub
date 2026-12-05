@@ -10,6 +10,7 @@ export const OUTCOME_ACTIONS = [
   "checkin_half_saved",
   "commitment_created",
   "commitment_cancelled",
+  "commitment_length_changed",
   "calendar_item_added",
   "calendar_feed_regenerated",
   "host_vibe_saved",
