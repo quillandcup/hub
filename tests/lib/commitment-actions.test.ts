@@ -15,7 +15,7 @@ vi.mock("@/lib/timezone", () => ({
   getUserSecondaryTimezone: vi.fn(async () => null),
 }));
 
-import { cancelCommitment, createCommitment, getMyCommitments } from "@/app/(member)/my-prickles/commitment-actions";
+import { cancelCommitment, createCommitment, getMyCommitments, updateCommitmentLength } from "@/app/(member)/my-prickles/commitment-actions";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getEffectiveIdentity } from "@/lib/sudo";
@@ -57,7 +57,7 @@ function makeSupabaseMock({
   // The final filter of an update: awaited as is, or followed by .select() to learn whether a row changed.
   const updateEqEq = vi.fn(() => {
     const done = Promise.resolve({ data: [{ id: "c1" }], error: null });
-    return Object.assign(done, { select: () => done });
+    return Object.assign(done, { select: () => done, eq: updateEqEq });
   });
   const commitmentUpdate = vi.fn(() => ({ eq: vi.fn(() => ({ eq: updateEqEq })), in: vi.fn(() => ({ eq: updateEqEq })) }));
   const activityInsert = vi.fn().mockResolvedValue(activityError ? { error: { message: activityError } } : { error: null });
@@ -318,5 +318,58 @@ describe("cancelCommitment", () => {
     expect(mock.commitmentUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ status: "cancelled", cancelled_at: "2026-09-26T15:00:00.000Z" })
     );
+  });
+});
+
+describe("updateCommitmentLength", () => {
+  // Sat 2026-09-26 in ET; c-old starts Mon 2026-09-21 and runs 4 weeks (to 2026-10-18).
+  const own = { id: "c-old", member_id: "member-1", status: "active" };
+
+  it("changes the length of the member's own active commitment", async () => {
+    const mock = makeSupabaseMock({ existingRow: own, commitments: [commitmentRow()] });
+    vi.mocked(createClient).mockResolvedValue(mock as never);
+
+    expect(await updateCommitmentLength("c-old", 8)).toEqual({ success: true });
+    expect(mock.commitmentUpdate).toHaveBeenCalledWith({ weeks: 8, updated_at: "2026-09-26T15:00:00.000Z" });
+  });
+
+  it("refuses another member's commitment and one that isn't active", async () => {
+    let mock = makeSupabaseMock({ existingRow: { ...own, member_id: "someone-else" }, commitments: [commitmentRow()] });
+    vi.mocked(createClient).mockResolvedValue(mock as never);
+    expect(await updateCommitmentLength("c-old", 8)).toEqual({ error: "Commitment not found" });
+
+    mock = makeSupabaseMock({ existingRow: { ...own, status: "cancelled" }, commitments: [commitmentRow()] });
+    vi.mocked(createClient).mockResolvedValue(mock as never);
+    expect(await updateCommitmentLength("c-old", 8)).toEqual({ error: "Only active commitments can be changed" });
+    expect(mock.commitmentUpdate).not.toHaveBeenCalled();
+  });
+
+  it("refuses a length out of range, not a whole number, or one that would already be over", async () => {
+    const mock = makeSupabaseMock({ existingRow: own, commitments: [commitmentRow({ start_date: "2026-08-03" })] });
+    vi.mocked(createClient).mockResolvedValue(mock as never);
+
+    expect(await updateCommitmentLength("c-old", 0)).toEqual({ error: "Choose between 1 and 12 weeks" });
+    expect(await updateCommitmentLength("c-old", 13)).toEqual({ error: "Choose between 1 and 12 weeks" });
+    expect(await updateCommitmentLength("c-old", 2.5)).toEqual({ error: "Choose between 1 and 12 weeks" });
+    // Started Aug 3: 4 weeks ended Aug 30, before today.
+    expect(await updateCommitmentLength("c-old", 4)).toEqual({ error: "That would end before today -- cancel the commitment instead" });
+    expect(mock.commitmentUpdate).not.toHaveBeenCalled();
+  });
+
+  it("refuses a longer window that runs into another active commitment on the same prickle", async () => {
+    const later = commitmentRow({ id: "c-next", start_date: "2026-10-19" });
+    const mock = makeSupabaseMock({ existingRow: own, commitments: [commitmentRow(), later] });
+    vi.mocked(createClient).mockResolvedValue(mock as never);
+
+    expect(await updateCommitmentLength("c-old", 5)).toEqual({
+      error: "That runs into another commitment you have on the same prickles, which starts 2026-10-19",
+    });
+    expect(mock.commitmentUpdate).not.toHaveBeenCalled();
+  });
+
+  it("is signed-in only", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(null);
+    vi.mocked(createClient).mockResolvedValue(makeSupabaseMock() as never);
+    expect(await updateCommitmentLength("c-old", 8)).toEqual({ error: "Not authenticated" });
   });
 });

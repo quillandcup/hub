@@ -19,6 +19,7 @@ import {
   slotOccurrenceDates,
   slotTimeForInstant,
   validateCommitmentInput,
+  validateCommitmentWeeks,
   windowsOverlap,
   type Commitment,
   type CommitmentSlot,
@@ -433,6 +434,29 @@ describe("secondary time zone in labels", () => {
   it("names the weekday when the secondary zone is on another day", () => {
     const night = { ...sunCentral, startTimeLocal: "23:30" };
     expect(formatSlotLabel("Late", night, { secondaryZone: "Europe/London", now: NOW })).toMatch(/\(Mon 5:30 AM GMT\+1\)$|\(Mon 5:30 AM /);
+  });
+});
+
+describe("validateCommitmentWeeks", () => {
+  // Window 2026-09-21 + 1 week ends Sun 2026-09-27 (ET).
+  const START = "2026-09-21";
+
+  it("accepts a whole number of weeks in range that still reaches today", () => {
+    expect(validateCommitmentWeeks(START, 1, new Date("2026-09-26T15:00:00Z"))).toBeNull();
+    expect(validateCommitmentWeeks(START, 12, new Date("2026-09-26T15:00:00Z"))).toBeNull();
+  });
+
+  it("refuses weeks out of range or not whole", () => {
+    const now = new Date("2026-09-26T15:00:00Z");
+    for (const weeks of [0, 13, 2.5, NaN, "4", undefined]) {
+      expect(validateCommitmentWeeks(START, weeks, now)).toBe("Choose between 1 and 12 weeks");
+    }
+  });
+
+  it("counts the last day by Eastern time, either side of midnight", () => {
+    // 23:30 ET on the last day (Sep 27) is still in the window; 00:30 ET on Sep 28 is not.
+    expect(validateCommitmentWeeks(START, 1, new Date("2026-09-28T03:30:00Z"))).toBeNull();
+    expect(validateCommitmentWeeks(START, 1, new Date("2026-09-28T04:30:00Z"))).toBe("That would end before today -- cancel the commitment instead");
   });
 });
 
