@@ -39,6 +39,8 @@ const PROXY_SKIPPED_SOURCES = [
 ];
 
 const nextConfig: NextConfig = {
+  // The shared UI package ships TypeScript source.
+  transpilePackages: ["@codyaray/ui"],
   // Don't announce the framework in an `X-Powered-By: Next.js` header on every response (a ZAP baseline finding; it only helps someone aiming at a known version).
   poweredByHeader: false,
   // Pairs this build with the help screenshot set captured from the same source (scripts/help-images-version.ts).

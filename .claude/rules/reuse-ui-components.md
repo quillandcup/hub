@@ -9,6 +9,7 @@ paths:
 Before building UI, look in `src/components/` for what already does the job, and use it or extend it. Rebuilding a variant is the usual reason a review comes back with "use the X component instead".
 
 **Existing building blocks** (check the directory for newer ones):
+- `Tooltip`, `Kbd`, the keyboard guards (`src/lib/keyboard.ts`) and `useHasKeyboard` live in the shared package `@codyaray/ui` (`codyaray/dev-kit`, `packages/ui`), with their tests. The files here only re-export them: change them there, tag a release, then move the tag in `package.json`.
 - Member and staff pickers: `EntitySearch` and `MultiEntitySearch` are the base; `MemberSearch`, `MultiMemberSearch`, `StaffSearch`, `MultiSelectSearch`, `SudoMemberSearch` are older or specialised. Anywhere a person types or picks members (segment editors, filters, assignments), use these, never a free-text field for emails or names. New pickers extend `EntitySearch`; don't add another standalone one.
 - Dates: `DatePicker`. Wrap a native or third-party control in our own component the first time it's used, so it can be swapped in one place.
 - Tables: `SortableTh` for sorting (date columns must sort by value, not by text) and `DataTablePager` for pagination. Don't hand-roll sorting or paging in a page. A table with a search box gives `useDataTable` a `search: (row) => text` and renders `DataTableSearch` (every typed word must appear in the row's text; page 1 on each change); filters stay per table, passed as `resetKey`. Don't write a search input and filter loop of your own.

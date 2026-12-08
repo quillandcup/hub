@@ -71,6 +71,19 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     body: "On **My Prickles → Commitments**, an active commitment now has a **Change length** button. Pick the number of weeks (1 to 12) and save. The prickles and the start date stay the same, and the weeks you have already kept still count.\n\nA commitment can't be stretched into another commitment you have on the same prickles, and it can't be shortened to end before today. If you want to stop, use **Cancel**.",
   },
   {
+    slug: "shared-ui-package",
+    date: "2026-12-07",
+    audience: "engineering",
+    category: "improved",
+    title: "Tooltip and keyboard helpers now come from a shared package",
+    summary: "Tooltip, the key caps and the keyboard guards moved to a UI package that other apps use too, so a fix is made once.",
+    body: `\`Tooltip\`, \`Kbd\`, the keyboard guards and \`useHasKeyboard\` used to be copied between apps. They now live in \`@codyaray/ui\`, installed from a tagged release, with their tests. Nothing changes in how they look or behave, and imports stay the same.
+
+- **Rule.** Change them in the package, tag a release, then move the tag in \`package.json\`. The files in \`src/\` only re-export.
+- **Hooks.** The app compiles the package's source: \`transpilePackages\`, the Tailwind \`content\` list and the Vitest inline list each name it.
+- **Detail.** \`.claude/rules/reuse-ui-components.md\`.`,
+  },
+  {
     slug: "staff-login-role-makes-team",
     date: "2026-12-02",
     audience: "engineering",

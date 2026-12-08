@@ -3337,3 +3337,6 @@ There used to be one narrow fix: changing a `measure='prickles'` goal's anchor a
 **Still open:** editing threshold/period on any goal, or changing its measure, silently rewrites history. Real point-in-time versioning (a goal "changed as of" record, with past periods evaluated against whatever was true then) would fix this properly.
 
 **Why deferred:** it's a known gap but hasn't caused a reported problem yet, and versioning every field is real design work (schema for change history, UI for "goal changed on this date," how charts/exports treat a versioned goal) beyond what's warranted to build speculatively.
+
+### Finish the move to the shared UI package _(Needs Scheduling)_
+Only `Tooltip`, `Kbd`, the keyboard guards and `useHasKeyboard` are in `@codyaray/ui`. Deferred to keep the first step small. Still to do: replace the four re-export files by direct imports, and move more shared components (tables, pickers, tabs), which first needs ways for each app to plug in its shortcut groups, sidebar save and analytics.
