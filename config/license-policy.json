@@ -15,6 +15,12 @@
   "allowedDevelopmentOnly": ["Python-2.0"],
   "exceptions": [
     {
+      "package": "@codyaray/ui",
+      "license": "UNLICENSED",
+      "expires": "2027-12-07",
+      "reason": "Our own proprietary UI package. Its owner licenses Quill & Cup LLC to use it in its products: the LICENSE at the root of codyaray/dev-kit."
+    },
+    {
       "package": "libheif-js",
       "license": "LGPL-3.0",
       "expires": "2027-05-23",
