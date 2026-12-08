@@ -44,6 +44,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // The shared UI package ships TypeScript source, so Vite has to transform it.
+    server: { deps: { inline: ['@codyaray/ui'] } },
     // msw (tests/setup-msw.ts) is not here: the two files that use it import it, which registers its hooks. Starting
     // its interceptors in every file cost setup time for nothing.
     setupFiles: ['./tests/setup.ts', './tests/setup-jsdom.ts'],

@@ -11,6 +11,8 @@ paths:
 
 The `?` panel (`src/components/shortcuts/`) lists the shortcuts from the registry in `src/lib/shortcuts.ts`. The registry only describes: the handlers live in their components, so the tests are what keep the two together.
 
+`Kbd`, the keyboard guards and `useHasKeyboard` live in `@codyaray/ui` (`reuse-ui-components.md`); the files at the paths below only re-export them.
+
 **A new or changed keyboard shortcut**
 - Register it in `src/lib/shortcuts.ts` (a page-scoped group also calls `useRegisterShortcuts("<group>")` in its component), or, for a set owned by one component, export a constant next to it that the registry reads, as `TableKeyboardNav` and `CalendarKeyboardNav` do. Change the entry in the same commit as the handler.
 - Show the key with `Kbd` (`src/components/Kbd.tsx`), and declare it with `aria-keyshortcuts` where it sits on a button.

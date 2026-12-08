@@ -196,6 +196,9 @@ importers:
 
   .:
     dependencies:
+      '@codyaray/ui':
+        specifier: github:codyaray/dev-kit#ui-v0.1.0&path:/packages/ui
+        version: https://codeload.github.com/codyaray/dev-kit/tar.gz/d5cb15988abffd356dcceb41a24ef174f3627690#path:/packages/ui(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -566,6 +569,13 @@ packages:
 
   '@bytecodealliance/preview2-shim@0.17.6':
     resolution: {integrity: sha512-n3cM88gTen5980UOBAD6xDcNNL3ocTK8keab21bpx1ONdA+ARj7uD1qoFxOWCyKlkpSi195FH+GeAut7Oc6zZw==}
+
+  '@codyaray/ui@https://codeload.github.com/codyaray/dev-kit/tar.gz/d5cb15988abffd356dcceb41a24ef174f3627690#path:/packages/ui':
+    resolution: {gitHosted: true, integrity: sha512-F7yL/o8LTu+dJepOrutHJh7r3trzQhYZvXuzNmNRkgOjNarOG+ua5cYovv9OgV8jFCLY5/dlA5Kk45CuK2Mtjg==, path: /packages/ui, tarball: https://codeload.github.com/codyaray/dev-kit/tar.gz/d5cb15988abffd356dcceb41a24ef174f3627690}
+    version: 0.1.0
+    peerDependencies:
+      react: ^19.0.0
+      react-dom: ^19.0.0
 
   '@csstools/color-helpers@6.1.2':
     resolution: {integrity: sha512-grhRy3OKmniaAEKXMjua5z/EODX0MSqBGjunw8+j/3HQjOnahs2AGhvEOIYVUWcU6ScApbhLhVrQTX8XqrMrow==}
@@ -8758,6 +8768,11 @@ snapshots:
       css-tree: 3.2.1
 
   '@bytecodealliance/preview2-shim@0.17.6': {}
+
+  '@codyaray/ui@https://codeload.github.com/codyaray/dev-kit/tar.gz/d5cb15988abffd356dcceb41a24ef174f3627690#path:/packages/ui(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@csstools/color-helpers@6.1.2': {}
 
