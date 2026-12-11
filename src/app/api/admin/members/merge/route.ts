@@ -1,5 +1,6 @@
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { createRepos } from "@/lib/data/repos";
+import { getServiceRepos } from "@/lib/data/server";
 import type { ExternalIds, Member } from "@/lib/data/members";
 import type { Insert } from "@/lib/data/db";
 import { NextRequest, NextResponse } from "next/server";
@@ -69,7 +70,8 @@ export async function POST(request: NextRequest) {
       // The Stripe customers staff linked to the secondary by id (no email to match by) cascade on delete too.
       createRepos(supabase).stripeCustomerDecisions.moveMember(secondaryId, primaryId),
       // Their Slack accounts (the chat author links) and the profile fields they set (cascade on delete).
-      createRepos(supabase).chat.moveSlackAuthors(secondaryId, primaryId),
+      // Service role: chat_slack_authors has no grant for signed-in users (`member.merge` is checked above).
+      getServiceRepos().chat.moveSlackAuthors(secondaryId, primaryId),
       createRepos(supabase).memberStatus.moveProfileOverride(secondaryId, primaryId),
       // prickles.host (not host_id) -- a wrong column name here used to fail silently, and deleting
       // the secondary below then SET NULL'd every prickle they hosted.
