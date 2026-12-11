@@ -3,7 +3,7 @@ import { buildAliasMap, resolveEmail } from "@/lib/email-aliases";
 import { computeCourseAccess, type AccessRow } from "@/lib/courses/access";
 import { loadHolderMatcher } from "@/lib/courses/offer-holders";
 import { sanitizeLessonHtml } from "@/lib/courses/sanitize";
-import { lessonExcerpt } from "@/lib/courses/excerpt";
+import { lessonExcerpt, plainDescription } from "@/lib/courses/excerpt";
 import { planFullTree, slugifyTitle } from "@/lib/courses/visibility";
 import { syncCourseQuizzes, type QuizSyncSummary } from "@/lib/courses/quiz-sync";
 
@@ -40,7 +40,7 @@ export async function ensureDraftCourses(repos: Pick<Repos, "courses" | "kajabiC
       continue;
     }
     slugs.add(slug);
-    drafts.push({ slug, title: c.title, description: (c.raw_payload as any)?.attributes?.description ?? null, source: "kajabi", source_key: c.kajabi_id, is_draft: true });
+    drafts.push({ slug, title: c.title, description: plainDescription((c.raw_payload as any)?.attributes?.description), source: "kajabi", source_key: c.kajabi_id, is_draft: true });
   }
   await repos.courses.createCourses(drafts);
   return drafts.length;
@@ -203,7 +203,7 @@ export async function processCourses(
 
   for (const bc of targets) {
     const kajabiId: string = bc.kajabi_id;
-    const description: string | null = bc.raw_payload?.attributes?.description ?? null;
+    const description = plainDescription(bc.raw_payload?.attributes?.description);
     const thumbnailUrl: string | null = bc.raw_payload?.attributes?.thumbnail_url || null;
     // The banner behind the title: captured from the Kajabi admin, not in the API payload (null until courses:content has run).
     const heroUrl: string | null = bc.hero_image_url || null;

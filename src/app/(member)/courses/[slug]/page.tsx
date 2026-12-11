@@ -97,7 +97,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
             ← Courses
           </Link>
           <h1 className="mt-2 text-3xl font-bold">{course.title}</h1>
-          {course.description && <p className="mt-3 text-sm leading-relaxed text-plum-50">{course.description}</p>}
+          {course.description && <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-plum-50">{course.description}</p>}
           {canOpen && progress.continueLessonId && (
             <Link data-track="course-continue"
               href={`/courses/${course.slug}/lessons/${progress.continueLessonId}`}
