@@ -679,6 +679,45 @@ function notOwedUnpaid(tx: ScheduleTransaction, why: string, cause: "hiatus" | "
   return { status: "not_expected", reason: `${money(tx.billedCents)} invoiced on ${tx.day} ${unpaidState(tx)}, and nothing is owed: the member was ${why}.`, needsAttention: false, cause };
 }
 
+// ---------------------------------------------------------------- catch-up invoices
+
+/**
+ * How far back a catch-up invoice reaches. A total can fit by chance: older invoices that happened to add up were
+ * unrelated in production's data (a hand-made monthly charge months later, two voids a year apart).
+ */
+const CATCH_UP_WINDOW_DAYS = 180;
+
+/**
+ * Invoices made by hand to collect earlier months: a paid invoice of no subscription that keeps exactly the total of
+ * the unpaid subscription invoices of the `CATCH_UP_WINDOW_DAYS` before it. Stripe records no link between them, so the exact total is the evidence:
+ * first the open and written-off ones, then those plus the void ones (staff void the originals once collected, and a
+ * pause voids invoices too, so voids only count when the first sum does not fit). A part payment, or a total that does
+ * not fit, settles nothing. `notOwed` leaves out invoices of days nothing was due on. Returns the settled invoices of
+ * each catch-up invoice, keyed by the catch-up's id; each unpaid invoice is settled once.
+ */
+export function findCatchUps(txs: ScheduleTransaction[], notOwed: (day: string) => boolean = () => false): Map<string, ScheduleTransaction[]> {
+  const total = (list: ScheduleTransaction[]) => list.reduce((sum, t) => sum + t.billedCents, 0);
+  const byDay = txs.slice().sort((a, b) => a.day.localeCompare(b.day) || a.invoiceId.localeCompare(b.invoiceId));
+  const taken = new Set<string>();
+  const found = new Map<string, ScheduleTransaction[]>();
+  for (const catchUp of byDay) {
+    if (catchUp.subscriptionId || catchUp.kind === "charge" || catchUp.invoiceStatus !== "paid" || catchUp.keptCents <= 0) continue;
+    const earlier = byDay.filter((t) => t.subscriptionId && t.day < catchUp.day && dayDiff(catchUp.day, t.day) <= CATCH_UP_WINDOW_DAYS && t.billedCents > 0 && !taken.has(t.invoiceId) && !notOwed(t.day));
+    const owed = earlier.filter((t) => t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible");
+    const withVoid = earlier.filter((t) => t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible" || t.invoiceStatus === "void");
+    const settled = [owed, withVoid].find((list) => total(list) === catchUp.keptCents);
+    if (!settled) continue;
+    for (const t of settled) taken.add(t.invoiceId);
+    found.set(catchUp.invoiceId, settled);
+  }
+  return found;
+}
+
+const SETTLED_STATE: Record<string, string> = {
+  open: " It is still open in Stripe: void it so it cannot be paid again.",
+  uncollectible: " It is written off in Stripe: void it so it cannot be paid again.",
+};
+
 // ---------------------------------------------------------------- the membership schedule
 
 interface Expected {
@@ -750,9 +789,25 @@ function buildMembershipSchedule(
   }
   const expected = [...byMonth.values()].sort((a, b) => a.date.localeCompare(b.date));
 
-  // Match each payment to the nearest expected day within the tolerance; each side is used once.
+  const catchUps = findCatchUps(
+    txs,
+    (day) => hiatuses.some((h) => strictlyInside(day, h)) || programs.some((p) => strictlyInside(day, p)) || sponsored.some((p) => touches(day, p))
+  );
+  /** Each settled invoice, with the catch-up invoice that collected it. */
+  const settledBy = new Map<string, ScheduleTransaction>();
+  for (const [id, settled] of catchUps) {
+    const catchUp = txs.find((t) => t.invoiceId === id) as ScheduleTransaction;
+    for (const t of settled) settledBy.set(t.invoiceId, catchUp);
+  }
+  const settledRow = (tx: ScheduleTransaction): Pick<ScheduleRow, "status" | "reason" | "needsAttention" | "cause"> => {
+    const by = settledBy.get(tx.invoiceId) as ScheduleTransaction;
+    return { status: "paid", reason: `${money(tx.billedCents)} invoiced on ${tx.day} was collected by the ${money(by.keptCents)} invoice made by hand and paid (${by.invoiceId}, ${by.day}).${SETTLED_STATE[tx.invoiceStatus] ?? ""}`, needsAttention: false, cause: null };
+  };
+
+  // Match each payment to the nearest expected day within the tolerance; each side is used once. A catch-up invoice
+  // pays for earlier days, not the one it happens to be near, and a voided invoice that one collected still has its day.
   const candidates = txs
-    .filter((t) => t.invoiceStatus === "paid" || t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible")
+    .filter((t) => !catchUps.has(t.invoiceId) && (t.invoiceStatus === "paid" || t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible" || settledBy.has(t.invoiceId)))
     .flatMap((tx) => expected.map((e) => ({ tx, e, gap: Math.abs(dayDiff(tx.day, e.date)) })))
     .filter((p) => p.gap <= MATCH_TOLERANCE_DAYS)
     .sort((a, b) => a.gap - b.gap || a.e.date.localeCompare(b.e.date) || a.tx.invoiceId.localeCompare(b.tx.invoiceId));
@@ -765,7 +820,7 @@ function buildMembershipSchedule(
 
   const lastPaidAmount = (before: string, currency: string | null) => {
     const prior = invoices
-      .filter((i) => i.status === "paid" && i.amountPaidCents > 0 && easternDay(i.createdAt) < before)
+      .filter((i) => i.status === "paid" && i.amountPaidCents > 0 && easternDay(i.createdAt) < before && !catchUps.has(i.stripeInvoiceId))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     return prior ? { cents: prior.amountPaidCents, currency: prior.currency ?? currency ?? "usd" } : null;
   };
@@ -785,6 +840,10 @@ function buildMembershipSchedule(
   for (const e of expected) {
     const price = lastPaidAmount(e.date, null);
     const base = { expectedDate: e.date, expectedAmountCents: e.tx ? e.tx.billedCents : (price?.cents ?? null), month: e.month, currency: price?.currency ?? "usd" };
+    if (e.tx && settledBy.has(e.tx.invoiceId)) {
+      rows.push({ ...base, ...settledRow(e.tx), transactions: [e.tx] });
+      continue;
+    }
     if (e.tx) {
       const status = membershipTxState(e.tx);
       if (status === "unpaid" && e.cover) {
@@ -852,6 +911,18 @@ function buildMembershipSchedule(
   // Payments that matched no expected day.
   for (const tx of txs) {
     if (used.has(tx.invoiceId) || tx.day < firstDay) continue;
+    const unmatched = { expectedDate: null, expectedAmountCents: null, month: monthOf(tx.day), currency: lastPaidAmount(tx.day, null)?.currency ?? "usd" };
+    if (settledBy.has(tx.invoiceId)) {
+      rows.push({ ...unmatched, ...settledRow(tx), transactions: [tx] });
+      continue;
+    }
+    const settled = catchUps.get(tx.invoiceId);
+    if (settled) {
+      const days = settled.map((t) => t.day);
+      const list = days.length === 1 ? days[0] : `${days.slice(0, -1).join(", ")} and ${days.at(-1)}`;
+      rows.push({ ...unmatched, status: "paid", reason: `${money(tx.keptCents)} paid on ${tx.day}: an invoice made by hand that collects what was invoiced on ${list}.`, needsAttention: false, cause: null, transactions: [tx] });
+      continue;
+    }
     if (tx.invoiceStatus === "draft" || tx.invoiceStatus === "void") continue;
     const status = membershipTxState(tx);
     const hiatus = hiatuses.find((h) => strictlyInside(tx.day, h));
@@ -959,8 +1030,9 @@ function buildMembershipSchedule(
 
   // The Hub's hiatus history checked against the payments: gaps in billing, with or without a hiatus over them.
   const gaps = inferBillingGaps(
-    txs.filter((t) => t.keptCents > 0 && t.billedCents > 0).map((t) => t.day),
-    txs.filter((t) => t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible").map((t) => t.day),
+    // A month a catch-up invoice collected was paid for.
+    txs.filter((t) => (t.keptCents > 0 && t.billedCents > 0) || settledBy.has(t.invoiceId)).map((t) => t.day),
+    txs.filter((t) => (t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible") && !settledBy.has(t.invoiceId)).map((t) => t.day),
     subs,
     // A gap mostly covered by a sponsored period is explained the way a program's is: someone else paid.
     [...programs, ...sponsored]
