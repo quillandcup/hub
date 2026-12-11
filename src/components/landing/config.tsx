@@ -193,8 +193,10 @@ function boxed(definition: PageBlockDefinition) {
   const Block = definition.render as unknown as ComponentType<Record<string, unknown>>;
   const holdsSlots = Boolean(definition.slots);
   return function BlockBox({ puck, span, spanMobile, ...props }: BoxProps) {
+    // A section that grows to the height of its column needs the box around it to do the same.
+    const tall = props.stretch === true;
     return (
-      <div ref={puck?.dragRef ?? undefined} className={`min-w-0 ${spanClasses(span, spanMobile)}`}>
+      <div ref={puck?.dragRef ?? undefined} className={`min-w-0 ${tall ? "h-full" : ""} ${spanClasses(span, spanMobile)}`}>
         <Block {...props} {...(holdsSlots ? { editing: Boolean(puck?.isEditing) } : {})} />
       </div>
     );

@@ -471,7 +471,7 @@ function mapFeatureGrid(ctx: Ctx, features: { settings: Settings; name: string }
       const alt = clean(str(b.image_alt));
       if (!alt) ctx.notes.push({ kind: "todo", text: NO_DESCRIPTION });
       if (str(b.img_action)) ctx.notes.push({ kind: "left_out", text: "A picture that links somewhere in Kajabi is a plain picture here." });
-      made.push({ type: "Image", props: { id: ctx.id("Image"), imageAssetId: ref, alt, decorative: false, size: "small", rounded: false, align: "center" } });
+      made.push({ type: "Image", props: { id: ctx.id("Image"), imageAssetId: ref, alt, decorative: false, size: "full", rounded: false, align: "center", fit: "frame" } });
     }
     made.push(...textBlocks(str(b.text).replace(/&nbsp;| /g, " "), alignOf(b.text_align), ctx.id));
     const label = clean(textOfHtml(str(b.btn_text)));
@@ -479,12 +479,12 @@ function mapFeatureGrid(ctx: Ctx, features: { settings: Settings; name: string }
     if (made.length === 0) ctx.notes.push({ kind: "left_out", text: `The feature "${name}" has no text or picture.` });
     if (made.length === 0 || rgb(b.background_color) === null) return made;
     const own = sectionTextTone([str(b.text)]);
-    return [{ type: "Section", props: { ...BLOCK_DEFAULTS.Section, id: ctx.id("Section"), background: "none", overlay: "none", width: "wide", ...cellPadding(), align: alignOf(b.text_align) === "center" ? "center" : "left", place: "center", card: true, ...cardStyle(ctx.notes, b.background_color), textTone: own.tone, content: made } }];
+    return [{ type: "Section", props: { ...BLOCK_DEFAULTS.Section, id: ctx.id("Section"), background: "none", overlay: "none", width: "wide", ...cellPadding(), align: alignOf(b.text_align) === "center" ? "center" : "left", place: "center", card: true, ...cardStyle(ctx.notes, b.background_color), textTone: own.tone, stretch: true, content: made } }];
   });
   const rows: Puck[] = [];
   for (let i = 0; i < cells.length; i += perRow) {
     const [col1 = [], col2 = [], col3 = []] = cells.slice(i, i + perRow);
-    rows.push({ type: "Columns", props: { id: ctx.id("Columns"), count: String(perRow), gap: "small", verticalAlign: "top", col1, col2, col3 } });
+    rows.push({ type: "Columns", props: { id: ctx.id("Columns"), count: String(perRow), gap: "small", verticalAlign: "stretch", col1, col2, col3 } });
   }
   return rows;
 }

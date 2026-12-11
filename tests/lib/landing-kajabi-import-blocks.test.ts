@@ -65,6 +65,10 @@ describe("features side by side", () => {
     expect(first[0]).toMatchObject({ type: "Section", props: { card: true, cardColor: "default" } });
     const content = first[0].props.content as Puck[];
     expect(content.map((b) => b.type)).toEqual(["Image", "Heading", "RichText", "Button"]);
+    // Cards in a row are one height, with their pictures in one frame.
+    expect(first[0].props.stretch).toBe(true);
+    expect(inner[0].props.verticalAlign).toBe("stretch");
+    expect(content[0].props).toMatchObject({ fit: "frame", size: "full" });
     expect(content[2].props.html).toContain('href="https://example.com/"');
     expect(cols(inner[1]).map((c) => c.length)).toEqual([1, 1, 0]);
     expect(section?.props.width).toBe("wide");
