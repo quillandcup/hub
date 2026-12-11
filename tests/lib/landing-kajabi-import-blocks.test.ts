@@ -52,6 +52,56 @@ describe("feature", () => {
   });
 });
 
+describe("features side by side", () => {
+  const feature = (title: string, over: Record<string, unknown> = {}) =>
+    block("feature", { width: "4", background_color: "#fff", image: "assets/photo.png", image_alt: "A logo", text: `<h4>${title}</h4><p><a href="https://example.com/">Words</a></p>`, use_btn: true, btn_text: "Go", btn_action: "https://example.com/go", ...over });
+  const cols = (b: Puck) => [b.props.col1, b.props.col2, b.props.col3] as Puck[][];
+  const six = Object.fromEntries(["A", "B", "C", "D", "E"].map((t) => [t, feature(t)]));
+
+  it("become rows of three columns, each a card with its picture, words and button", () => {
+    const { inner, section } = more(six);
+    expect(inner.map((b) => [b.type, b.props.count])).toEqual([["Columns", "3"], ["Columns", "3"]]);
+    const [first] = cols(inner[0]);
+    expect(first[0]).toMatchObject({ type: "Section", props: { card: true, cardColor: "default" } });
+    const content = first[0].props.content as Puck[];
+    expect(content.map((b) => b.type)).toEqual(["Image", "Heading", "RichText", "Button"]);
+    expect(content[2].props.html).toContain('href="https://example.com/"');
+    expect(cols(inner[1]).map((c) => c.length)).toEqual([1, 1, 0]);
+    expect(section?.props.width).toBe("wide");
+  });
+
+  it("have no card without a fill, and wrap a row of four into threes", () => {
+    const plain = { width: "3", background_color: "" };
+    const { inner } = more({ a: feature("A", plain), b: feature("B", plain) });
+    expect(inner).toHaveLength(1);
+    expect(inner[0].props.count).toBe("3");
+    expect(cols(inner[0])[0].map((b) => b.type)).toEqual(["Image", "Heading", "RichText", "Button"]);
+  });
+
+  it("stay one under another when they are wide, alone, or of another width", () => {
+    expect(more({ a: feature("A", { width: "12" }), b: feature("B", { width: "12" }) }).inner.map((b) => b.type)).toEqual(["Split", "Button", "Split", "Button"]);
+    expect(more({ a: feature("A"), b: feature("B", { width: "6" }) }).inner.map((b) => b.type)).toEqual(["Split", "Button", "Split", "Button"]);
+  });
+});
+
+describe("words with a narrower picture after them", () => {
+  const text = block("text", { width: "7", text: "<h2>Our list</h2><p>About it.</p>" });
+
+  it("sit side by side, and ask for the picture's description", () => {
+    const { inner, notes } = more({ t: text, i: block("image", { width: "5", image: "assets/photo.png" }) });
+    expect(inner).toHaveLength(1);
+    expect(inner[0]).toMatchObject({ type: "Columns", props: { count: "2", verticalAlign: "center" } });
+    expect((inner[0].props.col1 as Puck[]).map((b) => b.type)).toEqual(["Heading", "RichText"]);
+    expect(inner[0].props.col2).toMatchObject([{ type: "Image" }]);
+    expect(note(notes, "todo", "no description")).toBe(true);
+  });
+
+  it("stay stacked when the picture doesn't fit in the row", () => {
+    const { inner } = more({ t: text, i: block("image", { width: "8", image: "assets/photo.png", image_alt: "A desk" }) });
+    expect(inner.map((b) => b.type)).toEqual(["Heading", "RichText", "Image"]);
+  });
+});
+
 describe("card", () => {
   const card = (title: string, over: Record<string, unknown> = {}) => block("card", { width: "4", image: "assets/photo.png", description: `<h4>${title}</h4><p>&nbsp;</p><ul><li>First <strong>point</strong></li><li>Second point</li></ul><p>A closing line.</p>`, show_cta: false, action: "", background_color: "#c7dfdf", ...over });
 
