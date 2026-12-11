@@ -16,3 +16,27 @@ export function lessonExcerpt(html: string | null | undefined, max = 160): strin
   if (!text) return null;
   return text.length <= max ? text : `${text.slice(0, max).replace(/\s+\S*$/, "")}…`;
 }
+
+/**
+ * Kajabi sends a course description as HTML, and the Hub shows descriptions as plain text. Headings and
+ * paragraphs become blank-line separated paragraphs; text with no markup comes through as it was.
+ */
+export function plainDescription(html: string | null | undefined): string | null {
+  if (!html) return null;
+  let stripped = html
+    .replace(/\r\n?/g, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|ul|ol|h[1-6])\s*>/gi, "\n\n");
+  // Strip repeatedly so nested fragments can't reassemble into a tag; "a < b" is not one.
+  for (let prev = ""; prev !== stripped; ) {
+    prev = stripped;
+    stripped = stripped.replace(/<[a-z\/!][^<>]*>/gi, "");
+  }
+  const text = stripped
+    .replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (e) => ENTITIES[e])
+    .replace(/\u200b/g, "")
+    .replace(/[^\S\n]*\n[^\S\n]*/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return text || null;
+}
