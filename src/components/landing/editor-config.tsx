@@ -68,6 +68,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
     paddingDesktop: padding("Space inside on desktop", "desktop"),
     place: select("Where the content sits when it is narrower than the page", opts("left", "center", "right")),
     fill: toggle("Fill the page (on a short page, grow down to the footer)"),
+    stretch: toggle("Same height as its neighbours (in a column of Columns set to Same height)"),
     verticalAlign: select("Where the content sits when the section is taller than it (needs Fill the page)", [{ label: "In the middle", value: "center" }, { label: "At the top", value: "top" }, { label: "At the bottom", value: "bottom" }]),
     mobileHeading: heading("Mobile layout"),
     hideOnMobile: toggle("Hide on mobile"),
@@ -77,7 +78,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
   Columns: {
     count: select("Columns", [{ label: "Two", value: "2" }, { label: "Three", value: "3" }]),
     gap: select("Space between the columns", opts("small", "medium", "large")),
-    verticalAlign: select("Line up the columns", [{ label: "At the top", value: "top" }, { label: "In the middle", value: "center" }]),
+    verticalAlign: select("Line up the columns", [{ label: "At the top", value: "top" }, { label: "In the middle", value: "center" }, { label: "Same height (cards in a row)", value: "stretch" }]),
     col1: contentSlot(),
     col2: contentSlot(),
     col3: contentSlot(),
@@ -91,7 +92,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
     gap: select("Space between the buttons", opts("small", "medium")),
   },
   RowButton: { label: text("Label"), href: text("Link (https://, or a path on this site)"), look: LOOK, color: COLOR, shape: select("Shape", [{ label: "Pill", value: "pill" }, { label: "Rectangle", value: "rect" }]) },
-  Image: { imageAssetId: image("Picture"), alt: text("Describe the picture (for screen readers)"), decorative: toggle("Decoration only, no description needed"), size: select("Size", opts("small", "medium", "full")), rounded: toggle("Rounded corners"), align: select("Alignment", opts("left", "center", "right")) , fit: select("Fit", [{ label: "Whole picture", value: "whole" }, { label: "Fill a wide frame (cuts the edges)", value: "crop" }]) },
+  Image: { imageAssetId: image("Picture"), alt: text("Describe the picture (for screen readers)"), decorative: toggle("Decoration only, no description needed"), size: select("Size", opts("small", "medium", "full")), rounded: toggle("Rounded corners"), align: select("Alignment", opts("left", "center", "right")) , fit: select("Fit", [{ label: "Whole picture", value: "whole" }, { label: "Fill a wide frame (cuts the edges)", value: "crop" }, { label: "Whole picture in a frame of one shape", value: "frame" }]) },
   Split: { imageAssetId: image("Picture"), alt: text("Describe the picture (for screen readers)"), decorative: toggle("Decoration only, no description needed"), imageSide: select("Picture on", opts("left", "right")), html: richText("Text") },
   List: {
     items: itemsSlot("List", "Items"),

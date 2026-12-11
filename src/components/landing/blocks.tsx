@@ -54,6 +54,8 @@ const noImage = null;
  * outline around its own box, so without this the first heading touches the outline.
  */
 const SLOT_CLASS = "flow-root";
+/** A column slot whose cell is stretched to the row's height (Columns `verticalAlign: "stretch"`): what is in it can fill that height. */
+const SLOT_CLASS_TALL = "h-full flow-root";
 
 const PROSE =
   "prose max-w-none text-inherit prose-headings:font-display prose-headings:text-inherit prose-p:text-inherit prose-li:text-inherit prose-strong:text-inherit prose-a:text-inherit prose-blockquote:text-inherit prose-ol:text-inherit prose-ul:text-inherit";
@@ -110,6 +112,8 @@ export type SectionProps = {
   fadeIn: boolean;
   /** Grow to take the free height between the site header and footer on a short page; the content stays in the middle. Off unless it is exactly `true`. */
   fill?: boolean;
+  /** Grow to the height of its column, so cards side by side in Columns are one height; a Button last in the card sits at the bottom. Needs the Columns above it to line up "Same height". Only on the public page: the editor's canvas wraps blocks in boxes of its own. */
+  stretch?: boolean;
   /** With Fill the page: where the content sits in the grown section. Unset means the middle (what it always did). */
   verticalAlign?: "top" | "center" | "bottom";
   content: Slot;
@@ -121,7 +125,7 @@ export type SectionProps = {
 const SECTION_GRID = "grid grid-cols-12 gap-x-4 @split:gap-x-6";
 
 /** A full-width band with a background colour or picture, and a 12-column grid of other blocks inside it. */
-export function Section({ background: bg, backgroundImageAssetId, backgroundPosition, backgroundFixed, overlay, width, paddingDesktop, paddingMobile, hideOnDesktop, hideOnMobile, align, card, cardColor, cardSoft, place, textTone, fadeIn, fill, verticalAlign, content: Content, editing }: SectionProps) {
+export function Section({ background: bg, backgroundImageAssetId, backgroundPosition, backgroundFixed, overlay, width, paddingDesktop, paddingMobile, hideOnDesktop, hideOnMobile, align, card, cardColor, cardSoft, place, textTone, fadeIn, fill, stretch, verticalAlign, content: Content, editing }: SectionProps) {
   const theme = background(bg);
   const image = pageImage(backgroundImageAssetId, "event_hero");
   // Over a picture, readable text follows the overlay (the editor warns when there is none); without one, the colour's own.
@@ -135,12 +139,15 @@ export function Section({ background: bg, backgroundImageAssetId, backgroundPosi
   const cardClass = cardTheme ? `${cardSoft ? CARD_SOFT[cardColor as keyof typeof CARD_SOFT] : cardTheme.bg} ${tone || cardTheme.text} ${cardTheme.scope}` : `${cardSoft ? "bg-card/80" : "bg-card"} ${tone || "text-ink"}`;
   // Content narrower than the page sits at `place`: the frame is the wide column and the content is its left, middle or right.
   const placed = place === "left" || place === "right";
+  const tall = stretch === true;
+  // A stretched section stacks its blocks (all full width) so the last one, a Button, can take the free height above it.
+  const slotClass = tall ? "flex flex-1 flex-col [&>:last-child:has(.lp-btn)]:mt-auto" : SECTION_GRID;
   const body = card ? (
-    <div className={`rounded-xl p-6 shadow-lg @pair:p-10 ${cardClass}`}>
-      <Content className={SECTION_GRID} collisionAxis="dynamic" />
+    <div className={`rounded-xl p-6 shadow-lg @pair:p-10 ${tall ? "flex flex-1 flex-col" : ""} ${cardClass}`}>
+      <Content className={slotClass} collisionAxis="dynamic" />
     </div>
   ) : (
-    <Content className={SECTION_GRID} collisionAxis="dynamic" />
+    <Content className={slotClass} collisionAxis="dynamic" />
   );
   const space = sectionPadding({ paddingDesktop, paddingMobile });
   // "Fill the page": the section is a column that centres its content, and `lp-fill` lets src/app/globals.css grow it (and the wrappers around it) into the free height. A section hidden on a size shows as `flex`, not `block`, when it comes back.
@@ -148,12 +155,12 @@ export function Section({ background: bg, backgroundImageAssetId, backgroundPosi
   const hide = hideClass(Boolean(hideOnDesktop), Boolean(hideOnMobile), Boolean(editing));
   return (
     <section
-      className={`relative ${fills ? `lp-fill flex flex-col ${pick(VERTICAL, verticalAlign, "center")}` : ""} ${theme.bg} ${text} ${scope} ${SECTION_SPACE} ${image && backgroundFixed === true ? "@split:bg-fixed" : ""} ${fills ? hide.replace("@split:block", "@split:flex") : hide} ${fadeIn ? "landing-fade-in" : ""}`}
+      className={`relative ${fills ? `lp-fill flex flex-col ${pick(VERTICAL, verticalAlign, "center")}` : ""} ${tall ? "flex h-full flex-col" : ""} ${theme.bg} ${text} ${scope} ${SECTION_SPACE} ${image && backgroundFixed === true ? "@split:bg-fixed" : ""} ${fills ? hide.replace("@split:block", "@split:flex") : hide} ${fadeIn ? "landing-fade-in" : ""}`}
       style={{ ...sectionVars(space.desktop, space.mobile), ...(image ? { backgroundImage: `url(${image})`, backgroundSize: "cover", backgroundPosition: pick(BG_POSITION, backgroundPosition, "center") } : {}) }}
     >
       {image && overlay !== "none" && <div aria-hidden="true" className={`absolute inset-0 ${OVERLAY[overlay]}`} />}
-      <div className={`relative mx-auto ${fills ? "w-full" : ""} ${placed ? WIDTHS.wide.cls : pick(WIDTHS, width, "wide").cls} ${alignClass(align === "center" ? "center" : "left")} ${tone}`}>
-        {placed ? <div className={`${pick(WIDTHS, width, "wide").cls} ${pick(PLACE, place, "center")}`}>{body}</div> : body}
+      <div className={`relative mx-auto ${fills || tall ? "w-full" : ""} ${tall ? "flex flex-1 flex-col" : ""} ${placed ? WIDTHS.wide.cls : pick(WIDTHS, width, "wide").cls} ${alignClass(align === "center" ? "center" : "left")} ${tone}`}>
+        {placed ? <div className={`${pick(WIDTHS, width, "wide").cls} ${pick(PLACE, place, "center")} ${tall ? "flex flex-1 flex-col" : ""}`}>{body}</div> : body}
       </div>
     </section>
   );
@@ -161,7 +168,7 @@ export function Section({ background: bg, backgroundImageAssetId, backgroundPosi
 
 // ---- Columns -------------------------------------------------------------------------------------------------
 
-export type ColumnsProps = { count: "2" | "3"; gap: "small" | "medium" | "large"; verticalAlign: "top" | "center"; col1: Slot; col2: Slot; col3: Slot };
+export type ColumnsProps = { count: "2" | "3"; gap: "small" | "medium" | "large"; verticalAlign: "top" | "center" | "stretch"; col1: Slot; col2: Slot; col3: Slot };
 const COLUMN_GAP = { small: "gap-4", medium: "gap-8", large: "gap-12" } as const;
 
 /**
@@ -171,17 +178,19 @@ const COLUMN_GAP = { small: "gap-4", medium: "gap-8", large: "gap-12" } as const
  */
 export function Columns({ count, gap, verticalAlign, col1: Col1, col2: Col2, col3: Col3 }: ColumnsProps) {
   const three = count === "3";
+  const tall = verticalAlign === "stretch";
+  const slot = tall ? SLOT_CLASS_TALL : SLOT_CLASS;
   return (
-    <div className={`grid ${pick(COLUMN_GAP, gap, "medium")} ${three ? "@split:grid-cols-3" : "@split:grid-cols-2"} ${verticalAlign === "center" ? "@split:items-center" : "@split:items-start"}`}>
+    <div className={`grid ${pick(COLUMN_GAP, gap, "medium")} ${three ? "@split:grid-cols-3" : "@split:grid-cols-2"} ${verticalAlign === "center" ? "@split:items-center" : tall ? "@split:items-stretch" : "@split:items-start"}`}>
       <div className="min-w-0">
-        <Col1 className={SLOT_CLASS} />
+        <Col1 className={slot} />
       </div>
       <div className="min-w-0">
-        <Col2 className={SLOT_CLASS} />
+        <Col2 className={slot} />
       </div>
       {three && (
         <div className="min-w-0">
-          <Col3 className={SLOT_CLASS} />
+          <Col3 className={slot} />
         </div>
       )}
     </div>
@@ -281,19 +290,20 @@ export function RowButton({ label, href, look, color, shape, dragRef, editing }:
 
 // ---- Image ---------------------------------------------------------------------------------------------------
 
-export type ImageProps = { imageAssetId?: string; alt: string; decorative: boolean; size: "small" | "medium" | "full"; rounded: boolean; align: "left" | "center" | "right"; fit?: "whole" | "crop" };
+export type ImageProps = { imageAssetId?: string; alt: string; decorative: boolean; size: "small" | "medium" | "full"; rounded: boolean; align: "left" | "center" | "right"; fit?: "whole" | "crop" | "frame" };
 const IMAGE_SIZE = { small: "max-w-xs", medium: "max-w-xl", full: "max-w-full" } as const;
 const IMAGE_ALIGN = { left: "mr-auto", center: "mx-auto", right: "ml-auto" } as const;
 
-/** The whole picture at its own shape by default (a logo or a wide banner must not lose its ends); `fit: "crop"` fills a 16:9 frame instead. */
+/** The whole picture at its own shape by default (a logo or a wide banner must not lose its ends); `fit: "crop"` fills a 16:9 frame instead, and `fit: "frame"` puts the whole picture, centred, in a frame of one shape (4:3), so pictures of different shapes side by side take the same space. */
 export function Image({ imageAssetId, alt, decorative, size, rounded, align, fit }: ImageProps) {
   const crop = fit === "crop";
+  const frame = fit === "frame";
   const src = pageImage(imageAssetId, crop ? "event_hero" : "page_image");
   if (!src) return noImage;
   return (
     // Not lazy: a lazy picture has no height until it loads, so a page captured or printed before that, or a visitor scrolling down, sees blank space where the logo or a testimonial's photo belongs.
     // eslint-disable-next-line @next/next/no-img-element -- served by the media route, already sized by its preset
-    <img src={src} alt={decorative ? "" : alt} decoding="async" className={`my-3 h-auto w-full ${crop ? "aspect-video object-cover" : ""} ${pick(IMAGE_SIZE, size, "medium")} ${pick(IMAGE_ALIGN, align, "center")} ${rounded ? "rounded-2xl" : ""}`} />
+    <img src={src} alt={decorative ? "" : alt} decoding="async" className={`my-3 h-auto w-full ${crop ? "aspect-video object-cover" : ""} ${frame ? "aspect-[4/3] object-contain" : ""} ${pick(IMAGE_SIZE, size, "medium")} ${pick(IMAGE_ALIGN, align, "center")} ${rounded ? "rounded-2xl" : ""}`} />
   );
 }
 

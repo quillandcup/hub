@@ -11,7 +11,7 @@ vi.hoisted(() => {
 });
 
 import { cleanup, render, screen } from "@testing-library/react";
-import { Columns, Hero, Heading, Section } from "@/components/landing/blocks";
+import { Columns, Hero, Heading, Image, Section } from "@/components/landing/blocks";
 import { OutcomeNumber, OutcomeNumbers } from "@/components/landing/homepage-blocks";
 import { itemsSlot } from "./landing-items-slot";
 import { BLOCK_DEFAULTS, ITEM_BLOCKS, SLOTS, renderConfig } from "@/components/landing/config";
@@ -207,5 +207,38 @@ describe("Space above and below", () => {
   it("is not changed by a Heading's own margin being held in a slot", () => {
     const { container } = render(<Heading text="Hi" level="h2" align="left" />);
     expect(container.firstElementChild!.className).toContain("my-3");
+  });
+});
+
+describe("cards of one height", () => {
+  it("lines the columns up to the row's height and lets each slot fill its cell", () => {
+    const { container } = render(<Columns count="2" gap="small" verticalAlign="stretch" col1={slot("one")} col2={slot("two")} col3={slot("three")} />);
+    expect(container.firstElementChild!.className).toContain("@split:items-stretch");
+    expect(screen.getByTestId("one").className).toContain("h-full");
+    expect(screen.getByTestId("two").className).toContain("h-full");
+  });
+
+  it("makes a Section grow to its column and stack its blocks, with a Button last pinned to the bottom of the card", () => {
+    const { container } = render(<Section {...BLOCK_DEFAULTS.Section} background="none" card stretch content={slot("inside")} />);
+    expect(container.querySelector("section")!.className).toContain("h-full");
+    const content = screen.getByTestId("inside");
+    expect(content.className).toContain("flex-col");
+    expect(content.className).toContain("[&>:last-child:has(.lp-btn)]:mt-auto");
+    expect(content.className).not.toContain("grid-cols-12");
+    expect(content.parentElement!.className).toContain("flex-1");
+  });
+
+  it("leaves a Section that doesn't stretch as it was: a grid, at its own height", () => {
+    const { container } = render(<Section {...BLOCK_DEFAULTS.Section} background="none" card content={slot("inside")} />);
+    expect(container.querySelector("section")!.className).not.toContain("h-full");
+    expect(screen.getByTestId("inside").className).toContain("grid-cols-12");
+  });
+
+  it("puts the whole picture in one frame whatever its shape", () => {
+    const { container } = render(<Image imageAssetId="img_1" alt="A logo" decorative={false} size="full" rounded={false} align="center" fit="frame" />);
+    const img = container.querySelector("img")!;
+    expect(img.className).toContain("aspect-[4/3]");
+    expect(img.className).toContain("object-contain");
+    expect(img.className).not.toContain("object-cover");
   });
 });
