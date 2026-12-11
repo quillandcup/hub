@@ -81,19 +81,24 @@ One row is one **care plan**. It has an end date, and when the period is over sh
 |---|---|
 | Closed | she closed it, or renewed it |
 | Needs your reply | the member wrote last (their message is later than hers, or hers is missing). **However old the period.** |
+| Member cancelled | the member's own status is `cancelled` (2026-12-11). Stays Active until she closes it as "Left the community"; the close dialog opens on that ending |
+| On hiatus | the member's status is `on_hiatus` (2026-12-11). Nothing is due; she can still renew or close it |
 | Lapsed | the period ended more than `careLapseGraceDays` (14) Eastern days ago and nobody dealt with it |
 | Review due | the period has ended, inside the grace window: renew it or close it |
 | Gone quiet | nothing from either side for more than `careQuietDays` (14) days |
 | Waiting on them | she wrote last (or opened it) and the quiet window has not passed |
 
+**Cancelled and hiatus follow the member, nothing is stored or closed for her (2026-12-11).** `careStatus` reads the member's `members.status` (joined in with the plan), so a plan whose member cancelled shows "Member cancelled" instead of "Review due" or "Lapsed", and one on a break shows "On hiatus"; a member who wrote last is still "Needs your reply". A member who resubscribes or returns from a break is back to the usual statuses by themselves, which is why no job closes the plan: closing is her call, with "Left the community".
+
 **The lapse rule.** A member who wrote last is never silently dropped: it stays "Needs your reply" until she replies, renews or closes it, even months after the period ended. Everything else with a period that has run out waits a grace window for her, and then **lapses** into the Earlier tab, so the Active list cannot grow forever. A lapsed engagement is still open in the database: she can renew it from Earlier. The grace window and the quiet window are config (`careLapseGraceDays`, `careQuietDays`); all three numbers are starting points to settle from real use.
 
 ### How an engagement ends
 
-Four endings, plus `renewed`, which only Renew sets. The close dialog lists them top to bottom with a one-line definition under each and the measured results beside them; **the first that fits is the one to pick**:
+Five endings, plus `renewed`, which only Renew sets. The close dialog lists them top to bottom with a one-line definition under each and the measured results beside them; **the first that fits is the one to pick**:
 
 | Ending | Means |
 |---|---|
+| **Left the community** (`left_community`, 2026-12-11) | The member is no longer a member (they cancelled or their membership ended), so there is nobody left to look after. Listed first: it is a fact, not a judgment. |
 | **Handed to someone else** (`handed_off`) | The need was not hers (billing, Big Sister, a host, an admin). The note says to whom. Also used if a member asks her to stop, and she tells an admin in the note. (There is deliberately no "do not contact" ending or warning: the owner doubts it fits a subscription whose point is accountability.) |
 | **No reply** (`no_reply`) | She wrote and they never answered, even after a follow-up. Never if they replied even once. |
 | **Back in the community** (`back_in_community`) | They replied **and** the measured results show participation resumed after her first message. |

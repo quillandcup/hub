@@ -32,14 +32,14 @@ const row = (over: Partial<CareEngagementWithMember> = {}): CareEngagementWithMe
   deleted_at: null,
   created_at: ago(4),
   updated_at: ago(4),
-  member: { id: "mbr_AAAAAAAAAAA1", name: "Ada Example", display_name: "Ada E." },
+  member: { id: "mbr_AAAAAAAAAAA1", name: "Ada Example", display_name: "Ada E.", status: "active" },
   ...over,
 });
 
 describe("toEngagementCard", () => {
   it("shows the display name and keeps the legal name beside it only when it differs", () => {
     expect(toEngagementCard(row(), NOW)).toMatchObject({ memberName: "Ada E.", legalName: "Ada Example" });
-    expect(toEngagementCard(row({ member: { id: "mbr_AAAAAAAAAAA1", name: "Bo Example", display_name: null } }), NOW)).toMatchObject({ memberName: "Bo Example", legalName: null });
+    expect(toEngagementCard(row({ member: { id: "mbr_AAAAAAAAAAA1", name: "Bo Example", display_name: null, status: "active" } }), NOW)).toMatchObject({ memberName: "Bo Example", legalName: null });
   });
 
   it("copes with a member who is gone", () => {

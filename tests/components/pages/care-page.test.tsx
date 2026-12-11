@@ -483,12 +483,13 @@ describe("the controls", () => {
     expect(actions.closeEngagement).not.toHaveBeenCalled();
 
     const labels = within(ada).getAllByRole("radio").map((r) => r.closest("label")?.textContent ?? "");
-    expect(labels).toHaveLength(4);
+    expect(labels).toHaveLength(5);
     expect(labels.join(" ")).not.toContain("Renewed");
-    expect(labels[0]).toMatch(/^Handed to someone else.*not yours/);
-    expect(labels[1]).toMatch(/^No reply.*never answered/);
-    expect(labels[2]).toMatch(/^Back in the community.*took part again/);
-    expect(labels[3]).toMatch(/^Ran its course.*later check-in date/);
+    expect(labels[0]).toMatch(/^Left the community.*no longer a member/);
+    expect(labels[1]).toMatch(/^Handed to someone else.*not yours/);
+    expect(labels[2]).toMatch(/^No reply.*never answered/);
+    expect(labels[3]).toMatch(/^Back in the community.*took part again/);
+    expect(labels[4]).toMatch(/^Ran its course.*later check-in date/);
     expect(within(ada).getByText(/If it is still alive and you know what comes next, renew it instead/)).toBeInTheDocument();
 
     await user.click(within(ada).getByRole("radio", { name: /Back in the community/ }));
@@ -1616,6 +1617,24 @@ describe("Slack DMs on the engagement list", () => {
     const open = cards().find((c) => within(c).queryByRole("button", { name: "Renew" }));
     expect(open).toBeDefined();
     expect(within(open!).getByText("Renew starts a new care plan for them. Close ends this one and asks how it ended.")).toBeInTheDocument();
+  });
+
+  it("marks a plan whose member cancelled, with the close dialog ready on 'Left the community', and one on hiatus as a break", async () => {
+    dataset.members.find((m) => m.id === ADA)!.status = "cancelled";
+    dataset.members.find((m) => m.id === BO)!.status = "on_hiatus";
+    dataset.careEngagements.splice(0, dataset.careEngagements.length, row("care_AAAAAAAAAAA1", ADA, { period_ends_on: "2026-03-01" }), row("care_AAAAAAAAAAA2", BO, { period_ends_on: "2026-03-01" }));
+    signInAs(CM_USER);
+    await renderServerRoute(activePage, undefined as never);
+    const [left, paused] = cards();
+    expect(within(left).getByText("Member cancelled")).toBeInTheDocument();
+    expect(within(left).queryByText("Review due")).not.toBeInTheDocument();
+    expect(within(left).getByText(/This member has cancelled/)).toBeInTheDocument();
+    expect(within(paused).getByText("On hiatus")).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(within(left).getByRole("button", { name: "Close" }));
+    await user.click(await within(left).findByRole("button", { name: "Close this care plan" }));
+    expect(actions.closeEngagement).toHaveBeenCalledWith("care_AAAAAAAAAAA1", "left_community");
   });
 
   it("does not stop the page opening when reading her tracked DMs fails", async () => {

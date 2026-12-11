@@ -16,7 +16,7 @@ import type { InMemoryDataset } from "./in-memory";
 export type CareEngagementRow = Row<"care_engagements">;
 
 /** The slice of a member an engagement shows. Display name first, then the legal name (.claude/rules/display-names.md, "Display Names"). */
-export type CareMember = { id: string; name: string; display_name: string | null };
+export type CareMember = { id: string; name: string; display_name: string | null; /** `members.status` (lead, active, on_hiatus, cancelled): what the care status shows when they have left or paused. */ status: string | null };
 
 /** An engagement with its member joined in (null when the member no longer exists). */
 export type CareEngagementWithMember = CareEngagementRow & { member: CareMember | null };
@@ -156,7 +156,7 @@ export interface CareRepository {
 }
 
 const UNIQUE_VIOLATION = "23505";
-const WITH_MEMBER = "*, member:members!care_engagements_member_id_fkey(id, name, display_name)";
+const WITH_MEMBER = "*, member:members!care_engagements_member_id_fkey(id, name, display_name, status)";
 
 /** PostgREST returns a to-one embed as an object, though it has been met as a one-item array. */
 function one<T>(embed: T | T[] | null | undefined): T | null {
@@ -481,7 +481,7 @@ export class InMemoryCareRepository implements CareRepository {
 
   private withMember(c: CareEngagementRow): CareEngagementWithMember {
     const m = this.data.members.find((x) => x.id === c.member_id);
-    return { ...c, member: m ? { id: m.id, name: m.name, display_name: m.displayName ?? null } : null };
+    return { ...c, member: m ? { id: m.id, name: m.name, display_name: m.displayName ?? null, status: m.status ?? null } : null };
   }
 
   private checkText(notes: string | null | undefined, nextStep: string | null | undefined) {
