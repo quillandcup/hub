@@ -29,7 +29,7 @@ export const CARE_REASON_HELP: Record<CareReason, string> = {
 };
 
 /** How an engagement ended: her own read of it. `renewed` is set only by renewing (the next period continues it). */
-export const CARE_ENDED_HOW = ["back_in_community", "no_reply", "handed_off", "ran_its_course", "renewed"] as const;
+export const CARE_ENDED_HOW = ["back_in_community", "no_reply", "handed_off", "ran_its_course", "renewed", "left_community"] as const;
 export type CareEndedHow = (typeof CARE_ENDED_HOW)[number];
 
 export const CARE_ENDED_HOW_LABELS: Record<CareEndedHow, string> = {
@@ -38,6 +38,7 @@ export const CARE_ENDED_HOW_LABELS: Record<CareEndedHow, string> = {
   handed_off: "Handed to someone else",
   ran_its_course: "Ran its course",
   renewed: "Renewed",
+  left_community: "Left the community",
 };
 
 /**
@@ -46,6 +47,7 @@ export const CARE_ENDED_HOW_LABELS: Record<CareEndedHow, string> = {
  * plan, she renews instead of closing.
  */
 export const CARE_ENDED_HOW_HELP: Record<CareEndedHow, string> = {
+  left_community: "They are no longer a member (they cancelled or their membership ended), so there is nobody left to look after.",
   handed_off:
     "The need was not yours (billing, Big Sister, a host, an admin). Say to whom in the note. Also pick this if a member asks you to stop, and tell an admin in the note.",
   no_reply: "You wrote and they never answered, even after a follow-up. Never pick this if they replied even once.",
@@ -56,7 +58,7 @@ export const CARE_ENDED_HOW_HELP: Record<CareEndedHow, string> = {
 };
 
 /** The order the close dialog lists the endings in (first match wins), without `renewed`, which only Renew sets. */
-export const CARE_CLOSE_OPTIONS: readonly CareEndedHow[] = ["handed_off", "no_reply", "back_in_community", "ran_its_course"];
+export const CARE_CLOSE_OPTIONS: readonly CareEndedHow[] = ["left_community", "handed_off", "no_reply", "back_in_community", "ran_its_course"];
 
 /** The database's length limits on the two free-text fields (CHECK constraints in 20270626000000). */
 export const CARE_NOTES_MAX = 1000;

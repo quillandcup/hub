@@ -19,7 +19,7 @@ const chipClass = (pressed: boolean) =>
   }`;
 
 type ActiveFilter = "all" | Exclude<CareStatus, "lapsed" | "closed">;
-const ACTIVE_FILTERS: ActiveFilter[] = ["all", "needs_reply", "review_due", "gone_quiet", "waiting"];
+const ACTIVE_FILTERS: ActiveFilter[] = ["all", "needs_reply", "member_left", "review_due", "gone_quiet", "waiting", "on_hiatus"];
 
 /** The Active tab, in the order the server sorted it (what needs her first), with an owner filter and a chip per status to narrow it. */
 export function ActiveList({ cards, canWrite, canSeeMemberActivity, owners, meId, action }: ListProps & { action?: ReactNode }) {

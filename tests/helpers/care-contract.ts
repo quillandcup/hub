@@ -640,6 +640,14 @@ export function defineCareContract(name: string, setup: () => CareContractContex
         expect((await ctx.repo().byId(c.id))?.ended_how).toBe("back_in_community");
       });
 
+      it("closes with the member having left the community", async () => {
+        const c = await opened(ada);
+
+        const closed = await ctx.repo().close(c.id, "left_community", "2026-03-09T09:00:00.000Z");
+        expect(closed).toMatchObject({ id: c.id, ended_how: "left_community" });
+        expect((await ctx.repo().byId(c.id))?.ended_how).toBe("left_community");
+      });
+
       it("refuses an ending outside the set and leaves it open", async () => {
         const c = await opened(ada);
         await expect(ctx.repo().close(c.id, "vanished", "2026-03-09T09:00:00.000Z")).rejects.toThrow();
@@ -672,8 +680,8 @@ export function defineCareContract(name: string, setup: () => CareContractContex
 
         const all = (await ctx.repo().list({ includeClosed: true })).filter((c) => mine.has(c.id));
         expect(all.map((c) => c.id)).toEqual([newOpen.id, closed.id, oldOpen.id]);
-        expect(all[2].member).toEqual({ id: id(ada), name: ctx.members[ada].name, display_name: "Ada E." });
-        expect(all[0].member).toEqual({ id: id(bo), name: ctx.members[bo].name, display_name: null });
+        expect(all[2].member).toMatchObject({ id: id(ada), name: ctx.members[ada].name, display_name: "Ada E." });
+        expect(all[0].member).toMatchObject({ id: id(bo), name: ctx.members[bo].name, display_name: null });
       });
 
       it("finds one by id with its member, and one member's engagements newest first", async () => {

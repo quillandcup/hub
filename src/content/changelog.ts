@@ -111,6 +111,19 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     ].join("\n\n"),
   },
   {
+    slug: "care-plan-member-left",
+    date: "2026-12-11",
+    audience: "staff",
+    category: "improved",
+    title: "Care plans show when the member has cancelled or is on a break",
+    summary: "A care plan whose member cancelled now says so instead of asking for a review, a plan whose member is on hiatus says that, and you can close a plan as \"Left the community\".",
+    body: [
+      "- **Member cancelled.** The plan stays on the Active tab with that label, not as Review due or Lapsed, and its Close dialog opens on \"Left the community\". If they write to you, it still says it needs your reply.",
+      "- **On hiatus.** Nothing is due while they are on a break. When they come back, the plan goes back to its usual status by itself.",
+      "- **Left the community** is a new way to close a plan, listed first.",
+    ].join("\n\n"),
+  },
+  {
     slug: "event-tickets-sponsored-access",
     date: "2026-12-02",
     audience: "staff",
