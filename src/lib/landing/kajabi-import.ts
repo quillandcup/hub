@@ -441,6 +441,54 @@ function mapFeature(ctx: Ctx, b: Settings, name: string): Puck[] {
   return out;
 }
 
+/** The features from `index` on that are as wide as that one, and so share its rows: nothing for a feature of more than half a row. */
+function featureRow(order: string[], blocks: Record<string, Block>, index: number): string[] {
+  const width = num(settingsOf(blocks[order[index]]).width);
+  if (width === null || width > 6) return [];
+  const run = sameKind(order, blocks, index, "feature");
+  const end = run.findIndex((k) => num(settingsOf(blocks[k]).width) !== width);
+  return end === -1 ? run : run.slice(0, end);
+}
+
+/** A card's cell has space only below it, as wide as the gap between columns, so one row of cards doesn't touch the next. */
+const cellPadding = () => {
+  const p = presetPadding("medium");
+  const none = { top: 0, bottom: 16, left: 0, right: 0 };
+  return { paddingDesktop: { ...p.paddingDesktop, ...none }, paddingMobile: { ...p.paddingMobile, ...none } };
+};
+
+/**
+ * Features that sit side by side in Kajabi stay side by side: rows of Columns, each feature in its own column with its
+ * picture above its words and button, and a card around it where Kajabi gave it a fill.
+ */
+function mapFeatureGrid(ctx: Ctx, features: { settings: Settings; name: string }[]): Puck[] {
+  // The builder has two or three columns, so a Kajabi row of four wraps.
+  const perRow = Math.min(3, Math.max(2, Math.floor(12 / (num(features[0].settings.width) ?? 6))));
+  const cells = features.map(({ settings: b, name }): Puck[] => {
+    const made: Puck[] = [];
+    const ref = flag(b.hide_image) ? null : ctx.pictures.add(b.image);
+    if (ref) {
+      const alt = clean(str(b.image_alt));
+      if (!alt) ctx.notes.push({ kind: "todo", text: NO_DESCRIPTION });
+      if (str(b.img_action)) ctx.notes.push({ kind: "left_out", text: "A picture that links somewhere in Kajabi is a plain picture here." });
+      made.push({ type: "Image", props: { id: ctx.id("Image"), imageAssetId: ref, alt, decorative: false, size: "small", rounded: false, align: "center" } });
+    }
+    made.push(...textBlocks(str(b.text).replace(/&nbsp;| /g, " "), alignOf(b.text_align), ctx.id));
+    const label = clean(textOfHtml(str(b.btn_text)));
+    if (flag(b.use_btn) && label) made.push(makeButton(ctx, b, label));
+    if (made.length === 0) ctx.notes.push({ kind: "left_out", text: `The feature "${name}" has no text or picture.` });
+    if (made.length === 0 || rgb(b.background_color) === null) return made;
+    const own = sectionTextTone([str(b.text)]);
+    return [{ type: "Section", props: { ...BLOCK_DEFAULTS.Section, id: ctx.id("Section"), background: "none", overlay: "none", width: "wide", ...cellPadding(), align: alignOf(b.text_align) === "center" ? "center" : "left", place: "center", card: true, ...cardStyle(ctx.notes, b.background_color), textTone: own.tone, content: made } }];
+  });
+  const rows: Puck[] = [];
+  for (let i = 0; i < cells.length; i += perRow) {
+    const [col1 = [], col2 = [], col3 = []] = cells.slice(i, i + perRow);
+    rows.push({ type: "Columns", props: { id: ctx.id("Columns"), count: String(perRow), gap: "small", verticalAlign: "top", col1, col2, col3 } });
+  }
+  return rows;
+}
+
 const gridColumns = (n: number) => String(Math.min(4, Math.max(2, n)));
 
 /** Cards that sit in a row become one Card grid: a picture, a title (the first heading), the rest of the words as plain lines, and the button. */
@@ -743,6 +791,8 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
     const hasFill = (k: string) => ["text", "form"].includes(str(blocks[k].type)) && rgb(settingsOf(blocks[k]).background_color) !== null;
     const wholeCard = shown.length > 0 && shown.every(hasFill);
     const words: string[] = [];
+    /** This section has features side by side: their share of a row doesn't set the section's width. */
+    let grid = false;
     // The header's logo is over the page's top picture in Kajabi ("overlay"): where the picture is this section's, it stays out of the card.
     const logoOutside = first && headerLogo !== null && headerOverlays && (str(s.bg_type).includes("image") || str(s.bg_type).includes("video")) && Boolean(str(s.bg_image));
     if (first && headerLogo && !logoOutside) inner.push(headerLogo);
@@ -766,6 +816,28 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
       const width = num(b.width);
       const before = inner.length;
 
+      // Words with a narrower picture right after them (a heading and its photo): the two sit side by side.
+      const pictureKey = type === "text" ? blockOrder[index + 1] : undefined;
+      const picture = pictureKey && !consumed.has(pictureKey) ? blocks[pictureKey] : undefined;
+      const ps = picture ? settingsOf(picture) : null;
+      const pictureWidth = ps ? num(ps.width) : null;
+      const beside = picture && ps && str(picture.type) === "image" && !isHiddenBlock(picture) && str(ps.image) && rgb(b.background_color) === null && width !== null && width >= 6 && pictureWidth !== null && pictureWidth <= 6 && width + pictureWidth <= 12;
+
+      const row = type === "feature" ? featureRow(blockOrder, blocks, index) : [];
+      if (row.length > 1) {
+        for (const k of row.slice(1)) {
+          consumed.add(k);
+          liveNotes(ctx, settingsOf(blocks[k]), clean(str(blocks[k].name)) || type);
+        }
+        const made = mapFeatureGrid(ctx, row.map((k) => ({ settings: settingsOf(blocks[k]), name: clean(str(blocks[k].name)) || type })));
+        inner.push(...made);
+        blockCount += made.length;
+        grid = true;
+        // A card has its own text colour; words with no fill take the section's.
+        words.push(...row.map((k) => settingsOf(blocks[k])).filter((f) => rgb(f.background_color) === null).map((f) => str(f.text)));
+        continue;
+      }
+
       if (type === "text") {
         const split = splitTextButtons(str(b.text));
         inner.push(...textBlocks(split.html, alignOf(b.text_align), id));
@@ -773,6 +845,20 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
         const made = mapTextButtons(ctx, b, name, split.anchors);
         inner.push(...made);
         textButtons += made.length;
+        if (beside && pictureKey && ps) {
+          consumed.add(pictureKey);
+          liveNotes(ctx, ps, clean(str(picture.name)) || "image");
+          const alt = clean(str(ps.image_alt));
+          if (!alt) notes.push({ kind: "todo", text: NO_DESCRIPTION });
+          if (str(ps.img_action)) notes.push({ kind: "left_out", text: `A picture that links somewhere in Kajabi is a plain picture here.` });
+          const image: Puck = { type: "Image", props: { id: id("Image"), imageAssetId: pictures.add(ps.image), alt, decorative: false, size: "full", rounded: false, align: "center" } };
+          const col1 = inner.splice(before);
+          inner.push({ type: "Columns", props: { id: id("Columns"), count: "2", gap: "medium", verticalAlign: "center", col1, col2: [image], col3: [] } });
+          words.push(str(b.text));
+          blockCount += col1.length + 1;
+          widths.push(width! + pictureWidth!);
+          continue;
+        }
       } else if (type === "image") {
         const ref = pictures.add(b.image);
         if (!ref) {
@@ -906,7 +992,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
     // The column: the most common block width (Kajabi sets it per block in twelfths), as the nearest of our widths.
     const counts = new Map<number, number>();
     for (const w of widths) counts.set(w, (counts.get(w) ?? 0) + 1);
-    const common = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 12;
+    const common = grid ? 12 : ([...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 12);
     // A background video has a still (its poster) in `bg_image`: that is the picture here, and the video is not imported.
     const bgIsVideo = str(s.bg_type).includes("video");
     const bgPicture = str(s.bg_type).includes("image") || (bgIsVideo && str(s.bg_image)) ? pictures.add(s.bg_image) : null;
