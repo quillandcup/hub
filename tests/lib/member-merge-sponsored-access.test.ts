@@ -8,6 +8,7 @@ import { mergeFate } from "@/lib/member-merge-coverage";
 // and the gifts the duplicate gave (the giver link is SET NULL on delete), so the merge moves both first.
 
 const state = vi.hoisted(() => ({ repos: null as unknown }));
+vi.mock("@/lib/data/server", () => ({ getServiceRepos: () => ({ chat: { moveSlackAuthors: async () => {} } }) }));
 vi.mock("@/lib/supabase/api-auth", () => ({ requireApiPermission: async () => ({ user: { id: "admin" }, supabase: {} }) }));
 vi.mock("@/lib/data/repos", async () => ({
   ...(await vi.importActual<typeof import("@/lib/data/repos")>("@/lib/data/repos")),

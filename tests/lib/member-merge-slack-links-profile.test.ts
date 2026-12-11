@@ -7,7 +7,8 @@ import { mergeFate } from "@/lib/member-merge-coverage";
 // A merge moves the duplicate's Slack account links and the profile fields it set to the kept member
 // instead of deleting them with the duplicate (both cascade on delete).
 
-const state = vi.hoisted(() => ({ repos: null as unknown }));
+const state = vi.hoisted(() => ({ repos: null as unknown, serviceRepos: null as unknown }));
+vi.mock("@/lib/data/server", () => ({ getServiceRepos: () => state.serviceRepos }));
 vi.mock("@/lib/supabase/api-auth", () => ({ requireApiPermission: async () => ({ user: { id: "admin" }, supabase: {} }) }));
 vi.mock("@/lib/data/repos", async () => ({
   ...(await vi.importActual<typeof import("@/lib/data/repos")>("@/lib/data/repos")),
@@ -48,7 +49,17 @@ beforeEach(() => {
       { id: OTHER, name: "Other Member", email: "other@example.com" },
     ],
   } as never);
-  state.repos = createInMemoryRepos(dataset);
+  // chat_slack_authors is granted to the service role only: the signed-in admin's client is refused.
+  const repos = createInMemoryRepos(dataset);
+  state.serviceRepos = repos;
+  state.repos = {
+    ...repos,
+    chat: {
+      moveSlackAuthors: async () => {
+        throw { message: "permission denied for table chat_slack_authors" };
+      },
+    },
+  };
 });
 
 const merge = () =>
