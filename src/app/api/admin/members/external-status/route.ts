@@ -1,6 +1,7 @@
 import { createRepos } from "@/lib/data/repos";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { buildReverseAliasMap, getMemberEmails } from "@/lib/email-aliases";
+import { membershipOfferIds } from "@/lib/granted-membership";
 import { NextRequest, NextResponse } from "next/server";
 
 export interface MemberExternalStatus {
@@ -54,9 +55,20 @@ export async function GET(request: NextRequest) {
     createRepos(supabase).slackUsers.byEmails(allEmails, { excludeBots: true }),
   ]);
 
-  // Active Kajabi purchases for found customers
+  // A live Kajabi membership subscription for found customers. Only a membership counts: a one-time course or
+  // training, or an offer staff granted, stays "active" in Kajabi for good but is not a subscription a merge discards.
   const kajabiCustomerIds = kajabiCustomers.map(c => c.kajabi_customer_id);
-  const activePurchaseCustomers = await billing.activeKajabiPurchaseCustomerIds(kajabiCustomerIds);
+  const [offers, kajabiPurchases] = await Promise.all([
+    billing.kajabiOfferRows(),
+    billing.kajabiPurchasesByCustomers(kajabiCustomerIds),
+  ]);
+  const membershipIds = membershipOfferIds(offers);
+  const activePurchaseCustomers = new Set(
+    kajabiPurchases
+      .filter(p => p.status === "active" && p.deactivated_at === null && p.kajabi_offer_id !== null && membershipIds.has(p.kajabi_offer_id))
+      .map(p => p.kajabi_customer_id)
+      .filter((id): id is string => !!id)
+  );
 
   const kajabiCustomerByEmail = new Map<string, string>();
   for (const c of kajabiCustomers) {
