@@ -10,6 +10,7 @@ import {
   effectiveCommitmentStatus,
   expectedOccurrenceStart,
   findOverlappingCommitment,
+  isWeeklySeries,
   firstOccurrenceDate,
   formatCommitmentTitle,
   formatSlotLabel,
@@ -578,5 +579,46 @@ describe("defaultCommitmentStartDate", () => {
     expect(defaultCommitmentStartDate([slot({ dayOfWeek: 0, startTimeLocal: "09:00", timezone: "America/Los_Angeles" })], lateSat)).toBe(
       "2026-09-26"
     );
+  });
+});
+
+describe("isWeeklySeries", () => {
+  const weekly = ["2026-10-05T23:00:00Z", "2026-10-12T23:00:00Z", "2026-10-19T23:00:00Z", "2026-10-26T23:00:00Z"];
+
+  it("is true for sessions about a week apart, across a DST change", () => {
+    expect(isWeeklySeries(weekly)).toBe(true);
+    // 2026-11-01 is the end of daylight saving: the gap is 7 days and an hour.
+    expect(isWeeklySeries(["2026-10-26T23:00:00Z", "2026-11-02T00:00:00Z", "2026-11-09T00:00:00Z"])).toBe(true);
+  });
+
+  it("is false for a monthly or biweekly series, and for fewer than two sessions", () => {
+    expect(isWeeklySeries(["2026-10-05T23:00:00Z", "2026-11-02T00:00:00Z", "2026-11-30T00:00:00Z"])).toBe(false);
+    expect(isWeeklySeries(["2026-10-05T23:00:00Z", "2026-10-19T23:00:00Z", "2026-11-02T23:00:00Z"])).toBe(false);
+    expect(isWeeklySeries(["2026-10-05T23:00:00Z"])).toBe(false);
+    expect(isWeeklySeries([])).toBe(false);
+  });
+
+  it("ignores order and duplicates, and still calls a monthly series with one make-up session monthly", () => {
+    expect(isWeeklySeries([...weekly].reverse().concat(weekly))).toBe(true);
+    expect(isWeeklySeries(["2026-10-05T23:00:00Z", "2026-10-12T23:00:00Z", "2026-11-09T00:00:00Z", "2026-12-07T00:00:00Z"])).toBe(false);
+  });
+});
+
+describe("buildSlotOptions and series that are not weekly", () => {
+  const row = (weekly?: boolean) => ({
+    seriesKey: `${TYPE}:1-20:00`,
+    typeId: TYPE,
+    typeName: "Monthly Goal Review",
+    dayOfWeek: "Monday",
+    timeLabel: "8:00 PM EST",
+    hostName: null,
+    nextOccurrenceStart: "2026-12-08T01:00:00Z",
+    ...(weekly === undefined ? {} : { weekly }),
+  });
+
+  it("leaves out a series that is not weekly, and keeps one that is or is not known", () => {
+    expect(buildSlotOptions([row(false)])).toEqual([]);
+    expect(buildSlotOptions([row(true)])).toHaveLength(1);
+    expect(buildSlotOptions([row()])).toHaveLength(1);
   });
 });

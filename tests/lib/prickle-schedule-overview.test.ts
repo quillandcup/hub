@@ -126,3 +126,13 @@ describe("getPrickleScheduleOverview", () => {
     expect(overview.instances).toHaveLength(3);
   });
 });
+
+describe("getPrickleScheduleOverview: weekly", () => {
+  it("marks a series weekly only when its sessions run about every week", async () => {
+    // Morning Sprint runs Sep 14, 21 and 28 (weekly). Deep Work ran Sep 22 and next runs Oct 6, two weeks later.
+    const { overview } = await load([...PRICKLES, prickle("deep-next", "2026-10-06T18:00:00.000Z", "t-deep", "host-b")]);
+    const byType = (typeId: string) => overview.rows.find((r) => r.typeId === typeId);
+    expect(byType("t-sprint")?.weekly).toBe(true);
+    expect(byType("t-deep")?.weekly).toBe(false);
+  });
+});
