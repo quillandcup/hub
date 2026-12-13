@@ -193,6 +193,23 @@ export function slotFromScheduleRow(
   return { typeId: row.typeId, ...slotTimeForInstant(row.nextOccurrenceStart, timeZone), timezone: timeZone };
 }
 
+/** The longest gap between two sessions that still counts as a weekly series (a week, plus DST and a day of drift). */
+const WEEKLY_MAX_GAP_DAYS = 8.5;
+
+/**
+ * Whether sessions that start at these instants form a weekly series: at least two sessions, and
+ * most of the gaps between neighbours are about a week or less. A commitment counts one session
+ * per week, so only a weekly series can be committed to; a monthly or biweekly one would have
+ * weeks with no session at all. Order and duplicates don't matter.
+ */
+export function isWeeklySeries(startTimes: readonly string[]): boolean {
+  const times = [...new Set(startTimes.map((t) => new Date(t).getTime()))].sort((a, b) => a - b);
+  if (times.length < 2) return false;
+  const gaps = times.slice(1).map((t, i) => (t - times[i]) / DAY_MS);
+  const weekly = gaps.filter((g) => g <= WEEKLY_MAX_GAP_DAYS).length;
+  return weekly * 2 >= gaps.length;
+}
+
 /** Exact slot match: same type, same local weekday and start time in the slot's timezone. */
 export function prickleMatchesSlot(prickle: Pick<SlotPrickle, "typeId" | "startTime">, slot: CommitmentSlot): boolean {
   if (prickle.typeId !== slot.typeId) return false;
@@ -522,7 +539,7 @@ export interface CommitmentSlotOption extends CommitmentSlot {
 }
 
 /**
- * The slots a member can commit to: exactly the recurring rows on the All Prickles schedule
+ * The slots a member can commit to: the weekly recurring rows on the All Prickles schedule
  * (getPrickleScheduleOverview), so a commitment can only target a slot that actually exists.
  * Slots are in SCHEDULE_TIMEZONE; the label keeps the row's own (viewer-timezone) day and time.
  */
@@ -535,12 +552,15 @@ export function buildSlotOptions(
     timeLabel: string;
     hostName: string | null;
     nextOccurrenceStart: string;
+    /** False for a series that doesn't run every week (monthly, biweekly): it can't be committed to. Unknown counts as weekly. */
+    weekly?: boolean;
   }[],
   timeZone?: string,
   secondaryZone: string | null = null
 ): CommitmentSlotOption[] {
   const options: CommitmentSlotOption[] = [];
   for (const row of rows) {
+    if (row.weekly === false) continue;
     const slot = slotFromScheduleRow(row, SCHEDULE_TIMEZONE);
     if (!slot) continue;
     options.push({

@@ -5,7 +5,9 @@ import {
   commitmentsFetchWindow,
   computeCommitmentProgress,
   formatCommitmentTitle,
+  isWeeklySeries,
   prickleMatchesSlot,
+  slotKey,
   type Commitment,
   type CommitmentSlot,
   type SlotPrickle,
@@ -33,6 +35,8 @@ export const FEED_LOOKBACK_DAYS = 30;
 export const FEED_REMINDER_MINUTES = 15;
 /** Suggested refresh interval. Apple and Outlook honor it; Google refreshes on its own (12-24 h). */
 export const FEED_REFRESH_MINUTES = 60;
+/** How far back to look to tell whether a committed slot is a weekly series (see isWeeklySeries). */
+const SERIES_LOOKBACK_DAYS = 90;
 /** Length of a committed occurrence that isn't on the prickle calendar yet. */
 const UNSCHEDULED_DURATION_MINUTES = 60;
 // Event UIDs must stay stable or subscribed calendars duplicate every event, so this follows
@@ -423,6 +427,8 @@ async function loadCalendarFeedSources(
   const commitments: Commitment[] = commitmentRows.map(toPlainCommitment);
 
   const committed: CommittedOccurrence[] = [];
+  // Unscheduled occurrences, with the slot they came from: kept only if that slot is a weekly series.
+  const unscheduled: { occurrence: CommittedOccurrence; slot: CommitmentSlot }[] = [];
   const window = commitmentsFetchWindow(commitments);
   if (window) {
     const typeIds = [...new Set(commitments.flatMap((c) => c.slots.map((s) => s.typeId)))];
@@ -447,15 +453,36 @@ async function loadCalendarFeedSources(
         const start = new Date(prickle?.startTime ?? o.expectedStart);
         // Keep matched prickles back to the lookback; unscheduled ones only while still ahead.
         if (prickle ? start < since : start <= now) continue;
-        committed.push({
+        const occurrence: CommittedOccurrence = {
           prickle,
           typeId: c.slots[o.slotIndex].typeId,
           typeName: slotNames[o.slotIndex],
           expectedStart: o.expectedStart,
           commitmentTitle: title,
-        });
+        };
+        if (prickle) committed.push(occurrence);
+        else unscheduled.push({ occurrence, slot: c.slots[o.slotIndex] });
       }
     });
+  }
+
+  // A commitment expects a session every week, so a monthly or biweekly series (committed to before
+  // the picker stopped offering them) would put a placeholder in every empty week. Keep a placeholder
+  // only when its slot has actually run weekly. The history is read only when there is one to check.
+  if (unscheduled.length > 0) {
+    const typeIds = [...new Set(unscheduled.map((u) => u.slot.typeId))];
+    const historyFrom = new Date(now.getTime() - SERIES_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+    const history = (await prickleReader.startingBetween({ from: historyFrom.toISOString(), typeIds })).map(toFeedPrickle);
+    const weeklyCache = new Map<string, boolean>();
+    for (const { occurrence, slot } of unscheduled) {
+      const key = slotKey(slot);
+      let weekly = weeklyCache.get(key);
+      if (weekly === undefined) {
+        weekly = isWeeklySeries(history.filter((p) => prickleMatchesSlot(p, slot)).map((p) => p.startTime));
+        weeklyCache.set(key, weekly);
+      }
+      if (weekly) committed.push(occurrence);
+    }
   }
 
   const { added, events } = await addedPromise;

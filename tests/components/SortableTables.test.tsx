@@ -80,6 +80,7 @@ describe('AllPricklesTable', () => {
     hostName: null,
     sessionCount: sessions,
     avgAttendance: avg,
+    weekly: true,
   })
   const rows = [
     row('a', 'Monday', '1-09:00', 'Writing', 4),

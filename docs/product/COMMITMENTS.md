@@ -1,6 +1,6 @@
 # Commitments
 
-> **Status:** living. **Last reviewed:** 2026-12-04. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-12. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 A **commitment** is a member's promise to attend one or more recurring prickle slots for a set
 number of weeks. For example: "Mondays 7am Progress Prickle for the next 4 weeks", or "M/W/F 5am Sprint for 4
@@ -134,7 +134,10 @@ rule and the RPC's rollback.
 
 - **My Prickles → All Prickles** is where commitments are made. It doesn't use a dropdown, so it
   scales with the schedule.
-  1. Click **📌 Make a commitment** to enter commit mode.
+  1. Click **📌 Make a commitment** to enter commit mode. Only weekly series can be picked: a
+     commitment expects a session every week, so a monthly or biweekly one (Monthly Goal Review)
+     has no checkbox (`isWeeklySeries`). The calendar feed likewise draws no placeholder for a
+     committed slot that hasn't run weekly.
   2. In **Table** view, each Prickle Times row gets a checkbox. In **Calendar** view, clicking a
      prickle picks its whole weekly slot, and every occurrence of that slot is highlighted.
      Clicking a prickle that isn't on the upcoming schedule does nothing. Picks carry across both

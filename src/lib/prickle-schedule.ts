@@ -2,6 +2,7 @@ import type { Repos } from "@/lib/data/repos";
 import type { PrickleDetail } from "@/lib/data/prickles"
 import { buildAttendanceMap } from "@/lib/scheduled-prickle-stats"
 import { getMemberDisplayName } from "@/lib/member-display-name"
+import { isWeeklySeries } from "@/lib/commitments"
 
 type ScheduleOverviewRepos = Pick<Repos, "attendance" | "prickles">;
 
@@ -53,6 +54,8 @@ export interface PrickleScheduleRow {
   hostName: string | null
   sessionCount: number
   avgAttendance: number | null
+  /** The series runs about every week (see isWeeklySeries); a monthly one can't be committed to. */
+  weekly: boolean
 }
 
 export interface PrickleInstance {
@@ -159,12 +162,14 @@ export async function getPrickleScheduleOverview(
   ).map(toRawRow)
 
   // Group into upcoming vs. historical occurrences per (type, day, hour) slot.
+  const startsBySlot = new Map<string, string[]>()
   const upcomingBySlot = new Map<string, RawPrickleRow[]>()
   const historicalBySlot = new Map<string, RawPrickleRow[]>()
 
   for (const p of raw) {
     const slot = getSlotInfo(p.start_time, timeZone)
     const key = seriesKeyFor(p.type_id, slot.sortKey)
+    startsBySlot.set(key, [...(startsBySlot.get(key) ?? []), p.start_time])
     const bucket = p.start_time >= nowIso ? upcomingBySlot : historicalBySlot
     const list = bucket.get(key) ?? []
     list.push(p)
@@ -205,6 +210,7 @@ export async function getPrickleScheduleOverview(
       hostName: host ? getMemberDisplayName(host) : null,
       sessionCount: historical.length,
       avgAttendance,
+      weekly: isWeeklySeries(startsBySlot.get(key) ?? []),
     })
   }
 
