@@ -320,6 +320,17 @@ describe("describeRow for member actions", () => {
     expect(undo).toBe("undid the dismissal of Ada & <Co>'s billing row");
   });
 
+  it("reads a catch-up invoice link and its removal as sentences, with no invoice id or amount", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const data = { settling_invoice_id: change(null, "in_secret1"), settled_invoice_id: change(null, "in_secret2"), settled_amount_cents: change(null, 4700) };
+    const confirmed = describeRow(row({ entity_type: "billing_settlement", event_type: "insert", member_name: "Ada & <Co>", data }));
+    expect(confirmed).toBe("confirmed that an invoice made by hand collected one of Ada & <Co>'s unpaid invoices");
+    expect(describeRow(row({ entity_type: "billing_settlement", event_type: "insert", member_name: null, data }))).toBe("confirmed that an invoice made by hand collected one of a member's unpaid invoices");
+    const removed = describeRow(row({ entity_type: "billing_settlement", event_type: "update", member_name: "Ada Example", data: { revoked_at: change(null, "2026-12-12T00:00:00Z"), revoked_by: change(null, "u") } }));
+    expect(removed).toBe("removed the link between an invoice made by hand and one of Ada Example's unpaid invoices");
+    expect(`${confirmed}${removed}`).not.toMatch(/in_secret|4700|\$47/);
+  });
+
   it("reads sponsored access as sentences, saying who paid but never what staff typed", () => {
     const change = (o: unknown, n: unknown) => ({ old: o, new: n });
     const added = (covers: string, kind: string, member_name: string | null = "Ada Example") =>

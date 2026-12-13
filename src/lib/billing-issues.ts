@@ -1,4 +1,4 @@
-import { ROW_STATUS_LABELS, isPauseProgramStatus, transactionStatus, type PurchaseSchedule, type PurchaseType, type RowStatus, type ScheduleRow } from "@/lib/billing-reconciliation";
+import { ROW_STATUS_LABELS, isPauseProgramStatus, transactionStatus, type CatchUpSuggestion, type PurchaseSchedule, type PurchaseType, type RowStatus, type ScheduleRow } from "@/lib/billing-reconciliation";
 import { ackViewFor, isAcknowledged, type AckRecord, type AckView } from "@/lib/billing-acknowledgements";
 import type { BillingOverview } from "@/lib/billing-reconciliation-loader";
 import { getMemberDisplayName } from "@/lib/member-display-name";
@@ -151,6 +151,8 @@ export interface Issue {
   hubStatus: string;
   hubStatusLabel: string;
   transactions: IssueTransaction[];
+  /** On the unexpected payment of a possible catch-up invoice: the unpaid invoices it may collect, for staff to confirm. Null otherwise. */
+  catchUpSuggestion: CatchUpSuggestion | null;
   /**
    * What staff decided about the row (an acknowledgement), or null. `state: "applies"` takes the row off the to-do list;
    * `"changed"` means the row is not what staff saw (a payment arrived, the amount moved) and it is back on it.
@@ -269,6 +271,7 @@ function toIssue(schedule: PurchaseSchedule, row: ScheduleRow, member: ReturnTyp
       failureCodes: t.failureCodes,
       stripeUrl: t.kind === "charge" ? stripeChargeUrl(t.invoiceId) : stripeInvoiceUrl(t.invoiceId),
     })),
+    catchUpSuggestion: row.catchUpSuggestion ?? null,
     ack: ackViewFor({ key: row.key, status: row.status, amountCents }, acks.get(row.key), staff),
   };
 }

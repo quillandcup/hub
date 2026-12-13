@@ -39,6 +39,7 @@ export const DERIVED = ["member_directory", "member_engagement", "member_metrics
 export const NOT_MOVED = [
   "admin_work_queue_completions",
   "billing_acknowledgements",
+  "billing_settlements",
   "calendar_feed_items",
   "calendar_feed_tokens",
   "chat_channel_members",
@@ -108,6 +109,7 @@ export const MERGE_TABLE_LABELS: Record<string, string> = {
   ambiguous_zoom_names: "Ambiguous Zoom names",
   big_sister_volunteers: "Big Sister volunteer record",
   billing_acknowledgements: "Billing reconciliation acknowledgements",
+  billing_settlements: "Hand-made invoices confirmed as collecting earlier ones",
   sponsored_access: "Sponsored access (who paid for their access)",
   stripe_customer_decisions: "Stripe customers staff linked to them",
   calendar_feed_items: "Calendar feed items",

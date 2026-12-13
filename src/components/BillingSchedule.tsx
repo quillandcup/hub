@@ -5,6 +5,7 @@ import { ROW_STATUSES, ROW_STATUS_LABELS, summarize, type PurchaseSchedule, type
 import Link from "next/link";
 import { formatCents, stripeChargeUrl, stripeInvoiceUrl } from "@/lib/member-transactions";
 import BillingAcknowledge from "@/components/BillingAcknowledge";
+import CatchUpLink from "@/components/CatchUpLink";
 import { canAcknowledgePurchaseType, isAcknowledged, type AckView } from "@/lib/billing-acknowledgements";
 import { issueAmountCents, moneyAtStake, sponsoredCoverFor, scheduleTotals } from "@/lib/billing-issues";
 import CoverWithSponsoredAccess from "@/components/CoverWithSponsoredAccess";
@@ -167,6 +168,11 @@ export default function BillingSchedule({ schedules, problemsFirst = true, ackno
                         </td>
                         <td className="px-3 py-2">
                           {row.reason}
+                          {(row.catchUpSuggestion || row.catchUpLink) && (
+                            <div className="mt-2">
+                              <CatchUpLink memberId={schedule.memberId} currency={row.currency} suggestion={row.catchUpSuggestion} link={row.catchUpLink} canConfirm={canAcknowledge} onChanged={onAcknowledgementChange} />
+                            </div>
+                          )}
                           {(acknowledgements[row.key] || (canMark && row.needsAttention)) && (
                             <div className="mt-2">
                               <BillingAcknowledge

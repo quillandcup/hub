@@ -118,6 +118,35 @@ export interface ScheduleRow {
    */
   coverFrom?: string;
   coverTo?: string;
+  /** On the unexpected payment of a possible catch-up invoice: what it may collect. Only a suggestion for staff to confirm or dismiss; nothing in the schedule changes until they do. */
+  catchUpSuggestion?: CatchUpSuggestion;
+  /** On the paid row of a catch-up invoice staff confirmed: the invoices it collects, so the link can be shown and removed. */
+  catchUpLink?: CatchUpLinkInfo;
+}
+
+/** One invoice a catch-up invoice may collect, or collects. */
+export interface CatchUpInvoiceRef {
+  invoiceId: string;
+  /** The Eastern day the invoice was created. */
+  day: string;
+  billedCents: number;
+  status: string;
+}
+
+/** A paid invoice made by hand whose amount is exactly the total of earlier unpaid subscription invoices (`suggestCatchUps`). */
+export interface CatchUpSuggestion {
+  /** The catch-up invoice. */
+  settlingInvoiceId: string;
+  settlingDay: string;
+  settlingCents: number;
+  /** The unpaid invoices it may collect, oldest first; they add up to `settlingCents`. */
+  invoices: CatchUpInvoiceRef[];
+}
+
+/** A confirmed link as the schedule shows it. */
+export interface CatchUpLinkInfo {
+  settlingInvoiceId: string;
+  invoices: CatchUpInvoiceRef[];
 }
 
 /** What the purchase is, as Kajabi's Purchases tab shows it. */
@@ -238,6 +267,12 @@ export interface ReconSponsoredWindow extends ReconWindow {
   phrase: string;
 }
 
+/** Staff confirmed that the paid invoice made by hand `settlingInvoiceId` collected the unpaid invoice `settledInvoiceId`. One entry per settled invoice. */
+export interface ReconSettlement {
+  settlingInvoiceId: string;
+  settledInvoiceId: string;
+}
+
 export interface ReconInput {
   /** Today as an Eastern day (YYYY-MM-DD). */
   today: string;
@@ -252,6 +287,8 @@ export interface ReconInput {
   programWindows: ReconWindow[];
   /** Membership periods someone else paid for. */
   sponsoredPeriods?: ReconSponsoredWindow[];
+  /** Links staff confirmed between a catch-up invoice and the invoices it collected (`billing_settlements`); a link that no longer holds is ignored (`confirmedCatchUps`). */
+  settlements?: ReconSettlement[];
   /** The membership offer's name for the purchase block (default "Membership"). */
   membershipName?: string;
   /** How many months back the schedule goes: default 12, `null` for the member's whole billing history. */
@@ -682,33 +719,64 @@ function notOwedUnpaid(tx: ScheduleTransaction, why: string, cause: "hiatus" | "
 // ---------------------------------------------------------------- catch-up invoices
 
 /**
- * How far back a catch-up invoice reaches. A total can fit by chance: older invoices that happened to add up were
- * unrelated in production's data (a hand-made monthly charge months later, two voids a year apart).
+ * How far back a catch-up invoice may reach. A total can fit by chance, but a person confirms every suggestion, so the
+ * window is wide: a year of unpaid months collected at once.
  */
-const CATCH_UP_WINDOW_DAYS = 180;
+const CATCH_UP_WINDOW_DAYS = 365;
+
+const UNPAID_INVOICE_STATUSES = new Set(["open", "uncollectible", "void"]);
+
+/** A paid invoice made by hand (no subscription, not a bare charge) that kept money: the only kind that can collect others. */
+const isHandMadePaid = (t: ScheduleTransaction) => !t.subscriptionId && t.kind !== "charge" && t.invoiceStatus === "paid" && t.keptCents > 0;
+
+const refOf = (t: ScheduleTransaction): CatchUpInvoiceRef => ({ invoiceId: t.invoiceId, day: t.day, billedCents: t.billedCents, status: t.invoiceStatus });
 
 /**
- * Invoices made by hand to collect earlier months: a paid invoice of no subscription that keeps exactly the total of
- * the unpaid subscription invoices of the `CATCH_UP_WINDOW_DAYS` before it. Stripe records no link between them, so the exact total is the evidence:
- * first the open and written-off ones, then those plus the void ones (staff void the originals once collected, and a
- * pause voids invoices too, so voids only count when the first sum does not fit). A part payment, or a total that does
- * not fit, settles nothing. `notOwed` leaves out invoices of days nothing was due on. Returns the settled invoices of
- * each catch-up invoice, keyed by the catch-up's id; each unpaid invoice is settled once.
+ * Invoices made by hand that may collect earlier months: a paid invoice of no subscription that keeps exactly the total of
+ * the unpaid subscription invoices of the `CATCH_UP_WINDOW_DAYS` before it. Stripe records no link between them, so the
+ * exact total is only a SUGGESTION: it changes nothing in the schedule until staff confirm it (`confirmedCatchUps`). First the open and written-off
+ * ones, then those plus the void ones (staff void the originals once collected, and a pause voids invoices too, so voids
+ * only count when the first sum does not fit). A part payment, or a total that does not fit, suggests nothing.
+ * `notOwed` leaves out invoices of days nothing was due on; `excluded` are invoices already part of a confirmed link.
+ * Returns the invoices each catch-up invoice may collect, keyed by the catch-up's id; each unpaid invoice is suggested once.
  */
-export function findCatchUps(txs: ScheduleTransaction[], notOwed: (day: string) => boolean = () => false): Map<string, ScheduleTransaction[]> {
+export function suggestCatchUps(txs: ScheduleTransaction[], notOwed: (day: string) => boolean = () => false, excluded: ReadonlySet<string> = new Set()): Map<string, ScheduleTransaction[]> {
   const total = (list: ScheduleTransaction[]) => list.reduce((sum, t) => sum + t.billedCents, 0);
   const byDay = txs.slice().sort((a, b) => a.day.localeCompare(b.day) || a.invoiceId.localeCompare(b.invoiceId));
   const taken = new Set<string>();
   const found = new Map<string, ScheduleTransaction[]>();
   for (const catchUp of byDay) {
-    if (catchUp.subscriptionId || catchUp.kind === "charge" || catchUp.invoiceStatus !== "paid" || catchUp.keptCents <= 0) continue;
-    const earlier = byDay.filter((t) => t.subscriptionId && t.day < catchUp.day && dayDiff(catchUp.day, t.day) <= CATCH_UP_WINDOW_DAYS && t.billedCents > 0 && !taken.has(t.invoiceId) && !notOwed(t.day));
+    if (!isHandMadePaid(catchUp) || excluded.has(catchUp.invoiceId)) continue;
+    const earlier = byDay.filter((t) => t.subscriptionId && t.day < catchUp.day && dayDiff(catchUp.day, t.day) <= CATCH_UP_WINDOW_DAYS && t.billedCents > 0 && !excluded.has(t.invoiceId) && !taken.has(t.invoiceId) && !notOwed(t.day));
     const owed = earlier.filter((t) => t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible");
-    const withVoid = earlier.filter((t) => t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible" || t.invoiceStatus === "void");
-    const settled = [owed, withVoid].find((list) => total(list) === catchUp.keptCents);
-    if (!settled) continue;
-    for (const t of settled) taken.add(t.invoiceId);
-    found.set(catchUp.invoiceId, settled);
+    const withVoid = earlier.filter((t) => UNPAID_INVOICE_STATUSES.has(t.invoiceStatus));
+    const suggested = [owed, withVoid].find((list) => total(list) === catchUp.keptCents);
+    if (!suggested) continue;
+    for (const t of suggested) taken.add(t.invoiceId);
+    found.set(catchUp.invoiceId, suggested);
+  }
+  return found;
+}
+
+/**
+ * The links staff confirmed that still hold, as the invoices each catch-up invoice collects, keyed by the catch-up's id.
+ * A link holds only while the catch-up is still a paid invoice made by hand and every invoice it settles is still
+ * unpaid (open, written off or void) and still there; otherwise it is stale and ignored as a whole, so the suggestion
+ * and the unexpected payment come back for staff to look at again. An invoice is settled by one catch-up at most.
+ */
+export function confirmedCatchUps(txs: ScheduleTransaction[], settlements: readonly ReconSettlement[]): Map<string, ScheduleTransaction[]> {
+  const byId = new Map(txs.map((t) => [t.invoiceId, t]));
+  const grouped = group(settlements.slice().sort((a, b) => a.settlingInvoiceId.localeCompare(b.settlingInvoiceId) || a.settledInvoiceId.localeCompare(b.settledInvoiceId)), (s) => s.settlingInvoiceId);
+  const taken = new Set<string>();
+  const found = new Map<string, ScheduleTransaction[]>();
+  for (const [settlingId, links] of grouped) {
+    const catchUp = byId.get(settlingId);
+    if (!catchUp || !isHandMadePaid(catchUp)) continue;
+    const settled = [...new Set(links.map((l) => l.settledInvoiceId))].map((id) => byId.get(id));
+    if (settled.some((t) => !t || t.invoiceId === settlingId || taken.has(t.invoiceId) || !UNPAID_INVOICE_STATUSES.has(t.invoiceStatus))) continue;
+    const list = (settled as ScheduleTransaction[]).sort((a, b) => a.day.localeCompare(b.day) || a.invoiceId.localeCompare(b.invoiceId));
+    for (const t of list) taken.add(t.invoiceId);
+    found.set(settlingId, list);
   }
   return found;
 }
@@ -750,7 +818,8 @@ function buildMembershipSchedule(
   lookbackMonths: number | null,
   left: { otherInvoices: number; oneOffCharges: number },
   membershipName = "Membership",
-  pauseCheck: { membershipProductIds: ReadonlySet<string>; tolerance?: PauseProgramTolerance } = { membershipProductIds: new Set() }
+  pauseCheck: { membershipProductIds: ReadonlySet<string>; tolerance?: PauseProgramTolerance } = { membershipProductIds: new Set() },
+  settlements: readonly ReconSettlement[] = []
 ): PurchaseSchedule | null {
   const firstDay = lookbackMonths === null ? "0000-01-01" : `${addMonths(monthOf(today), -lookbackMonths)}-01`;
   const subs = subscriptions.filter((s) => s.status !== "incomplete_expired");
@@ -789,9 +858,13 @@ function buildMembershipSchedule(
   }
   const expected = [...byMonth.values()].sort((a, b) => a.date.localeCompare(b.date));
 
-  const catchUps = findCatchUps(
+  // Catch-up invoices: only a link staff confirmed changes the schedule; the others are suggestions on their unexpected payment.
+  const catchUps = confirmedCatchUps(txs, settlements);
+  const inConfirmed = new Set([...catchUps.keys(), ...[...catchUps.values()].flatMap((list) => list.map((t) => t.invoiceId))]);
+  const suggested = suggestCatchUps(
     txs,
-    (day) => hiatuses.some((h) => strictlyInside(day, h)) || programs.some((p) => strictlyInside(day, p)) || sponsored.some((p) => touches(day, p))
+    (day) => hiatuses.some((h) => strictlyInside(day, h)) || programs.some((p) => strictlyInside(day, p)) || sponsored.some((p) => touches(day, p)),
+    inConfirmed
   );
   /** Each settled invoice, with the catch-up invoice that collected it. */
   const settledBy = new Map<string, ScheduleTransaction>();
@@ -805,9 +878,9 @@ function buildMembershipSchedule(
   };
 
   // Match each payment to the nearest expected day within the tolerance; each side is used once. A catch-up invoice
-  // pays for earlier days, not the one it happens to be near, and a voided invoice that one collected still has its day.
+  // pays for earlier days, not the one it happens to be near (confirmed, or suggested for staff to confirm), and a voided invoice that one collected still has its day.
   const candidates = txs
-    .filter((t) => !catchUps.has(t.invoiceId) && (t.invoiceStatus === "paid" || t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible" || settledBy.has(t.invoiceId)))
+    .filter((t) => !catchUps.has(t.invoiceId) && !suggested.has(t.invoiceId) && (t.invoiceStatus === "paid" || t.invoiceStatus === "open" || t.invoiceStatus === "uncollectible" || settledBy.has(t.invoiceId)))
     .flatMap((tx) => expected.map((e) => ({ tx, e, gap: Math.abs(dayDiff(tx.day, e.date)) })))
     .filter((p) => p.gap <= MATCH_TOLERANCE_DAYS)
     .sort((a, b) => a.gap - b.gap || a.e.date.localeCompare(b.e.date) || a.tx.invoiceId.localeCompare(b.tx.invoiceId));
@@ -820,7 +893,7 @@ function buildMembershipSchedule(
 
   const lastPaidAmount = (before: string, currency: string | null) => {
     const prior = invoices
-      .filter((i) => i.status === "paid" && i.amountPaidCents > 0 && easternDay(i.createdAt) < before && !catchUps.has(i.stripeInvoiceId))
+      .filter((i) => i.status === "paid" && i.amountPaidCents > 0 && easternDay(i.createdAt) < before && !catchUps.has(i.stripeInvoiceId) && !suggested.has(i.stripeInvoiceId))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     return prior ? { cents: prior.amountPaidCents, currency: prior.currency ?? currency ?? "usd" } : null;
   };
@@ -920,7 +993,7 @@ function buildMembershipSchedule(
     if (settled) {
       const days = settled.map((t) => t.day);
       const list = days.length === 1 ? days[0] : `${days.slice(0, -1).join(", ")} and ${days.at(-1)}`;
-      rows.push({ ...unmatched, status: "paid", reason: `${money(tx.keptCents)} paid on ${tx.day}: an invoice made by hand that collects what was invoiced on ${list}.`, needsAttention: false, cause: null, transactions: [tx] });
+      rows.push({ ...unmatched, status: "paid", reason: `${money(tx.keptCents)} paid on ${tx.day}: an invoice made by hand that collects what was invoiced on ${list}.`, needsAttention: false, cause: null, transactions: [tx], catchUpLink: { settlingInvoiceId: tx.invoiceId, invoices: settled.map(refOf) } });
       continue;
     }
     if (tx.invoiceStatus === "draft" || tx.invoiceStatus === "void") continue;
@@ -942,12 +1015,15 @@ function buildMembershipSchedule(
     const inside = status === "paid" && tx.keptCents > 0 && (hiatus || program || pausePaid || sponsoredPaid);
     const price = lastPaidAmount(tx.day, null);
     const out = inside ? "charged_when_not_expected" : status === "paid" ? "unexpected" : status;
+    const suggestedFor = suggested.get(tx.invoiceId);
+    const suggestionOf: CatchUpSuggestion | undefined = suggestedFor && { settlingInvoiceId: tx.invoiceId, settlingDay: tx.day, settlingCents: tx.keptCents, invoices: suggestedFor.map(refOf) };
     const row: Omit<ScheduleRow, "key"> = {
       expectedDate: null,
       expectedAmountCents: null,
       month: monthOf(tx.day),
       currency: price?.currency ?? "usd",
       status: out === "unpaid" ? "unpaid_behind" : out,
+      ...(out === "unexpected" && suggestionOf ? { catchUpSuggestion: suggestionOf } : {}),
       reason: inside
         ? `${money(tx.keptCents)} was paid on ${tx.day} while ${sponsoredPaid ? `someone else paid for the membership (${cover?.phrase})` : pausePaid ? "the subscription was paused in Stripe" : `the member was ${hiatus ? `on hiatus (${hiatus.startDate} to ${hiatus.endDate ?? "no end date"})` : "in a program that includes membership"}`}.`
         : out === "unexpected"
@@ -1132,7 +1208,8 @@ export function buildSchedules(input: ReconInput): PurchaseSchedule[] {
         oneOffCharges: member.stripeCustomerIds.reduce((n, c) => n + (oneOffByCustomer.get(c)?.length ?? 0), 0),
       },
       input.membershipName,
-      { membershipProductIds: input.membershipProductIds, tolerance: input.pauseTolerance }
+      { membershipProductIds: input.membershipProductIds, tolerance: input.pauseTolerance },
+      input.settlements
     );
     if (schedule) schedules.push(schedule);
   }

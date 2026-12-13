@@ -30,6 +30,7 @@ import { InMemoryHubSessionRepository, SupabaseHubSessionRepository, type HubSes
 import { InMemoryMediaRepository, SupabaseMediaRepository, type MediaRepository } from "./media";
 import { InMemoryKajabiCourseRepository, SupabaseKajabiCourseRepository, type KajabiCourseRepository } from "./kajabi-courses";
 import { InMemoryBillingRepository, SupabaseBillingRepository, type BillingRepository } from "./billing";
+import { InMemoryBillingSettlementRepository, SupabaseBillingSettlementRepository, type BillingSettlementRepository } from "./billing-settlements";
 import { InMemoryBillingAcknowledgementRepository, SupabaseBillingAcknowledgementRepository, type BillingAcknowledgementRepository } from "./billing-acknowledgements";
 import { InMemoryStripeCustomerDecisionRepository, SupabaseStripeCustomerDecisionRepository, type StripeCustomerDecisionRepository } from "./stripe-customer-decisions";
 import { InMemorySponsoredAccessRepository, SupabaseSponsoredAccessRepository, type SponsoredAccessRepository } from "./sponsored-access";
@@ -111,6 +112,7 @@ export interface Repos {
   kajabiCourses: KajabiCourseRepository;
   billing: BillingRepository;
   billingAcknowledgements: BillingAcknowledgementRepository;
+  billingSettlements: BillingSettlementRepository;
   stripeCustomerDecisions: StripeCustomerDecisionRepository;
   sponsoredAccess: SponsoredAccessRepository;
   memberStatus: MemberStatusRepository;
@@ -184,6 +186,7 @@ export function createRepos(db: Db): Repos {
     kajabiCourses: new SupabaseKajabiCourseRepository(db),
     billing: new SupabaseBillingRepository(db),
     billingAcknowledgements: new SupabaseBillingAcknowledgementRepository(db),
+    billingSettlements: new SupabaseBillingSettlementRepository(db),
     stripeCustomerDecisions: new SupabaseStripeCustomerDecisionRepository(db),
     sponsoredAccess: new SupabaseSponsoredAccessRepository(db),
     memberStatus: new SupabaseMemberStatusRepository(db),
@@ -260,6 +263,7 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     kajabiCourses: new InMemoryKajabiCourseRepository(dataset),
     billing: new InMemoryBillingRepository(dataset),
     billingAcknowledgements: new InMemoryBillingAcknowledgementRepository(dataset),
+    billingSettlements: new InMemoryBillingSettlementRepository(dataset),
     stripeCustomerDecisions: new InMemoryStripeCustomerDecisionRepository(dataset),
     sponsoredAccess: new InMemorySponsoredAccessRepository(dataset),
     memberStatus: new InMemoryMemberStatusRepository(dataset),

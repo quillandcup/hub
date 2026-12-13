@@ -74,6 +74,7 @@ const issue = (key: string, extra: Partial<Issue> = {}): Issue => ({
   hubStatus: "active",
   hubStatusLabel: "Active",
   transactions: [],
+  catchUpSuggestion: null,
   ack: null,
   ...extra,
 });
@@ -264,6 +265,12 @@ describe("buildIssues and selecting", () => {
     });
     expect(issues[0].transactions[0]).toMatchObject({ id: "in_1", stripeUrl: "https://dashboard.stripe.com/invoices/in_1", description: "Membership invoice", statusLabel: "Failed" });
     expect(issues[1]).toMatchObject({ amountCents: null, ageDays: null, sinceDay: null });
+  });
+
+  it("carries a catch-up suggestion from the row to its issue, and null when there is none", () => {
+    const catchUpSuggestion = { settlingInvoiceId: "in_catch", settlingDay: "2026-07-16", settlingCents: 9400, invoices: [{ invoiceId: "in_may", day: "2026-05-11", billedCents: 9400, status: "open" }] };
+    const issues = buildIssues(overview([schedule([row("k1", "unexpected", { catchUpSuggestion }), row("k2", "unexpected")])]));
+    expect(issues.map((i) => i.catchUpSuggestion)).toEqual([catchUpSuggestion, null]);
   });
 
   it("shows the legal name only where it differs from the name shown, and a charge links to Stripe's payment page", () => {

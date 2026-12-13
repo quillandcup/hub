@@ -11,6 +11,7 @@ import { STATUS_CLASS } from "@/components/billing-status-class";
 import TableKeyboardNav from "@/components/TableKeyboardNav";
 import { useDataTable } from "@/lib/hooks/useDataTable";
 import BillingAcknowledge from "@/components/BillingAcknowledge";
+import CatchUpLink from "@/components/CatchUpLink";
 import CoverWithSponsoredAccess from "@/components/CoverWithSponsoredAccess";
 import { canAcknowledgePurchaseType, isAcknowledged } from "@/lib/billing-acknowledgements";
 import { ISSUE_GROUPS, type Issue } from "@/lib/billing-issues";
@@ -51,6 +52,7 @@ function IssueDetail({ issue, canAcknowledge, canSponsor }: { issue: Issue; canA
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-800 dark:text-slate-200">{issue.reason}</p>
+      {issue.catchUpSuggestion && <CatchUpLink memberId={issue.memberId} currency={issue.currency} suggestion={issue.catchUpSuggestion} canConfirm={canAcknowledge} />}
       <BillingAcknowledge rowKey={issue.key} label={`${issue.memberName}: ${issue.purchaseLabel} (${issue.statusLabel})`} ack={issue.ack} canAcknowledge={canAcknowledge && canAcknowledgePurchaseType(issue.purchaseType)} />
       {canSponsor && issue.purchaseType === "membership" && issue.sponsorCover && (
         <CoverWithSponsoredAccess memberId={issue.memberId} memberName={issue.memberName} prefill={{ covers: "membership", ...issue.sponsorCover }} />
