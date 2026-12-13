@@ -31,3 +31,5 @@ d1ac9782d8cd38212c24b345405e75f90b826b53:tests/components/MilestoneStrip.test.ts
 d1ac9782d8cd38212c24b345405e75f90b826b53:tests/components/Milestones.test.tsx:generic-api-key:524
 d1ac9782d8cd38212c24b345405e75f90b826b53:tests/components/pages/member-profile-page.test.tsx:generic-api-key:439
 d1ac9782d8cd38212c24b345405e75f90b826b53:tests/lib/milestone-photos.test.ts:generic-api-key:19
+2182cb37ba3f9c46af9809ab5d903cebb59ceee3:.github/workflows/scene-checks.yml:jwt:34
+2182cb37ba3f9c46af9809ab5d903cebb59ceee3:.github/workflows/scene-checks.yml:jwt:35
