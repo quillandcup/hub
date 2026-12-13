@@ -443,11 +443,12 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     date: "2026-12-11",
     audience: "staff",
     category: "improved",
-    title: "Billing schedule: catch-up invoices now count for the months they collected",
-    summary: "When one invoice made by hand collects earlier unpaid months, those months show as paid instead of unpaid, and the payment is no longer listed as unexpected.",
+    title: "Billing schedule: confirm which unpaid months an invoice made by hand collected",
+    summary: "When one invoice made by hand matches the total of earlier unpaid months, the unexpected payment now says which invoices it may collect, and you confirm it. Nothing changes until you do.",
     body: [
-      "This works when the invoice's total is exactly what the earlier unpaid months add up to. A different total is still listed for you to check.",
-      "If an original invoice is still open in Stripe, open the member's billing schedule: the month's row says to void it, so it cannot be paid twice.",
+      "The Hub suggests a match only when the invoice's total is exactly what the earlier unpaid months add up to (looking back a year). The payment stays listed as unexpected, with the invoices it may collect and their Stripe links.",
+      "Confirm… records the link in the Hub only: those months then show as paid, naming the invoice that collected them, and the payment is no longer unexpected. Void the original invoices in Stripe too, so they cannot be paid twice; the month's row says so while one is still open. If the payment is not related, dismiss the row with a note. Remove link… on the paid payment puts everything back.",
+      "A confirmed link stops applying, and the suggestion comes back, if the invoice is no longer paid or one of the months was paid since.",
     ].join("\n\n"),
   },
   {

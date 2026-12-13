@@ -452,6 +452,7 @@ const ENTITY_LABELS: Record<string, string> = {
   mentorship: "Big Sister match",
   care_engagement: "care plan",
   billing_acknowledgement: "billing acknowledgement",
+  billing_settlement: "billing invoice link",
   sponsored_access: "sponsored access",
   stripe_customer_decision: "Stripe customer decision",
   landing_page: "page",
@@ -663,6 +664,12 @@ function specialAuditPhrase(row: ActivityFeedRow): string | null {
       return `dismissed ${who} billing row`;
     }
     if (row.event_type === "update" && fields.revoked_at) return `undid the dismissal of ${who} billing row`;
+  }
+  // A hand-made invoice confirmed as collecting an earlier invoice, or the link removed. One entry per collected invoice; no invoice id or amount in the sentence.
+  if (row.entity_type === "billing_settlement") {
+    const who = row.member_name ? `${row.member_name}'s` : "a member's";
+    if (row.event_type === "insert") return `confirmed that an invoice made by hand collected one of ${who} unpaid invoices`;
+    if (row.event_type === "update" && fields.revoked_at) return `removed the link between an invoice made by hand and one of ${who} unpaid invoices`;
   }
   // What staff decided about a Stripe customer no member matched: linked to a member, or not a member; and the undo. The note and the customer's id are never in the sentence.
   if (row.entity_type === "stripe_customer_decision") return stripeCustomerDecisionSentence(row.event_type, fields, row.member_name);

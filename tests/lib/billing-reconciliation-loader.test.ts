@@ -507,3 +507,46 @@ describe("a Stripe product linked to an event", () => {
     expect((await loadOtherProductSchedules(repos, scope)).map((s) => s.label)).toEqual(["A Retreat"]);
   });
 });
+
+describe("catch-up links in the loaders", () => {
+  useFakeClock(NOW);
+
+  // Ada's April invoice went unpaid; on May 14 a $47 invoice made by hand (no subscription) was paid.
+  const withCatchUp = () => {
+    const data = dataset();
+    data.stripeInvoices = data.stripeInvoices.filter((i) => i.stripe_customer_id !== "cus_ada");
+    data.stripeInvoices.push(
+      ...([
+        invoice("in_a1", "cus_ada", "2026-03-09T15:00:00Z", { stripe_subscription_id: "sub_ada" }),
+        invoice("in_a2", "cus_ada", "2026-04-09T15:00:00Z", { stripe_subscription_id: "sub_ada", status: "open", amount_paid: 0 }),
+        invoice("in_a3", "cus_ada", "2026-05-09T15:00:00Z", { stripe_subscription_id: "sub_ada" }),
+        invoice("in_hand", "cus_ada", "2026-05-14T15:00:00Z", { stripe_subscription_id: null }),
+      ] as never[])
+    );
+    return data;
+  };
+  const link = { id: "bset_AAAAAAAAAAA1", member_id: ADA, settling_invoice_id: "in_hand", settled_invoice_id: "in_a2", settling_amount_cents: 4700, settled_amount_cents: 4700, confirmed_by: null, confirmed_at: "2026-05-15T00:00:00Z", revoked_by: null, revoked_at: null };
+  const catchUpRow = (rows: { transactions: { invoiceId: string }[] }[]) => rows.find((r) => r.transactions.some((t) => t.invoiceId === "in_hand")) as unknown as { status: string; catchUpSuggestion?: unknown; catchUpLink?: unknown };
+
+  it("suggests the link in the overview until staff confirm it, then settles the month", async () => {
+    const data = withCatchUp();
+    const before = (await loadBillingOverview(createInMemoryRepos(data))).schedules.find((s) => s.memberId === ADA)!;
+    expect(catchUpRow(before.rows)).toMatchObject({ status: "unexpected", catchUpSuggestion: { settlingInvoiceId: "in_hand" } });
+    data.billingSettlements.push(link);
+    const after = (await loadBillingOverview(createInMemoryRepos(data))).schedules.find((s) => s.memberId === ADA)!;
+    expect(catchUpRow(after.rows)).toMatchObject({ status: "paid", catchUpLink: { settlingInvoiceId: "in_hand" } });
+    expect(after.rows.find((r) => r.expectedDate === "2026-04-09")?.status).toBe("paid");
+  });
+
+  it("reads the member's own links on their view, and not a revoked one", async () => {
+    const data = withCatchUp();
+    const repos = createInMemoryRepos(data);
+    const invoices = await repos.billing.stripeInvoices({ customerIds: ["cus_ada"] });
+    data.billingSettlements.push(link);
+    const [settled] = await loadMemberSchedules(repos, { id: ADA, status: "active" }, ["cus_ada"], invoices, []);
+    expect(catchUpRow(settled.rows)).toMatchObject({ status: "paid" });
+    data.billingSettlements[0] = { ...link, revoked_at: "2026-05-16T00:00:00Z", revoked_by: "user-1" };
+    const [undone] = await loadMemberSchedules(repos, { id: ADA, status: "active" }, ["cus_ada"], invoices, []);
+    expect(catchUpRow(undone.rows)).toMatchObject({ status: "unexpected" });
+  });
+});

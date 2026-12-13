@@ -52,6 +52,8 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   event_buyers_not_attending: [],
   // Billing reconciliation acknowledgements (BillingAcknowledgementRepository): every query is in the repository.
   billing_acknowledgements: [],
+  // Hand-made invoices staff confirmed collect earlier unpaid ones (BillingSettlementRepository).
+  billing_settlements: [],
   // What staff decided about Stripe customers no member matched (StripeCustomerDecisionRepository).
   stripe_customer_decisions: [],
   sponsored_access: [],

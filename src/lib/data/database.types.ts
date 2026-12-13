@@ -2216,6 +2216,53 @@ export type Database = {
           },
         ]
       }
+      billing_settlements: {
+        Row: {
+          confirmed_at: string
+          confirmed_by: string | null
+          id: string
+          member_id: string
+          revoked_at: string | null
+          revoked_by: string | null
+          settled_amount_cents: number
+          settled_invoice_id: string
+          settling_amount_cents: number
+          settling_invoice_id: string
+        }
+        Insert: {
+          confirmed_at?: string
+          confirmed_by?: string | null
+          id?: string
+          member_id: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          settled_amount_cents: number
+          settled_invoice_id: string
+          settling_amount_cents: number
+          settling_invoice_id: string
+        }
+        Update: {
+          confirmed_at?: string
+          confirmed_by?: string | null
+          id?: string
+          member_id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          settled_amount_cents?: number
+          settled_invoice_id?: string
+          settling_amount_cents?: number
+          settling_invoice_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_settlements_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       calendar_feed_items: {
         Row: {
           created_at: string

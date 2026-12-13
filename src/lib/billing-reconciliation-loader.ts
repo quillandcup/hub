@@ -18,6 +18,7 @@ import {
   type ReconCharge,
   type ReconInvoice,
   type ReconMember,
+  type ReconSettlement,
   type ReconSponsoredWindow,
   type ReconSubscription,
   type ReconWindow,
@@ -109,6 +110,9 @@ export const monthsAgoStart = (today: string, months: number) => {
   const index = y * 12 + (m - 1) - months;
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01T00:00:00.000Z`;
 };
+
+/** The links staff confirmed between a catch-up invoice and what it collected, as the schedule's input. */
+const toReconSettlement = (r: { settlingInvoiceId: string; settledInvoiceId: string }): ReconSettlement => ({ settlingInvoiceId: r.settlingInvoiceId, settledInvoiceId: r.settledInvoiceId });
 
 /** What the reconciliation reads of sponsored access: the membership periods and the purchases, each with who paid in a few words. */
 export interface SponsoredInputs {
@@ -326,12 +330,13 @@ export async function loadMemberSchedules(
 ): Promise<PurchaseSchedule[]> {
   if (customerIds.length === 0) return [];
   const today = todayEastern();
-  const [hiatuses, enrollments, products, subscriptionRows, sponsoredRows] = await Promise.all([
+  const [hiatuses, enrollments, products, subscriptionRows, sponsoredRows, settlements] = await Promise.all([
     repos.memberStatus.hiatusesOf(member.id),
     repos.programs.enrollmentsOf(member.id),
     repos.billing.stripeProductsByName([...MEMBERSHIP_PRODUCT_NAMES]),
     repos.billing.stripeSubscriptionRows(),
     repos.sponsoredAccess.ofMember(member.id),
+    repos.billingSettlements.activeOfMember(member.id),
   ]);
   const sponsored = await loadSponsoredInputs(repos, sponsoredRows);
   const customers = new Set(customerIds);
@@ -350,6 +355,7 @@ export async function loadMemberSchedules(
     hiatuses: hiatuses.map((h): ReconWindow => ({ memberId: member.id, startDate: h.start_date, endDate: h.end_date })),
     programWindows: enrollments.filter((e) => e.includesMembership).map((e): ReconWindow => ({ memberId: member.id, startDate: e.startsAt, endDate: e.expiresAt })),
     sponsoredPeriods: sponsored.periods,
+    settlements: settlements.map(toReconSettlement),
     // The member's own view covers their whole billing history, like the flat list (the caller reads every invoice and charge).
     lookbackMonths: null,
     membershipName: products.find((p) => invoices.some((i) => i.stripe_product_id === p.stripe_product_id))?.name,
@@ -368,13 +374,14 @@ export async function loadMemberSchedules(
  */
 export async function loadBillingOverview(repos: Repos): Promise<BillingOverview> {
   const today = todayEastern();
-  const [allMembers, hiatuses, programWindows, products, subscriptionRows, sponsoredRows] = await Promise.all([
+  const [allMembers, hiatuses, programWindows, products, subscriptionRows, sponsoredRows, settlements] = await Promise.all([
     repos.members.list(),
     repos.memberStatus.allHiatuses(),
     repos.programs.membershipEnrollmentWindows(),
     repos.billing.stripeProductsByName([...MEMBERSHIP_PRODUCT_NAMES]),
     repos.billing.stripeSubscriptionRows(),
     repos.sponsoredAccess.all(),
+    repos.billingSettlements.active(),
   ]);
   const memberById = new Map(allMembers.map((m) => [m.id, m]));
   const sponsored = sponsoredInputs(sponsoredRows, (id) => {
@@ -405,6 +412,7 @@ export async function loadBillingOverview(repos: Repos): Promise<BillingOverview
     hiatuses: hiatuses.map((h) => ({ memberId: h.member_id, startDate: h.start_date, endDate: h.end_date })),
     programWindows: programWindows.map((w) => ({ memberId: w.memberId, startDate: w.startsAt, endDate: w.expiresAt })),
     sponsoredPeriods: sponsored.periods,
+    settlements: settlements.map(toReconSettlement),
   });
   // Events, programs and courses: every member counts, linked to Stripe or not (a payment of a customer that is hers by email still counts).
   const reconMembers = allMembers.map((m): ReconMember => ({ id: m.id, status: m.status, stripeCustomerIds: m.stripeCustomerId ? [m.stripeCustomerId] : [] }));

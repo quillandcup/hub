@@ -226,6 +226,8 @@ export const OUTCOME_ACTIONS = [
   "zoom_meetings_decided",
   "billing_row_acknowledged",
   "billing_acknowledgement_revoked",
+  "billing_catch_up_confirmed",
+  "billing_catch_up_link_removed",
   "stripe_customer_mapped",
   "stripe_customer_marked_not_member",
   "stripe_customer_decision_undone",
