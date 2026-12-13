@@ -24,6 +24,15 @@ describe("POST /api/client-errors", () => {
     expect(sendOperationsAlert).toHaveBeenCalledWith(expect.objectContaining({ rateLimit: expect.anything() }), { type: "client_crash", route: "/admin/events/[id]", message: "Error: boom" });
   });
 
+  it("does not alert a dropped fetch, but still alerts a real crash", async () => {
+    for (const message of ["TypeError: Load failed", "TypeError: network error", "TypeError: Error in input stream"]) {
+      expect((await post({ path: "/dashboard", message })).status).toBe(204);
+    }
+    expect(sendOperationsAlert).not.toHaveBeenCalled();
+    await post({ path: "/dashboard", message: "TypeError: x is not a function" });
+    expect(sendOperationsAlert).toHaveBeenCalledTimes(1);
+  });
+
   it("alerts a course video that failed to play as its own kind, by route template", async () => {
     const response = await post({ path: "/courses/ready-writer/lessons/les_esQojgSTH2XD", kind: "video", message: "Playback error, code 4" });
     expect(response.status).toBe(204);

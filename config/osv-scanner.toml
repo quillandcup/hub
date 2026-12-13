@@ -15,3 +15,119 @@ reason = "No fix published; dev-only transitive dependency of the vercel CLI, no
 id = "GHSA-gc25-3vc5-2jf9"
 effectiveUntil = 2027-02-20
 reason = "No fix published; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+# 22 advisories in `tar` 7.5.24, all fixed only in 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), found by the scheduled run of 2026-12-07.
+# `tar` is a transitive dependency of the dev-only `vercel` CLI (vercel > ... > @vercel/nft > @mapbox/node-pre-gyp > tar); nothing in
+# package.json names it, so it is not in the app's runtime or its production build. A pnpm override to 8 is a major bump through
+# node-pre-gyp, which pins 7.x, so it is not forced here. Reachability from the CLI is not verified.
+# Revisit: when `vercel` or node-pre-gyp moves to tar 8 (Dependabot), or by the date below.
+[[IgnoredVulns]]
+id = "GHSA-25mm-r35j-6hgm"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-343g-5v7x-x325"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-3wwj-8j6r-q339"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-4pf9-5fpx-xmr6"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-5qxq-cgm8-6j7r"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-6wwr-g865-f46r"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-72fp-85cc-g945"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-7c32-79xj-j3jp"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-9239-v992-p74f"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-98v3-7xjr-fg83"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-9hmx-4f52-v64x"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-ffhw-4r4q-5cwv"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-gvrf-jx37-rjv5"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-hqgx-p3r3-2cfg"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-jmj2-9c5q-vw73"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-mhqm-9wj8-w7r4"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-mpg7-vg3p-wc3m"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-p96f-8xj2-g85p"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-qv2w-fc3h-pm27"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-rgjp-p5j7-w36x"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-wpwg-r92p-fjjh"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+
+[[IgnoredVulns]]
+id = "GHSA-xm6h-2993-3ch9"
+effectiveUntil = 2027-03-01
+reason = "Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build."
+

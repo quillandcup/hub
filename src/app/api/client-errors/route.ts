@@ -5,6 +5,7 @@ import { isId } from "@/lib/ids";
 import { sendOperationsAlert, type PlaybackFailure } from "@/lib/operations-alerts";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { createRepos } from "@/lib/data/repos";
+import { isTransientFetchError } from "@/lib/sentry-ignored-errors";
 
 /**
  * What the player said about a playback failure, keeping only values of the expected shape: a lesson id, a Mux playback id
@@ -45,6 +46,7 @@ export async function POST(request: NextRequest) {
   const repos = createRepos(createServiceRoleClient());
   // A course video that failed to play is reported the same way, as its own kind.
   if (body.kind === "video") await sendOperationsAlert(repos, { type: "video_failed", what: "playback", route, detail: body.message, playback: parsePlaybackFailure(body.playback) });
-  else await sendOperationsAlert(repos, { type: "client_crash", route, message: body.message });
+  // A dropped fetch (phone lost signal, tab left mid-request) is not a crash of ours; Sentry still has it.
+  else if (!isTransientFetchError(body.message)) await sendOperationsAlert(repos, { type: "client_crash", route, message: body.message });
   return new NextResponse(null, { status: 204 });
 }
