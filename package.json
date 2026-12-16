@@ -179,7 +179,7 @@
     "postcss": "^8.5.35",
     "slack-blocks-to-jsx": "^1.6.3",
     "squawk-cli": "^2.75.0",
-    "tailwindcss": "^3.4.17",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^5",
     "vercel": "^60.1.3",
