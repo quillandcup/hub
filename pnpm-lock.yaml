@@ -330,8 +330,8 @@ importers:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@26.6.12)
       stripe:
-        specifier: ^22.6.2
-        version: 22.6.2(@types/node@26.6.12)
+        specifier: ^23.3.0
+        version: 23.3.0(@types/node@26.6.12)
       turndown:
         specifier: ^7.2.5
         version: 7.2.5
@@ -8008,11 +8008,11 @@ packages:
     resolution: {integrity: sha512-ErcwpJBYr8EfX/Br7JauOIGXoRE92w0hVtuS9j92UFgbATxA+WRSIZksSUDzEeItfWB/0QCEprTZT55RSINUHQ==}
     engines: {node: '>=22'}
 
-  stripe@22.6.2:
-    resolution: {integrity: sha512-PwRE2scocvXqDKPiskMa5vRJEAEkq46W69XyUYmAwrNSLr675lQnfqLwnsndAWizwgihOWw/irLmoFRo3ez7ew==}
-    engines: {node: '>=18'}
+  stripe@23.3.0:
+    resolution: {integrity: sha512-bRi5Ow6G0/d+S+lOhlLnpMUqg5j0ZmW/64/GO+Y37VuJghaRctpF0ypnUcC9WKlFczzyFOgZImZsEfR6PPXG6w==}
+    engines: {node: '>=20'}
     peerDependencies:
-      '@types/node': '>=18'
+      '@types/node': '>=20'
     peerDependenciesMeta:
       '@types/node':
         optional: true
@@ -16736,7 +16736,7 @@ snapshots:
 
   strip-json-comments@5.1.0: {}
 
-  stripe@22.6.2(@types/node@26.6.12):
+  stripe@23.3.0(@types/node@26.6.12):
     optionalDependencies:
       '@types/node': 26.6.12
 
