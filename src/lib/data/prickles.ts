@@ -123,6 +123,9 @@ export type NewCalendarPrickle = {
   endTime: string;
 };
 
+/** A calendar prickle whose calendar event was deleted: what it takes to recognise the same session in a re-created one. */
+export type OrphanedCalendarPrickle = { id: string; title: string | null; startTime: string };
+
 /**
  * Everything the app asks of `prickles` and `prickle_types`. Reads return `PrickleDetail`
  * (type and host joined) so callers never reach for PostgREST embeds themselves.
@@ -187,6 +190,13 @@ export interface PrickleRepository {
   findOrCreateType(input: { name: string; normalizedName: string; description?: string }): Promise<string>;
   /** Adds prickles that came from the calendar and returns their ids in order. */
   createCalendarPrickles(rows: NewCalendarPrickle[]): Promise<string[]>;
+  /**
+   * Calendar prickles whose calendar event is gone (the link was cleared when Google's item was deleted) and
+   * that start in the window (both ends included), oldest first. Paginated.
+   */
+  orphanedCalendarStartingBetween(window: { from: string; to: string }): Promise<OrphanedCalendarPrickle[]>;
+  /** Points each prickle at its new calendar event (the prickle's id, event and attendance stay). Only prickles still without one are changed. */
+  relinkCalendarEvents(links: { prickleId: string; calendarEventId: string }[]): Promise<void>;
   /** Gives a prickle another type. */
   setType(prickleId: string, typeId: string): Promise<void>;
   /** Gives a prickle another host. */
@@ -681,6 +691,31 @@ export class SupabasePrickleRepository implements PrickleRepository {
     return created.id;
   }
 
+  async orphanedCalendarStartingBetween({ from, to }: { from: string; to: string }) {
+    const rows = await fetchAllRows<{ id: string; title: string | null; start_time: string }>((start, end) =>
+      this.db
+        .from("prickles")
+        .select("id, title, start_time")
+        .eq("source", "calendar")
+        .is("calendar_event_id", null)
+        .gte("start_time", from)
+        .lte("start_time", to)
+        .order("start_time")
+        .order("id")
+        .range(start, end),
+    );
+    return rows.map((r) => ({ id: r.id, title: r.title, startTime: r.start_time }));
+  }
+
+  async relinkCalendarEvents(links: { prickleId: string; calendarEventId: string }[]) {
+    for (const batch of chunk(links, 10)) {
+      const results = await Promise.all(
+        batch.map((l) => this.db.from("prickles").update({ calendar_event_id: l.calendarEventId }).eq("id", l.prickleId).is("calendar_event_id", null)),
+      );
+      for (const { error } of results) if (error) throw new Error(error.message);
+    }
+  }
+
   async createCalendarPrickles(rows: NewCalendarPrickle[]): Promise<string[]> {
     const ids: string[] = [];
     for (const batch of chunk(rows, 500)) {
@@ -1060,6 +1095,22 @@ export class InMemoryPrickleRepository implements PrickleRepository {
     const id = `prty_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
     this.data.prickleTypes.push({ id, name, normalizedName, description: description ?? null, purpose: "writing", requiresHost: false, soloTaskFriendly: false, listedInEvents: false, announcedPublicly: false, guestsAllowed: false });
     return id;
+  }
+
+  async orphanedCalendarStartingBetween({ from, to }: { from: string; to: string }) {
+    const start = new Date(from).getTime();
+    const end = new Date(to).getTime();
+    return this.data.prickles
+      .filter((p) => p.source === "calendar" && p.calendarEventId === null && new Date(p.startTime).getTime() >= start && new Date(p.startTime).getTime() <= end)
+      .sort(byStartThenId)
+      .map((p) => ({ id: p.id, title: p.title, startTime: p.startTime }));
+  }
+
+  async relinkCalendarEvents(links: { prickleId: string; calendarEventId: string }[]) {
+    for (const l of links) {
+      const prickle = this.data.prickles.find((p) => p.id === l.prickleId);
+      if (prickle && prickle.calendarEventId === null) prickle.calendarEventId = l.calendarEventId;
+    }
   }
 
   async createCalendarPrickles(rows: NewCalendarPrickle[]) {

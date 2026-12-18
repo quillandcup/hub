@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { parsePrickleFromSummary, normalizePrickleType, prickleTitleFromSummary, plainTextDescription, assignHostAndSpeaker, typeIdByAlias } from "@/lib/prickle-types";
 import { matchAttendeeToMember } from "@/lib/member-matching";
 import { calendarTitle, ensureCalendarEvents, hasEventTag, matchTypeId, reconcileAutomaticEvents } from "@/lib/calendar-events";
+import { adoptOrphanedPrickles } from "@/lib/calendar-orphans";
 import { clock } from "@/lib/clock";
 
 // Extend timeout for processing large batches of events
@@ -260,6 +261,14 @@ export async function POST(request: NextRequest) {
 
     console.log(`Actions: insert ${pricklesToInsert.length}, unmatched ${unmatchedEvents.length}, skipped (no summary) ${skippedNoSummary}`);
 
+    // STEP 2b: A calendar item deleted and made again has a new Bronze row; the prickle made from the old one is
+    // left with no calendar event. Link it to the new item before the rebuild, which then updates it in place
+    // (its event, image, registration and attendance stay) instead of adding a second prickle.
+    const orphans = await adoptOrphanedPrickles(supabase, pricklesToInsert);
+    if (orphans.adopt.length > 0) console.log(`Adopted ${orphans.adopt.length} orphaned prickle(s) for re-created calendar events`);
+    for (const a of orphans.ambiguous) console.warn("Orphaned calendar prickle(s) match re-created calendar event(s) ambiguously; nothing linked", a);
+    for (const m of orphans.moved) console.warn("Orphaned calendar prickle has a same-title calendar event on its day at another time; nothing linked", m);
+
     // STEP 3: Atomically reprocess prickles using database function
     // This ensures DELETE + INSERT happens in a single transaction,
     // preventing users from seeing partial state during reprocessing
@@ -326,6 +335,8 @@ export async function POST(request: NextRequest) {
       ignored: ignoredCount,
       eventsCreated,
       eventsRemoved,
+      orphansAdopted: orphans.adopt.length,
+      orphansNeedingReview: orphans.ambiguous.length + orphans.moved.length,
     });
   } catch (error: any) {
     console.error("Error processing calendar events:", error);

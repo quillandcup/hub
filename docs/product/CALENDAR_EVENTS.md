@@ -1,6 +1,6 @@
 # Events from the shared calendar
 
-> **Status:** living. **Last reviewed:** 2026-11-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-18. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Events are what members see in Events (retreats, workshops, speaker sessions), made from shared Google Calendar items or in the Hub, each standing on one prickle. An event is a thing members can see in Events (a retreat, a workshop, a speaker session, a listed prickle). **Every event stands on exactly one prickle** (`community_events.prickle_id`, NOT NULL and unique) and has no schedule of its own: its title, description, location, host, guest speaker and times are the prickle's, read through the `community_event_details` view (`EventDetail` in `src/lib/data/events.ts`). The table is named `community_events` (renamed from `events`, which invites confusion with analytics and instrumentation events); the product noun stays "event" everywhere else: URLs, UI copy, the `EventDetail`/`EventRepository` types, `event_photos`, `event_attendees` and the `event_id` columns. The event row keeps only what the calendar and the prickle have no place for: audience, registration, capacity, photos, focus, agenda, results, cover image, event kind, and whether it is shown (`deleted_at`).
 
@@ -29,6 +29,10 @@ Events made by rule 1 or 2 are **automatic** (`community_events.automatic`). On 
 - **Editing an automatic event, or showing it by hand, keeps it**: it stops being automatic, and the sync no longer takes it away.
 
 Events made in the Hub are never automatic.
+
+## A calendar item deleted and made again
+
+Deleting a Google item removes its Bronze row, and the prickle's link to it is cleared (`ON DELETE SET NULL`); the prickle survives while an event stands on it. Making the item again gives a new Bronze row. Before rebuilding, `/api/process/calendar` looks for such an orphan (`source = 'calendar'`, no calendar event) with the same normalized title and the same start instant as a new item that has no prickle, and **links the orphan to it** (`adoptOrphanedPrickles` in `src/lib/calendar-orphans.ts`). The rebuild then updates it in place: the prickle, its event (image, registration, slug, an admin's edits) and its attendance stay, and the calendar fields (end time, description, location) are refreshed. Where it is unclear, nothing is linked and a warning is logged and counted in the response (`orphansNeedingReview`): several orphans or items for one session, or the same title on the same Eastern day at another time (the session probably moved). Linking is idempotent: once linked, the prickle is no longer an orphan.
 
 ## Where each field is edited
 
