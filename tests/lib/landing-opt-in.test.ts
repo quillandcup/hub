@@ -10,7 +10,7 @@ const state = {
   hits: [] as string[],
   page: null as { data: unknown } | null,
   /** When set, the relay reads pages from this real repository instead of the canned page. */
-  real: null as { published: (slug: string) => Promise<{ data: unknown } | null> } | null,
+  real: null as { published: (slug: string, audience: "public" | "members") => Promise<{ data: unknown } | null> } | null,
 };
 vi.mock("@/lib/data/server", () => ({
   getServiceRepos: () => ({
@@ -20,7 +20,7 @@ vi.mock("@/lib/data/server", () => ({
         return state.allow;
       },
     },
-    landingPages: { published: async (slug: string) => (state.real ? state.real.published(slug) : state.page) },
+    landingPages: { published: async (slug: string) => (state.real ? state.real.published(slug, "public") : state.page) },
   }),
 }));
 

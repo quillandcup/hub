@@ -2,13 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos, type Repos } from "@/lib/data/repos";
 
-const state: { admin: boolean; repos: Repos; dataset: InMemoryDataset } = { admin: true, repos: undefined as never, dataset: undefined as never };
+const state: { admin: boolean; denied: string[]; repos: Repos; dataset: InMemoryDataset } = { admin: true, denied: [], repos: undefined as never, dataset: undefined as never };
 const revalidated: string[] = [];
 
 vi.mock("next/cache", () => ({ revalidatePath: (path: string) => revalidated.push(path) }));
 vi.mock("@/lib/analytics/server", () => ({ withAction: async (_action: string, run: () => Promise<unknown>) => run() }));
 vi.mock("@/lib/admin-auth", () => ({
-  requireActionPermission: async () => (state.admin ? { ok: true, user: { id: "00000000-0000-4000-a000-0000000000a1", email: "admin@example.test" }, supabase: {} } : { ok: false, error: "Not authorized" }),
+  requireActionPermission: async (permission: string) => (state.admin && !state.denied.includes(permission) ? { ok: true, user: { id: "00000000-0000-4000-a000-0000000000a1", email: "admin@example.test" }, supabase: {} } : { ok: false, error: "Not authorized" }),
 }));
 const ai = vi.hoisted(() => ({ configured: true, result: undefined as unknown }));
 vi.mock("@/lib/landing/ai", () => ({ aiConfigured: () => ai.configured, generateLandingPage: async () => ai.result, reviseLandingPage: async () => ai.result }));
@@ -39,6 +39,7 @@ async function asset(isPublic = false) {
 
 beforeEach(() => {
   state.admin = true;
+  state.denied = [];
   state.dataset = new InMemoryDataset();
   state.repos = createInMemoryRepos(state.dataset);
   revalidated.length = 0;
@@ -52,7 +53,7 @@ describe("who may use the page builder", () => {
     const results = await Promise.all([
       createLandingPage({ title: "A" }),
       saveLandingDraft(id, doc()),
-      updateLandingPageDetails(id, { title: "A", slug: "a", seoTitle: "", seoDescription: "", socialImageAssetId: "" }),
+      updateLandingPageDetails(id, { title: "A", slug: "a", seoTitle: "", seoDescription: "", socialImageAssetId: "", audience: "public" }),
       publishLandingPage(id, doc()),
       unpublishLandingPage(id),
       restoreLandingPageVersion("lpgv_AAAAAAAAAAA1"),
@@ -179,7 +180,7 @@ describe("publishLandingPage", () => {
     const picture = await asset();
     const social = await asset();
     const { slug, id } = await pageWith(null);
-    await updateLandingPageDetails(id, { title: "Page", slug, seoTitle: "", seoDescription: "", socialImageAssetId: social.id });
+    await updateLandingPageDetails(id, { title: "Page", slug, seoTitle: "", seoDescription: "", socialImageAssetId: social.id, audience: "public" });
 
     const result = await publishLandingPage(id, doc({ type: "Image", props: { id: "i", imageAssetId: picture.id, alt: "A picture", decorative: false } }));
 
@@ -236,7 +237,7 @@ describe("unpublish, restore, duplicate and delete", () => {
   it("takes a page off the public site", async () => {
     const id = await published();
     expect(await unpublishLandingPage(id)).toEqual({ slug: "page" });
-    expect(await state.repos.landingPages.published("page")).toBeNull();
+    expect(await state.repos.landingPages.published("page", "public")).toBeNull();
     expect(revalidated).toContain("/p/page");
   });
 
@@ -288,7 +289,7 @@ describe("unpublish, restore, duplicate and delete", () => {
   it("deletes a page, which frees its address and removes it from the public site", async () => {
     const id = await published();
     expect(await deleteLandingPage(id)).toEqual({});
-    expect(await state.repos.landingPages.published("page")).toBeNull();
+    expect(await state.repos.landingPages.published("page", "public")).toBeNull();
     expect(await state.repos.landingPages.bySlug("page")).toBeNull();
     expect((await deleteLandingPage(id)).error).toContain("no longer exists");
     expect(await createLandingPage({ title: "Page", slug: "page" })).toEqual({ slug: "page" });
@@ -301,13 +302,13 @@ describe("updateLandingPageDetails", () => {
     await createLandingPage({ title: "Two", slug: "two" });
     const id = (await state.repos.landingPages.bySlug("one"))!.id;
 
-    expect(await updateLandingPageDetails(id, { title: "Uno", slug: "uno", seoTitle: " Search ", seoDescription: "", socialImageAssetId: "" })).toEqual({ slug: "uno" });
+    expect(await updateLandingPageDetails(id, { title: "Uno", slug: "uno", seoTitle: " Search ", seoDescription: "", socialImageAssetId: "", audience: "public" })).toEqual({ slug: "uno" });
     expect(await state.repos.landingPages.bySlug("uno")).toMatchObject({ title: "Uno", seo_title: "Search", seo_description: null });
     expect(revalidated).toEqual(expect.arrayContaining(["/p/one", "/p/uno"]));
 
-    expect((await updateLandingPageDetails(id, { title: "Uno", slug: "two", seoTitle: "", seoDescription: "", socialImageAssetId: "" })).error).toContain("already has that address");
-    expect((await updateLandingPageDetails(id, { title: "", slug: "uno", seoTitle: "", seoDescription: "", socialImageAssetId: "" })).error).toContain("title");
-    expect((await updateLandingPageDetails(id, { title: "x", slug: "Bad Slug", seoTitle: "", seoDescription: "", socialImageAssetId: "" })).error).toContain("lowercase");
+    expect((await updateLandingPageDetails(id, { title: "Uno", slug: "two", seoTitle: "", seoDescription: "", socialImageAssetId: "", audience: "public" })).error).toContain("already has that address");
+    expect((await updateLandingPageDetails(id, { title: "", slug: "uno", seoTitle: "", seoDescription: "", socialImageAssetId: "", audience: "public" })).error).toContain("title");
+    expect((await updateLandingPageDetails(id, { title: "x", slug: "Bad Slug", seoTitle: "", seoDescription: "", socialImageAssetId: "", audience: "public" })).error).toContain("lowercase");
   });
 });
 
@@ -381,5 +382,60 @@ describe("reviseLandingBlocks", () => {
     expect((await reviseLandingBlocks("x", [{}])).error).toContain("isn't set up");
     state.admin = false;
     expect(await reviseLandingBlocks("x", [{}])).toEqual({ error: "Not authorized" });
+  });
+});
+
+describe("who can see a page (audience)", () => {
+  const details = (slug: string, audience: string) => ({ title: "Codes", slug, seoTitle: "", seoDescription: "", socialImageAssetId: "", audience });
+  async function made(slug = "perks") {
+    await createLandingPage({ title: "Codes", slug });
+    return (await state.repos.landingPages.bySlug(slug))!.id;
+  }
+
+  it("limits a page to members and back to everyone, at once", async () => {
+    const id = await made();
+    expect(await updateLandingPageDetails(id, details("perks", "members"))).toEqual({ slug: "perks" });
+    expect((await state.repos.landingPages.bySlug("perks"))?.audience).toBe("members");
+    expect(await updateLandingPageDetails(id, details("perks", "public"))).toEqual({ slug: "perks" });
+    expect((await state.repos.landingPages.bySlug("perks"))?.audience).toBe("public");
+  });
+
+  it("refuses an audience that is neither, and a template", async () => {
+    const id = await made();
+    expect((await updateLandingPageDetails(id, details("perks", "friends"))).error).toContain("who can see");
+    const template = await state.repos.landingPages.create({ title: "Kit", slug: "kit", createdBy: null, kind: "template" });
+    expect((await updateLandingPageDetails(template.id, details("kit", "members"))).error).toContain("template");
+    expect((await state.repos.landingPages.bySlug("kit"))?.audience).toBe("public");
+  });
+
+  it("refuses an address the app already uses when the page becomes members-only, and when its address changes", async () => {
+    const id = await made("chat");
+    expect((await updateLandingPageDetails(id, details("chat", "members"))).error).toContain("already used by the app");
+    expect((await state.repos.landingPages.bySlug("chat"))?.audience).toBe("public");
+    // A public page may keep such an address: it is served at /p/chat, which nothing else uses.
+    expect(await updateLandingPageDetails(id, details("chat", "public"))).toEqual({ slug: "chat" });
+    const other = await made("perks");
+    await updateLandingPageDetails(other, details("perks", "members"));
+    expect((await updateLandingPageDetails(other, details("settings", "members"))).error).toContain("already used by the app");
+    expect(await updateLandingPageDetails(other, details("perks-2", "members"))).toEqual({ slug: "perks-2" });
+  });
+
+  it("needs permission to publish to change the audience, but not to edit other details", async () => {
+    const id = await made();
+    state.denied = ["pages.publish"];
+    expect((await updateLandingPageDetails(id, details("perks", "members"))).error).toContain("permission to publish");
+    expect((await state.repos.landingPages.bySlug("perks"))?.audience).toBe("public");
+    expect(await updateLandingPageDetails(id, { ...details("perks", "public"), title: "Renamed" })).toEqual({ slug: "perks" });
+  });
+
+  it("leaves the pictures of a members-only page private, and makes them public when the page is opened to everyone", async () => {
+    const picture = await asset();
+    const id = await made();
+    await updateLandingPageDetails(id, details("perks", "members"));
+    await publishLandingPage(id, doc({ type: "Image", props: { id: "i", imageAssetId: picture.id, alt: "A picture", decorative: false } }));
+    expect((await state.repos.media.byId(picture.id))?.is_public).toBe(false);
+
+    await updateLandingPageDetails(id, details("perks", "public"));
+    expect((await state.repos.media.byId(picture.id))?.is_public).toBe(true);
   });
 });

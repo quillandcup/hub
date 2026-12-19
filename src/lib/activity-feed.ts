@@ -544,6 +544,8 @@ function pageBuilderPhrase(row: ActivityFeedRow, fields: Record<string, FieldCha
     if (fields.imported_at?.new) return `imported a Kajabi page into the draft of${quoted || " a page"}`;
     if (fields.title) return `renamed the ${noun}${text(fields.title)} to “${formatValue(fields.title.new)}”`;
     if (fields.slug) return `changed the address of the ${noun}${quoted}`;
+    // Who can see the page (docs/product/LANDING_PAGES.md, "Who can see a page"): the new audience in words, never the page.
+    if (fields.audience) return fields.audience.new === "members" ? `limited the page${quoted} to signed-in members` : `opened the page${quoted} to everyone`;
     if (fields.seo_title || fields.seo_description || fields.social_image_asset_id) return `changed the search and sharing details of the ${noun}${quoted}`;
     return null;
   }

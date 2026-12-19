@@ -40,7 +40,7 @@ const doc = (text: string) => ({ content: [{ type: "Heading", props: { id: "h", 
 
 async function makePage(slug: string, text: string, { publish = true } = {}) {
   const page = await state.repos.landingPages.create({ title: `Title of ${slug}`, slug, data: doc(text), createdBy: null });
-  await state.repos.landingPages.updateDetails(page.id, { title: page.title, slug, seoTitle: "Search title", seoDescription: "About this page", socialImageAssetId: null }, null);
+  await state.repos.landingPages.updateDetails(page.id, { title: page.title, slug, seoTitle: "Search title", seoDescription: "About this page", socialImageAssetId: null, audience: "public" }, null);
   if (publish) await state.repos.landingPages.publish(page.id);
   return page;
 }
@@ -203,7 +203,7 @@ describe("live blocks on the pages", () => {
     expect(screen.getByText("1").tagName).toBe("DD"); // one prickle with writers in the last 30 days
     expect(screen.getByText("50+")).toBeInTheDocument();
     expect(screen.queryByText("typed 7")).toBeNull();
-    expect(JSON.stringify((await state.repos.landingPages.published("live-figures"))?.data)).not.toContain('"live":{');
+    expect(JSON.stringify((await state.repos.landingPages.published("live-figures", "public"))?.data)).not.toContain('"live":{');
   });
 
   it("shows the typed figure when the figures cannot be read", async () => {

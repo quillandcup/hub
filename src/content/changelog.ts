@@ -62,6 +62,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "members-only-pages",
+    date: "2026-12-19",
+    audience: "staff",
+    category: "new",
+    title: "Limit a page to signed-in members",
+    summary: "In a page's Details, \"Who can see it\" now lets you keep a page for signed-in members only, so it can hold things like member discount codes.",
+    body: [
+      "Open a page in **Admin → Pages**, then **Details**, and choose **Signed-in members** under **Who can see it**. It takes effect at once, for a page that is already live too.",
+      "- **Where it shows.** A members-only page opens inside the member area, with the sidebar, at its plain address (for example `/discounts`), not at `/p/`. Anyone who isn't signed in is asked to sign in first, and the old `/p/` address no longer shows it.",
+      "- **Search engines.** They are asked to skip it, and it is left out of the sitemap.",
+      "- **Pictures.** The pictures on it stay private to signed-in members.",
+      "- **Address.** A members-only page can't use an address the Hub already uses (such as `settings` or `chat`); the Details tell you if you try.",
+      "- **Who may change it.** Changing who can see a page needs the same permission as publishing, and each change is in the Activity Log.",
+      "Choose **Everyone** again to open the page back up. Sign-up forms on a members-only page don't work, since those are for people who haven't joined yet.",
+    ].join("\n\n"),
+  },
+  {
     slug: "verified-service-providers",
     date: "2026-12-19",
     audience: "product",

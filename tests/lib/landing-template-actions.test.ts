@@ -66,7 +66,7 @@ describe("saveLandingTemplate: a new template", () => {
     expect((await state.repos.landingPages.list()).map((p) => p.slug)).toEqual(["spring"]);
     expect((await state.repos.landingPages.list("template")).map((p) => p.slug)).toEqual(["launch-kit"]);
     expect(JSON.stringify(await state.repos.landingPages.bySlug("spring"))).toBe(before);
-    expect(await state.repos.landingPages.published("launch-kit")).toBeNull();
+    expect(await state.repos.landingPages.published("launch-kit", "public")).toBeNull();
     expect(await state.repos.landingPages.usableTemplates()).toEqual([]);
   });
 
@@ -95,7 +95,7 @@ describe("saveLandingTemplate: a new template", () => {
     expect(made[0].note).toBe("Saved from the page “Page spring”");
     expect((await state.repos.media.byId(picture.id))?.is_public).toBe(false);
     expect((await state.repos.landingPages.usableTemplates()).map((t) => t.id)).toEqual([template.id]);
-    expect(await state.repos.landingPages.published("kit")).toBeNull();
+    expect(await state.repos.landingPages.published("kit", "public")).toBeNull();
   });
 
   it("gives each template a free address, refuses a name that is taken, a missing name, an empty page and a page over the size cap", async () => {
@@ -164,7 +164,7 @@ describe("saveLandingTemplate: replace a template's draft with a page", () => {
     expect(versions).toHaveLength(3);
     expect(versions[0].note).toBe("Saved from the page “Page spring”");
     expect(JSON.stringify(await state.repos.landingPages.bySlug("spring"))).toBe(sourceBefore);
-    expect(await state.repos.landingPages.published("kit")).toBeNull();
+    expect(await state.repos.landingPages.published("kit", "public")).toBeNull();
   });
 
   it("refuses a template that is gone, an id that isn't one, and a page that isn't a template", async () => {
@@ -226,7 +226,7 @@ describe("a template publishes like a page, with its own rules", () => {
 
     expect(copy).toEqual({ slug: "kit-copy" });
     expect(await templateBySlug("kit-copy")).toMatchObject({ kind: "template", status: "draft", title: "Kit (copy)" });
-    expect(await state.repos.landingPages.published("kit-copy")).toBeNull();
+    expect(await state.repos.landingPages.published("kit-copy", "public")).toBeNull();
   });
 });
 

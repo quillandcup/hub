@@ -42,6 +42,11 @@ const eslintConfig = [{
     // reading localStorage/matchMedia after hydration, resetting state when a prop changes).
     // See docs/TODO.md "Clean Up set-state-in-effect Warnings".
     "react-hooks/set-state-in-effect": "warn",
+    // Members-only pages are served by a root-level dynamic route, src/app/(member)/[slug]/page.tsx (docs/product/LANDING_PAGES.md, "Who can see a page").
+    // This rule matches an `<a href>` against every route of the app, and with a route that takes any one segment it flags the plain `<a>` the app
+    // uses on purpose for a full page load (an OAuth start, a file, a link in a test), as if each were a page of its own. Navigation between pages is
+    // still `<Link>` by review; the rule can come back if the route moves under a prefix.
+    "@next/next/no-html-link-for-pages": "off",
   },
 }, {
   // The app names a module only through the composition root.

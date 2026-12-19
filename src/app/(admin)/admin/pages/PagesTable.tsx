@@ -12,6 +12,7 @@ import { SortableTh } from "@/components/SortableTh";
 import { useDataTable } from "@/lib/hooks/useDataTable";
 import { lifecycleIcon, lifecycleLabel } from "@/lib/lifecycle-actions";
 import type { LandingPageSummary, LandingPageType } from "@/lib/data/landing-pages";
+import { landingPagePath } from "@/lib/landing/slug";
 import { deleteLandingPage, duplicateLandingPage } from "./actions";
 import TableKeyboardNav from "@/components/TableKeyboardNav";
 import Tooltip from "@/components/Tooltip";
@@ -42,12 +43,13 @@ export default function PagesTable({ pages, publicBase, kind = "page", pageType 
     defaultSort: { column: "updated", direction: "desc" },
   });
 
-  async function copyLink(slug: string) {
+  async function copyLink(slug: string, audience: string) {
+    const path = landingPagePath(slug, audience);
     try {
-      await navigator.clipboard.writeText(`${publicBase}/p/${slug}`);
+      await navigator.clipboard.writeText(`${publicBase}${path}`);
       setMessage("Link copied.");
     } catch {
-      setMessage(`${publicBase}/p/${slug}`);
+      setMessage(`${publicBase}${path}`);
     }
   }
 
@@ -92,7 +94,12 @@ export default function PagesTable({ pages, publicBase, kind = "page", pageType 
                     <Link href={`/admin/pages/${p.slug}`} className="font-medium text-plum-700 hover:underline dark:text-plum-300">
                       {p.title}
                     </Link>
-                    {kind === "page" && <span className="block text-xs text-slate-600 dark:text-slate-400">/p/{p.slug}</span>}
+                    {kind === "page" && (
+                      <span className="block text-xs text-slate-600 dark:text-slate-400">
+                        {landingPagePath(p.slug, p.audience)}
+                        {p.audience === "members" && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">Members only</span>}
+                      </span>
+                    )}
                   </td>
                   <td className="px-6 py-3">
                     <LifecycleStatusChip published={p.status === "published"} />
@@ -109,7 +116,7 @@ export default function PagesTable({ pages, publicBase, kind = "page", pageType 
                     </Link>
                     {p.status === "published" && kind === "page" && (
                       <Tooltip content="Copy link">
-                        <button type="button" onClick={() => void copyLink(p.slug)} className={ACTION}>
+                        <button type="button" onClick={() => void copyLink(p.slug, p.audience)} className={ACTION}>
                           <Glyph name="link" label="Copy link" />
                         </button>
                       </Tooltip>

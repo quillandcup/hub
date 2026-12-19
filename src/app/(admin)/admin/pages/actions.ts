@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { revalidatePath } from "next/cache";
 import { requireActionPermission } from "@/lib/admin-auth";
 import { withAction } from "@/lib/analytics/server";
-import { LandingPageSlugTakenError, isLandingPageType, type LandingPageType } from "@/lib/data/landing-pages";
+import { LandingPageSlugTakenError, isLandingAudience, isLandingPageType, type LandingPageType } from "@/lib/data/landing-pages";
 import { createRepos } from "@/lib/data/repos";
 import { checkLandingPage, type A11yIssue } from "@/lib/landing/a11y";
 import { collectAssetIds, mapAssetIds, normalizeLandingData, type LandingData } from "@/lib/landing/data";
@@ -14,7 +14,7 @@ import { aiConfigured, generateLandingPage, reviseLandingPage } from "@/lib/land
 import { sanitizeLandingData } from "@/lib/landing/sanitize";
 import { faviconProblem, pageOverrides } from "@/lib/landing/style";
 import { loadTemplateDraft } from "@/lib/landing/template-data";
-import { isLandingPageId, isLandingVersionId, isValidSlug, slugify } from "@/lib/landing/slug";
+import { isLandingPageId, isLandingVersionId, isValidSlug, memberAddressProblem, slugify } from "@/lib/landing/slug";
 
 /**
  * The page builder's server actions (docs/product/LANDING_PAGES.md). Every one checks for an admin itself. `saveLandingDraft` is the
@@ -35,6 +35,16 @@ const tooBig = (data: unknown) => JSON.stringify(data ?? null).length > MAX_BYTE
 function refresh(...slugs: (string | null | undefined)[]) {
   revalidatePath("/admin/pages");
   for (const slug of slugs) if (slug) revalidatePath(`/p/${slug}`);
+}
+
+type Repos = ReturnType<typeof createRepos>;
+
+/** A signed-out visitor is served only assets marked public (docs/product/MEDIA_LIBRARY.md), so the ones a public page uses are marked when it goes live. A members-only page's pictures stay private: signed-in members are served those. */
+async function makeAssetsPublic(repos: Repos, assetIds: string[]) {
+  for (const id of assetIds) {
+    const asset = await repos.media.byId(id);
+    if (asset && !asset.deleted_at && !asset.is_public) await repos.media.edit(id, { is_public: true });
+  }
 }
 
 function failed(action: string, error: unknown, shown: string): { error: string } {
@@ -164,7 +174,7 @@ export async function saveLandingDraft(pageId: string, data: unknown): Promise<{
 
 // ---- details ---------------------------------------------------------------------------------------------
 
-export type DetailsInput = { title: string; slug: string; seoTitle: string; seoDescription: string; socialImageAssetId: string };
+export type DetailsInput = { title: string; slug: string; seoTitle: string; seoDescription: string; socialImageAssetId: string; audience: string };
 
 async function detailsImpl(auth: Auth, pageId: string, input: DetailsInput): Promise<PageResult> {
   if (!isLandingPageId(pageId)) return { error: NOT_FOUND };
@@ -172,16 +182,33 @@ async function detailsImpl(auth: Auth, pageId: string, input: DetailsInput): Pro
   const slug = input.slug.trim();
   if (!title) return { error: "Give the page a title." };
   if (!isValidSlug(slug)) return { error: "The address can use lowercase letters, numbers and dashes." };
+  if (!isLandingAudience(input.audience)) return { error: "Choose who can see the page." };
+  const audience = input.audience;
   const repo = createRepos(auth.supabase).landingPages;
   try {
     const before = await repo.byId(pageId);
+    if (!before) return { error: NOT_FOUND };
+    // Who can see a page is a page-only setting: a template is never shown to anyone, so it stays as it is.
+    if (before.kind === "template" && audience !== "public") return { error: "A template isn't shown to anyone, so it can't be limited to members." };
+    // A members-only page answers at the bare /<address>, so the address can't be one the app already uses (checked when the page becomes members-only and whenever its address changes).
+    const reserved = audience === "members" && (before.audience !== "members" || before.slug !== slug) ? memberAddressProblem(slug) : null;
+    if (reserved) return { error: reserved };
+    // Showing a page to everyone, or taking it away from them, is a decision about what is public, like publishing: it takes that permission too.
+    if (audience !== before.audience) {
+      const publish = await requireActionPermission("pages.publish");
+      if (!publish.ok) return { error: "Changing who can see a page needs permission to publish pages." };
+    }
     const page = await repo.updateDetails(
       pageId,
-      { title, slug, seoTitle: input.seoTitle.trim() || null, seoDescription: input.seoDescription.trim() || null, socialImageAssetId: input.socialImageAssetId.trim() || null },
+      { title, slug, seoTitle: input.seoTitle.trim() || null, seoDescription: input.seoDescription.trim() || null, socialImageAssetId: input.socialImageAssetId.trim() || null, audience },
       auth.user.id,
     );
     if (!page) return { error: NOT_FOUND };
-    refresh(before?.slug, page.slug);
+    // A published page opened to everyone now needs its pictures to be public, as publishing it would have made them.
+    if (before.audience === "members" && page.audience === "public" && page.status === "published" && page.published_data) {
+      await makeAssetsPublic(createRepos(auth.supabase), [...new Set([...collectAssetIds(normalizeLandingData(page.published_data)), ...(page.social_image_asset_id ? [page.social_image_asset_id] : [])])]);
+    }
+    refresh(before.slug, page.slug);
     return { slug: page.slug };
   } catch (error) {
     if (error instanceof LandingPageSlugTakenError) return { error: "Another page already has that address." };
@@ -225,13 +252,9 @@ async function publishImpl(auth: Auth, pageId: string, data: unknown, note?: str
     if (!(await repos.landingPages.saveDraft(pageId, clean, auth.user.id))) return { error: NOT_FOUND };
     const page = await repos.landingPages.publish(pageId, note);
     if (!page) return { error: NOT_FOUND };
-    // A signed-out visitor is served only assets marked public (docs/product/MEDIA_LIBRARY.md), so the ones this page uses are marked now.
-    // A template's pictures stay private: they become public only when a page made from it is published.
-    const assetIds = isTemplate ? [] : [...new Set([...collectAssetIds(clean), ...(page.social_image_asset_id ? [page.social_image_asset_id] : [])])];
-    for (const id of assetIds) {
-      const asset = await repos.media.byId(id);
-      if (asset && !asset.deleted_at && !asset.is_public) await repos.media.edit(id, { is_public: true });
-    }
+    // A template's pictures stay private: they become public only when a page made from it is published. A members-only page's stay private too.
+    const assetIds = isTemplate || page.audience === "members" ? [] : [...new Set([...collectAssetIds(clean), ...(page.social_image_asset_id ? [page.social_image_asset_id] : [])])];
+    await makeAssetsPublic(repos, assetIds);
     refresh(isTemplate ? undefined : page.slug);
     return { issues, publishedAt: page.published_at ?? undefined };
   } catch (error) {

@@ -4,7 +4,7 @@ import { requirePermission } from "@/lib/admin-auth";
 import { createRepos } from "@/lib/data/repos";
 import { normalizeLandingData } from "@/lib/landing/data";
 import { collectPopupNames } from "@/lib/landing/popup-names";
-import { isValidSlug } from "@/lib/landing/slug";
+import { isValidSlug, landingPagePath } from "@/lib/landing/slug";
 import { UNKNOWN_EDITOR } from "@/lib/landing/version-notes";
 import { editorNames } from "@/lib/landing/version-people";
 import { createClient } from "@/lib/supabase/server";
@@ -38,8 +38,9 @@ export default async function EditLandingPage({ params }: { params: Promise<{ sl
         seoTitle: page.seo_title ?? "",
         seoDescription: page.seo_description ?? "",
         socialImageAssetId: page.social_image_asset_id ?? "",
+        audience: page.audience === "members" ? "members" : "public",
         publishedJson: page.published_data ? JSON.stringify(normalizeLandingData(page.published_data)) : null,
-        publicPath: page.kind === "template" ? "" : `/p/${page.slug}`,
+        publicPath: page.kind === "template" ? "" : landingPagePath(page.slug, page.audience),
         kind: page.kind === "template" ? "template" : "page",
         pageType,
       }}
