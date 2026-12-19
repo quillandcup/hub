@@ -20,6 +20,7 @@ defineZoomContract("InMemoryZoomRepository", () => {
       data.zoomParticipantEvents = [];
       data.zoomChatMessages = [];
       data.zoomDecisions = [];
+      data.zoomMeetingPins = [];
       data.zoomAccounts = [primaryZoomAccountRow()];
       data.joinSettings = [];
     },

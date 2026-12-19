@@ -18,7 +18,8 @@ import { requirePermission } from "@/lib/admin-auth";
 import { staffCan, type StaffFeature } from "@/lib/staff-access";
 import TestCheckinDMs from "./TestCheckinDMs";
 import ShowInEvents from "./ShowInEvents";
-import { updatePrickle } from "./actions";
+import { updatePrickle, pinZoomLink, unpinZoomLink } from "./actions";
+import ZoomLinkPin from "./ZoomLinkPin";
 import { loadEventDecision } from "@/lib/prickle-event-decisions";
 import { getServiceRepos } from "@/lib/data/server";
 import { loadLiveAttendance } from "@/lib/live-attendance";
@@ -126,13 +127,14 @@ export default async function AdminPrickleDetailPage({
 
   const userTimezone = await getUserTimezonePreference();
 
-  const [zoomResult, membersResult, aliasesResult, ignoredResult, ignoredHereResult, staffResult] = await Promise.all([
+  const [zoomResult, membersResult, aliasesResult, ignoredResult, ignoredHereResult, staffResult, pinsResult] = await Promise.all([
     createRepos(supabase).zoom.attendeeNamesOverlapping(prickle.startTime, prickle.endTime),
     Promise.resolve(identities),
     createRepos(supabase).aliases.nameAliases(),
     createRepos(supabase).zoom.ignoredNames(),
     createRepos(supabase).zoom.ignoredAppearancesOf(prickle.id),
     createRepos(supabase).staff.all(),
+    can("prickle.zoom_link") ? createRepos(supabase).zoom.meetingPins({ prickleIds: [prickle.id] }) : Promise.resolve([]),
   ]);
 
   const members = membersResult;
@@ -227,6 +229,13 @@ export default async function AdminPrickleDetailPage({
           )}
           {can("prickle.test_dms") && <TestCheckinDMs prickleId={prickle.id} />}
           {can("prickle.ignore_names") && <IgnoredZoomNames prickleId={prickle.id} items={ignoredHere} />}
+          {can("prickle.zoom_link") && prickle.calendarEventId && (
+            <ZoomLinkPin
+              items={pinsResult.map((p) => ({ zoomMeetingId: p.zoomMeetingId }))}
+              onPin={pinZoomLink.bind(null, prickle.id)}
+              onUnpin={unpinZoomLink.bind(null, prickle.id)}
+            />
+          )}
           {can("prickle.alias_form") && unmatchedZoomAttendees.length > 0 && (
             <AliasSearchForm
               unmatchedAttendees={unmatchedZoomAttendees}

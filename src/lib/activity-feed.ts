@@ -433,6 +433,7 @@ const ENTITY_LABELS: Record<string, string> = {
   prickle_commitment: "prickle commitment",
   quiz: "quiz",
   course_instructor: "course instructor",
+  zoom_meeting_pin: "pinned Zoom link",
   calendar_feed: "calendar link",
   calendar_feed_item: "calendar item",
   wheel_of_wonder_match: "Wheel of Wonder match",
@@ -658,6 +659,11 @@ function specialAuditPhrase(row: ActivityFeedRow): string | null {
     const who = row.member_name ?? "a member";
     const course = row.description ? ` “${formatValue(row.description)}”` : "";
     return row.event_type === "insert" ? `added ${who} as an instructor of${course || " a course"}` : `removed ${who} as an instructor of${course || " a course"}`;
+  }
+  // A Zoom meeting link pinned to a prickle, or taken back (the row's label is the prickle; the link itself stays in the record).
+  if (row.entity_type === "zoom_meeting_pin" && row.event_type !== "update") {
+    const prickle = row.description ? ` “${formatValue(row.description)}”` : "";
+    return row.event_type === "insert" ? `pinned a Zoom link to the prickle${prickle}` : `took the pinned Zoom link off the prickle${prickle}`;
   }
   // A billing reconciliation row dismissed, or the dismissal undone. The note staff typed is redacted and never shown.
   if (row.entity_type === "billing_acknowledgement") {

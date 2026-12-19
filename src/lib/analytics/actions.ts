@@ -224,6 +224,8 @@ export const OUTCOME_ACTIONS = [
   "big_sister_note_saved",
   // Data hygiene (staff)
   "zoom_meetings_decided",
+  "zoom_link_pinned",
+  "zoom_link_unpinned",
   "billing_row_acknowledged",
   "billing_acknowledgement_revoked",
   "billing_catch_up_confirmed",

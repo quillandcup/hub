@@ -95,6 +95,7 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   ignored_zoom_appearances: [],
   zoom_accounts: [],
   zoom_meeting_decisions: [],
+  zoom_meeting_pins: [],
   zoom_participant_events: [],
   // The in-meeting chat the webhook saw (ZoomRepository): every query is moved.
   zoom_chat_messages: [],

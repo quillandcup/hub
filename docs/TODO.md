@@ -497,8 +497,15 @@ The admin calendar adds live Zoom presence (`src/lib/live-attendance.ts`) to a r
 ### Secondary Zoom Rooms _(Needs Scoping)_
 We have a couple of secondary Zoom links/rooms that aren't imported. The Zoom import (`src/lib/zoom/client.ts`) reads one host's meetings (`ZOOM_USER_EMAIL`), and everything downstream assumes prickles run in that host's room, one meeting at a time. Checked against prod on 2026-10-03: all 417 imported meetings in the last 60 days had the same `host_id`, and only 1 pair of them overlapped in time. The main room's meeting id also changes roughly monthly.
 
-What relies on that, and what to change when a second room is imported:
-- **Attendance** (`src/app/api/process/attendance`): matches a Zoom meeting to scheduled prickles by time overlap alone (`findOverlappingPricklesInMemory`). Two rooms running at once would both match the same prickle, and a social room's attendees would count as attending a writing prickle. It needs a room → prickle (or prickle type) mapping, e.g. a meeting id or host per type, and that mapping must survive the monthly meeting id change.
+**Resolved (attendance, per prickle):** staff can pin a Zoom link (meeting id) to a prickle on the admin prickle page, and attendance matching then attaches a pinned meeting only to its prickles and a pinned prickle only to its meetings (`src/lib/zoom-pins.ts`, `zoom_meeting_pins`; `docs/architecture/ZOOM_ACCOUNTS.md`, "Pinning a Zoom link to a prickle"). It was prompted by a retreat on a link of an account the Hub does not import, whose time overlapped the shared room.
+
+**Still open:**
+- **A rule per prickle type**, not one pin per prickle: "every Social Hour is in room X" would need a link → prickle type mapping that also survives the monthly meeting id change, since a pin names one meeting id and the main room's id changes roughly monthly. Today recurring prickles on a second room each need a pin (or the pin is made on the prickle's recurring series, if that is added).
+- **Pins from calendar descriptions as a hint**: offer the id found in a prickle's description as a suggestion for the pin box (never derived silently: 6 of 20 past prickles with a link in the description had no overlapping meeting with that id, checked in production).
+- **Live presence, check-out DMs and the prickle page's unmatched Zoom names** still use time overlap; they need the same pins (below).
+
+What relies on time overlap, and what to change when a second room is imported:
+- **Attendance** (`src/app/api/process/attendance`): done for pinned prickles (above); an unpinned prickle and meeting still match by time alone (`findOverlappingPricklesInMemory`), so a second room's attendees still count at an unpinned prickle running at the same time.
 - **Live presence** (`src/lib/zoom-presence.ts`, `bronze.zoom_participant_events`): the participant webhooks may already arrive for every room on the account. `loadPresenceByMember` only counts events from hosts seen in `bronze.zoom_meetings` (`host_id`), so secondary rooms are ignored today. Once one is imported, that filter lets it in, and presence needs the same room → prickle mapping, since it currently treats being in any covered meeting during a prickle as being at that prickle.
 - **Check-out DMs** (`dueCheckoutMembers` in `src/lib/prickle-checkin-dms.ts`): inherit both of the above.
 - **PUPs**: unscheduled time in a secondary room would become PUPs, which may or may not be wanted.

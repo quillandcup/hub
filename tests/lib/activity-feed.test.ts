@@ -252,6 +252,13 @@ describe("describeRow", () => {
     expect(describeRow(row({ entity_type: "course_instructor", event_type: "insert" }))).toBe("added a member as an instructor of a course");
   });
 
+  it("says a Zoom link was pinned to or taken off a prickle, by the prickle's name (read as typed with & and <), and never the link", () => {
+    const base = { entity_type: "zoom_meeting_pin", description: "Noon <Write> & Co", data: { zoom_meeting_id: { old: null, new: "87101234567" } } };
+    expect(describeRow(row({ ...base, event_type: "insert" }))).toBe("pinned a Zoom link to the prickle “Noon <Write> & Co”");
+    expect(describeRow(row({ ...base, event_type: "delete" }))).toBe("took the pinned Zoom link off the prickle “Noon <Write> & Co”");
+    expect(describeRow(row({ entity_type: "zoom_meeting_pin", event_type: "insert" }))).toBe("pinned a Zoom link to the prickle");
+  });
+
   it("says a feature switch in plain words: on or off for everyone, and which segment or preview", () => {
     const flag = { entity_type: "feature_flag", description: "chat_dms" };
     expect(describeRow(row({ ...flag, event_type: "update", data: { enabled_globally: { old: false, new: true } } }))).toBe("turned “Chat direct messages” on for everyone");

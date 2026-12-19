@@ -31,6 +31,7 @@ export const STAFF_FEATURES = [
   "prickle.show_in_events",
   "prickle.test_dms",
   "prickle.ignore_names",
+  "prickle.zoom_link",
   "prickle.alias_form",
   "prickle.insights_link",
   "care.write",
