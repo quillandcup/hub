@@ -62,6 +62,40 @@ export default function PrickleCheckModal({ prickleId, half, onClose, onSaved, p
   const readOnly = data ? !data.canEdit : true;
   const unlogged = data?.projects.filter((p) => p.logged.length === 0) ?? [];
 
+  const projectRow = (p: CheckModalData["projects"][number]) =>
+                    p.logged.length > 0 ? (
+                      <p key={p.id} className="text-sm text-slate-600 dark:text-slate-400">
+                        Logged on <span className="font-medium">{p.title}</span>:{" "}
+                        {p.logged
+                          .map(
+                            (l) =>
+                              `${l.mode === "set_total" ? "=" : l.amount >= 0 ? "+" : ""}${l.amount.toLocaleString()} ${MEASURE_LABELS[l.measure].toLowerCase()}`
+                          )
+                          .join(", ")}
+                      </p>
+                    ) : (
+                      <div key={p.id}>
+                        <label
+                          htmlFor={`progress-${p.id}`}
+                          className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1"
+                        >
+                          {p.question}
+                        </label>
+                        <input
+                          id={`progress-${p.id}`}
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="any"
+                          value={amounts[p.id] ?? ""}
+                          onChange={(e) => setAmounts((a) => ({ ...a, [p.id]: e.target.value }))}
+                          disabled={readOnly}
+                          className={inputClass}
+                        />
+                      </div>
+                    )
+  ;
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!data) return;
@@ -173,38 +207,14 @@ export default function PrickleCheckModal({ prickleId, half, onClose, onSaved, p
 
               {data.projects.length > 0 && (
                 <div className="space-y-4 border-t border-slate-200 dark:border-slate-800 pt-4">
-                  {data.projects.map((p) =>
-                    p.logged.length > 0 ? (
-                      <p key={p.id} className="text-sm text-slate-600 dark:text-slate-400">
-                        Logged on <span className="font-medium">{p.title}</span>:{" "}
-                        {p.logged
-                          .map(
-                            (l) =>
-                              `${l.mode === "set_total" ? "=" : l.amount >= 0 ? "+" : ""}${l.amount.toLocaleString()} ${MEASURE_LABELS[l.measure].toLowerCase()}`
-                          )
-                          .join(", ")}
-                      </p>
-                    ) : (
-                      <div key={p.id}>
-                        <label
-                          htmlFor={`progress-${p.id}`}
-                          className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1"
-                        >
-                          {p.question}
-                        </label>
-                        <input
-                          id={`progress-${p.id}`}
-                          type="number"
-                          inputMode="decimal"
-                          min={0}
-                          step="any"
-                          value={amounts[p.id] ?? ""}
-                          onChange={(e) => setAmounts((a) => ({ ...a, [p.id]: e.target.value }))}
-                          disabled={readOnly}
-                          className={inputClass}
-                        />
-                      </div>
-                    )
+                  {data.projects.filter((p) => !p.hibernating).map(projectRow)}
+                  {data.projects.some((p) => p.hibernating) && (
+                    <details>
+                      <summary data-track="prickle-check-hibernating-toggle" className="cursor-pointer text-sm font-medium text-slate-600 dark:text-slate-400">
+                        Hibernating ({data.projects.filter((p) => p.hibernating).length})
+                      </summary>
+                      <div className="mt-3 space-y-4">{data.projects.filter((p) => p.hibernating).map(projectRow)}</div>
+                    </details>
                   )}
                 </div>
               )}

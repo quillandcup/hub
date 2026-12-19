@@ -71,6 +71,15 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     body: "Under **Explore** in the sidebar there is now a **Verified Service Providers** page. Every provider on it has been used and recommended by members of the Hedgie House, and most offer a Hedgie discount: the page says how to claim each one.\n\nIf you have worked with someone you would recommend, the button at the bottom of the page lets you put their name forward. You can also find the page by searching for it.",
   },
   {
+    slug: "fold-away-other-works-and-hibernating",
+    date: "2026-12-19",
+    audience: "product",
+    category: "improved",
+    title: "Fold away Other works and hibernating projects",
+    summary: "On My Writing you can now minimize Other works, and when you check out of a prickle, your hibernating projects are tucked into their own fold.",
+    body: "On **My Writing**, click the **Other works** heading to fold the section up when you don't need it, and click it again to open it.\n\nWhen you check out of a prickle and log what you worked on, projects that are hibernating now sit under a **Hibernating** line instead of filling the list. Open it if you did work on one of them.",
+  },
+  {
     slug: "change-commitment-length",
     date: "2026-12-04",
     audience: "product",
