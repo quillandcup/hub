@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { useRememberedOpen } from "@/lib/use-remembered-open";
 import { useRouter } from "next/navigation";
 import {
   MAX_STORY_LENGTH,
@@ -596,12 +597,13 @@ function UnlistedWork({ readOnly }: { readOnly: boolean }) {
 /**
  * My Writing, Projects tab: "Other works", the works that are not one of the member's projects: books on the Bookshelf with no
  * project, works they added by title ("A work that is not listed here"), and the works of projects put away. Each has its own
- * steps like a project does (docs/product/FINISHERS.md). Always shown, open by default, and the member can fold it up: it is also where a work that is not listed is added.
+ * steps like a project does (docs/product/FINISHERS.md). Always shown, open by default, and the member can fold it up (this browser remembers it): it is also where a work that is not listed is added.
  */
 export function OtherWorks({ works, readOnly = false, web = { available: false, on: false } }: { works: Work[]; readOnly?: boolean; web?: MilestoneWebState }) {
+  const fold = useRememberedOpen("other-works", true);
   return (
     <section aria-labelledby="other-works" className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-      <details open>
+      <details open={fold.open} onToggle={fold.onToggle}>
       <summary data-track="projects-other-works-toggle" className="cursor-pointer">
         <h2 id="other-works" className="inline text-lg font-medium text-slate-900 dark:text-slate-100">
           Other works

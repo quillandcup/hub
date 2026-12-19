@@ -289,6 +289,8 @@ describe("PrickleCheckModal save hint", () => {
 });
 
 describe("PrickleCheckModal check-out with hibernating projects", () => {
+  beforeEach(() => localStorage.clear());
+
   it("folds hibernating projects away, still reachable and still saved", async () => {
     const user = userEvent.setup();
     const base = data();
@@ -311,5 +313,16 @@ describe("PrickleCheckModal check-out with hibernating projects", () => {
     renderModal("checkout");
     await screen.findByLabelText(NOVEL_QUESTION);
     expect(screen.queryByText(/Hibernating/)).not.toBeInTheDocument();
+  });
+
+  it("remembers that the Hibernating fold was opened", async () => {
+    const user = userEvent.setup();
+    const base = data();
+    vi.mocked(getCheckModalData).mockResolvedValue(data({ projects: [base.projects[0], { ...base.projects[1], hibernating: true }] }));
+    const first = render(<PrickleCheckModal prickleId="p1" half="checkout" onClose={vi.fn()} onSaved={vi.fn()} />);
+    await user.click(await screen.findByText("Hibernating (1)"));
+    first.unmount();
+    renderModal("checkout");
+    await waitFor(() => expect(screen.getByText("Hibernating (1)").closest("details")).toHaveAttribute("open"));
   });
 });

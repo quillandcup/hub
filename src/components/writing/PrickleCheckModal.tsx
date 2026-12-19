@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRememberedOpen } from "@/lib/use-remembered-open";
 import Kbd from "@/components/Kbd";
 import Modal from "@/components/Modal";
 import { CheckinHalfFields } from "@/components/writing/CheckinFields";
@@ -62,6 +63,7 @@ export default function PrickleCheckModal({ prickleId, half, onClose, onSaved, p
   const readOnly = data ? !data.canEdit : true;
   const unlogged = data?.projects.filter((p) => p.logged.length === 0) ?? [];
 
+  const hibernatingFold = useRememberedOpen("checkout-hibernating", false);
   const projectRow = (p: CheckModalData["projects"][number]) =>
                     p.logged.length > 0 ? (
                       <p key={p.id} className="text-sm text-slate-600 dark:text-slate-400">
@@ -209,7 +211,7 @@ export default function PrickleCheckModal({ prickleId, half, onClose, onSaved, p
                 <div className="space-y-4 border-t border-slate-200 dark:border-slate-800 pt-4">
                   {data.projects.filter((p) => !p.hibernating).map(projectRow)}
                   {data.projects.some((p) => p.hibernating) && (
-                    <details>
+                    <details open={hibernatingFold.open} onToggle={hibernatingFold.onToggle}>
                       <summary data-track="prickle-check-hibernating-toggle" className="cursor-pointer text-sm font-medium text-slate-600 dark:text-slate-400">
                         Hibernating ({data.projects.filter((p) => p.hibernating).length})
                       </summary>

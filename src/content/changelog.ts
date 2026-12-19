@@ -77,7 +77,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     category: "improved",
     title: "Fold away Other works and hibernating projects",
     summary: "On My Writing you can now minimize Other works, and when you check out of a prickle, your hibernating projects are tucked into their own fold.",
-    body: "On **My Writing**, click the **Other works** heading to fold the section up when you don't need it, and click it again to open it.\n\nWhen you check out of a prickle and log what you worked on, projects that are hibernating now sit under a **Hibernating** line instead of filling the list. Open it if you did work on one of them.",
+    body: "On **My Writing**, click the **Other works** heading to fold the section up when you don't need it, and click it again to open it. This browser remembers your choice.\n\nWhen you check out of a prickle and log what you worked on, projects that are hibernating now sit under a **Hibernating** line instead of filling the list. Open it if you did work on one of them; it stays open next time on that browser.",
   },
   {
     slug: "change-commitment-length",
