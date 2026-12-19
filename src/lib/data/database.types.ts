@@ -4285,6 +4285,7 @@ export type Database = {
       }
       landing_pages: {
         Row: {
+          audience: string
           created_at: string
           created_by: string | null
           deleted_at: string | null
@@ -4310,6 +4311,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          audience?: string
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
@@ -4335,6 +4337,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          audience?: string
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null

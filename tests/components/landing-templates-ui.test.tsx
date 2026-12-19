@@ -206,6 +206,7 @@ describe("the Templates list", () => {
     title: "Launch kit",
     kind: "template",
     page_type: "landing",
+    audience: "public",
     status: "published",
     seo_title: null,
     seo_description: null,

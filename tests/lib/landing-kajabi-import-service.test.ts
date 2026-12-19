@@ -122,7 +122,7 @@ describe("importKajabiExport: the same page again", () => {
     await run();
     const first = await pageOf("example-sprint");
     await repos.landingPages.publish(first.id);
-    const live = (await repos.landingPages.published("example-sprint"))!.data;
+    const live = (await repos.landingPages.published("example-sprint", "public"))!.data;
     const settings = settingsWith((s) => {
       s.main_section.blocks["1600000000200_0"].settings.btn_text = "A new label";
     });
@@ -136,7 +136,7 @@ describe("importKajabiExport: the same page again", () => {
     expect(dataset.landingPages).toHaveLength(1);
     expect(JSON.stringify(after.draft_data)).toContain("A new label");
     expect(after.published_data).toEqual(first.draft_data);
-    expect((await repos.landingPages.published("example-sprint"))!.data).toEqual(live);
+    expect((await repos.landingPages.published("example-sprint", "public"))!.data).toEqual(live);
     // One published version, and the replaced draft kept as a "before import" one.
     const versions = await repos.landingPages.versions(first.id);
     expect(versions.map((v) => v.kind).sort()).toEqual(["before_import", "published"]);

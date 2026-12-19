@@ -55,7 +55,7 @@ vi.mock("@puckeditor/core", () => ({
 
 import LandingEditor, { type EditorPage } from "@/app/(admin)/admin/pages/[slug]/LandingEditor";
 
-const page: EditorPage = { id: "lpg_AAAAAAAAAAA1", slug: "spring", title: "Spring sprint", status: "draft", seoTitle: "", seoDescription: "", socialImageAssetId: "", publishedJson: null, publicPath: "/p/spring" };
+const page: EditorPage = { id: "lpg_AAAAAAAAAAA1", slug: "spring", title: "Spring sprint", status: "draft", seoTitle: "", seoDescription: "", socialImageAssetId: "", publishedJson: null, publicPath: "/p/spring", audience: "public" };
 const heading = { type: "Heading", props: { id: "h", text: "Welcome", level: "h1", align: "center" } };
 const data = { content: [heading], root: {} };
 const TEMPLATE_ID = "lpg_TEMPLATEAAA1";
@@ -792,6 +792,32 @@ describe("history and details", () => {
     editor({ pageType: "landing" });
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText(/Stands alone and is styled on its own/)).toBeInTheDocument();
+  });
+
+  it("offers who can see the page, and saves a members-only choice with the address it will have", async () => {
+    mocks.details.mockResolvedValueOnce({ slug: "spring" });
+    editor();
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    const audience = screen.getByLabelText(/Who can see it/);
+    expect(audience).toHaveValue("public");
+    expect(screen.getByLabelText(/Address \(\/p\//)).toBeInTheDocument();
+    fireEvent.change(audience, { target: { value: "members" } });
+    expect(screen.getByLabelText(/Address \(\/…, inside the member area\)/)).toBeInTheDocument();
+    expect(screen.getByText(/not to visitors who aren't signed in/)).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    });
+    expect(mocks.details).toHaveBeenCalledWith(page.id, expect.objectContaining({ audience: "members" }));
+  });
+
+  it("starts from the page's own audience, and gives a template no such choice", () => {
+    editor({ audience: "members", publicPath: "/spring" });
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByLabelText(/Who can see it/)).toHaveValue("members");
+    cleanup();
+    editor({ kind: "template", publicPath: "" });
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.queryByLabelText(/Who can see it/)).toBeNull();
   });
 
   it("saves the details and follows a changed address", async () => {

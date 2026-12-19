@@ -793,6 +793,8 @@ describe("the page builder in the Activity Log", () => {
     expect(describeRow(page("update", { restored_at: { old: null, new: "2026-10-05" } }))).toBe("brought back an earlier version of the page “Spring & <Summer> sale” into its draft");
     expect(describeRow(page("update", { title: { old: "Old & <name>", new: "New" } }))).toBe("renamed the page “Old & <name>” to “New”");
     expect(describeRow(page("update", { slug: { old: "a", new: "b" } }))).toBe("changed the address of the page “Spring & <Summer> sale”");
+    expect(describeRow(page("update", { audience: { old: "public", new: "members" } }))).toBe("limited the page “Spring & <Summer> sale” to signed-in members");
+    expect(describeRow(page("update", { audience: { old: "members", new: "public" } }))).toBe("opened the page “Spring & <Summer> sale” to everyone");
     expect(describeRow(page("update", { seo_title: { old: "[redacted]", new: "[redacted]" } }))).toBe("changed the search and sharing details of the page “Spring & <Summer> sale”");
     expect(describeRow(page("update", { deleted_at: { old: null, new: "2026-10-05" } }))).toBe("deleted the page “Spring & <Summer> sale”");
     expect(describeRow(page("update", { replaced_at: { old: null, new: "2026-10-05" } }))).toBe("replaced the draft of the page “Spring & <Summer> sale” with a template or an imported file");
