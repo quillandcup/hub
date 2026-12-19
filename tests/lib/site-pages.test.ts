@@ -59,8 +59,8 @@ describe("site pages registry", () => {
   });
 
   it("points only at pages that exist", () => {
-    // /p/<address> is a page made in the page builder: it lives in the database, so there is no route to find.
-    const stale = SITE_PAGES.filter((p) => !p.href.startsWith("/p/") && !staticRoutes.includes(pathOf(p.href))).map((p) => p.href);
+    // A page made in the page builder lives in the database, so there is no route to find.
+    const stale = SITE_PAGES.filter((p) => !p.builtPage && !staticRoutes.includes(pathOf(p.href))).map((p) => p.href);
     expect(stale).toEqual([]);
   });
 
@@ -87,11 +87,14 @@ describe("site pages registry", () => {
     expect(links(["big_sisters"])).toContain("/big-sisters");
   });
 
-  it("links the verified service providers page, a page-builder page, from Explore and search", () => {
-    const page = SITE_PAGES.find((p) => p.href === "/p/verified-service-providers")!;
+  it("links the verified service providers page, a members-only page-builder page, from Explore, with a short name for the sidebar", () => {
+    const page = SITE_PAGES.find((p) => p.href === "/verified-service-providers")!;
     expect(page.section).toBe("Explore");
+    expect(page.builtPage).toBe(true);
+    expect(page.title.length).toBeLessThanOrEqual(18);
+    expect(page.keywords).toContain("verified");
     expect(pageEnabled(page, [])).toBe(true);
-    expect(navGroups("member", []).find((g) => g.name === "Explore")?.items.map((p) => p.href)).toContain("/p/verified-service-providers");
+    expect(navGroups("member", []).find((g) => g.name === "Explore")?.items.map((p) => p.href)).toContain("/verified-service-providers");
   });
 
   it("lists the privacy page for every member", () => {
@@ -110,7 +113,7 @@ describe("site pages registry", () => {
     const hrefs = (name: string) =>
       navGroups("member", ["big_sisters"]).find((g) => g.name === name)?.items.map((p) => p.href);
     expect(hrefs("Community")).toEqual(["/big-sisters", "/chat", "/wheel-of-wonder"]);
-    expect(hrefs("Explore")).toEqual(["/members", "/bookshelf", "/events", "/p/verified-service-providers"]);
+    expect(hrefs("Explore")).toEqual(["/members", "/bookshelf", "/events", "/verified-service-providers"]);
     expect(SITE_PAGES.find((p) => p.href === "/bookshelf")?.title).toBe("Book Shelf");
   });
 });

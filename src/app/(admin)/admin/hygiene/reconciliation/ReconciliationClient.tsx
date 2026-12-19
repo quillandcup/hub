@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { SortableTh } from "@/components/SortableTh";
 import { useDataTable } from "@/lib/hooks/useDataTable";
 import type { SortValue } from "@/lib/hooks/useTableSort";
@@ -580,9 +581,9 @@ export default function ReconciliationClient() {
       {slackData && (
         <p className="mt-8 text-sm text-gray-600 dark:text-gray-400">
           Looking for Slack users with no member record?{" "}
-          <a href="/admin/hygiene/unmatched-slack" className="text-plum-600 dark:text-plum-400 hover:underline">
+          <Link href="/admin/hygiene/unmatched-slack" className="text-plum-600 dark:text-plum-400 hover:underline">
             Resolve them in Identity Matching →
-          </a>
+          </Link>
         </p>
       )}
 
@@ -774,9 +775,9 @@ export default function ReconciliationClient() {
       {zoomAccessData && (
         <p className="mt-8 text-sm text-gray-600 dark:text-gray-400">
           Looking for Zoom attendees with no member record at all?{" "}
-          <a href="/admin/hygiene/unmatched-zoom" className="text-plum-600 dark:text-plum-400 hover:underline">
+          <Link href="/admin/hygiene/unmatched-zoom" className="text-plum-600 dark:text-plum-400 hover:underline">
             Resolve them in Identity Matching →
-          </a>{" "}
+          </Link>{" "}
           (all-time, unlike the 90-day window above)
         </p>
       )}

@@ -91,6 +91,7 @@ export default function SlackConnectPanel({
               Reconnect Slack once more to get the latest permissions: reactions in your direct messages as they happen,
               and private channels, which are coming next. Chat keeps working.
               {" "}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a route handler that redirects to Slack: it needs a full page load, not a client-side <Link> navigation */}
               <a href="/api/oauth/slack/start" data-track="settings-slack-reconnect-reactions" className="font-medium text-plum-700 underline dark:text-plum-400">
                 Reconnect Slack
               </a>
