@@ -59,7 +59,8 @@ describe("site pages registry", () => {
   });
 
   it("points only at pages that exist", () => {
-    const stale = SITE_PAGES.filter((p) => !staticRoutes.includes(pathOf(p.href))).map((p) => p.href);
+    // /p/<address> is a page made in the page builder: it lives in the database, so there is no route to find.
+    const stale = SITE_PAGES.filter((p) => !p.href.startsWith("/p/") && !staticRoutes.includes(pathOf(p.href))).map((p) => p.href);
     expect(stale).toEqual([]);
   });
 
@@ -86,6 +87,13 @@ describe("site pages registry", () => {
     expect(links(["big_sisters"])).toContain("/big-sisters");
   });
 
+  it("links the verified service providers page, a page-builder page, from Explore and search", () => {
+    const page = SITE_PAGES.find((p) => p.href === "/p/verified-service-providers")!;
+    expect(page.section).toBe("Explore");
+    expect(pageEnabled(page, [])).toBe(true);
+    expect(navGroups("member", []).find((g) => g.name === "Explore")?.items.map((p) => p.href)).toContain("/p/verified-service-providers");
+  });
+
   it("lists the privacy page for every member", () => {
     const privacy = SITE_PAGES.find((p) => p.href === "/privacy")!;
     expect(pageEnabled(privacy, [])).toBe(true);
@@ -102,7 +110,7 @@ describe("site pages registry", () => {
     const hrefs = (name: string) =>
       navGroups("member", ["big_sisters"]).find((g) => g.name === name)?.items.map((p) => p.href);
     expect(hrefs("Community")).toEqual(["/big-sisters", "/chat", "/wheel-of-wonder"]);
-    expect(hrefs("Explore")).toEqual(["/members", "/bookshelf", "/events"]);
+    expect(hrefs("Explore")).toEqual(["/members", "/bookshelf", "/events", "/p/verified-service-providers"]);
     expect(SITE_PAGES.find((p) => p.href === "/bookshelf")?.title).toBe("Book Shelf");
   });
 });

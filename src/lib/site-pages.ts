@@ -102,6 +102,8 @@ export const SITE_PAGES: SitePage[] = [
   member({ title: "Wheel of Wonder", href: "/wheel-of-wonder", section: "Community", nav: { icon: "🎡" }, keywords: ["spin", "prompt"] }),
   member({ title: "Book Shelf", href: "/bookshelf", section: "Explore", nav: { icon: "🐚" }, keywords: ["bookshelf", "library", "books"] }),
   member({ title: "Events", href: "/events", section: "Explore", nav: { icon: "📸" }, keywords: ["retreat", "meetup"] }),
+  // A page made in the page builder (Admin, Pages), at /p/<address>: it is in the database, not a route of the app, so the registry test skips it.
+  member({ title: "Verified Service Providers", href: "/p/verified-service-providers", section: "Explore", nav: { icon: "🤝" }, keywords: ["vsp", "editor", "coach", "cover", "designer", "hire", "services", "discount", "recommended"] }),
   member({ title: "Past events", href: "/events/past", section: "Explore", keywords: ["retreat", "history", "archive", "past"] }),
 
   // Member pages the sidebar doesn't link (Hedgie Help is the question mark in the top bar)
