@@ -62,6 +62,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "verified-service-providers",
+    date: "2026-12-19",
+    audience: "product",
+    category: "new",
+    title: "Find verified service providers in the Hub",
+    summary: "The list of verified service providers, editors, coaches, cover designers and more recommended by your fellow hedgies, now lives in the Hub, with their Hedgie discounts.",
+    body: "Under **Explore** in the sidebar there is now a **Verified Service Providers** page. Every provider on it has been used and recommended by members of the Hedgie House, and most offer a Hedgie discount: the page says how to claim each one.\n\nIf you have worked with someone you would recommend, the button at the bottom of the page lets you put their name forward. You can also find the page by searching for it.",
+  },
+  {
     slug: "change-commitment-length",
     date: "2026-12-04",
     audience: "product",
