@@ -65,8 +65,10 @@ jobs:
             exit 0
           fi
           changed=$(git diff --name-only --diff-filter=d HEAD^1 HEAD -- tests/demo .github/workflows/scene-checks.yml)
+          # A @changelog scene is never run here (the run step leaves it out), so a PR that only adds one has no scene to run:
+          # picking it would make Playwright find no tests and fail.
           others=$(echo "$changed" | grep -v '^tests/demo/scenes/.*\.spec\.ts$' || true)
-          specs=$(echo "$changed" | grep '^tests/demo/scenes/.*\.spec\.ts$' || true)
+          specs=$(echo "$changed" | grep '^tests/demo/scenes/.*\.spec\.ts$' | grep -v '^tests/demo/scenes/changelog/' || true)
           if [ -n "$others" ]; then
             echo "Shared demo files changed, running every scene:"; echo "$others"
             echo "files=" >> "$GITHUB_OUTPUT"
