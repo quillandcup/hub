@@ -143,6 +143,28 @@ describe("Other works", () => {
     expect(screen.getByRole("heading", { name: "A Fake Memoir" })).toBeInTheDocument();
   });
 
+  it("can be minimized and opened again", async () => {
+    const user = userEvent.setup();
+    render(<OtherWorks works={[]} />);
+    const details = screen.getByRole("heading", { name: "Other works" }).closest("details")!;
+    expect(details).toHaveAttribute("open");
+    await user.click(screen.getByRole("heading", { name: "Other works" }));
+    expect(details).not.toHaveAttribute("open");
+    await user.click(screen.getByRole("heading", { name: "Other works" }));
+    expect(details).toHaveAttribute("open");
+  });
+
+  it("remembers in this browser that it was minimized", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const first = render(<OtherWorks works={[]} />);
+    await user.click(screen.getByRole("heading", { name: "Other works" }));
+    first.unmount();
+    render(<OtherWorks works={[]} />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Other works" }).closest("details")).not.toHaveAttribute("open"));
+    localStorage.clear();
+  });
+
   it("adds a milestone for a work that is not listed, by title", async () => {
     vi.mocked(actions.addMilestone).mockResolvedValue({ success: true, added: true });
     const user = userEvent.setup();
