@@ -8633,6 +8633,38 @@ export type Database = {
           },
         ]
       }
+      zoom_meeting_pins: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          prickle_id: string
+          zoom_meeting_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          prickle_id: string
+          zoom_meeting_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          prickle_id?: string
+          zoom_meeting_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zoom_meeting_pins_prickle_id_fkey"
+            columns: ["prickle_id"]
+            isOneToOne: false
+            referencedRelation: "prickles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       community_event_details: {

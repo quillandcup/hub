@@ -56,6 +56,7 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "prickle.show_in_events": [],
   "prickle.test_dms": [],
   "prickle.ignore_names": [],
+  "prickle.zoom_link": [],
   "prickle.alias_form": [],
   "prickle.insights_link": [],
   "care.read": ["community_manager"],

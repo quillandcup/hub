@@ -29,6 +29,7 @@ const clear = async () => {
   ok(await db.from("ignored_zoom_appearances").delete().like("zoom_name", `${PREFIX}%`));
   ok(await db.from("ambiguous_zoom_names").delete().like("zoom_name", `${PREFIX}%`));
   ok(await db.from("prickle_join_settings").delete().like("join_url", `%${PREFIX}%`));
+  if (prickles) ok(await db.from("zoom_meeting_pins").delete().in("prickle_id", prickles));
 };
 
 beforeAll(async () => {

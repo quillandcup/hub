@@ -3,6 +3,7 @@ import { upsertInChunks } from "./query";
 import type { Database } from "./database.types";
 import type { Db } from "./db";
 import type { InMemoryDataset } from "./in-memory";
+import { normalizeZoomMeetingId } from "@/lib/zoom-pins";
 import {
   buildKeepPolicy,
   isMeetingKept,
@@ -55,6 +56,16 @@ export interface ZoomSeeds {
   zoomMeetings: WithOptionalAccount<Database["bronze"]["Tables"]["zoom_meetings"]["Row"]>[];
   zoomParticipantEvents: WithOptionalAccount<Database["bronze"]["Tables"]["zoom_participant_events"]["Row"]>[];
   zoomChatMessages: WithOptionalAccount<Database["bronze"]["Tables"]["zoom_chat_messages"]["Row"]>[];
+}
+
+/** Staff's choice that a Zoom meeting link belongs to a prickle (`zoom_meeting_pins`, docs/architecture/ZOOM_ACCOUNTS.md). */
+export type ZoomMeetingPinRow = Database["public"]["Tables"]["zoom_meeting_pins"]["Row"];
+export interface ZoomMeetingPin {
+  id: string;
+  /** Zoom's meeting id, digits only (the link, not one occurrence). */
+  zoomMeetingId: string;
+  prickleId: string;
+  createdAt: string;
 }
 
 /** A Zoom name an admin ignores everywhere (`ignored_zoom_names`). */
@@ -179,6 +190,17 @@ export interface ZoomRepository {
   ignoreAppearance(input: { prickleId: string; zoomName: string; reason: string | null; ignoredBy: string | null }): Promise<void>;
   /** Stops ignoring a name for one prickle. */
   unignoreAppearance(prickleId: string, zoomName: string): Promise<void>;
+
+  // --- Zoom links pinned to a prickle ---
+  /**
+   * The pins, oldest first: every one, or only those of these prickles (chunked). Attendance processing reads them all: a meeting
+   * pinned to a prickle outside the range is still pinned.
+   */
+  meetingPins(options?: { prickleIds?: string[] }): Promise<ZoomMeetingPin[]>;
+  /** Pins a Zoom meeting id (digits only, see `normalizeZoomMeetingId`) to a prickle. False when it was already pinned; throws on an invalid id (the database also refuses an unknown prickle). */
+  addMeetingPin(input: { zoomMeetingId: string; prickleId: string; createdBy: string | null }): Promise<boolean>;
+  /** Takes a pin back. False when there was none. */
+  removeMeetingPin(input: { zoomMeetingId: string; prickleId: string }): Promise<boolean>;
 
   // --- ambiguous names ---
   /** The unresolved ambiguous names (name and email), in id order. */
@@ -491,6 +513,32 @@ export class SupabaseZoomRepository implements ZoomRepository {
     if (error) throw new Error(error.message);
   }
 
+  async meetingPins({ prickleIds }: { prickleIds?: string[] } = {}) {
+    if (prickleIds && prickleIds.length === 0) return [];
+    const read = (ids: string[] | null) =>
+      fetchAllRows<ZoomMeetingPinRow>((a, b) => {
+        const query = this.db.from("zoom_meeting_pins").select("*");
+        return (ids ? query.in("prickle_id", ids) : query).order("id").range(a, b);
+      });
+    const rows = prickleIds ? (await Promise.all(chunk(prickleIds, PAGE_CHUNK).map(read))).flat() : await read(null);
+    return rows.sort(byCreation).map(toPin);
+  }
+
+  async addMeetingPin({ zoomMeetingId, prickleId, createdBy }: { zoomMeetingId: string; prickleId: string; createdBy: string | null }) {
+    const { data, error } = await this.db
+      .from("zoom_meeting_pins")
+      .upsert({ zoom_meeting_id: zoomMeetingId, prickle_id: prickleId, created_by: createdBy }, { onConflict: "zoom_meeting_id,prickle_id", ignoreDuplicates: true })
+      .select("id");
+    if (error) throw new Error(error.message);
+    return (data?.length ?? 0) > 0;
+  }
+
+  async removeMeetingPin({ zoomMeetingId, prickleId }: { zoomMeetingId: string; prickleId: string }) {
+    const { data, error } = await this.db.from("zoom_meeting_pins").delete().eq("zoom_meeting_id", zoomMeetingId).eq("prickle_id", prickleId).select("id");
+    if (error) throw new Error(error.message);
+    return (data?.length ?? 0) > 0;
+  }
+
   async unresolvedAmbiguousNames() {
     type R = Pick<AmbiguousZoomNameRow, "zoom_name" | "zoom_email">;
     return fetchAllRows<R>(
@@ -667,6 +715,13 @@ function replaceCandidate(ids: string[], from: string, to: string): string[] {
   const without = ids.filter((id) => id !== from);
   return without.includes(to) ? without : [...without, to];
 }
+
+function toPin(row: ZoomMeetingPinRow): ZoomMeetingPin {
+  return { id: row.id, zoomMeetingId: row.zoom_meeting_id, prickleId: row.prickle_id, createdAt: row.created_at };
+}
+
+/** Oldest first, then by id, so pins list the same way in both repositories. */
+const byCreation = (a: ZoomMeetingPinRow, b: ZoomMeetingPinRow) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const byId = <T extends { id: string }>(rows: T[]) => [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
@@ -892,6 +947,27 @@ export class InMemoryZoomRepository implements ZoomRepository {
 
   async unignoreAppearance(prickleId: string, zoomName: string) {
     this.data.ignoredZoomAppearances = this.data.ignoredZoomAppearances.filter((r) => !(r.prickle_id === prickleId && r.zoom_name === zoomName));
+  }
+
+  async meetingPins({ prickleIds }: { prickleIds?: string[] } = {}) {
+    const wanted = prickleIds ? new Set(prickleIds) : null;
+    return this.data.zoomMeetingPins
+      .filter((r) => !wanted || wanted.has(r.prickle_id))
+      .sort(byCreation)
+      .map(toPin);
+  }
+
+  async addMeetingPin({ zoomMeetingId, prickleId, createdBy }: { zoomMeetingId: string; prickleId: string; createdBy: string | null }) {
+    if (normalizeZoomMeetingId(zoomMeetingId) !== zoomMeetingId) throw new Error("violates check constraint zoom_meeting_pins_zoom_meeting_id_check");
+    if (this.data.zoomMeetingPins.some((r) => r.zoom_meeting_id === zoomMeetingId && r.prickle_id === prickleId)) return false;
+    this.data.zoomMeetingPins.push({ id: crypto.randomUUID(), zoom_meeting_id: zoomMeetingId, prickle_id: prickleId, created_by: createdBy, created_at: new Date().toISOString() });
+    return true;
+  }
+
+  async removeMeetingPin({ zoomMeetingId, prickleId }: { zoomMeetingId: string; prickleId: string }) {
+    const before = this.data.zoomMeetingPins.length;
+    this.data.zoomMeetingPins = this.data.zoomMeetingPins.filter((r) => !(r.zoom_meeting_id === zoomMeetingId && r.prickle_id === prickleId));
+    return this.data.zoomMeetingPins.length < before;
   }
 
   async unresolvedAmbiguousNames() {

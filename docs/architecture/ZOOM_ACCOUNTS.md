@@ -1,6 +1,6 @@
 # Zoom Accounts: more than one account, and which meetings are kept
 
-> **Status:** living. **Last reviewed:** 2026-11-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-19. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Explains how the Hub imports meetings from more than one Zoom account and which of them count as community business. Quill & Cup hosts prickles and events on a primary Zoom account. A staff member also has a personal Zoom account whose link is sometimes used for a Quill & Cup session when the main link is occupied. The Hub imports meetings from more than one account, but most meetings on a secondary account are not community business, so they stay out of the Silver layer until an admin keeps them.
 
@@ -21,6 +21,18 @@ Silver stays fully reprocessable. `/api/process/attendance` reads whole meetings
 - ignoring a kept meeting and reprocessing removes them again.
 
 The review page's action (`decideZoomMeetings`) writes the decision and then reprocesses attendance for the stretch of time the covered meetings span (a link's decision spans all its imported occurrences). If that run fails the decision is still saved and the page says to run attendance processing for those dates. Tests: `tests/api/reprocessability/zoom-account-decisions.test.ts` (database), `tests/lib/zoom-meeting-exclusion.test.ts`.
+
+## Pinning a Zoom link to a prickle
+
+Attendance matching used to attach a Zoom meeting to every calendar prickle that ran at the same time, by time overlap alone. With two rooms running at once that is wrong both ways: a retreat held on a link of an account the Hub does not import overlapped the shared room's meetings that afternoon, so a member's two short joins to the shared room counted as retreat attendance; and when that account is imported, its attendees would attach to every prickle running then (a noon writing prickle, say). Nothing in the Hub said which meeting belongs to which prickle.
+
+- **`zoom_meeting_pins`** (prefix `zpin_`, Tier 2, admin only, audited as `zoom_meeting_pin`): Zoom's meeting id (digits only, the link, i.e. every occurrence) pinned to a prickle id. One row per pair. A pin goes with its prickle (cascade); prickle ids are stable across reprocessing, so a pin survives a rebuild. Read through `ZoomRepository` (`meetingPins`, `addMeetingPin`, `removeMeetingPin`).
+- **The rule** (`src/lib/zoom-pins.ts`, `pricklesForMeeting`, used by `/api/process/attendance`): among the calendar prickles a meeting overlaps in time, a meeting whose id is pinned keeps only the prickles it is pinned to; a meeting with no pin leaves out the prickles that have a pin (they belong to other links). A meeting and prickle with no pin match by time exactly as before, so nothing changes until staff pin something.
+- **Leftover time.** A pinned meeting's time that none of its pinned prickles covers is treated like any meeting's: if it passes the existing margins (more than 20 minutes before the first, after the last, or a gap between prickles) it becomes a Pop-Up Prickle of that meeting alone, and a pinned meeting that overlaps none of its prickles is one Pop-Up Prickle. It never becomes attendance at another prickle. Chosen over dropping the time because it is the same as today for an unpinned meeting, nobody's attendance silently vanishes, and the trivial-Pop-Up filter (under 5 minutes, one person) still removes stray joins.
+- **Staff choice, not derived.** The meeting id in a calendar description is not reliable enough (checked in production: 6 of 20 past prickles whose description holds a link had no overlapping meeting with that id), so a person decides. On the admin prickle page, **Zoom link for this prickle** takes a pasted Zoom link or a meeting id (the id is parsed out and the link's password is never stored) and lists the pins with a remove control. It needs the `prickle.zoom_link` permission (admin and assistant). Pinning or removing writes the pin as the person (Activity Log: "pinned a Zoom link to the prickle ..."), then rebuilds attendance for the prickle's time widened over every imported occurrence of the link; if that rebuild fails the pin is still saved and the page says to run attendance processing for those dates.
+- **Series keyed.** A pin names the link, so pinning a link that is reused every day (the main room) to one prickle moves every occurrence of it off all other prickles. Pin a link to the prickles that really run on it.
+- **Reprocessing.** Pins are Local data the attendance run reads in one query, so the same Bronze plus the same pins always give the same prickles and attendance, and taking a pin back and reprocessing restores the by-time result. Tests: `tests/api/reprocessability/zoom-meeting-pins.test.ts` (database), `tests/lib/zoom-pins.test.ts`, `tests/lib/prickle-zoom-link-actions.test.ts`, `supabase/tests/database/zoom_meeting_pins.test.sql`.
+- **Not covered by pins yet**: live presence, the check-out DMs and the "unmatched Zoom names" list on the prickle page still look at time overlap (`docs/TODO.md`, "Secondary Zoom Rooms").
 
 ## Imports and webhooks cover every account
 

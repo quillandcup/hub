@@ -79,6 +79,19 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     ].join("\n\n"),
   },
   {
+    slug: "pin-a-zoom-link-to-a-prickle",
+    date: "2026-12-19",
+    audience: "engineering",
+    category: "improved",
+    title: "Staff can pin a Zoom link to a prickle, so attendance stops following time alone",
+    summary: "Attendance used to attach every Zoom meeting to any prickle running at the same time. A staff pin now says which link belongs to which prickle.",
+    body: `Matching a Zoom meeting to prickles by time overlap alone counted a meeting in one room as attendance at a prickle in another, which happened with a retreat on a link of an account the Hub does not import. \`src/lib/zoom-pins.ts\` is now the one place that decides which prickles a meeting may attach to, and staff set the choice on the admin prickle page ("Zoom link for this prickle").
+
+- **Rule.** A meeting whose Zoom meeting id is pinned attaches only to the prickles it is pinned to; a prickle with a pin attaches only to meetings pinned to it; everything else matches by time as before. A pinned meeting's time outside its prickles becomes its own Pop-Up Prickle, never attendance elsewhere. Pins are staff choices (an id taken from a calendar description proved unreliable), keyed by the link and read by every attendance run, so processing stays reprocessable.
+- **Hooks.** \`pricklesForMeeting\` and \`normalizeZoomMeetingId\` in the attendance route; \`meetingPins\`, \`addMeetingPin\` and \`removeMeetingPin\` on the Zoom repository; the \`prickle.zoom_link\` permission.
+- **Detail.** \`docs/architecture/ZOOM_ACCOUNTS.md\`, "Pinning a Zoom link to a prickle".`,
+  },
+  {
     slug: "verified-service-providers",
     date: "2026-12-19",
     audience: "product",

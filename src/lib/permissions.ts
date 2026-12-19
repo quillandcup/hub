@@ -52,6 +52,7 @@ export const PERMISSIONS = {
   "prickle.show_in_events": "Show a prickle in events",
   "prickle.test_dms": "Send a prickle's test DMs",
   "prickle.ignore_names": "Ignore names on a prickle's attendance",
+  "prickle.zoom_link": "Pin a Zoom meeting link to a prickle (which meetings count as its attendance)",
   "prickle.alias_form": "The alias form on a prickle's attendance",
   "prickle.insights_link": "The insights link on a prickle",
   "care.read": "Hedgie Care (read)",

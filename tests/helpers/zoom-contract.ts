@@ -259,6 +259,38 @@ export function defineZoomContract(name: string, setup: () => ZoomContractContex
       await ctx.repo().unignoreAppearance(one, ctx.unique("never")); // nothing to remove
     });
 
+    it("pins a Zoom meeting id to a prickle once, lists the pins (all, or those of some prickles), and takes one back", async () => {
+      const [one, two] = ctx.prickles;
+      const link = "97700000001";
+      const other = "97700000002";
+
+      expect(await ctx.repo().addMeetingPin({ zoomMeetingId: link, prickleId: one, createdBy: null })).toBe(true);
+      expect(await ctx.repo().addMeetingPin({ zoomMeetingId: link, prickleId: one, createdBy: null })).toBe(false); // already pinned
+      expect(await ctx.repo().addMeetingPin({ zoomMeetingId: link, prickleId: two, createdBy: null })).toBe(true); // one link, two prickles
+      expect(await ctx.repo().addMeetingPin({ zoomMeetingId: other, prickleId: two, createdBy: null })).toBe(true); // one prickle, two links
+
+      const shape = (rows: { zoomMeetingId: string; prickleId: string }[]) => rows.map((r) => `${r.zoomMeetingId}:${r.prickleId}`).sort();
+      const mineOnly = <T extends { prickleId: string }>(rows: T[]) => rows.filter((r) => ctx.prickles.includes(r.prickleId));
+      expect(shape(mineOnly(await ctx.repo().meetingPins()))).toEqual([`${link}:${one}`, `${link}:${two}`, `${other}:${two}`].sort());
+      expect(shape(await ctx.repo().meetingPins({ prickleIds: [one] }))).toEqual([`${link}:${one}`]);
+      expect(shape(await ctx.repo().meetingPins({ prickleIds: [one, two] }))).toHaveLength(3);
+      expect(await ctx.repo().meetingPins({ prickleIds: [] })).toEqual([]);
+      const [first] = await ctx.repo().meetingPins({ prickleIds: [one] });
+      expect(first).toMatchObject({ zoomMeetingId: link, prickleId: one, id: expect.any(String), createdAt: expect.any(String) });
+
+      expect(await ctx.repo().removeMeetingPin({ zoomMeetingId: link, prickleId: one })).toBe(true);
+      expect(await ctx.repo().removeMeetingPin({ zoomMeetingId: link, prickleId: one })).toBe(false); // nothing left to remove
+      expect(await ctx.repo().meetingPins({ prickleIds: [one] })).toEqual([]);
+      expect(shape(await ctx.repo().meetingPins({ prickleIds: [two] }))).toEqual([`${link}:${two}`, `${other}:${two}`].sort());
+    });
+
+    it("refuses a pin whose meeting id is not digits only", async () => {
+      const [one] = ctx.prickles;
+      await expect(ctx.repo().addMeetingPin({ zoomMeetingId: "871 0000 0001", prickleId: one, createdBy: null })).rejects.toThrow();
+      await expect(ctx.repo().addMeetingPin({ zoomMeetingId: "https://zoom.us/j/87100000001", prickleId: one, createdBy: null })).rejects.toThrow();
+      expect(await ctx.repo().meetingPins({ prickleIds: [one] })).toEqual([]);
+    });
+
     it("lists the unresolved ambiguous names, resolves or ignores every unresolved entry of a name and leaves the rest alone", async () => {
       const [ada, bea] = ctx.members;
       const name = ctx.unique("ambiguous");

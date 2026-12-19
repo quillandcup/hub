@@ -162,6 +162,7 @@ graph TB
 - `ignored_zoom_names`, `ignored_slack_users` - names/users to skip during matching
 - `ambiguous_zoom_names` - Zoom display names that matched more than one member, queued for admin resolution
 - `zoom_accounts`, `zoom_meeting_decisions` - the Zoom accounts the Hub imports from (default: keep or exclude their meetings) and an admin's keep/ignore decision per meeting or per link; read when Silver is processed, so a changed decision plus a reprocess adds or removes the prickle and attendance (`docs/architecture/ZOOM_ACCOUNTS.md`)
+- `zoom_meeting_pins` - staff pin a Zoom link (meeting id) to a prickle; the attendance run reads them all, so a pinned meeting attaches only to its prickles and a pinned prickle only to its meetings (`docs/architecture/ZOOM_ACCOUNTS.md`, "Pinning a Zoom link to a prickle")
 - `unmatched_calendar_events` - calendar events whose type/host couldn't be auto-matched, queued for admin resolution; once resolved, `/api/process/calendar` applies the same decision automatically on future reprocessing
 - `prickle_types` - event type definitions
 - `staff` - staff member records (always active regardless of subscription status)
