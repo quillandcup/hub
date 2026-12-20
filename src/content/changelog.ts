@@ -62,6 +62,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "community-stats-time-in-prickles",
+    date: "2026-12-20",
+    audience: "staff",
+    category: "new",
+    title: "Time in Prickles on Community Stats",
+    summary: "Community Stats has a new bar chart of the time members spent in prickles, per day, week or month, for the date range you pick.",
+    body: [
+      "Open **Admin → Community Stats**. The **Time in Prickles** card is at the top, and follows the date range above it.",
+      "- **Group by.** Per day, per week or per month. Periods with no prickles show as zero, so quiet stretches are visible.",
+      "- **Which prickles.** All prickles, or only writing prickles (the ones whose type is set to Writing under Prickle types).",
+      "Time is counted from when each member joined to when they left, on the day they joined (Eastern time).",
+    ].join("\n\n"),
+  },
+  {
     slug: "wrapped-building-blocks",
     date: "2026-12-20",
     audience: "engineering",

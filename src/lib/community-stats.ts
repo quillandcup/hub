@@ -31,7 +31,7 @@ export type PrickleRow = {
   id: string
   start_time: string
   members: { name: string } | null
-  prickle_types: { name: string; normalized_name: string } | null
+  prickle_types: { name: string; normalized_name: string; /** What the type is for (`writing`, `work`, `social`, `mixed`). */ purpose?: string } | null
 }
 
 export type AttRow = {
@@ -174,4 +174,27 @@ export function computeHeroStats(
       : 0
 
   return { totalHours: Math.round(totalHoursRaw), uniqueAttendees, weekdayCoverage }
+}
+
+
+export type MinutesByDay = { date: string; writing: number; all: number }
+
+/**
+ * Minutes members spent in prickles, per Eastern day of when they joined: `all` counts every prickle,
+ * `writing` only those whose type is for writing. Time with no valid duration (a missing or reversed
+ * join/leave) counts as 0, and a prickle with no type counts toward `all` only.
+ */
+export function computeMinutesByDay(prickles: PrickleRow[], attendance: AttRow[]): MinutesByDay[] {
+  const writingIds = new Set(prickles.filter((p) => p.prickle_types?.purpose === "writing").map((p) => p.id))
+  const byDay = new Map<string, MinutesByDay>()
+  for (const a of attendance) {
+    const minutes = (new Date(a.leave_time).getTime() - new Date(a.join_time).getTime()) / 60000
+    if (!Number.isFinite(minutes) || minutes <= 0) continue
+    const date = etDate(a.join_time)
+    const day = byDay.get(date) ?? { date, writing: 0, all: 0 }
+    day.all += minutes
+    if (writingIds.has(a.prickle_id)) day.writing += minutes
+    byDay.set(date, day)
+  }
+  return [...byDay.values()].sort((x, y) => (x.date < y.date ? -1 : 1))
 }

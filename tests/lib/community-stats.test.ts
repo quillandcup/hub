@@ -10,6 +10,7 @@ import {
   computeHourCoverage,
   computeDayOfWeek,
   computeHeroStats,
+  computeMinutesByDay,
   type PrickleRow,
   type AttRow,
 } from '@/lib/community-stats'
@@ -472,5 +473,41 @@ describe('computeHeroStats', () => {
     ]
     const result = computeHeroStats(prickles, [])
     expect(result.weekdayCoverage).toBe(50)
+  })
+})
+
+
+describe('computeMinutesByDay', () => {
+  const prickle = (id: string, purpose?: string): PrickleRow => ({
+    id,
+    start_time: MON_7AM_ET,
+    members: null,
+    prickle_types: purpose ? { name: 'T', normalized_name: 't', purpose } : null,
+  })
+  const att = (prickle_id: string, join_time: string, minutes: number): AttRow => ({
+    member_id: 'm1',
+    prickle_id,
+    join_time,
+    leave_time: new Date(new Date(join_time).getTime() + minutes * 60000).toISOString(),
+    members: null,
+  })
+
+  it('sums minutes per Eastern day, splitting writing from all', () => {
+    const out = computeMinutesByDay(
+      [prickle('w', 'writing'), prickle('s', 'social'), prickle('n')],
+      [att('w', MON_7AM_ET, 60), att('s', MON_7AM_ET, 30), att('n', MON_10AM_ET, 15)]
+    )
+    expect(out).toEqual([{ date: '2026-01-05', writing: 60, all: 105 }])
+  })
+
+  it('counts on the Eastern date of joining, either side of midnight', () => {
+    const out = computeMinutesByDay([prickle('w', 'writing')], [att('w', PRE_MIDNIGHT, 10), att('w', MIDNIGHT_ET, 20)])
+    expect(out.map((d) => [d.date, d.all])).toEqual([['2025-12-31', 10], ['2026-01-01', 20]])
+  })
+
+  it('treats a reversed or unreadable duration as zero minutes', () => {
+    const bad: AttRow = { member_id: 'm', prickle_id: 'w', join_time: MON_10AM_ET, leave_time: MON_7AM_ET, members: null }
+    const junk: AttRow = { member_id: 'm', prickle_id: 'w', join_time: 'nope', leave_time: 'nope', members: null }
+    expect(computeMinutesByDay([prickle('w', 'writing')], [bad, junk])).toEqual([])
   })
 })

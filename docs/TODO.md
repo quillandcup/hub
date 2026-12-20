@@ -3317,6 +3317,14 @@ On payment failure, notify the member (a `payment_failed` notification kind via 
 Full roadmap: `docs/superpowers/specs/writing-projects-tracking.md`. Core single-author flow (log progress against a project/goal, prickle-linked nudges, streak/chart stats) is scoped there phase-by-phase.
 
 
+### Prickle time in members' own stats, and auto-logging it _(Needs Scheduling)_
+
+A project's Stats chart counts only minutes a member logged by hand (the `time_minutes` measure), while the admin Community Stats "Time in Prickles" card counts attendance minutes (`computeMinutesByDay` in `src/lib/community-stats.ts`). A member asked for a yearly "minutes in prickles by month" view, and these are two different numbers that look alike. **Decided 2026-12-20:** we want friction as low as possible, in this order of build:
+1. **A derived "time in prickles" series on the member's own Stats**, computed from attendance at read time (never stored in the progress log), bucketed with `src/lib/time-buckets.ts`. Show "writing time" (prickle types whose `purpose` is `writing`) next to "all time in prickles" as two stats cards. A member who also logs by hand can then see both totals.
+2. **Associate a prickle with a project in the check-out flow** (`PrickleCheckModal`, `src/lib/prickle-checkin-dms.ts`), so the minutes land on that project in one tap (an entry with `prickle_id` set).
+3. **Auto-log minutes for members with exactly one active project** (not completed or hibernated): skip it when the member has more than one, because attendance doesn't say which project the time was for. It needs rules against double counting a manual entry for the same prickle, a way to move a log entry to another project in one step, and the entry must be a Local row the member owns (attendance is Silver and reprocessable, so a reprocess must not rewrite a member's log).
+**Why deferred:** each is its own feature; this change only added the admin card and the shared bucketing. **Where to start:** `src/components/writing/ProjectCharts.tsx`, `src/lib/data/writing.ts` (`projectEntriesWithPrickles`), `getMyPrickleAttendance` in `src/app/(member)/projects/actions.ts`.
+
 ### Journey tab: use the full page width _(Needs Scheduling)_
 
 The Journey tab (My Writing, behind the `writing_journey` flag) shows its diagram inside the tab container, which is `max-w-3xl` for every My Writing tab, so on a laptop it opens fitted at about 0.57x. Deferred: an "Open larger" overlay (`PanZoomCanvas` `expandTitle`, `Modal` `fill`) covers it for now. Worth doing if members rarely open the overlay: let only this tab break out of the container (`src/app/(member)/projects/ProjectsPage.tsx`, the `Tabs` `className`), keeping the tab bar aligned with the other tabs.

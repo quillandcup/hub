@@ -2,14 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import {
-  bucketTotals,
-  computeCumulativeSeries,
-  entriesAsDeltas,
-  MEASURE_LABELS,
-  type ChartGranularity,
-  type WritingMeasure,
-} from "@/lib/writing-projects";
+import { computeCumulativeSeries, entriesAsDeltas, MEASURE_LABELS, type WritingMeasure } from "@/lib/writing-projects";
+import { bucketTotals, type ChartGranularity } from "@/lib/time-buckets";
 import type { EntryRow } from "@/app/(member)/projects/actions";
 import HintTip from "@/components/Tooltip";
 

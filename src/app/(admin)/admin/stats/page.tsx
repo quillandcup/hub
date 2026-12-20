@@ -11,6 +11,7 @@ import {
   computeHourCoverage,
   computeDayOfWeek,
   computeHeroStats,
+  computeMinutesByDay,
   type PrickleRow,
   type AttRow,
 } from "@/lib/community-stats"
@@ -45,7 +46,7 @@ async function fetchAllPrickles(
     id: p.id,
     start_time: p.startTime,
     members: p.host ? { name: p.host.displayName?.trim() || p.host.name } : null,
-    prickle_types: p.type ? { name: p.type.name, normalized_name: p.type.normalizedName } : null,
+    prickle_types: p.type ? { name: p.type.name, normalized_name: p.type.normalizedName, purpose: p.type.purpose } : null,
   }))
 }
 
@@ -161,6 +162,9 @@ export default async function CommunityStatsPage({
         prickleTypes={computePrickleTypes(prickles, attendanceByPrickle)}
         hourCoverage={computeHourCoverage(attendedPrickles)}
         dayOfWeek={computeDayOfWeek(attendedPrickles)}
+        minutesByDay={computeMinutesByDay(prickles, attendance)}
+        from={from}
+        to={to}
         sinceLabel={sinceLabel}
       />
     </div>
