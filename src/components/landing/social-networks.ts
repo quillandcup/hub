@@ -12,6 +12,7 @@ export const SOCIAL_NETWORKS = {
   pinterest: "Pinterest",
   substack: "Substack",
   threads: "Threads",
+  bluesky: "Bluesky",
   email: "Email",
   website: "Website",
 } as const;

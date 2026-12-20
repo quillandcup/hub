@@ -62,6 +62,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "share-buttons-component",
+    date: "2026-12-20",
+    audience: "engineering",
+    category: "new",
+    title: "One component for sharing out of the Hub",
+    summary: "ShareButtons offers the device's share sheet, Copy link, and Facebook, X, LinkedIn, Bluesky, Threads and Instagram from one place.",
+    body:
+      "Anything a member can send outside the Hub now uses `ShareButtons` (`src/components/ShareButtons.tsx`) instead of its own copy-link code. It uses the device's share sheet where there is one (with a picture, if the device can send files), copies the link, and opens each network's own share screen. Instagram has no address that takes a link, so with a picture its button saves the picture and copies the text.\n\n" +
+      "- **Rule:** the page decides what may leave the Hub. The component reads nothing of its own and shares only the address, text and picture it is given, so a page that shares anything personal must pass something safe for whoever holds the link.\n" +
+      "- **Hooks:** the network addresses live in `src/lib/share-links.ts` (a new network is one entry there, plus its mark); icons come from `Icon` and `SocialMark`. Bluesky joined the generated brand marks.\n\n" +
+      "How to use it and the rules: `docs/architecture/SHARING.md`.",
+  },
+  {
     slug: "project-stats-by-month-and-year",
     date: "2026-12-20",
     audience: "product",

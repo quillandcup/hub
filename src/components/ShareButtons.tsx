@@ -1,0 +1,168 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+import Icon from "@/components/Icon";
+import Tooltip from "@/components/Tooltip";
+import { SocialMark } from "@/components/landing/social-marks";
+import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, shareIntentUrl, shareMessage, type ShareNetwork } from "@/lib/share-links";
+
+/**
+ * THE way to offer "share this" (docs/architecture/SHARING.md): a row of round buttons for the device's own share sheet (where there is
+ * one), Copy link, and each network's share screen. Give it the address to share, the words to go with it and, when there is one, a
+ * picture:
+ *
+ *   <ShareButtons url="/s/abc" text="I finished my first draft!" image={{ src: "/api/card.png", fileName: "my-year.png" }} />
+ *
+ * - `url` is a path or a full address; a path is made full with this site's address. Only what you pass is shared: the component reads
+ *   nothing of its own, so the page decides what may leave the Hub.
+ * - The device's share sheet takes the picture along when the device can send files; Facebook, X, LinkedIn, Bluesky and Threads open
+ *   their own share screen in a new tab with the link filled in.
+ * - Instagram has no address that takes a link or a text, so with a picture its button saves the picture and copies the text, and says so.
+ * - Each control is a button or link with its own name (`aria-label`) and a Tooltip; what happened ("Link copied") is announced.
+ */
+export type ShareImage = { src: string; fileName: string };
+
+export type ShareButtonsProps = {
+  /** What to share: a path on this site or a full address. */
+  url: string;
+  /** The words that go with the link. */
+  text: string;
+  /** A short title for the share sheet (used by email and some apps). */
+  title?: string;
+  /** A picture to go with it: sent by the device's share sheet, and saved for Instagram. */
+  image?: ShareImage;
+  /** Which networks to show; all by default. Instagram shows only when there is an image. */
+  networks?: readonly (ShareNetwork | "instagram")[];
+  className?: string;
+};
+
+const DEFAULT_NETWORKS: readonly (ShareNetwork | "instagram")[] = ["instagram", ...SHARE_NETWORKS];
+
+const noopSubscribe = () => () => {};
+const canShare = () => typeof navigator !== "undefined" && typeof navigator.share === "function";
+const currentOrigin = () => window.location.origin;
+
+const BUTTON = "inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700";
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchImage(image: ShareImage): Promise<Blob | null> {
+  try {
+    const res = await fetch(image.src);
+    return res.ok ? await res.blob() : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveBlob(blob: Blob, fileName: string) {
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(href);
+}
+
+export default function ShareButtons({ url, text, title, image, networks = DEFAULT_NETWORKS, className }: ShareButtonsProps) {
+  const nativeShare = useSyncExternalStore(noopSubscribe, canShare, () => false);
+  const origin = useSyncExternalStore(noopSubscribe, currentOrigin, () => "");
+  const [status, setStatus] = useState<string | null>(null);
+  const full = origin ? absoluteShareUrl(url, origin) : null;
+
+  async function share() {
+    if (!full) return;
+    try {
+      const blob = image ? await fetchImage(image) : null;
+      const file = blob ? new File([blob], image!.fileName, { type: blob.type || "image/png" }) : null;
+      const withFile = file && navigator.canShare?.({ files: [file] }) ? { files: [file] } : {};
+      await navigator.share({ title, text, url: full, ...withFile });
+    } catch (e) {
+      // Closing the share sheet is not a failure.
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      setStatus("Couldn't open sharing on this device. Copy the link instead.");
+    }
+  }
+
+  async function copyLink() {
+    if (!full) return;
+    setStatus((await copyText(full)) ? "Link copied." : "Couldn't copy. Select the address in your browser's address bar instead.");
+  }
+
+  async function instagram() {
+    if (!full || !image) return;
+    const [blob, copied] = await Promise.all([fetchImage(image), copyText(shareMessage(text, full))]);
+    if (blob) saveBlob(blob, image.fileName);
+    if (blob && copied) setStatus("Picture saved and text copied. Open Instagram, add the picture, and paste the text.");
+    else if (blob) setStatus("Picture saved. Open Instagram and add it to a post or story.");
+    else if (copied) setStatus("Text copied, but the picture couldn't be saved. Open Instagram and paste the text.");
+    else setStatus("Couldn't save the picture or copy the text.");
+  }
+
+  const visible = networks.filter((n) => n !== "instagram" || image);
+
+  return (
+    <div className={className}>
+      <ul className="flex flex-wrap items-center gap-2" aria-label="Share">
+        {nativeShare && (
+          <li>
+            <Tooltip content="Share with another app">
+              <button type="button" onClick={share} disabled={!full} aria-label="Share with another app" className={BUTTON}>
+                <Icon name="share" className="h-5 w-5" />
+              </button>
+            </Tooltip>
+          </li>
+        )}
+        <li>
+          <Tooltip content="Copy link">
+            <button type="button" onClick={copyLink} disabled={!full} aria-label="Copy link" className={BUTTON}>
+              <Icon name="link" className="h-5 w-5" />
+            </button>
+          </Tooltip>
+        </li>
+        {visible.map((network) => {
+          const label = SHARE_NETWORK_LABELS[network];
+          if (network === "instagram") {
+            return (
+              <li key={network}>
+                <Tooltip content="Save the picture and copy the text, for Instagram">
+                  <button type="button" onClick={instagram} disabled={!full} aria-label="Instagram: save the picture and copy the text" className={BUTTON}>
+                    <SocialMark network="instagram" look="dark" className="h-5 w-5 dark:invert" />
+                  </button>
+                </Tooltip>
+              </li>
+            );
+          }
+          return (
+            <li key={network}>
+              <Tooltip content={`Share on ${label}`}>
+                <a
+                  href={full ? shareIntentUrl(network, { url: full, text }) : undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Share on ${label} (opens in a new tab)`}
+                  aria-disabled={!full}
+                  className={BUTTON}
+                >
+                  <SocialMark network={network} look="dark" className="h-5 w-5 dark:invert" />
+                </a>
+              </Tooltip>
+            </li>
+          );
+        })}
+      </ul>
+      <p role="status" className="mt-2 min-h-5 text-sm text-slate-700 dark:text-slate-300">
+        {status}
+      </p>
+    </div>
+  );
+}
