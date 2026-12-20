@@ -152,6 +152,19 @@ describe("mapKajabiPage", () => {
     expect(notes.some((n) => n.kind === "approximated" && n.text.includes("phones only"))).toBe(true);
   });
 
+  it("gives a section with no colour the page's background, so it follows dark mode, and keeps a fixed one for a colour or a picture", () => {
+    const withSettings = (extra: Record<string, unknown>) => {
+      const settings = exportSettings();
+      const main = (settings.current.sections as Record<string, { settings: Record<string, unknown> }>).main_section;
+      main.settings.background_color = "";
+      Object.assign(main.settings, extra);
+      return map(settings).section.props;
+    };
+    expect(withSettings({})).toMatchObject({ background: "none" });
+    expect(withSettings({ background_color: "#ffffff" })).toMatchObject({ background: "white" });
+    expect(withSettings({ bg_type: "image", bg_image: "assets/bg.jpg" })).toMatchObject({ background: "white", backgroundImageAssetId: expect.any(String) });
+  });
+
   it("puts a background picture and a dark shade on a section with an image", () => {
     const settings = exportSettings();
     Object.assign((settings.current.sections as Record<string, { settings: Record<string, unknown> }>).main_section.settings, { bg_type: "image", bg_image: "assets/bg.jpg" });

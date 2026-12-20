@@ -59,7 +59,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
     width: select("Width of the content", WIDTH_OPTIONS),
     align: select("Text alignment", opts("left", "center")),
     card: toggle("Put the content on a card"),
-    cardColor: select("Card colour", [{ label: "White", value: "default" }, ...BACKGROUND_OPTIONS.filter((o) => o.value !== "none" && o.value !== "white")]),
+    cardColor: select("Card colour", [{ label: "Standard (white, dark in dark mode)", value: "default" }, ...BACKGROUND_OPTIONS.filter((o) => o.value !== "none").map((o) => (o.value === "white" ? { ...o, label: "White (stays white in dark mode)" } : o))]),
     cardSoft: toggle("Let the picture show faintly through the card"),
     textTone: select("Text colour", [{ label: "Follows the background", value: "auto" }, { label: "Plum", value: "plum" }]),
     fadeIn: toggle("Fade in as it appears"),
