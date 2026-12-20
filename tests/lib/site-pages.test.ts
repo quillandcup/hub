@@ -14,6 +14,7 @@ import { SITE_PAGES, navGroups, pageEnabled, ADMIN_NAV_GROUPS, MEMBER_NAV_GROUPS
 const EXCLUDED: Record<string, string> = {
   "/admin/insights/resubscriptions": "the old address of Breaks & Returns, kept only to redirect old links",
   "/search": "the search results page itself",
+  "/wrapped": "the year in review, behind the wrapped flag; members reach it from the notification, not the sidebar or search (docs/product/WRAPPED.md)",
   "/writer-profile/preview": "the member-only preview of their public writer profile, reached from Settings, Profile (a link, never in search)",
   "/chat/search": "chat's own search page, reached from chat",
   "/admin/search": "the search results page itself",

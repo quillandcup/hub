@@ -56,6 +56,7 @@ export const CREDENTIAL_DESCRIPTIONS: Record<string, string> = {
 /** Routes with no recognised credential step. Shrink-only: each needs a reason it is safe. */
 export const PUBLIC_ROUTES: Record<string, string> = {
   "src/app/api/health/route.ts": "Uptime check; returns only up/down and timings, no data (src/lib/supabase/middleware.ts isPublic).",
+  "src/app/api/wrapped/card/route.ts": "The picture of a year-in-review card a member chose to share: drawn only from the whole numbers in the address, nothing looked up (docs/product/WRAPPED.md, Sharing).",
   "src/app/api/landing/opt-in/route.ts": "Public sign-up form on a published landing page: honeypot, two rate-limit buckets, and the target is looked up in the published page.",
 };
 
