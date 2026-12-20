@@ -17,7 +17,7 @@ export const RESERVED_TOP_LEVEL_ADDRESSES: readonly string[] = [
   "actions", "admin", "api", "auth", "awards", "big-sisters", "bookshelf", "changelog", "chat", "compliance", "course-preview", "courses",
   "dashboard", "events", "help", "hosting", "icon", "lesson-preview", "login", "manifest", "members", "mfa", "my-prickles", "no-access",
   "notifications", "opengraph-image", "p", "prickle-picker", "prickles", "privacy", "projects", "providers", "public-bookshelf", "robots",
-  "search", "security", "settings", "sitemap", "streaks", "unsubscribe", "verify-email", "w", "wheel-of-wonder", "writer-profile",
+  "search", "security", "settings", "sitemap", "streaks", "unsubscribe", "verify-email", "w", "wheel-of-wonder", "wrapped", "writer-profile",
   // Folders of public/, and what the proxy and the platform answer.
   "favicon", "monitoring", "sw",
 ];

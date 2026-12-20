@@ -1,0 +1,79 @@
+import { APP_URL } from "@/lib/config";
+import type { OutboundMessage } from "@/lib/channels";
+import type { Repos } from "@/lib/data/repos";
+import { createNotifier } from "@/lib/notifications/notify";
+import { chunk } from "@/lib/supabase/paginate";
+
+/** The notification kind (src/lib/notifications/registry.ts); the `notification_log` kind is the same id. */
+export const WRAPPED_READY_KIND = "wrapped_ready" as const;
+
+const BATCH = 10;
+
+type NotifyRepos = Repos;
+
+/** "Your year is ready", one per member per year. Links to the year's own page, which is for the member alone. */
+export function wrappedReadyMessage(year: number): OutboundMessage {
+  return {
+    title: `Your ${year} in review is ready`,
+    text: `Your ${year} at Quill & Cup is ready to look through at your own pace: the prickles you joined, what you wrote and more. It is just for you, and you choose whether to share any of it.`,
+    url: `${APP_URL}/wrapped?year=${year}`,
+    linkLabel: "See your year",
+  };
+}
+
+export interface WrappedReadyResult {
+  /** Members it reached on at least one channel. */
+  sent: number;
+  /** Members who would have got it had this been live for them (logged, nothing sent or recorded). */
+  dryRun: number;
+  /** Members already told for this year. */
+  alreadySent: number;
+}
+
+export interface WrappedReadyOptions {
+  year: number;
+  /** Which of these members can open the page (the `wrapped` flag): the others get nothing, since the link would not work. */
+  canOpen: (memberIds: string[]) => Promise<Set<string>>;
+  /** Which of these members get it for real (the `wrapped_notifications` flag); the rest are logged only. */
+  liveFor: (memberIds: string[]) => Promise<Set<string>>;
+}
+
+/**
+ * One pass of "your year is ready" (docs/product/WRAPPED.md, "The notification"): every active member who can open the page is told once
+ * for the year, on the channels they chose for the kind. The claim is per member and year in `notification_log`, taken only for a member
+ * reachable somewhere, so a second run sends only what the first did not, and a member who turns a channel on later is still told.
+ * Members this isn't live for are logged, with the message, and nothing else is written, so switching it on starts from a clean slate.
+ */
+export async function sendWrappedReady(repos: NotifyRepos, { year, canOpen, liveFor }: WrappedReadyOptions): Promise<WrappedReadyResult> {
+  const result: WrappedReadyResult = { sent: 0, dryRun: 0, alreadySent: 0 };
+  const everyone = (await repos.members.list({ status: "active" })).map((m) => m.id);
+  const memberIds = [...(await canOpen(everyone))];
+  if (memberIds.length === 0) return result;
+
+  const dedupKey = String(year);
+  const [live, notifier, sent] = await Promise.all([liveFor(memberIds), createNotifier(repos, WRAPPED_READY_KIND, memberIds), repos.notificationLog.sentKeys(WRAPPED_READY_KIND, memberIds.map((memberId) => ({ memberId })))]);
+  const message = wrappedReadyMessage(year);
+
+  const sendTo = async (memberId: string) => {
+    if (sent.get(memberId)?.has(dedupKey)) {
+      result.alreadySent++;
+      return;
+    }
+    if (!live.has(memberId)) {
+      const channels = notifier.channelsFor(memberId);
+      if (channels.length > 0) result.dryRun++;
+      console.log("[wrapped-ready] DRY RUN", JSON.stringify({ memberId, wouldSend: channels.length > 0, channels, year, text: message.text, url: message.url ?? null }));
+      return;
+    }
+    // Opted out everywhere, or no address: no claim, so turning a channel on later still sends it.
+    if (!notifier.canReach(memberId)) return;
+    if (!(await repos.notificationLog.claim({ memberId }, WRAPPED_READY_KIND, dedupKey, new Date()))) return;
+    const delivered = await notifier.send(memberId, message);
+    if (delivered.length > 0) result.sent++;
+    // Only a message that went nowhere can retry; a partial success stays claimed (as for every notification).
+    else await repos.notificationLog.release({ memberId }, WRAPPED_READY_KIND, dedupKey);
+  };
+
+  for (const batch of chunk(memberIds, BATCH)) await Promise.all(batch.map(sendTo));
+  return result;
+}

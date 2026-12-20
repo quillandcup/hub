@@ -62,6 +62,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "wrapped-building-blocks",
+    date: "2026-12-20",
+    audience: "engineering",
+    category: "new",
+    title: "The year in review: the building blocks, behind a flag",
+    summary: "A member's year is computed from the repositories, stepped through as slides, and shared as a card made only of the numbers they tick. It is off for everyone.",
+    body:
+      "The year in review (`/wrapped`) is built and switched off. `computeWrapped` (`src/lib/wrapped.ts`) turns one member's reads into a year in the Eastern calendar, with a section left out when it has nothing to say; `buildSlides` turns that into the story; `loadWrapped` reads it through the repositories. A new slide is one field, one slide and one test.\n\n" +
+      "- **Rule for anything shared:** the share address carries only the whole numbers the member ticked (`src/lib/wrapped-share.ts`), and the public page and the `next/og` picture are drawn from that address alone, so nothing is looked up and a link can show no more than was chosen. It uses `ShareButtons`.\n" +
+      "- **Rollout:** two flags, one for the page and one for who gets the one-time `wrapped_ready` notification. The sender starts in dry run and runs only when an admin opens its route.\n\n" +
+      "Slides, sharing design and rollout: `docs/product/WRAPPED.md`.",
+  },
+  {
     slug: "share-buttons-component",
     date: "2026-12-20",
     audience: "engineering",

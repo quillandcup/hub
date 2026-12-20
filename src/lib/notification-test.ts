@@ -9,6 +9,8 @@ import { NOTIFICATION_SETTINGS_PATH } from "@/lib/notifications/notify";
 import { joinAt, loadPrickleJoinSettings } from "@/lib/prickle-join";
 import { APP_URL } from "@/lib/config";
 import { digestMessage } from "@/lib/changelog/digest";
+import { defaultWrappedYear } from "@/lib/wrapped";
+import { wrappedReadyMessage } from "@/lib/wrapped-notify";
 import { listProductChangelog } from "@/lib/changelog";
 import type { NotificationKindId } from "@/lib/notifications/registry";
 import { activityMessage, lessonCommentUrl, mentionMessage, moderationMessage, replyMessage } from "@/lib/courses/comment-notifications";
@@ -100,6 +102,8 @@ export async function sampleMessages(
       return [mark(prickleNudgeMessage("first"))];
     case "changelog_digest":
       return [mark(digestMessage(listProductChangelog().slice(0, 1)))];
+    case "wrapped_ready":
+      return [mark(wrappedReadyMessage(defaultWrappedYear(now)))];
     // Chat samples link to the chat list, not a conversation: there is no real one to name.
     case "chat_dm":
       return [mark(chatNotificationMessage("chat_dm", { authorName: "Marlow", channelKind: "dm", channelName: null, channelId: null, threadRootId: null }))];

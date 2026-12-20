@@ -97,6 +97,14 @@ export const NOTIFICATION_KINDS = [
       "A short note, at most once a week, when we have added or improved something. Nothing is sent in quiet weeks. The full list is on the What's new page.",
     defaultChannels: ["slack", "in_app"],
   },
+  {
+    id: "wrapped_ready",
+    category: "News about the Hub",
+    label: "Your year in review",
+    description: "One message, once a year, when your year in review is ready to look through. It is just for you.",
+    defaultChannels: ["slack", "in_app"],
+    feature: "wrapped",
+  },
   // Hub chat. Off for everyone until they turn on "Hub chat is my main place" (Settings -> Notifications), which writes
   // their choices for these three kinds: a bridged conversation is a real Slack one, and Slack already tells them.
   {

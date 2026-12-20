@@ -56,7 +56,7 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 
 <!-- START api-routes generated: run `pnpm docs:api-routes` to update, don't edit by hand -->
 
-179 routes.
+181 routes.
 
 | Path | Methods | Who may call it |
 |---|---|---|
@@ -165,6 +165,7 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/internal/lesson-comment-notifications` | GET | `admin` |
 | `/api/internal/member-reminders` | POST | `internal-secret` |
 | `/api/internal/prickle-checkins` | POST | `internal-secret` |
+| `/api/internal/wrapped-ready` | GET | `admin` |
 | `/api/landing/opt-in` | POST | `public` |
 | `/api/live-room` | GET | `session` |
 | `/api/media` | GET, POST | `admin` |
@@ -231,6 +232,7 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/webhooks/slack/commands` | POST | `webhook-signature` |
 | `/api/webhooks/slack/interactions` | POST | `webhook-signature` |
 | `/api/webhooks/zoom` | GET, POST | `webhook-signature` |
+| `/api/wrapped/card` | GET | `public` |
 | `/api/zoom/ignore` | POST, DELETE | `admin` |
 | `/api/zoom/prickles` | GET | `admin` |
 | `/api/zoom/resolve-ambiguous` | POST | `admin` |
