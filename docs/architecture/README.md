@@ -19,6 +19,7 @@ How the data and the code are put together.
 - [Permissions: what staff roles may do](PERMISSIONS.md): Access to the staff area is decided by permissions, not by "admin or not"
 - [Revenue & Churn](REVENUE_INSIGHT.md): How `/admin/insights/revenue` counts what the membership brings in now, how membership moves month by month, and what members actually paid over time, and why it does not match Stripe's Billing analy…
 - [Integration Sequence Diagrams](SEQUENCE_DIAGRAMS.md): How each external integration gets data into the Bronze layer and triggers Silver reprocessing
+- [Sharing out of the Hub](SHARING.md): How a page lets a member send something to a social network or another app: one component, `src/components/ShareButtons.tsx`, with the network addresses in `src/lib/share-links.ts`
 - [Zoom Accounts: more than one account, and which meetings are kept](ZOOM_ACCOUNTS.md): Explains how the Hub imports meetings from more than one Zoom account and which of them count as community business
 - [Stacking layers (z-index)](Z_LAYERS.md): Lists the named z-index layers that every stacked element must use, and the stacking rules around them
 

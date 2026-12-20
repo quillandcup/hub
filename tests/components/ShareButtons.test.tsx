@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import ShareButtons from "@/components/ShareButtons";
+
+const IMAGE = { src: "/card.png", fileName: "my-year.png" };
+
+function setNavigator(props: Record<string, unknown>) {
+  for (const [key, value] of Object.entries(props)) Object.defineProperty(navigator, key, { value, configurable: true });
+}
+
+beforeEach(() => {
+  setNavigator({ share: undefined, canShare: undefined, clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("ShareButtons", () => {
+  it("links each network to its own share screen with the full address", () => {
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    const x = screen.getByRole("link", { name: /share on x/i });
+    expect(x).toHaveAttribute("target", "_blank");
+    expect(x).toHaveAttribute("rel", expect.stringContaining("noopener"));
+    expect(x.getAttribute("href")).toContain(encodeURIComponent(`${window.location.origin}/s/abc`));
+    for (const name of ["Facebook", "LinkedIn", "Bluesky", "Threads"]) expect(screen.getByRole("link", { name: new RegExp(`share on ${name}`, "i") })).toBeInTheDocument();
+  });
+
+  it("copies the full link and says so", async () => {
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    await userEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/s/abc`);
+    expect(screen.getByRole("status")).toHaveTextContent("Link copied.");
+  });
+
+  it("says so when the browser refuses to copy", async () => {
+    setNavigator({ clipboard: { writeText: vi.fn().mockRejectedValue(new Error("no")) } });
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    await userEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Couldn't copy");
+  });
+
+  it("shows the device share button only where the device has one", () => {
+    const { unmount } = render(<ShareButtons url="/s/abc" text="Hello" />);
+    expect(screen.queryByRole("button", { name: "Share with another app" })).not.toBeInTheDocument();
+    unmount();
+    setNavigator({ share: vi.fn() });
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    expect(screen.getByRole("button", { name: "Share with another app" })).toBeInTheDocument();
+  });
+
+  it("hands the title, text and full link to the device share sheet", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    setNavigator({ share });
+    render(<ShareButtons url="/s/abc" text="Hello" title="My year" />);
+    await userEvent.click(screen.getByRole("button", { name: "Share with another app" }));
+    expect(share).toHaveBeenCalledWith({ title: "My year", text: "Hello", url: `${window.location.origin}/s/abc` });
+  });
+
+  it("sends the picture along when the device can send files", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    setNavigator({ share, canShare: vi.fn().mockReturnValue(true) });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    await userEvent.click(screen.getByRole("button", { name: "Share with another app" }));
+    await waitFor(() => expect(share).toHaveBeenCalled());
+    const [arg] = share.mock.calls[0];
+    expect(arg.files).toHaveLength(1);
+    expect(arg.files[0].name).toBe("my-year.png");
+  });
+
+  it("shares without the picture when the device cannot send files", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    setNavigator({ share, canShare: vi.fn().mockReturnValue(false) });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    await userEvent.click(screen.getByRole("button", { name: "Share with another app" }));
+    await waitFor(() => expect(share).toHaveBeenCalled());
+    expect(share.mock.calls[0][0].files).toBeUndefined();
+  });
+
+  it("stays quiet when the person closes the share sheet, and explains a real failure", async () => {
+    const share = vi.fn().mockRejectedValueOnce(new DOMException("closed", "AbortError")).mockRejectedValueOnce(new Error("broken"));
+    setNavigator({ share });
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    await userEvent.click(screen.getByRole("button", { name: "Share with another app" }));
+    expect(screen.getByRole("status")).toHaveTextContent("");
+    await userEvent.click(screen.getByRole("button", { name: "Share with another app" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Couldn't open sharing");
+  });
+
+  it("offers Instagram only with a picture, and saves it and copies the text", async () => {
+    const { unmount } = render(<ShareButtons url="/s/abc" text="Hello" />);
+    expect(screen.queryByRole("button", { name: /instagram/i })).not.toBeInTheDocument();
+    unmount();
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
+    URL.createObjectURL = vi.fn().mockReturnValue("blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture saved and text copied"));
+    expect(click).toHaveBeenCalled();
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`Hello ${window.location.origin}/s/abc`);
+    click.mockRestore();
+  });
+
+  it("says what failed for Instagram when the picture cannot be fetched", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("picture couldn't be saved"));
+  });
+
+  it("reports when neither the picture nor the text worked for Instagram", async () => {
+    setNavigator({ clipboard: { writeText: vi.fn().mockRejectedValue(new Error("no")) } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Couldn't save the picture or copy the text"));
+  });
+
+  it("saves only the picture when the text cannot be copied", async () => {
+    setNavigator({ clipboard: { writeText: vi.fn().mockRejectedValue(new Error("no")) } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
+    URL.createObjectURL = vi.fn().mockReturnValue("blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture saved. Open Instagram"));
+    click.mockRestore();
+  });
+
+  it("can be limited to some networks", () => {
+    render(<ShareButtons url="/s/abc" text="Hello" networks={["bluesky"]} />);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /bluesky/i })).toBeInTheDocument();
+  });
+
+  it("refuses to share a link that is not http or https", async () => {
+    render(<ShareButtons url="javascript:alert(1)" text="Hello" />);
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeDisabled();
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+  });
+});
