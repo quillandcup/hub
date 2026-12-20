@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bucketTotals } from "@/lib/writing-projects";
+import { bucketTotals } from "@/lib/time-buckets";
 
 const deltas = [
   { entryDate: "2026-01-15", amount: 10 },
