@@ -62,6 +62,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "project-stats-by-month-and-year",
+    date: "2026-12-20",
+    audience: "product",
+    category: "improved",
+    title: "See your year in a project's stats",
+    summary: "A project's Stats chart can now show bars for what you added each day, week or month, and look at just this year, with empty stretches shown as zero.",
+    body: [
+      "On a project's page, the **Stats** chart has two new menus.",
+      "- **Chart type.** Keep the running total, or switch to bars for what you added per day, per week or per month.",
+      "- **Date range.** Choose **All time** or **This year**. With months and this year, you get all twelve bars, and months with nothing logged show as zero.",
+    ].join("\n\n"),
+  },
+  {
     slug: "members-only-pages",
     date: "2026-12-19",
     audience: "staff",

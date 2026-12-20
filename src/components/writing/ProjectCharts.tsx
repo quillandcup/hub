@@ -1,13 +1,45 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { computeCumulativeSeries, entriesAsDeltas, MEASURE_LABELS, type WritingMeasure } from "@/lib/writing-projects";
+import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import {
+  bucketTotals,
+  computeCumulativeSeries,
+  entriesAsDeltas,
+  MEASURE_LABELS,
+  type ChartGranularity,
+  type WritingMeasure,
+} from "@/lib/writing-projects";
 import type { EntryRow } from "@/app/(member)/projects/actions";
 import HintTip from "@/components/Tooltip";
 
 const HEATMAP_WEEKS = 12;
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+type ChartView = "total" | ChartGranularity;
+type ChartRange = "all" | "year";
+
+const VIEW_LABELS: Record<ChartView, string> = {
+  total: "Running total",
+  day: "Added per day",
+  week: "Added per week",
+  month: "Added per month",
+};
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Today's date (YYYY-MM-DD) in the viewer's own zone. */
+function todayIso(): string {
+  return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+function formatBarLabel(granularity: ChartGranularity) {
+  return (dateStr: unknown) => {
+    if (typeof dateStr !== "string") return "";
+    if (granularity === "month") return MONTH_NAMES[Number(dateStr.split("-")[1]) - 1] ?? "";
+    return formatDateLabel(dateStr);
+  };
+}
 
 function formatDateLabel(dateStr: unknown) {
   if (typeof dateStr !== "string") return "";
@@ -76,6 +108,29 @@ export default function ProjectCharts({ entries, startingBalances = {} }: Projec
     return totals;
   }, [measureEntries, startingBalance]);
 
+  const [view, setView] = useState<ChartView>("total");
+  const [range, setRange] = useState<ChartRange>("all");
+  const today = todayIso();
+  const year = today.slice(0, 4);
+
+  const deltas = useMemo(() => entriesAsDeltas(measureEntries, startingBalance), [measureEntries, startingBalance]);
+
+  const rangeFrom = range === "year" ? `${year}-01-01` : (deltas[0]?.entryDate ?? today);
+  const rangeTo = range === "year" && view === "month" ? `${year}-12-31` : today;
+
+  const barData = useMemo(
+    () => (view === "total" ? [] : bucketTotals(deltas, view, rangeFrom, rangeTo)),
+    [deltas, view, rangeFrom, rangeTo]
+  );
+
+  const lineData = useMemo(() => {
+    if (range === "all") return series;
+    const from = `${year}-01-01`;
+    const before = [...series].reverse().find((p) => p.entryDate < from)?.total ?? startingBalance;
+    const inYear = series.filter((p) => p.entryDate >= from);
+    return inYear[0]?.entryDate === from ? inYear : [{ entryDate: from, total: before }, ...inYear];
+  }, [series, range, year, startingBalance]);
+
   const heatmapWeeks = useMemo(() => buildHeatmapWeeks(totalsByDate, new Date()), [totalsByDate]);
   const maxDayTotal = Math.max(0, ...[...totalsByDate.values()]);
 
@@ -100,24 +155,69 @@ export default function ProjectCharts({ entries, startingBalances = {} }: Projec
         )}
       </div>
 
+      <div className="flex flex-wrap gap-2 mb-3">
+        <select
+          aria-label="Chart type"
+          value={view}
+          onChange={(e) => setView(e.target.value as ChartView)}
+          className="px-2 py-1 text-sm border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800"
+        >
+          {(Object.keys(VIEW_LABELS) as ChartView[]).map((v) => (
+            <option key={v} value={v}>
+              {VIEW_LABELS[v]}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Date range"
+          value={range}
+          onChange={(e) => setRange(e.target.value as ChartRange)}
+          className="px-2 py-1 text-sm border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800"
+        >
+          <option value="all">All time</option>
+          <option value="year">This year ({year})</option>
+        </select>
+      </div>
+
+      {view === "total" ? (
       <ResponsiveContainer width="100%" height={200}>
-        <AreaChart data={series}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-slate-200 dark:stroke-slate-700" />
-          <XAxis dataKey="entryDate" tickFormatter={formatDateLabel} className="text-xs fill-slate-600 dark:fill-slate-400" />
-          <YAxis className="text-xs fill-slate-600 dark:fill-slate-400" />
-          <Tooltip
-            labelFormatter={formatDateLabel}
-            formatter={(value) => [`${Number(value).toLocaleString()} ${MEASURE_LABELS[activeMeasure].toLowerCase()}`, "Total"]}
-            contentStyle={{
-              backgroundColor: "var(--tooltip-bg, #1e293b)",
-              border: "none",
-              borderRadius: "8px",
-              color: "var(--tooltip-text, #fff)",
-            }}
-          />
-          <Area type="monotone" dataKey="total" stroke="#b65a88" fill="#b65a88" fillOpacity={0.5} name="Total" />
-        </AreaChart>
-      </ResponsiveContainer>
+          <AreaChart data={lineData}>
+            <CartesianGrid strokeDasharray="3 3" className="stroke-slate-200 dark:stroke-slate-700" />
+            <XAxis dataKey="entryDate" tickFormatter={formatDateLabel} className="text-xs fill-slate-600 dark:fill-slate-400" />
+            <YAxis className="text-xs fill-slate-600 dark:fill-slate-400" />
+            <Tooltip
+              labelFormatter={formatDateLabel}
+              formatter={(value) => [`${Number(value).toLocaleString()} ${MEASURE_LABELS[activeMeasure].toLowerCase()}`, "Total"]}
+              contentStyle={{
+                backgroundColor: "var(--tooltip-bg, #1e293b)",
+                border: "none",
+                borderRadius: "8px",
+                color: "var(--tooltip-text, #fff)",
+              }}
+            />
+            <Area type="monotone" dataKey="total" stroke="#b65a88" fill="#b65a88" fillOpacity={0.5} name="Total" />
+          </AreaChart>
+        </ResponsiveContainer>
+      ) : (
+        <ResponsiveContainer width="100%" height={200}>
+          <BarChart data={barData}>
+            <CartesianGrid strokeDasharray="3 3" className="stroke-slate-200 dark:stroke-slate-700" />
+            <XAxis dataKey="start" tickFormatter={formatBarLabel(view)} className="text-xs fill-slate-600 dark:fill-slate-400" />
+            <YAxis className="text-xs fill-slate-600 dark:fill-slate-400" />
+            <Tooltip
+              labelFormatter={formatBarLabel(view)}
+              formatter={(value) => [`${Number(value).toLocaleString()} ${MEASURE_LABELS[activeMeasure].toLowerCase()}`, "Added"]}
+              contentStyle={{
+                backgroundColor: "var(--tooltip-bg, #1e293b)",
+                border: "none",
+                borderRadius: "8px",
+                color: "var(--tooltip-text, #fff)",
+              }}
+            />
+            <Bar dataKey="total" fill="#b65a88" name="Added" radius={[3, 3, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      )}
 
       <div className="mt-6 flex flex-col items-center">
         <div className="flex gap-1.5">
