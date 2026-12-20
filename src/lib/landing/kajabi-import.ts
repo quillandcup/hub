@@ -479,7 +479,9 @@ function mapFeatureGrid(ctx: Ctx, features: { settings: Settings; name: string }
     if (made.length === 0) ctx.notes.push({ kind: "left_out", text: `The feature "${name}" has no text or picture.` });
     if (made.length === 0 || rgb(b.background_color) === null) return made;
     const own = sectionTextTone([str(b.text)]);
-    return [{ type: "Section", props: { ...BLOCK_DEFAULTS.Section, id: ctx.id("Section"), background: "none", overlay: "none", width: "wide", ...cellPadding(), align: alignOf(b.text_align) === "center" ? "center" : "left", place: "center", card: true, ...cardStyle(ctx.notes, b.background_color), textTone: own.tone, stretch: true, content: made } }];
+    // A white card stays white in dark mode: the logos on it (black line art, dark squares) are made for a light background.
+    const style = cardStyle(ctx.notes, b.background_color);
+    return [{ type: "Section", props: { ...BLOCK_DEFAULTS.Section, id: ctx.id("Section"), background: "none", overlay: "none", width: "wide", ...cellPadding(), align: alignOf(b.text_align) === "center" ? "center" : "left", place: "center", card: true, ...style, cardColor: style.cardColor === "default" ? "white" : style.cardColor, textTone: own.tone, stretch: true, content: made } }];
   });
   const rows: Puck[] = [];
   for (let i = 0; i < cells.length; i += perRow) {
@@ -1018,7 +1020,8 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
           : "A dark shade was added over the section's background picture so the text stays readable.",
       });
     }
-    const bgPick = bgColor && !bgPicture ? nearest(bgColor, SECTION_COLORS) : { key: "white" as const, exact: true };
+    // A section with no colour of its own takes the page's, so it follows dark mode ("none"); one over a picture keeps a fixed light base, since its text colour is chosen for the picture.
+    const bgPick = bgColor && !bgPicture ? nearest(bgColor, SECTION_COLORS) : { key: bgPicture ? ("white" as const) : ("none" as const), exact: true };
     if (bgColor && !bgPicture && !bgPick.exact) notes.push({ kind: "approximated", text: `Section background ${str(s.background_color)} is shown as the nearest of our colours.` });
     const padding = ((num(isObject(s.padding_desktop) ? s.padding_desktop.top : 0) ?? 0) + (num(isObject(s.padding_desktop) ? s.padding_desktop.bottom : 0) ?? 0)) / 2;
 

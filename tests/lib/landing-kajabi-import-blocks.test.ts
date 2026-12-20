@@ -62,7 +62,9 @@ describe("features side by side", () => {
     const { inner, section } = more(six);
     expect(inner.map((b) => [b.type, b.props.count])).toEqual([["Columns", "3"], ["Columns", "3"]]);
     const [first] = cols(inner[0]);
-    expect(first[0]).toMatchObject({ type: "Section", props: { card: true, cardColor: "default" } });
+    // A white card stays white in dark mode (the pictures on it are made for a light background), and the band around it follows the theme.
+    expect(first[0]).toMatchObject({ type: "Section", props: { card: true, cardColor: "white" } });
+    expect(section?.props.background).toBe("none");
     const content = first[0].props.content as Puck[];
     expect(content.map((b) => b.type)).toEqual(["Image", "Heading", "RichText", "Button"]);
     // Cards in a row are one height, with their pictures in one frame.
