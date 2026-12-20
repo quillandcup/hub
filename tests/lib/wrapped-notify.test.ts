@@ -29,6 +29,7 @@ const { GET } = await import("@/app/api/internal/wrapped-ready/route");
 
 const AT = "2026-11-01T00:00:00Z";
 const member = (id: string, userId: string | null = `user-${id}`) => ({ id, name: `Member ${id}`, firstJoinedAt: "2024-01-01", userId });
+const attended = (memberId: string, at = "2026-04-06T14:00:00Z") => ({ id: `a-${memberId}`, memberId, prickleId: `p-${memberId}`, joinTime: at, leaveTime: at, confidenceScore: "high" });
 const flag = (feature_key: string, enabled_globally: boolean) => ({ feature_key, enabled_globally, created_at: AT, updated_at: AT });
 
 function setup(seed: ConstructorParameters<typeof InMemoryDataset>[0] = {}) {
@@ -58,43 +59,43 @@ describe("the message", () => {
   });
 
   it("is a registered kind that only members with the page see in settings", () => {
-    expect(NOTIFICATION_KINDS.find((k) => k.id === WRAPPED_READY_KIND)).toMatchObject({ feature: "wrapped", defaultChannels: ["slack", "in_app"] });
+    expect(NOTIFICATION_KINDS.find((k) => k.id === WRAPPED_READY_KIND)).toMatchObject({ feature: "wrapped", defaultChannels: ["slack", "in_app", "email"] });
   });
 });
 
 describe("sendWrappedReady", () => {
   it("tells each member once, claiming the year, and not again", async () => {
-    const opts = { year: 2026, canOpen: everyone, liveFor: everyone };
-    expect(await sendWrappedReady(repos, opts)).toEqual({ sent: 2, dryRun: 0, alreadySent: 0 });
+    const opts = { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: everyone };
+    expect(await sendWrappedReady(repos, opts)).toEqual({ sent: 2, dryRun: 0, alreadySent: 0, nothingToShow: 0 });
     expect(dataset.notificationLog.map((r) => [r.recipient, r.kind, r.dedupKey])).toEqual([
       ["m1", "wrapped_ready", "2026"],
       ["m2", "wrapped_ready", "2026"],
     ]);
     expect(sendSlackDM).toHaveBeenCalledTimes(2);
-    expect(await sendWrappedReady(repos, opts)).toEqual({ sent: 0, dryRun: 0, alreadySent: 2 });
+    expect(await sendWrappedReady(repos, opts)).toEqual({ sent: 0, dryRun: 0, alreadySent: 2, nothingToShow: 0 });
     expect(sendSlackDM).toHaveBeenCalledTimes(2);
   });
 
   it("tells them again for another year", async () => {
-    await sendWrappedReady(repos, { year: 2026, canOpen: everyone, liveFor: everyone });
-    expect(await sendWrappedReady(repos, { year: 2027, canOpen: everyone, liveFor: everyone })).toMatchObject({ sent: 2 });
+    await sendWrappedReady(repos, { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: everyone });
+    expect(await sendWrappedReady(repos, { year: 2027, canOpen: everyone, withSomething: everyone, liveFor: everyone })).toMatchObject({ sent: 2 });
   });
 
   it("tells only members who can open the page, so the link always works", async () => {
-    const result = await sendWrappedReady(repos, { year: 2026, canOpen: async () => new Set(["m2"]), liveFor: everyone });
+    const result = await sendWrappedReady(repos, { year: 2026, canOpen: async () => new Set(["m2"]), withSomething: everyone, liveFor: everyone });
     expect(result.sent).toBe(1);
     expect(sendSlackDM.mock.calls).toHaveLength(1);
     expect(dataset.notificationLog.map((r) => r.recipient)).toEqual(["m2"]);
   });
 
   it("does nothing when nobody can open the page", async () => {
-    expect(await sendWrappedReady(repos, { year: 2026, canOpen: async () => new Set(), liveFor: everyone })).toEqual({ sent: 0, dryRun: 0, alreadySent: 0 });
+    expect(await sendWrappedReady(repos, { year: 2026, canOpen: async () => new Set(), withSomething: everyone, liveFor: everyone })).toEqual({ sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0 });
   });
 
   it("only logs for members it is not live for, recording and sending nothing", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const result = await sendWrappedReady(repos, { year: 2026, canOpen: everyone, liveFor: async () => new Set(["m2"]) });
-    expect(result).toEqual({ sent: 1, dryRun: 1, alreadySent: 0 });
+    const result = await sendWrappedReady(repos, { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: async () => new Set(["m2"]) });
+    expect(result).toEqual({ sent: 1, dryRun: 1, alreadySent: 0, nothingToShow: 0 });
     expect(dataset.notificationLog.map((r) => r.recipient)).toEqual(["m2"]);
     expect(log.mock.calls.some((c) => String(c[0]).includes("DRY RUN") && String(c[1]).includes('"memberId":"m1"') && String(c[1]).includes("/wrapped?year=2026"))).toBe(true);
   });
@@ -107,7 +108,7 @@ describe("sendWrappedReady", () => {
         { memberId: "m1", kind: "wrapped_ready", channel: "in_app", enabled: false },
       ],
     });
-    expect(await sendWrappedReady(repos, { year: 2026, canOpen: everyone, liveFor: everyone })).toEqual({ sent: 0, dryRun: 0, alreadySent: 0 });
+    expect(await sendWrappedReady(repos, { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: everyone })).toEqual({ sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0 });
     expect(dataset.notificationLog).toEqual([]);
   });
 
@@ -115,10 +116,85 @@ describe("sendWrappedReady", () => {
     sendSlackDM.mockRejectedValueOnce(new Error("slack down"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     setup({ members: [member("m1")], notificationPreferences: [{ memberId: "m1", kind: "wrapped_ready", channel: "in_app", enabled: false }] });
-    const opts = { year: 2026, canOpen: everyone, liveFor: everyone };
+    const opts = { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: everyone };
     expect(await sendWrappedReady(repos, opts)).toMatchObject({ sent: 0 });
     expect(dataset.notificationLog).toEqual([]);
     expect(await sendWrappedReady(repos, opts)).toMatchObject({ sent: 1 });
+  });
+});
+
+describe("only members with something to show", () => {
+  const request = () => new NextRequest("http://localhost/api/internal/wrapped-ready");
+  const onlyM1 = async (ids: string[]) => new Set(ids.filter((id) => id === "m1"));
+
+  it("skips a member whose year is the quiet slide: not told, not logged as a dry run, no claim", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const live = await sendWrappedReady(repos, { year: 2026, canOpen: everyone, withSomething: onlyM1, liveFor: everyone });
+    expect(live).toEqual({ sent: 1, dryRun: 0, alreadySent: 0, nothingToShow: 1 });
+    expect(dataset.notificationLog.map((r) => r.recipient)).toEqual(["m1"]);
+    expect(sendSlackDM).toHaveBeenCalledTimes(1);
+
+    const dry = await sendWrappedReady(repos, { year: 2027, canOpen: everyone, withSomething: onlyM1, liveFor: async () => new Set() });
+    expect(dry).toEqual({ sent: 0, dryRun: 1, alreadySent: 0, nothingToShow: 1 });
+    const dryLines = log.mock.calls.filter((c) => String(c[0]).includes("DRY RUN"));
+    expect(dryLines).toHaveLength(1);
+    expect(String(dryLines[0][1])).toContain('"memberId":"m1"');
+  });
+
+  it("does nothing, and asks nothing further, when nobody has anything to show", async () => {
+    const result = await sendWrappedReady(repos, { year: 2026, canOpen: everyone, withSomething: async () => new Set(), liveFor: everyone });
+    expect(result).toEqual({ sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 2 });
+    expect(sendSlackDM).not.toHaveBeenCalled();
+    expect(dataset.notificationLog).toEqual([]);
+  });
+
+  it("is idempotent: a second run sends nothing new, and the skipped member is skipped again", async () => {
+    const opts = { year: 2026, canOpen: everyone, withSomething: onlyM1, liveFor: everyone };
+    await sendWrappedReady(repos, opts);
+    expect(await sendWrappedReady(repos, opts)).toEqual({ sent: 0, dryRun: 0, alreadySent: 1, nothingToShow: 1 });
+    expect(sendSlackDM).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a member as soon as their year has something, even a single prickle (end to end through the route)", async () => {
+    setup({ attendance: [attended("m2")], featureFlags: [flag("wrapped", true), flag("wrapped_notifications", true)] });
+    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 1, dryRun: 0, alreadySent: 0, nothingToShow: 1 });
+    expect(dataset.notificationLog.map((r) => r.recipient)).toEqual(["m2"]);
+  });
+
+  it("does not count a prickle from the year before or after, in Eastern time", async () => {
+    setup({
+      attendance: [attended("m1", "2026-01-01T04:59:00Z"), attended("m2", "2027-01-01T05:00:00Z")],
+      featureFlags: [flag("wrapped", true), flag("wrapped_notifications", true)],
+    });
+    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 2 });
+  });
+});
+
+describe("email by default", () => {
+  it("is on in the kind's defaults with slack and in-app, and the email carries the link and a way out", async () => {
+    const { effectiveChannels } = await import("@/lib/notifications/registry");
+    const kind = NOTIFICATION_KINDS.find((k) => k.id === WRAPPED_READY_KIND)!;
+    expect(kind.defaultChannels).toEqual(["slack", "in_app", "email"]);
+    expect(effectiveChannels(WRAPPED_READY_KIND, [])).toEqual(expect.arrayContaining(["slack", "in_app", "email"]));
+
+    const { renderNotificationEmail } = await import("@/emails/notifications");
+    const message = wrappedReadyMessage(2026);
+    const { html, text } = await renderNotificationEmail(WRAPPED_READY_KIND, { text: message.text, url: message.url, title: message.title });
+    expect(html).toContain("See your year");
+    expect(html).toContain(`${APP_URL}/wrapped?year=2026`);
+    expect(text).toContain(`${APP_URL}/wrapped?year=2026`);
+  });
+
+  it("sends the email to a member who never chose, and not to one who turned it off", async () => {
+    const sendEmail = vi.mocked((await import("@/lib/email")).sendEmail);
+    sendEmail.mockClear();
+    setup({
+      members: [{ ...member("m1"), email: "ada@example.com" }, { ...member("m2"), email: "bea@example.com" }],
+      notificationPreferences: [{ memberId: "m2", kind: "wrapped_ready", channel: "email", enabled: false }],
+    });
+    await sendWrappedReady(repos, { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: everyone });
+    expect(sendEmail.mock.calls.map((c) => (c[0] as { to: string }).to)).toEqual(["ada@example.com"]);
+    expect((sendEmail.mock.calls[0][0] as { subject: string }).subject).toContain("2026");
   });
 });
 
@@ -135,21 +211,21 @@ describe("GET /api/internal/wrapped-ready", () => {
 
   it("sends nothing while the page is off for everyone", async () => {
     setup({ featureFlags: [flag("wrapped", false), flag("wrapped_notifications", true)] });
-    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 0 });
+    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0 });
     expect(sendSlackDM).not.toHaveBeenCalled();
   });
 
   it("only logs while the notification flag is off: nothing sent or recorded", async () => {
-    setup({ featureFlags: [flag("wrapped", true), flag("wrapped_notifications", false)] });
-    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 2, alreadySent: 0 });
+    setup({ attendance: [attended("m1"), attended("m2")], featureFlags: [flag("wrapped", true), flag("wrapped_notifications", false)] });
+    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 2, alreadySent: 0, nothingToShow: 0 });
     expect(sendSlackDM).not.toHaveBeenCalled();
     expect(dataset.notificationLog).toEqual([]);
   });
 
   it("sends once the flags are on, and not twice, for the year asked", async () => {
-    setup({ featureFlags: [flag("wrapped", true), flag("wrapped_notifications", true)] });
-    expect(await (await GET(request("?year=2026"))).json()).toEqual({ year: 2026, sent: 2, dryRun: 0, alreadySent: 0 });
-    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 2 });
+    setup({ attendance: [attended("m1"), attended("m2")], featureFlags: [flag("wrapped", true), flag("wrapped_notifications", true)] });
+    expect(await (await GET(request("?year=2026"))).json()).toEqual({ year: 2026, sent: 2, dryRun: 0, alreadySent: 0, nothingToShow: 0 });
+    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 2, nothingToShow: 0 });
     expect(sendSlackDM).toHaveBeenCalledTimes(2);
   });
 

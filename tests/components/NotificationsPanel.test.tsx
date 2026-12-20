@@ -53,7 +53,7 @@ describe("getNotificationSettings", () => {
     expect(await getNotificationSettings()).toEqual({
       channels: ["slack", "in_app", "email"],
       webPushPublicKey: null,
-      channelsByKind: { prickle_checkin: ["slack", "in_app", "web_push"], prickle_checkout: ["in_app", "web_push"], intro_nudge: ["slack", "in_app"], prickle_nudge: [], big_sister_match: ["slack", "in_app", "web_push"], changelog_digest: ["slack", "in_app"], wrapped_ready: ["slack", "in_app"], chat_dm: [], chat_mention: [], chat_channel_message: [], lesson_comment_reply: ["slack", "in_app"], lesson_comment_instructor_reply: ["slack", "in_app"], lesson_comment_mention: ["slack", "in_app"], lesson_comment_activity: ["slack", "in_app"], lesson_comment_moderation: ["slack", "in_app"] },
+      channelsByKind: { prickle_checkin: ["slack", "in_app", "web_push"], prickle_checkout: ["in_app", "web_push"], intro_nudge: ["slack", "in_app"], prickle_nudge: [], big_sister_match: ["slack", "in_app", "web_push"], changelog_digest: ["slack", "in_app"], wrapped_ready: ["slack", "in_app", "email"], chat_dm: [], chat_mention: [], chat_channel_message: [], lesson_comment_reply: ["slack", "in_app"], lesson_comment_instructor_reply: ["slack", "in_app"], lesson_comment_mention: ["slack", "in_app"], lesson_comment_activity: ["slack", "in_app"], lesson_comment_moderation: ["slack", "in_app"] },
       visibleKinds: ["prickle_checkin", "prickle_checkout", "intro_nudge", "prickle_nudge", "changelog_digest"],
       readOnly: false,
       chatNotifications: false,

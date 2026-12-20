@@ -102,7 +102,7 @@ export const NOTIFICATION_KINDS = [
     category: "News about the Hub",
     label: "Your year in review",
     description: "One message, once a year, when your year in review is ready to look through. It is just for you.",
-    defaultChannels: ["slack", "in_app"],
+    defaultChannels: ["slack", "in_app", "email"],
     feature: "wrapped",
   },
   // Hub chat. Off for everyone until they turn on "Hub chat is my main place" (Settings -> Notifications), which writes

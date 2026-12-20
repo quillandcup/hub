@@ -2,12 +2,11 @@ import { WRAPPED_FIRST_YEAR, type WrappedYear } from "@/lib/wrapped";
 
 /**
  * What a member can put on a shared year-in-review card (docs/product/WRAPPED.md, "Sharing"). The design is that nothing about a
- * member is stored or looked up when a card is shown: the numbers the member ticked travel in the card's own address
- * (`/wrapped/share?y=2026&prickles=142`), and the public page and picture are drawn from that address alone. So there is nothing to
- * leak by holding a link beyond the numbers the member chose, and nothing to take down.
+ * member is stored or looked up when a card is shown: the numbers the member ticked travel in the card's own address, as one short
+ * signed token (`/wrapped/share?c=...`, `src/lib/wrapped-share-token.ts`), and the public page and picture are drawn from that
+ * address alone. So there is nothing to leak by holding a link beyond the numbers the member chose, and only the Hub can issue one.
  *
- * Only whole numbers: no names, no titles, no text. Anyone can type an address by hand, so the numbers are clamped and the card
- * never claims to be verified.
+ * Only whole numbers: no names, no titles, no text.
  */
 export const SHARE_FIELDS = ["prickles", "streak", "hosted", "words", "badges", "finished"] as const;
 export type ShareField = (typeof SHARE_FIELDS)[number];
@@ -54,40 +53,11 @@ export function chosenCard(year: number, available: Partial<Record<ShareField, n
   return { year, stats };
 }
 
-/** The query string of a card's address, in a fixed order so the same card is always the same address. */
-export function buildShareQuery(card: ShareCard): string {
-  const params = new URLSearchParams({ y: String(card.year) });
-  for (const field of SHARE_FIELDS) {
-    const value = card.stats[field];
-    if (value !== undefined) params.set(field, String(value));
-  }
-  return params.toString();
-}
+/** The query parameter that carries a card's signed token (`src/lib/wrapped-share-token.ts`). */
+export const SHARE_TOKEN_PARAM = "c";
 
-type Raw = Record<string, string | string[] | undefined> | URLSearchParams;
-
-const read = (raw: Raw, key: string): string | undefined => {
-  if (raw instanceof URLSearchParams) return raw.get(key) ?? undefined;
-  const v = raw[key];
-  return Array.isArray(v) ? v[0] : v;
-};
-
-const wholeNumber = (value: string | undefined): number | null => (value !== undefined && /^\d{1,8}$/.test(value) ? Number(value) : null);
-
-/** The card an address describes, or null when it is not one (no year, no number, or a number that cannot be real). */
-export function parseShareQuery(raw: Raw, now: Date = new Date()): ShareCard | null {
-  const year = wholeNumber(read(raw, "y"));
-  if (year === null || year < WRAPPED_FIRST_YEAR || year > now.getUTCFullYear() + 1) return null;
-  const stats: Partial<Record<ShareField, number>> = {};
-  for (const field of SHARE_FIELDS) {
-    const text = read(raw, field);
-    if (text === undefined) continue;
-    const value = wholeNumber(text);
-    if (value === null || value < 1 || value > MAX_SHARE_NUMBER) return null;
-    stats[field] = value;
-  }
-  return Object.keys(stats).length === 0 ? null : { year, stats };
-}
+/** The key of a set of ticked fields in the table of ready-signed cards: the fields in their fixed order, joined by commas. */
+export const shareFieldsKey = (fields: readonly ShareField[]): string => SHARE_FIELDS.filter((f) => fields.includes(f)).join(",");
 
 /** The numbers as the card prints them, in a fixed order: `{ value: "142", label: "prickles" }`. */
 export function shareLines(card: ShareCard): { value: string; label: string }[] {
@@ -108,6 +78,6 @@ export function shareText(card: ShareCard): string {
   return `My ${card.year} at Quill & Cup: ${list}.`;
 }
 
-/** Where a card lives, on this site: the public page, and the picture drawn from the same address. */
-export const sharePagePath = (card: ShareCard) => `/wrapped/share?${buildShareQuery(card)}`;
-export const shareImagePath = (card: ShareCard) => `/api/wrapped/card?${buildShareQuery(card)}`;
+/** Where a card lives, on this site: the public page, and the picture drawn from the same token. No token is the generic card. */
+export const sharePagePath = (token?: string) => (token ? `/wrapped/share?${SHARE_TOKEN_PARAM}=${token}` : "/wrapped/share");
+export const shareImagePath = (token?: string) => (token ? `/api/wrapped/card?${SHARE_TOKEN_PARAM}=${token}` : "/api/wrapped/card");

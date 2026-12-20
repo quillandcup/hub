@@ -137,8 +137,15 @@ describe("notification email templates", () => {
 describe("email channel", () => {
   const optIn = (memberId: string) => ({ memberId, kind: "prickle_checkin", channel: "email", enabled: true });
 
-  it("is off by default: no kind sends it until the member opts in", () => {
-    for (const kind of NOTIFICATION_KINDS) expect(effectiveChannels(kind.id, [])).not.toContain("email");
+  // The owner chose email on by default for the one-time year in review; every other kind waits for the member to opt in.
+  const EMAIL_ON_BY_DEFAULT = ["wrapped_ready"];
+
+  it("is off by default: no kind sends it until the member opts in, except the ones listed as on", () => {
+    for (const kind of NOTIFICATION_KINDS) {
+      const channels = effectiveChannels(kind.id, []);
+      if (EMAIL_ON_BY_DEFAULT.includes(kind.id)) expect(channels).toContain("email");
+      else expect(channels).not.toContain("email");
+    }
   });
 
   it("doesn't email a member who never chose", async () => {

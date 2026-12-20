@@ -413,6 +413,14 @@ export const ENV_VARS: readonly EnvVarSpec[] = [
       { kind: "vault", vaultName: "writing_nudge_cron_secret" },
     ],
   },
+  {
+    name: "WRAPPED_SHARE_SECRET",
+    group: "Admin & Cron",
+    description:
+      "Signing secret for the year-in-review share links (src/lib/wrapped-share-token.ts): only a link signed with it shows a member's numbers on the public card. Without it no link is signed and every card is the generic one. Changing it makes cards already shared fall back to the generic card, so treat it as permanent.",
+    type: "secret",
+    destinations: vercelAllEnvs,
+  },
 
   // --- Analytics & Monitoring ------------------------------------------------------------------
   {

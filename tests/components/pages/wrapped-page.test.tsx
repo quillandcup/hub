@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { MEMBER_IDENTITY, MEMBER_USER, expectRedirect, renderServerPage, resetServerPageMocks, signInAs } from "@/tests/helpers/server-page";
 
@@ -19,6 +19,7 @@ vi.mock("@/lib/wrapped-data", () => ({ loadWrapped: (...args: unknown[]) => load
 
 import WrappedPage from "@/app/(member)/wrapped/page";
 import { computeWrapped } from "@/lib/wrapped";
+import { verifyShareToken } from "@/lib/wrapped-share-token";
 
 const props = (year?: string) => ({ searchParams: Promise.resolve(year ? { year } : {}) }) as never;
 
@@ -76,6 +77,34 @@ describe("/wrapped", () => {
     expect(loadWrapped).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 2026, expect.any(Date));
     await renderServerPage(WrappedPage, props("1999"));
     expect(loadWrapped).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 2026, expect.any(Date));
+  });
+
+  describe("the signed cards", () => {
+    type Tree = { props?: { children?: Tree | Tree[]; cards?: Record<string, string>; available?: unknown } } | null | undefined;
+    const storyProps = async () => {
+      const find = (node: Tree | Tree[]): Tree => {
+        if (Array.isArray(node)) return node.map(find).find(Boolean);
+        if (!node || typeof node !== "object") return undefined;
+        if (node.props?.cards) return node;
+        return find(node.props?.children as Tree);
+      };
+      return find((await WrappedPage(props())) as unknown as Tree)?.props;
+    };
+
+    it("signs, on the server, every card the member could pick, and hands the browser only finished tokens", async () => {
+      vi.stubEnv("WRAPPED_SHARE_SECRET", "page-secret");
+      const story = await storyProps();
+      expect(story?.cards).toEqual({ prickles: expect.any(String) });
+      expect(verifyShareToken(story!.cards!.prickles, new Date("2026-12-20T15:00:00Z"))).toEqual({ year: 2026, stats: { prickles: 1 } });
+      expect(JSON.stringify(story)).not.toContain("page-secret");
+    });
+
+    it("hands over no card without the secret, so the share step is not offered", async () => {
+      vi.stubEnv("WRAPPED_SHARE_SECRET", "");
+      expect((await storyProps())?.cards).toEqual({});
+    });
+
+    afterEach(() => vi.unstubAllEnvs());
   });
 
   it("is a 404 when the member cannot be found", async () => {
