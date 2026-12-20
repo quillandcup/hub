@@ -2564,6 +2564,9 @@ A shared year-in-review card carries only whole numbers in its own address, so i
 ### Wrapped: more slides, a menu link and the real Hedgieversary _(Idea)_
 The first version leaves out goal completion (needs the goal calculations, not just the entries), per-prickle-type favorites, a link to `/wrapped` in the member sidebar or dashboard (only members with the flag should see it; the notification is the way in for now), and the active-time Hedgieversary (the "With us" slide counts calendar time from `first_joined_at`; the active-time version needs the inactive periods in `src/lib/member-tenure.ts`). **Where to start:** each is a field in `WrappedInput` / `WrappedYear` and a slide in `buildSlides` (`docs/product/WRAPPED.md`, "Adding a slide").
 
+### Instagram Stories share in the share component _(Needs Scheduling)_
+`ShareButtons` has no Instagram Stories share: Instagram takes no web share link, so its button saves the picture and copies the text. Stories can be opened with Instagram's Stories deep link, handing it the picture. **Why deferred:** it needs a Meta app ID, which we don't have yet; the owner must create the Meta developer app, the same one the Instagram attribution plan in this file needs. It is also unreliable from a mobile browser, so test it on a real phone first. **Where to start:** `src/components/ShareButtons.tsx` (the `instagram` handler) and `docs/architecture/SHARING.md`.
+
 ### Wrapped: watch the share picture in production
 The share picture (`/api/wrapped/card`) is the first use of `next/og` in the repo, drawn with its built-in font. Check on a preview deployment that it renders, stays under the 500KB bundle limit and previews well in the networks' share debuggers before the flag goes on for everyone; it could not be exercised against a deployed environment from the build session. **Where to start:** `src/lib/wrapped-card-image.tsx`.
 
