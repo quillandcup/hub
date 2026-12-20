@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import WrappedStory from "@/app/(member)/wrapped/WrappedStory";
 import { buildSlides, computeWrapped } from "@/lib/wrapped";
 import { availableShareStats } from "@/lib/wrapped-share";
+import { signAllCards, signShareCard } from "@/lib/wrapped-share-token";
 
 const wrapped = computeWrapped({
   year: 2026,
@@ -20,13 +21,18 @@ const wrapped = computeWrapped({
 });
 const slides = buildSlides(wrapped, "Ada");
 const available = availableShareStats(wrapped);
+const cardsWith = (fields: Partial<Record<"prickles" | "streak" | "words", number>>) => signShareCard({ year: 2026, stats: fields })!;
 
 beforeEach(() => {
+  vi.stubEnv("WRAPPED_SHARE_SECRET", "story-test-secret");
   Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
-const renderStory = () => render(<WrappedStory year={2026} slides={slides} available={available} />);
+const renderStory = (cards: Record<string, string> = signAllCards(2026, available)) => render(<WrappedStory year={2026} slides={slides} available={available} cards={cards} />);
 const headline = () => screen.getByRole("heading", { level: 2 }).textContent;
 
 describe("WrappedStory", () => {
@@ -85,16 +91,16 @@ describe("WrappedStory", () => {
       expect(screen.getByRole("checkbox", { name: /Prickles I joined/ })).toBeChecked();
       expect(screen.getByRole("checkbox", { name: /Words I logged/ })).not.toBeChecked();
       const card = screen.getByRole("img", { name: /Your card/ });
-      expect(card.getAttribute("src")).toBe("/api/wrapped/card?y=2026&prickles=3&streak=3");
+      expect(card.getAttribute("src")).toBe(`/api/wrapped/card?c=${cardsWith({ prickles: 3, streak: 3 })}`);
       expect(card.getAttribute("alt")).not.toMatch(/words/);
     });
 
     it("puts a number on the card only when the member ticks it, and takes it off when they untick", async () => {
       await openShare();
       await userEvent.click(screen.getByRole("checkbox", { name: /Words I logged/ }));
-      expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe("/api/wrapped/card?y=2026&prickles=3&streak=3&words=1200");
+      expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${cardsWith({ prickles: 3, streak: 3, words: 1200 })}`);
       await userEvent.click(screen.getByRole("checkbox", { name: /Words I logged/ }));
-      expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe("/api/wrapped/card?y=2026&prickles=3&streak=3");
+      expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${cardsWith({ prickles: 3, streak: 3 })}`);
     });
 
     it("offers sharing only with something ticked, and never names a project or the member", async () => {
@@ -108,10 +114,26 @@ describe("WrappedStory", () => {
       expect(document.body.innerHTML).not.toContain("Ada&#x27;s Novel");
     });
 
+    it("carries no plain number in the address, only the Hub's signed token", async () => {
+      await openShare();
+      expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).not.toMatch(/prickles=|streak=|y=2026/);
+    });
+
+    it("offers no sharing at all when links cannot be signed, and says so", async () => {
+      vi.stubEnv("WRAPPED_SHARE_SECRET", "");
+      renderStory(signAllCards(2026, available));
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+      screen.getByRole("region", { name: "Your 2026 in review" }).focus();
+      await userEvent.keyboard("{End}");
+      expect(screen.getByText(/not available right now/)).toBeInTheDocument();
+      expect(screen.queryByRole("img", { name: /Your card/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+    });
+
     it("copies a link that carries just the ticked numbers", async () => {
       await openShare();
       await userEvent.click(screen.getByRole("button", { name: "Copy link" }));
-      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/wrapped/share?y=2026&prickles=3&streak=3`);
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/wrapped/share?c=${cardsWith({ prickles: 3, streak: 3 })}`);
     });
   });
 });

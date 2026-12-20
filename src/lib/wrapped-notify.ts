@@ -28,26 +28,35 @@ export interface WrappedReadyResult {
   dryRun: number;
   /** Members already told for this year. */
   alreadySent: number;
+  /** Members whose year has nothing to show beyond the quiet slide: not told, nothing logged or recorded. They can still open the page. */
+  nothingToShow: number;
 }
 
 export interface WrappedReadyOptions {
   year: number;
   /** Which of these members can open the page (the `wrapped` flag): the others get nothing, since the link would not work. */
   canOpen: (memberIds: string[]) => Promise<Set<string>>;
+  /** Which of these members have something in their year (`hasAnythingToShow`): the rest are skipped, since "your year is ready" would only lead to the quiet slide. */
+  withSomething: (memberIds: string[]) => Promise<Set<string>>;
   /** Which of these members get it for real (the `wrapped_notifications` flag); the rest are logged only. */
   liveFor: (memberIds: string[]) => Promise<Set<string>>;
 }
 
 /**
- * One pass of "your year is ready" (docs/product/WRAPPED.md, "The notification"): every active member who can open the page is told once
- * for the year, on the channels they chose for the kind. The claim is per member and year in `notification_log`, taken only for a member
+ * One pass of "your year is ready" (docs/product/WRAPPED.md, "The notification"): every active member who can open the page and has something in
+ * their year (more than the quiet slide) is told once for the year, on the channels they chose for the kind. The claim is per member and year in `notification_log`, taken only for a member
  * reachable somewhere, so a second run sends only what the first did not, and a member who turns a channel on later is still told.
  * Members this isn't live for are logged, with the message, and nothing else is written, so switching it on starts from a clean slate.
  */
-export async function sendWrappedReady(repos: NotifyRepos, { year, canOpen, liveFor }: WrappedReadyOptions): Promise<WrappedReadyResult> {
-  const result: WrappedReadyResult = { sent: 0, dryRun: 0, alreadySent: 0 };
+export async function sendWrappedReady(repos: NotifyRepos, { year, canOpen, withSomething, liveFor }: WrappedReadyOptions): Promise<WrappedReadyResult> {
+  const result: WrappedReadyResult = { sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0 };
   const everyone = (await repos.members.list({ status: "active" })).map((m) => m.id);
-  const memberIds = [...(await canOpen(everyone))];
+  const canOpenIds = [...(await canOpen(everyone))];
+  if (canOpenIds.length === 0) return result;
+  // Only a member with something in their year is told; the others skipped here are never logged, claimed or sent to.
+  const withYear = await withSomething(canOpenIds);
+  const memberIds = canOpenIds.filter((id) => withYear.has(id));
+  result.nothingToShow = canOpenIds.length - memberIds.length;
   if (memberIds.length === 0) return result;
 
   const dedupKey = String(year);

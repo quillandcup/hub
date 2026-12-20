@@ -1,7 +1,8 @@
 import { getAttendedPrickleCount, getMemberBadges } from "@/lib/badges";
 import type { Repos } from "@/lib/data/repos";
 import { getMemberDisplayName } from "@/lib/member-display-name";
-import { computeWrapped, yearBounds, type WrappedYear } from "@/lib/wrapped";
+import { chunk } from "@/lib/supabase/paginate";
+import { computeWrapped, hasAnythingToShow, yearBounds, type WrappedYear } from "@/lib/wrapped";
 
 type WrappedRepos = Pick<Repos, "attendance" | "awards" | "badges" | "books" | "members" | "mentorship" | "milestones" | "prickles" | "programs" | "writing">;
 
@@ -53,4 +54,37 @@ export async function loadWrapped(repos: WrappedRepos, memberId: string, year: n
     awards: awards.map((a) => ({ award_name: a.award_name, award_date: a.award_date })),
   });
   return { wrapped, name: greetingName(member) };
+}
+
+const SOMETHING_BATCH = 10;
+
+/**
+ * Which of these members have anything to show for the year (`hasAnythingToShow`), for deciding whom to tell that their year is ready
+ * (`src/lib/wrapped-notify.ts`). Two steps so that a run is not a hundred members times a dozen reads: one read each, for everyone, of
+ * the year's attendance and of the words logged in it, which settles most members (a prickle or any words is a slide); only the few
+ * left, who might still have a badge, an award or a finish line, are worked out in full with `loadWrapped`, a few at a time.
+ */
+export async function membersWithSomethingToShow(repos: WrappedRepos, memberIds: string[], year: number, now: Date): Promise<Set<string>> {
+  const wanted = new Set(memberIds);
+  const { start, end } = yearBounds(year);
+  const [joins, words] = await Promise.all([
+    repos.attendance.joinedBetween(start.toISOString(), new Date(end.getTime() - 1).toISOString()),
+    repos.writing.wordsLoggedBetween(`${year}-01-01`, `${year}-12-31`),
+  ]);
+  const found = new Set<string>();
+  for (const join of joins) if (wanted.has(join.memberId)) found.add(join.memberId);
+  const wordTotals = new Map<string, number>();
+  for (const w of words) wordTotals.set(w.memberId, (wordTotals.get(w.memberId) ?? 0) + w.amount);
+  for (const [memberId, total] of wordTotals) if (wanted.has(memberId) && total > 0) found.add(memberId);
+
+  const rest = memberIds.filter((id) => !found.has(id));
+  for (const batch of chunk(rest, SOMETHING_BATCH)) {
+    await Promise.all(
+      batch.map(async (memberId) => {
+        const loaded = await loadWrapped(repos, memberId, year, now);
+        if (loaded && hasAnythingToShow(loaded.wrapped)) found.add(memberId);
+      }),
+    );
+  }
+  return found;
 }

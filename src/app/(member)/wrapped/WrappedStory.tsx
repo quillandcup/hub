@@ -2,7 +2,7 @@
 
 import { useState, type KeyboardEvent } from "react";
 import ShareButtons from "@/components/ShareButtons";
-import { DEFAULT_SHARE_FIELDS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareImagePath, sharePagePath, shareText, type ShareField } from "@/lib/wrapped-share";
+import { DEFAULT_SHARE_FIELDS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareFieldsKey, shareImagePath, sharePagePath, shareText, type ShareField } from "@/lib/wrapped-share";
 import type { Slide } from "@/lib/wrapped";
 
 const BUTTON =
@@ -14,7 +14,18 @@ const BUTTON =
  * asks their device for less motion. The last slide lets the member pick which of their own numbers go on a card; the card is drawn
  * from those numbers alone (`src/lib/wrapped-share.ts`), and nothing is shared until they use one of the share buttons.
  */
-export default function WrappedStory({ year, slides, available }: { year: number; slides: Slide[]; available: Partial<Record<ShareField, number>> }) {
+export default function WrappedStory({
+  year,
+  slides,
+  available,
+  cards,
+}: {
+  year: number;
+  slides: Slide[];
+  available: Partial<Record<ShareField, number>>;
+  /** The Hub-signed token of each card the member could pick, by `shareFieldsKey`. Empty when links cannot be signed here. */
+  cards: Record<string, string>;
+}) {
   const [index, setIndex] = useState(0);
   const [chosen, setChosen] = useState<ShareField[]>(() => DEFAULT_SHARE_FIELDS.filter((f) => available[f] !== undefined));
   const slide = slides[index];
@@ -34,6 +45,8 @@ export default function WrappedStory({ year, slides, available }: { year: number
 
   const card = chosenCard(year, available, chosen);
   const hasCard = Object.keys(card.stats).length > 0;
+  const token = cards[shareFieldsKey(Object.keys(card.stats) as ShareField[])];
+  const canShare = Object.keys(cards).length > 0;
 
   return (
     <section
@@ -81,17 +94,19 @@ export default function WrappedStory({ year, slides, available }: { year: number
                 ))}
               </div>
             </fieldset>
-            {hasCard ? (
+            {!canShare ? (
+              <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">Sharing a card is not available right now. Your year is still here for you.</p>
+            ) : hasCard && token ? (
               <>
                 {/* The card is the real picture that gets shared, drawn from the ticked numbers only. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={shareImagePath(card)} alt={`Your card: ${shareText(card)}`} width={1200} height={630} className="mt-4 w-full rounded-lg border border-slate-200 dark:border-slate-700" />
+                <img src={shareImagePath(token)} alt={`Your card: ${shareText(card)}`} width={1200} height={630} className="mt-4 w-full rounded-lg border border-slate-200 dark:border-slate-700" />
                 <ShareButtons
                   className="mt-4"
-                  url={sharePagePath(card)}
+                  url={sharePagePath(token)}
                   text={shareText(card)}
                   title={`My ${year} at Quill & Cup`}
-                  image={{ src: shareImagePath(card), fileName: `my-${year}-at-quill-and-cup.png` }}
+                  image={{ src: shareImagePath(token), fileName: `my-${year}-at-quill-and-cup.png` }}
                 />
               </>
             ) : (

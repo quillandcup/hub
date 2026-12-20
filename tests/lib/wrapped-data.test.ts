@@ -5,7 +5,8 @@ vi.mock("@/lib/badges", () => ({
   getMemberBadges: vi.fn(async () => [{ levelName: "Steady", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }]),
 }));
 
-const { greetingName, loadWrapped } = await import("@/lib/wrapped-data");
+const { greetingName, loadWrapped, membersWithSomethingToShow } = await import("@/lib/wrapped-data");
+const badges = await import("@/lib/badges");
 
 const NOW = new Date("2026-12-28T15:00:00Z");
 const joined = (prickleId: string, joinTime: string, startTime = joinTime) => ({
@@ -86,5 +87,56 @@ describe("loadWrapped", () => {
     const { built } = repos({ attendance: { forMemberWithPrickles: async () => [{ ...joined("p1", "2026-04-06T14:00:00Z"), prickle: null }] } });
     const result = await loadWrapped(built as never, "m1", 2026, NOW);
     expect(result?.wrapped.prickles?.count).toBe(1);
+  });
+});
+
+describe("membersWithSomethingToShow", () => {
+  type Fakes = Record<string, Record<string, ReturnType<typeof vi.fn>>>;
+  const emptyYear = (): { built: Fakes } => ({
+    built: {
+      members: { byId: vi.fn(async (id: string) => ({ id, name: "Ada Example", displayName: null, firstJoinedAt: "2024-03-10" })) },
+      attendance: { forMemberWithPrickles: vi.fn(async () => []), joinedBetween: vi.fn(async () => []) },
+      prickles: { startingBetween: vi.fn(async () => []) },
+      writing: { entries: vi.fn(async () => []), projectSummaries: vi.fn(async () => []), wordsLoggedBetween: vi.fn(async () => []) },
+      milestones: { ofMember: vi.fn(async () => []) },
+      awards: { ofMember: vi.fn(async () => []) },
+    },
+  });
+
+  it("settles the members with a prickle or words from two reads for everyone, without loading each one", async () => {
+    const { built } = emptyYear();
+    built.attendance.joinedBetween = vi.fn(async () => [{ memberId: "m1", joinTime: "2026-04-06T14:00:00Z", leaveTime: "2026-04-06T15:00:00Z" }, { memberId: "other", joinTime: "2026-04-06T14:00:00Z", leaveTime: "2026-04-06T15:00:00Z" }]);
+    built.writing.wordsLoggedBetween = vi.fn(async () => [{ memberId: "m2", amount: 300 }, { memberId: "m3", amount: 0 }, { memberId: "m3", amount: 0 }]);
+    vi.mocked(badges.getMemberBadges).mockResolvedValueOnce([]).mockResolvedValue([]);
+    const found = await membersWithSomethingToShow(built as never, ["m1", "m2"], 2026, NOW);
+    expect([...found].sort()).toEqual(["m1", "m2"]);
+    expect(built.members.byId).not.toHaveBeenCalled();
+    expect(built.attendance.joinedBetween).toHaveBeenCalledWith("2026-01-01T05:00:00.000Z", "2027-01-01T04:59:59.999Z");
+    expect(built.writing.wordsLoggedBetween).toHaveBeenCalledWith("2026-01-01", "2026-12-31");
+  });
+
+  it("is one prickle that is enough, and words that add up to nothing are not", async () => {
+    const { built } = emptyYear();
+    built.attendance.joinedBetween = vi.fn(async () => [{ memberId: "m1", joinTime: "2026-12-31T23:30:00-05:00", leaveTime: "2026-12-31T23:40:00-05:00" }]);
+    built.writing.wordsLoggedBetween = vi.fn(async () => [{ memberId: "m2", amount: 0 }]);
+    vi.mocked(badges.getMemberBadges).mockResolvedValue([]);
+    expect([...(await membersWithSomethingToShow(built as never, ["m1", "m2"], 2026, NOW))]).toEqual(["m1"]);
+  });
+
+  it("works out in full only the members the two reads did not settle, and finds an award, a badge or a finish line", async () => {
+    const { built } = emptyYear();
+    built.awards.ofMember = vi.fn(async (id: string) => (id === "award" ? [{ award_name: "Pen Prize", award_date: "2026-04-01" }] : []));
+    built.milestones.ofMember = vi.fn(async (id: string) => (id === "finish" ? [{ kind: "the_end", status: "confirmed", achievedOn: "2026-06-01" }] : []));
+    vi.mocked(badges.getMemberBadges).mockImplementation(async (_r, id) => (id === "badge" ? ([{ levelName: "Steady", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }] as never) : []));
+    const found = await membersWithSomethingToShow(built as never, ["award", "finish", "badge", "nothing"], 2026, NOW);
+    expect([...found].sort()).toEqual(["award", "badge", "finish"]);
+    expect(built.members.byId).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not count a badge, an award or a finish line from another year", async () => {
+    const { built } = emptyYear();
+    built.awards.ofMember = vi.fn(async () => [{ award_name: "Old", award_date: "2025-04-01" }]);
+    vi.mocked(badges.getMemberBadges).mockResolvedValue([{ levelName: "Steady", firstAwardedAt: "2025-05-01", lastAwardedAt: "2025-05-01" }] as never);
+    expect((await membersWithSomethingToShow(built as never, ["m1"], 2026, NOW)).size).toBe(0);
   });
 });

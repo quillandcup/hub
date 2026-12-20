@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { buildSlides, defaultWrappedYear, wrappedYears } from "@/lib/wrapped";
 import { loadWrapped } from "@/lib/wrapped-data";
 import { availableShareStats } from "@/lib/wrapped-share";
+import { signAllCards } from "@/lib/wrapped-share-token";
 import WrappedStory from "./WrappedStory";
 
 export const metadata: Metadata = { title: "Your year in review", robots: { index: false } };
@@ -32,6 +33,9 @@ export default async function WrappedPage({ searchParams }: PageProps<"/wrapped"
   const loaded = await loadWrapped(createRepos(await createClient()), identity.memberId, year, now);
   if (!loaded) notFound();
   const slides = buildSlides(loaded.wrapped, loaded.name);
+  // Every card the member could pick is signed here, on the server; the browser only gets the finished tokens, never the secret.
+  const available = availableShareStats(loaded.wrapped);
+  const cards = signAllCards(year, available);
 
   return (
     <div className="min-h-screen bg-canvas dark:bg-slate-950">
@@ -42,7 +46,7 @@ export default async function WrappedPage({ searchParams }: PageProps<"/wrapped"
         </div>
       </header>
       <main className="container mx-auto px-6 py-8">
-        <WrappedStory year={year} slides={slides} available={availableShareStats(loaded.wrapped)} />
+        <WrappedStory year={year} slides={slides} available={available} cards={cards} />
       </main>
     </div>
   );
