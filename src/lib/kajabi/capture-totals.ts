@@ -1,3 +1,4 @@
+import type { AdminExtras } from "@/lib/kajabi/comments-admin-run";
 import type { CommentsSummary } from "@/lib/kajabi/comments-run";
 import type { ProgressSummary } from "@/lib/kajabi/progress-run";
 import type { ResponsesSummary } from "@/lib/kajabi/quiz-responses-run";
@@ -43,11 +44,28 @@ export function formatProgressTotals(apply: boolean, summary: ProgressSummary): 
   );
 }
 
-/** The comments capture's three totals lines. */
-export function formatCommentsTotals(apply: boolean, summary: CommentsSummary): string {
+/** The `source:` line that names where the comments were read; `parseCommentsSummary` (migrate.ts) reads it back. */
+export const COMMENTS_SOURCE_MEMBER_LINE = "source: member lesson pages";
+export const COMMENTS_SOURCE_ADMIN_LINE = "source: Kajabi admin comments list (unread and read views merged by comment id)";
+
+/** The admin source's extra line: counts only, never a name, a text or a contact id. */
+export function formatAdminCommentsLine(a: AdminExtras): string {
+  return (
+    `admin list: ${a.unreadListed} unread and ${a.readListed} read comments listed (${a.inBoth} in both), ${a.pagesRead.unread + a.pagesRead.read} pages read; ` +
+    `read ${a.readComplete ? "complete" : "NOT shown to be complete (nothing removed)"}; ` +
+    `${a.threadsRead} reply thread pages read, ${a.threadsFailed} failed, ${a.noParent} replies with no parent; ` +
+    `${a.noContact} with no contact id, ${a.otherCourse} of another course, ${a.noLesson} with no lesson, ${a.commentsNotInBronze} on lessons not in Bronze; ` +
+    `ids: ${a.sameIdConfirmed} match a member-page row with the same text, ${a.idConflicts} with different text (${a.lessonsConflicting} lessons not written: the run fails)`
+  );
+}
+
+/** The comments capture's totals lines (the admin source adds its own two). */
+export function formatCommentsTotals(apply: boolean, summary: CommentsSummary & { admin?: AdminExtras }): string {
   const k = summary.keySources;
   return (
-    `\n${captureVerb(apply)}: ${summary.lessonsCaptured} lessons captured, ${summary.lessonsWithComments} with comments; ` +
+    `\n${summary.admin ? COMMENTS_SOURCE_ADMIN_LINE : COMMENTS_SOURCE_MEMBER_LINE}\n` +
+    (summary.admin ? `${formatAdminCommentsLine(summary.admin)}\n` : "") +
+    `${captureVerb(apply)}: ${summary.lessonsCaptured} lessons captured, ${summary.lessonsWithComments} with comments; ` +
     `${summary.comments} comments and replies (${summary.replies} replies); ` +
     `${summary.rows.written} rows written, ${summary.rows.unchanged} unchanged, ${summary.rows.removed} removed\n` +
     `comment ids: ${k["reply-link"] + k["reply-container"] + k["data-comment"]} from the page (${k["reply-link"]} reply link, ${k["reply-container"]} reply container, ${k["data-comment"]} data-comment), ${k.hash} hashed, ${summary.duplicateKeys} repeated within a lesson\n` +

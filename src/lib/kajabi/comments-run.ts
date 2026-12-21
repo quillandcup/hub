@@ -24,6 +24,11 @@ export interface CommentsSave {
   missing: number;
 }
 
+export type CommentsSource = "member_page" | "admin_list";
+
+/** A comment to save: the parsed comment, plus the author's Kajabi contact id when the source has one (the admin list). */
+export type SavableComment = ParsedComment & { authorContactKajabiId?: string | null };
+
 const sameInstant = (a: string | null, b: string | null) => (a === null || b === null ? a === b : new Date(a).getTime() === new Date(b).getTime());
 
 /**
@@ -31,25 +36,32 @@ const sameInstant = (a: string | null, b: string | null) => (a === null || b ===
  * snapshot no longer lists are soft-deleted (only with `removeMissing`), an identical snapshot writes nothing.
  * Only this lesson is touched. `dryRun` counts without writing. A snapshot that is not known to be complete must pass
  * `removeMissing: false`: it then only adds and updates, so a partial read can never mark a good comment deleted.
+ *
+ * `source` says which capture this is (default the member page). The admin list's rows carry the author's contact id and are
+ * marked `admin_list`; the member-page capture never overwrites a live `admin_list` row (it has more: the contact id) and
+ * keeps the contact id and mark of any row it does write.
  */
 export async function saveLessonComments(
   db: Db,
-  input: { courseKajabiId: string; lessonKajabiId: string; comments: ParsedComment[]; capturedAt: Date },
-  options: { dryRun?: boolean; removeMissing?: boolean } = {},
+  input: { courseKajabiId: string; lessonKajabiId: string; comments: SavableComment[]; capturedAt: Date },
+  options: { dryRun?: boolean; removeMissing?: boolean; source?: CommentsSource } = {},
 ): Promise<CommentsSave> {
   const { courseKajabiId, lessonKajabiId, comments, capturedAt } = input;
+  const source = options.source ?? "member_page";
   const repo = new SupabaseKajabiCourseRepository(db);
   const stored = new Map((await repo.lessonComments(lessonKajabiId)).map((s) => [s.comment_key, s]));
   const toWrite = comments.filter((c) => {
     const s = stored.get(c.commentKey);
+    if (!s) return true;
+    if (source === "member_page" && s.captured_from === "admin_list" && s.deleted_at === null) return false;
     return (
-      !s ||
       s.deleted_at !== null ||
       s.course_kajabi_id !== courseKajabiId ||
       s.parent_comment_key !== c.parentCommentKey ||
       s.author_name !== c.authorName ||
       s.body !== c.body ||
-      !sameInstant(s.posted_at, c.postedAt)
+      !sameInstant(s.posted_at, c.postedAt) ||
+      (source === "admin_list" && (s.captured_from !== "admin_list" || (s.author_contact_kajabi_id ?? null) !== (c.authorContactKajabiId ?? null)))
     );
   });
   const listed = new Set(comments.map((c) => c.commentKey));
@@ -57,17 +69,22 @@ export async function saveLessonComments(
 
   if (!options.dryRun) {
     await repo.upsertLessonComments(
-      toWrite.map((c) => ({
-        course_kajabi_id: courseKajabiId,
-        lesson_kajabi_id: lessonKajabiId,
-        comment_key: c.commentKey,
-        parent_comment_key: c.parentCommentKey,
-        author_name: c.authorName,
-        posted_at: c.postedAt,
-        body: c.body,
-        captured_at: capturedAt.toISOString(),
-        deleted_at: null,
-      })),
+      toWrite.map((c) => {
+        const s = stored.get(c.commentKey);
+        return {
+          course_kajabi_id: courseKajabiId,
+          lesson_kajabi_id: lessonKajabiId,
+          comment_key: c.commentKey,
+          parent_comment_key: c.parentCommentKey,
+          author_name: c.authorName,
+          author_contact_kajabi_id: source === "admin_list" ? (c.authorContactKajabiId ?? null) : (s?.author_contact_kajabi_id ?? null),
+          captured_from: source === "admin_list" ? "admin_list" : (s?.captured_from ?? source),
+          posted_at: c.postedAt,
+          body: c.body,
+          captured_at: capturedAt.toISOString(),
+          deleted_at: null,
+        };
+      }),
     );
     await repo.softDeleteLessonComments(lessonKajabiId, gone, capturedAt.toISOString());
   }
@@ -163,8 +180,8 @@ export interface CommentsSummary {
 }
 
 /** Whether the run should end with a non-zero exit: a lesson failed, was cut off, or was read with blank comments. */
-export function commentsRunFailed(summary: Pick<CommentsSummary, "lessonsFailed" | "lessonsCapped" | "lessonsBlankRead">): boolean {
-  return summary.lessonsFailed > 0 || summary.lessonsCapped > 0 || summary.lessonsBlankRead > 0;
+export function commentsRunFailed(summary: Pick<CommentsSummary, "lessonsFailed" | "lessonsCapped" | "lessonsBlankRead"> & { admin?: { lessonsConflicting: number } }): boolean {
+  return summary.lessonsFailed > 0 || summary.lessonsCapped > 0 || summary.lessonsBlankRead > 0 || (summary.admin?.lessonsConflicting ?? 0) > 0;
 }
 
 export async function runCommentsCapture(options: CommentsRunOptions): Promise<CommentsSummary> {

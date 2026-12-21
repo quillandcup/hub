@@ -20,6 +20,8 @@ export interface MigrateArgs {
   skipResponses: boolean;
   /** Leave out the lesson comments capture. */
   skipComments: boolean;
+  /** Where step K reads the comments: each lesson's member page (default) or Kajabi's admin comments list (reads locked lessons, carries contact ids; not yet verified live). */
+  commentsFrom: "member" | "admin";
   /** Leave out the capture of the real grant dates of held offers. */
   skipGrantDates: boolean;
 }
@@ -27,7 +29,7 @@ export interface MigrateArgs {
 export type ParsedMigrateArgs = ({ ok: true } & MigrateArgs) | { ok: false; error: string };
 
 export const MIGRATE_USAGE = [
-  'Usage: pnpm courses:migrate --course <kajabi-course-id> [--env .env.prod] [--base-url <url>] [--yes] [--access-duration "1 year"|lifetime] [--launch-on YYYY-MM-DD] [--skip-drafts] [--skip-progress] [--skip-responses] [--skip-comments] [--skip-grant-dates]',
+  'Usage: pnpm courses:migrate --course <kajabi-course-id> [--env .env.prod] [--base-url <url>] [--yes] [--access-duration "1 year"|lifetime] [--launch-on YYYY-MM-DD] [--skip-drafts] [--skip-progress] [--skip-responses] [--skip-comments] [--comments-from member|admin] [--skip-grant-dates]',
   "  --course           the Kajabi course to migrate (required)",
   "  --env              env file with the Supabase keys and the secret (default .env.local); .env.prod targets production",
   "  --base-url         where the Hub's course routes are (default: production for .env.prod, the local dev server otherwise)",
@@ -38,10 +40,11 @@ export const MIGRATE_USAGE = [
   "  --skip-progress    leave out the per-lesson progress capture and its import (opens Chrome)",
   "  --skip-responses   leave out members' past quiz responses (the capture, which opens Chrome, and its import into the Hub)",
   "  --skip-comments    leave out the lesson comments capture (opens Chrome; captured to Bronze only)",
+  "  --comments-from    where the comments are read: member (default; each lesson's member page) or admin (Kajabi's admin comments list: reads locked lessons and matches authors by contact id; not yet verified live)",
   "  --skip-grant-dates leave out reading the real grant day of holders who were given the course (timed courses only; opens Chrome)",
 ].join("\n");
 
-const VALUE_FLAGS = ["course", "env", "base-url", "access-duration", "launch-on"] as const;
+const VALUE_FLAGS = ["course", "env", "base-url", "access-duration", "launch-on", "comments-from"] as const;
 const BOOLEAN_FLAGS = ["yes", "skip-drafts", "skip-progress", "skip-responses", "skip-comments", "skip-grant-dates"] as const;
 
 const INTERVAL = /^(\d{1,3})\s*(day|week|month|year)s?$/i;
@@ -88,6 +91,10 @@ export function parseMigrateArgs(argv: readonly string[]): ParsedMigrateArgs {
   if (!values.course) return { ok: false, error: "--course <kajabi-course-id> is required" };
   if (!/^\d+$/.test(values.course)) return { ok: false, error: "--course must be the Kajabi course id (digits only)" };
 
+  if (values["comments-from"] !== undefined && values["comments-from"] !== "member" && values["comments-from"] !== "admin") {
+    return { ok: false, error: "--comments-from must be member or admin" };
+  }
+
   let baseUrl: string | null = null;
   if (values["base-url"]) {
     let url: URL;
@@ -122,6 +129,7 @@ export function parseMigrateArgs(argv: readonly string[]): ParsedMigrateArgs {
     skipProgress: flags.has("skip-progress"),
     skipResponses: flags.has("skip-responses"),
     skipComments: flags.has("skip-comments"),
+    commentsFrom: values["comments-from"] === "admin" ? "admin" : "member",
     skipGrantDates: flags.has("skip-grant-dates"),
   };
 }
