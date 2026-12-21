@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { availableShareStats, chosenCard, clipTitle, shareCardKey, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/wrapped-share";
-import type { WrappedYear } from "@/lib/wrapped";
+import { badgesEarnedCount, type WrappedYear } from "@/lib/wrapped";
 
 const year = (overrides: Partial<WrappedYear> = {}): WrappedYear => ({
   year: 2026,
@@ -16,6 +16,7 @@ const year = (overrides: Partial<WrappedYear> = {}): WrappedYear => ({
     { name: "Steady", icon: "🏅", category: "community", setting: null },
     { name: "Host", icon: "🏅", category: "community", setting: null },
   ],
+  programs: null,
   awards: null,
   books: [{ title: "Ada's Debut Novel", coverUrl: null }],
   tenure: null,
@@ -30,6 +31,18 @@ describe("availableShareStats", () => {
   });
   it("leaves out what the member has nothing for", () => {
     expect(availableShareStats(year({ streakWeeks: null, hosted: null, writing: null, badges: null, finished: null }))).toEqual({ prickles: 142 });
+  });
+  it("counts the badges of the year the way the slides draw them: a repeated name once, and a program only when its badge is held", () => {
+    const program = (name: string, badge: boolean) => ({ kind: "program" as const, name, icon: "x", completed: false, badge });
+    const retreat = (name: string) => ({ name, icon: "x", category: "retreat", setting: null });
+    const w = year({ badges: [retreat("Spring Gathering"), retreat("spring  gathering"), retreat("Autumn Gathering")], programs: [program("A Program", true), program("B Program", false)] });
+    expect(badgesEarnedCount(w)).toBe(3);
+    expect(availableShareStats(w).badges).toBe(3);
+  });
+  it("offers badges for a member whose only badge is a held program, and not for one whose program is still running", () => {
+    const program = (badge: boolean) => ({ kind: "program" as const, name: "A Program", icon: "x", completed: false, badge });
+    expect(availableShareStats(year({ badges: null, programs: [program(true)] })).badges).toBe(1);
+    expect(availableShareStats(year({ badges: null, programs: [program(false)] })).badges).toBeUndefined();
   });
 });
 

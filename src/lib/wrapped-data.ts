@@ -1,18 +1,57 @@
 import { getAttendedPrickleCount, getMemberBadges } from "@/lib/badges";
 import { bookCoverUrl } from "@/lib/bookCover";
+import type { BadgeType } from "@/lib/data/badges";
+import type { MemberEnrollment } from "@/lib/data/programs";
 import type { Repos } from "@/lib/data/repos";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { chunk } from "@/lib/supabase/paginate";
 import type { ShareBook } from "@/lib/wrapped-share";
-import { computeWrapped, hasAnythingToShow, publishedWindow, yearBounds, type BadgeSetting, type WrappedYear } from "@/lib/wrapped";
+import { computeWrapped, hasAnythingToShow, publishedWindow, yearBounds, type BadgeSetting, type WrappedProgramInput, type WrappedYear } from "@/lib/wrapped";
 
-type WrappedRepos = Pick<Repos, "attendance" | "awards" | "badges" | "books" | "members" | "mentorship" | "milestones" | "prickles" | "programs" | "writing">;
+type WrappedRepos = Pick<Repos, "attendance" | "awards" | "badges" | "books" | "courses" | "members" | "mentorship" | "milestones" | "prickles" | "programs" | "writing">;
 
 /** Whether a retreat was in person or online, from its event's own type; null for any other event type or no event. */
 export function badgeSetting(eventType: string | null | undefined): BadgeSetting | null {
   if (eventType === "in_person_retreat") return "in_person";
   if (eventType === "virtual_retreat") return "virtual";
   return null;
+}
+
+/**
+ * The programs the member has been in, for `computeWrapped`: each program with its cohorts (from the member's enrollments), the icon
+ * and existence of its badge type (a badge type with a `program_id`), and the dates of the `member_badges` rows a person recorded
+ * for that badge type, which are the only record of a program as completed. A program known only from a recorded row is named from `programs`.
+ */
+export function programInputs(
+  enrollments: readonly Pick<MemberEnrollment, "programId" | "programName" | "startsAt" | "expiresAt">[],
+  programNames: readonly { id: string; name: string }[],
+  badgeTypes: readonly Pick<BadgeType, "id" | "icon" | "program_id">[],
+  awards: readonly { badgeTypeId: string; occurredAt: string }[],
+): WrappedProgramInput[] {
+  const byId = new Map<string, WrappedProgramInput>();
+  const get = (id: string, name: string) => {
+    const found = byId.get(id) ?? { id, name, icon: null, hasBadge: false, cohorts: [], recordedAt: [] };
+    byId.set(id, found);
+    return found;
+  };
+  for (const e of enrollments) get(e.programId, e.programName).cohorts.push({ startsAt: e.startsAt, expiresAt: e.expiresAt });
+  const typeOf = new Map(badgeTypes.filter((t) => t.program_id).map((t) => [t.id, t]));
+  for (const t of typeOf.values()) {
+    const existing = byId.get(t.program_id as string);
+    if (existing) {
+      existing.hasBadge = true;
+      existing.icon = existing.icon ?? t.icon;
+    }
+  }
+  for (const a of awards) {
+    const type = typeOf.get(a.badgeTypeId);
+    if (!type?.program_id) continue;
+    const program = get(type.program_id, programNames.find((p) => p.id === type.program_id)?.name ?? "");
+    program.hasBadge = true;
+    program.icon = program.icon ?? type.icon;
+    program.recordedAt.push(a.occurredAt);
+  }
+  return [...byId.values()].filter((p) => p.name.trim() !== "");
 }
 
 /** The first word of the member's display name, for "Your 2026, Ada". Falls back to a plain word when there is no name. */
@@ -34,7 +73,7 @@ export async function loadWrapped(repos: WrappedRepos, memberId: string, year: n
   const since = new Date(start.getTime() - dayMs).toISOString();
 
   const window = publishedWindow(year, now);
-  const [attendance, hostedPrickles, entries, activeProjects, pastProjects, milestones, awards, books, totalAttended] = await Promise.all([
+  const [attendance, hostedPrickles, entries, activeProjects, pastProjects, milestones, awards, books, totalAttended, enrollments, programNames, badgeTypes, badgeAwards, purchasedCourses] = await Promise.all([
     repos.attendance.forMemberWithPrickles(memberId, { prickleStartedSince: since }),
     repos.prickles.startingBetween({ from: start.toISOString(), to: end.toISOString(), hostId: memberId }),
     repos.writing.entries(memberId),
@@ -45,8 +84,15 @@ export async function loadWrapped(repos: WrappedRepos, memberId: string, year: n
     // The member's own books, whatever their bookshelf level: this is their own page, and titles never go on a card.
     window ? repos.books.publishedBetween(window.from, window.to, memberId) : Promise.resolve([]),
     getAttendedPrickleCount(repos.attendance, memberId),
+    repos.programs.enrollmentsOf(memberId),
+    repos.programs.names(),
+    repos.badges.types(),
+    repos.badges.awardsOf(memberId),
+    repos.courses.purchasedBy(memberId),
   ]);
-  const earned = await getMemberBadges(repos, memberId, totalAttended, member.firstJoinedAt, "self");
+  // A program's badge is not drawn as a badge: the program itself is read from its cohorts and from the rows a person recorded by hand.
+  const earned = (await getMemberBadges(repos, memberId, totalAttended, member.firstJoinedAt, "self")).filter((b) => !b.badgeType.program_id);
+  const programs = programInputs(enrollments, programNames, badgeTypes, badgeAwards);
 
   const wrapped = computeWrapped({
     year,
@@ -62,6 +108,8 @@ export async function loadWrapped(repos: WrappedRepos, memberId: string, year: n
     entries,
     projectTitles: new Map([...activeProjects, ...pastProjects].map((p) => [p.id, p.title])),
     badges: earned.map((b) => ({ name: b.levelName, icon: b.badgeType.icon, category: b.badgeType.category, setting: badgeSetting(b.badgeType.event_type), firstAwardedAt: b.firstAwardedAt, lastAwardedAt: b.lastAwardedAt })),
+    programs,
+    courses: purchasedCourses.map((c) => ({ title: c.title, startsAt: c.startsAt })),
     milestones: milestones.map((m) => ({ kind: m.kind, status: m.status, achievedOn: m.achievedOn })),
     awards: awards.map((a) => ({ award_name: a.award_name, award_date: a.award_date })),
     books: books.map((b) => ({ title: b.title, publishedDate: b.published_date, coverUrl: bookCoverUrl(b.cover_url) })),

@@ -151,7 +151,7 @@ function Badges({ badges }: { badges: SlideBadges }) {
     <div className="wrapped-pop mt-5" style={delay(120)} data-badges="">
       <ul className="flex flex-wrap gap-2">
         {badges.items.map((item) => (
-          <li key={item.name} className={`${badgeChipClass(item.category, { light: true })} max-w-full`}>
+          <li key={`${item.category}:${item.name}`} className={`${badgeChipClass(item.category, { light: true })} max-w-full`}>
             <span className="text-xl leading-none" aria-hidden="true">
               {item.icon}
             </span>
