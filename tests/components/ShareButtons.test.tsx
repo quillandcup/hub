@@ -16,6 +16,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("ShareButtons", () => {
@@ -69,6 +70,9 @@ describe("ShareButtons", () => {
     const [arg] = share.mock.calls[0];
     expect(arg.files).toHaveLength(1);
     expect(arg.files[0].name).toBe("my-year.png");
+    // The picture already shows the card, so the link is not sent along with it.
+    expect(arg.url).toBeUndefined();
+    expect(arg.text).toBe("Hello");
   });
 
   it("shares without the picture when the device cannot send files", async () => {
@@ -79,6 +83,7 @@ describe("ShareButtons", () => {
     await userEvent.click(screen.getByRole("button", { name: "Share with another app" }));
     await waitFor(() => expect(share).toHaveBeenCalled());
     expect(share.mock.calls[0][0].files).toBeUndefined();
+    expect(share.mock.calls[0][0].url).toBe(`${window.location.origin}/s/abc`);
   });
 
   it("stays quiet when the person closes the share sheet, and explains a real failure", async () => {
@@ -122,13 +127,75 @@ describe("ShareButtons", () => {
     click.mockRestore();
   });
 
+  it("tells a touch screen up front, in one line, that some buttons copy what the network can't take; a pointer gets it in the tooltips", () => {
+    const touch = (matches: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: matches && query === "(hover: none)", addEventListener: () => {}, removeEventListener: () => {} }));
+    touch(false);
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    expect(screen.queryByText(/copy the rest for you/)).not.toBeInTheDocument();
+    cleanup();
+    touch(true);
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    expect(screen.getByText(/copy the rest for you\. Tap in your post and choose Paste/)).toBeInTheDocument();
+    cleanup();
+    render(<ShareButtons url="/s/abc" text="Hello" networks={["threads"]} />);
+    expect(screen.queryByText(/copy the rest for you/)).not.toBeInTheDocument();
+  });
+
   it("copies the text for Facebook and LinkedIn, which take only a link, and says to paste it", async () => {
     render(<ShareButtons url="/s/abc" text="Hello" />);
     await userEvent.click(screen.getByRole("link", { name: /share on facebook/i }));
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("Hello");
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Text copied. Paste it into your Facebook post."));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Text copied. Click in your Facebook post and press ⌘V"));
     await userEvent.click(screen.getByRole("link", { name: /share on linkedin/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Paste it into your LinkedIn post."));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Click in your LinkedIn post and press ⌘V"));
+  });
+
+  it("opens Facebook, LinkedIn and X in a small window beside the Hub on a wide screen, so what was copied stays in view", async () => {
+    const popup = {} as Window;
+    const open = vi.spyOn(window, "open").mockReturnValue(popup);
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    await userEvent.click(screen.getByRole("link", { name: /share on facebook/i }));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining("facebook.com/sharer"), "share", expect.stringContaining("popup"));
+    expect(popup.opener).toBeNull();
+    // Bluesky and Threads carry everything in the link, so they open as a link.
+    await userEvent.click(screen.getByRole("link", { name: /share on threads/i }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to the link when the window is blocked, and on a narrow screen", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    await userEvent.click(screen.getByRole("link", { name: /share on facebook/i }));
+    expect(open).toHaveBeenCalledTimes(1);
+    open.mockClear();
+    vi.stubGlobal("innerWidth", 400);
+    await userEvent.click(screen.getByRole("link", { name: /share on linkedin/i }));
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("gives Threads the plain text and the others, Bluesky included, the text with its emoji", () => {
+    render(<ShareButtons url="/s/abc" text={"Hello \u{1F389}"} plainText="Hello" />);
+    const text = (name: RegExp) => new URL(screen.getByRole("link", { name }).getAttribute("href")!).searchParams.get("text");
+    expect(text(/share on threads/i)).toContain("Hello ");
+    expect(text(/share on threads/i)).not.toContain("\u{1F389}");
+    expect(text(/share on bluesky/i)).toContain("\u{1F389}");
+    expect(text(/share on x/i)).toBe("Hello \u{1F389}");
+  });
+
+  it("gives LinkedIn its post box with the words in it and copies the picture, so it shows large, when there is a picture", async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    setNavigator({ clipboard: { writeText: vi.fn(), write } });
+    vi.stubGlobal("ClipboardItem", class { constructor(public items: unknown) {} });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    const link = screen.getByRole("link", { name: /share on linkedin/i });
+    const href = new URL(link.getAttribute("href")!);
+    expect(href.pathname).toBe("/feed/");
+    expect(href.searchParams.get("shareActive")).toBe("true");
+    expect(href.searchParams.get("text")).toBe(`Hello ${window.location.origin}/s/abc`);
+    await userEvent.click(link);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture copied. Click in your LinkedIn post"));
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it("copies the picture for X, which takes no picture, and says to paste it", async () => {
@@ -138,7 +205,7 @@ describe("ShareButtons", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
     await userEvent.click(screen.getByRole("link", { name: /share on x/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture copied. Paste it into your X post."));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture copied. Click in your X post and press ⌘V"));
     expect(write).toHaveBeenCalledTimes(1);
   });
 

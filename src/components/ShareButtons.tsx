@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type MouseEvent } from "react";
 import Icon from "@/components/Icon";
 import Tooltip from "@/components/Tooltip";
 import { SocialMark } from "@/components/landing/social-marks";
-import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, shareIntentUrl, type ShareNetwork } from "@/lib/share-links";
+import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, linkedinComposeUrl, shareIntentUrl, shareMessage, type ShareNetwork } from "@/lib/share-links";
 
 /**
  * THE way to offer "share this" (docs/architecture/SHARING.md): a row of round buttons for the device's own share sheet (where there is
@@ -15,7 +15,9 @@ import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, shareIntentUrl,
  *
  * - `url` is a path or a full address; a path is made full with this site's address. Only what you pass is shared: the component reads
  *   nothing of its own, so the page decides what may leave the Hub.
- * - The device's share sheet takes the picture along when the device can send files; Facebook, X, LinkedIn, Bluesky and Threads open
+ * - The device's share sheet takes the picture along when the device can send files, and then sends it without the link (apps such as
+ *   Messages would show both); without a picture, or on a device that can't send files, it sends the link.
+ * - Facebook, X, LinkedIn, Bluesky and Threads open
  *   their own share screen in a new tab with the link filled in.
  * - Instagram has no address that takes a link or a text, so with a picture its button saves the picture and copies the text (without
  *   the link: a link in a caption can't be tapped), and says so. `instagramImage` is the picture to save for it when it needs another shape.
@@ -30,6 +32,8 @@ export type ShareButtonsProps = {
   url: string;
   /** The words that go with the link. */
   text: string;
+  /** The same words without emoji, for the network whose share address garbles them (Threads); `text` when not given. */
+  plainText?: string;
   /** A short title for the share sheet (used by email and some apps). */
   title?: string;
   /** A picture to go with it: sent by the device's share sheet, and saved for Instagram. */
@@ -43,6 +47,12 @@ export type ShareButtonsProps = {
 
 const DEFAULT_NETWORKS: readonly (ShareNetwork | "instagram")[] = ["instagram", ...SHARE_NETWORKS];
 
+const subscribeToTouch = (onChange: () => void) => {
+  const query = window.matchMedia("(hover: none)");
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+const isTouch = () => typeof window.matchMedia === "function" && window.matchMedia("(hover: none)").matches;
 const noopSubscribe = () => () => {};
 const canShare = () => typeof navigator !== "undefined" && typeof navigator.share === "function";
 const currentOrigin = () => window.location.origin;
@@ -93,8 +103,17 @@ function saveBlob(blob: Blob, fileName: string) {
   URL.revokeObjectURL(href);
 }
 
-export default function ShareButtons({ url, text, title, image, instagramImage, networks = DEFAULT_NETWORKS, className }: ShareButtonsProps) {
+/** What a network's button puts on the clipboard for the member to paste (it takes no text, or no picture), or null when nothing needs pasting. */
+function carried(network: ShareNetwork | "instagram", hasImage: boolean): string | null {
+  if (network === "linkedin" && hasImage) return "Copies the picture: paste it with ⌘V (Ctrl+V on Windows).";
+  if (network === "facebook" || network === "linkedin") return "Copies your text: paste it with ⌘V (Ctrl+V on Windows).";
+  if (network === "x" && hasImage) return "Copies the picture: paste it with ⌘V (Ctrl+V on Windows).";
+  return null;
+}
+
+export default function ShareButtons({ url, text, plainText, title, image, instagramImage, networks = DEFAULT_NETWORKS, className }: ShareButtonsProps) {
   const nativeShare = useSyncExternalStore(noopSubscribe, canShare, () => false);
+  const touch = useSyncExternalStore(typeof window !== "undefined" && typeof window.matchMedia === "function" ? subscribeToTouch : noopSubscribe, isTouch, () => false);
   const origin = useSyncExternalStore(noopSubscribe, currentOrigin, () => "");
   const [status, setStatus] = useState<string | null>(null);
   const full = origin ? absoluteShareUrl(url, origin) : null;
@@ -104,8 +123,9 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
     try {
       const blob = image ? await fetchImage(image) : null;
       const file = blob ? new File([blob], image!.fileName, { type: blob.type || "image/png" }) : null;
-      const withFile = file && navigator.canShare?.({ files: [file] }) ? { files: [file] } : {};
-      await navigator.share({ title, text, url: full, ...withFile });
+      // With the picture the link is left out: apps like Messages show both, and the link then repeats what the picture already shows.
+      const payload = file && navigator.canShare?.({ files: [file] }) ? { title, text, files: [file] } : { title, text, url: full };
+      await navigator.share(payload);
     } catch (e) {
       // Closing the share sheet is not a failure.
       if (e instanceof DOMException && e.name === "AbortError") return;
@@ -130,17 +150,39 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
   }
 
   /** Facebook and LinkedIn take no text, X no picture: the button's own tab opens as usual, and what it can't carry goes on the clipboard. */
-  async function carry(network: ShareNetwork) {
-    if (network === "facebook" || network === "linkedin") {
-      const copied = await copyText(text.trim());
-      setStatus(copied ? `Text copied. Paste it into your ${SHARE_NETWORK_LABELS[network]} post.` : null);
-    } else if (network === "x" && image) {
+  async function carry(network: ShareNetwork, event: MouseEvent<HTMLAnchorElement>, href: string | undefined) {
+    // A small window beside the Hub, not a new tab that hides it: the member keeps seeing what was copied while they paste it.
+    // Without a window (a phone, a blocked pop-up) the link opens as usual.
+    const pastesPicture = (network === "x" || network === "linkedin") && image;
+    if ((network === "facebook" || network === "linkedin" || (network === "x" && image)) && href && window.innerWidth >= 768) {
+      const popup = window.open(href, "share", "popup,width=640,height=720");
+      if (popup) {
+        popup.opener = null;
+        event.preventDefault();
+      }
+    }
+    if (pastesPicture && image) {
       const copied = await copyImage(image);
-      setStatus(copied ? "Picture copied. Paste it into your X post." : null);
+      setStatus(copied ? `Picture copied. Click in your ${SHARE_NETWORK_LABELS[network]} post and press ⌘V (Ctrl+V on Windows) to add it.` : null);
+    } else if (network === "facebook" || network === "linkedin") {
+      const copied = await copyText(text.trim());
+      setStatus(copied ? `Text copied. Click in your ${SHARE_NETWORK_LABELS[network]} post and press ⌘V (Ctrl+V on Windows) to paste it.` : null);
     }
   }
 
+  /** Where a network's button goes: its share screen, or for LinkedIn with a picture its post box with the words in it. */
+  const hrefFor = (network: ShareNetwork) => {
+    if (!full) return undefined;
+    if (network === "linkedin" && image) return linkedinComposeUrl(shareMessage(text, full));
+    return shareIntentUrl(network, { url: full, text: intentText(network) });
+  };
+
+  const intentText = (network: ShareNetwork) => (network === "threads" ? (plainText ?? text) : text);
   const visible = networks.filter((n) => n !== "instagram" || image);
+  // Said before anything is clicked, since the share window can take the member's eyes away from the message that follows a click.
+  // Where there is a pointer, the buttons' tooltips say what they copy; on a touch screen there is no hover, so one line says it up front.
+  const copiesSomething = visible.some((n) => n !== "instagram" && carried(n, Boolean(image)) !== null);
+  const hint = touch && copiesSomething ? "Some networks can't take everything from a link, so their buttons copy the rest for you. Tap in your post and choose Paste." : null;
 
   return (
     <div className={className}>
@@ -176,14 +218,14 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
           }
           return (
             <li key={network}>
-              <Tooltip content={`Share on ${label}`}>
+              <Tooltip content={carried(network, Boolean(image)) ? `Share on ${label}. ${carried(network, true)}` : `Share on ${label}`}>
                 <a
-                  href={full ? shareIntentUrl(network, { url: full, text }) : undefined}
+                  href={hrefFor(network)}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Share on ${label} (opens in a new tab)`}
                   aria-disabled={!full}
-                  onClick={() => void carry(network)}
+                  onClick={(event) => void carry(network, event, hrefFor(network))}
                   className={BUTTON}
                 >
                   <SocialMark network={network} look="dark" className="h-5 w-5 dark:invert" />
@@ -193,7 +235,12 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
           );
         })}
       </ul>
-      <p role="status" className="mt-2 min-h-5 text-sm text-slate-700 dark:text-slate-300">
+      {hint && <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{hint}</p>}
+      {/* Always in the page so it is announced; given a box only when there is something to say, so it can't be missed under the buttons. */}
+      <p
+        role="status"
+        className={status ? "mt-3 rounded-lg border border-plum-300 bg-plum-50 px-3 py-2 text-sm font-semibold text-plum-900 dark:border-plum-700 dark:bg-plum-950 dark:text-plum-100" : "mt-2 min-h-5 text-sm"}
+      >
         {status}
       </p>
     </div>

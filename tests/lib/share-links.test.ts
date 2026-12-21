@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHARE_NETWORKS, absoluteShareUrl, shareIntentUrl, shareMessage } from "@/lib/share-links";
+import { SHARE_NETWORKS, absoluteShareUrl, linkedinComposeUrl, shareIntentUrl, shareMessage } from "@/lib/share-links";
 
 const URL_ = "https://hub.example.com/s/abc?x=1&y=2";
 const TEXT = "I finished my draft & loved it";
@@ -53,5 +53,14 @@ describe("absoluteShareUrl", () => {
   });
   it("refuses a path when there is no origin yet", () => {
     expect(absoluteShareUrl("/s/abc", "")).toBeNull();
+  });
+});
+
+describe("linkedinComposeUrl", () => {
+  it("opens LinkedIn's post box with the text in it, encoded", () => {
+    const url = new URL(linkedinComposeUrl(`  ${TEXT} ${URL_} `));
+    expect(url.origin + url.pathname).toBe("https://www.linkedin.com/feed/");
+    expect(url.searchParams.get("shareActive")).toBe("true");
+    expect(url.searchParams.get("text")).toBe(`${TEXT} ${URL_}`);
   });
 });

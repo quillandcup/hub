@@ -2345,7 +2345,13 @@ A public page can hold anything a member types (a bio), and a visitor has no way
 ### Writer profiles: handle squatting and impersonation _(Needs Scheduling)_
 Anyone with an account can claim any handle that is not reserved, and a given-up handle is held for 90 days. **Why deferred:** needs the owner's policy: who may take a name close to a real writer's or to the community's, and whether staff can reclaim one. **Where to start:** `writerProfiles` in `config/app.ts` (`reservedHandles`, `handleReservationDays`) and `set_writer_handle` in `supabase/migrations/20270828000000_writer_profiles.sql`; staff reclaiming a handle would be a second service-role path that also writes an Activity Log entry.
 
+### Wrapped: put award names in the share post _(Needs Scheduling)_
+
+The post names the member's public books but not their awards, and calling out accomplishments is the point of sharing (authors rarely brag on themselves, and an award is someone else saying it out loud), so this matters: the same brag-forward line should be able to say "and my novel won the Fake Prize". The card carries only numbers and public book ids, so an award would be a new signed field (its text signed into the token like the name). Decision (owner): an award the member has marked publicly visible may be published, and public should be the default for awards, as it is for books. `member_awards` has no visibility column today, so this needs one (default public, a toggle where awards are edited, expand then contract) before the post can name awards; only awards that are public at that moment are named. Start with `shareMessageText` in `src/lib/wrapped-share.ts` and the token layout in `src/lib/wrapped-share-token.ts`.
+
 ### Wrapped: check the share buttons on Bluesky, and the link previews on X and LinkedIn _(Needs Scheduling)_
+
+Also unverified: LinkedIn's post box with the text filled in (`linkedinComposeUrl`) is an undocumented address, so confirm the text still arrives and a pasted picture shows large; Bluesky gets the same text as X (emoji included), untested.
 
 The share buttons were tried by hand on Instagram, Facebook, X, LinkedIn and Threads, and reworked (a warm text, a square picture for Instagram, the text or picture copied for the networks that cannot take it). Still open: Bluesky was never tried (no account to test with); X's compose box may show the link preview late or not at all, which is why its button now copies the picture to paste; LinkedIn's compose box shows a small thumbnail for a link whatever the picture's size (a pasted picture would show large, but its button does not copy one yet). Start with the share step in `WrappedStory.tsx` and `docs/architecture/SHARING.md`.
 

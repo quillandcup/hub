@@ -129,14 +129,27 @@ describe("the member's name", () => {
 
 describe("the message that goes with a card", () => {
   const card = { year: 2026, stats: { prickles: 274, streak: 51 } };
-  it("cheers and leaves the numbers to the picture", () => {
-    const text = shareMessageText(card);
-    expect(text).toContain("My 2026 at Quill & Cup");
-    expect(text).not.toMatch(/274|51|https?:/);
+  it("brags on the book, and leaves the streak out when there is one", () => {
+    expect(shareMessageText(card, ["Safe in Sound"])).toBe("My book, Safe in Sound, is out in the world! \u{1F389} Been meaning to write? Come write with us. #QuillAndCupYear");
+    expect(shareMessageText(card, ["Safe in Sound"])).not.toMatch(/274|51|https?:/);
   });
-  it("names the books, one or several", () => {
-    expect(shareMessageText(card, ["Safe in Sound"])).toContain("And my book, Safe in Sound, is out in the world!");
-    expect(shareMessageText(card, ["One", "Two", "Three"])).toContain("And my books are out in the world: One, Two and Three!");
+  it("names several books", () => {
+    expect(shareMessageText({ year: 2026, stats: {} }, ["One", "Two", "Three"])).toContain("My books, One, Two and Three, are out in the world!");
+  });
+  it("without a book, brags on the more impressive ticked number: a long streak, else the prickles, else a short streak", () => {
+    expect(shareMessageText(card)).toContain("I showed up for my writing 51 weeks in a row this year!");
+    expect(shareMessageText({ year: 2026, stats: { prickles: 1200, streak: 4 } })).toContain("I showed up to write with my people 1,200 times this year!");
+    expect(shareMessageText({ year: 2026, stats: { prickles: 3, streak: 4 } })).toContain("4 weeks in a row");
+    expect(shareMessageText({ year: 2026, stats: { prickles: 100 } })).toContain("100 times this year");
+  });
+  it("is a plain cheer when there is nothing to brag on", () => {
+    expect(shareMessageText({ year: 2026, stats: { prickles: 3 } })).toContain("I spent 2026 writing alongside people who cheer for each other!");
+    expect(shareMessageText({ year: 2026, stats: { streak: 1 } })).toContain("I spent 2026 writing");
+  });
+  it("is plain characters, no emoji, for the networks that garble it (Threads showed replacement characters)", () => {
+    const plain = shareMessageText(card, [], true);
+    expect(plain).toMatch(/^[\x20-\x7e]+$/);
+    expect(plain).toBe("I showed up for my writing 51 weeks in a row this year! Been meaning to write? Come write with us. #QuillAndCupYear");
   });
   it("asks for the square picture with or without a token", () => {
     expect(shareSquareImagePath("abc")).toBe("/api/wrapped/card?c=abc&shape=square");
