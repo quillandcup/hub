@@ -298,16 +298,6 @@ export type SlideChart =
   | { kind: "weekdays"; days: { label: string; count: number; favorite: boolean }[]; alt: string; caption: string }
   | { kind: "weeks"; cells: StreakCell[]; alt: string; caption: string };
 
-/** The names on a slide as a list: the first few, one per row, and how many more there are. */
-export interface SlideList {
-  /** What the list is, for people who cannot see it ("Your awards"). */
-  label: string;
-  /** `text` is what is drawn (shortened if it is very long); `full` is the whole name, for the tooltip and screen readers. */
-  items: { text: string; full: string }[];
-  /** How many more there are than the items shown; the slide ends with "and N more" when this is above zero. */
-  more: number;
-}
-
 export interface Slide {
   kind: SlideKind;
   tone: SlideTone;
@@ -319,8 +309,9 @@ export interface Slide {
   /** What the big figure counts, under it ("weeks in a row"). */
   unit?: string;
   text: string;
+  /** The whole of `text` when a very long name was cut short in it; read out in full to screen readers. */
+  fullText?: string;
   chart?: SlideChart;
-  list?: SlideList;
   art?: SlideArt;
 }
 
@@ -367,9 +358,9 @@ export function sentenceList(items: readonly string[], max = 4): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
-/** The most names a slide lists; the rest become "and N more". */
+/** The most names a slide names in its sentence; the rest become "N more". */
 export const MAX_LISTED = 4;
-/** A name longer than this is shortened on the slide (the whole name stays in the tooltip and the screen-reader text). */
+/** A name longer than this is shortened in the sentence (the whole name is read out to screen readers). */
 export const MAX_NAME_LENGTH = 40;
 
 /** Names with blanks dropped and repeats removed (same name ignoring case and spacing; the first spelling wins), in their order. */
@@ -392,10 +383,11 @@ export function shortenName(name: string, max = MAX_NAME_LENGTH): string {
   return chars.length <= max ? name : `${chars.slice(0, max - 1).join("").trimEnd()}\u2026`;
 }
 
-/** The list for a slide: up to `MAX_LISTED` names, shortened, and the count of the rest. */
-export function slideList(label: string, names: readonly string[], max = MAX_LISTED): SlideList {
-  const shown = names.slice(0, max);
-  return { label, items: shown.map((full) => ({ text: shortenName(full), full })), more: names.length - shown.length };
+/** A sentence of names ("A, B and C. Closing."), each shortened; `fullText` is set only when something was cut. */
+function namesSentence(names: readonly string[], closing: string): Pick<Slide, "text" | "fullText"> {
+  const text = `${sentenceList(names.map((n) => shortenName(n)), MAX_LISTED)}. ${closing}`;
+  const full = `${sentenceList(names, MAX_LISTED)}. ${closing}`;
+  return full === text ? { text } : { text, fullText: full };
 }
 
 /** The headline and line under the prickle count. The big number already says how many, so the words say what it means; a bigger year gets a bigger cheer. */
@@ -403,7 +395,7 @@ function pricklesCopy(count: number, days: number): Pick<Slide, "headline" | "te
   const on = days === 1 ? "On 1 day" : `On ${days.toLocaleString("en-US")} different days`;
   const unit = count === 1 ? "prickle joined" : "prickles joined";
   if (count === 1) return { unit, headline: "You showed up", text: "One prickle, one real stretch of writing in good company. Every year of writing starts with one." };
-  if (count < 10) return { unit, headline: "You pulled up a chair", text: `${on}, you sat down with the community and wrote. Small wins add up, and these ones are yours.` };
+  if (count < 10) return { unit, headline: "You pulled up a chair", text: `${on}, you sat down with the community and wrote. Every prickle was time you gave your writing, and these ones are yours.` };
   if (count < 50) return { unit, headline: "Showing up is most of the work", text: `${on}, you sat down with the community and wrote. You did the hard part, prickle after prickle.` };
   if (count < 100) return { unit, headline: "You are a regular", text: `${on}, there you were. Your chair at the table is basically yours now.` };
   return { unit, headline: "The table was lucky to have you!", text: `${on}, you showed up and wrote. That is a lot of coffee, and a lot of words in the world because of it.` };
@@ -417,11 +409,31 @@ function streakCopy(weeks: number): string {
   return "Hedgehogs hibernate; you did not. Half a year or more of showing up, every single week.";
 }
 
+/**
+ * What a word count earns, from the highest threshold the count reaches. Each line is true at its size and none undersells a smaller
+ * total; the lowest cheers every word. Ordered by threshold (a test checks it).
+ */
+export const WRITING_CHEERS: readonly { from: number; line: string }[] = [
+  { from: 0, line: "Every one of those words was a choice to keep going." },
+  { from: 1_000, line: "Those are words that did not exist before you wrote them." },
+  { from: 5_000, line: "That is a short story's worth of words." },
+  { from: 10_000, line: "Those are real pages." },
+  { from: 25_000, line: "That is novella length, about half a draft." },
+  { from: 50_000, line: "That is a whole novel's worth." },
+  { from: 80_000, line: "That is a long novel's worth of words." },
+];
+
+/** The cheer for a number of words: the line of the highest tier it reaches. */
+export function writingCheer(words: number): string {
+  let line = WRITING_CHEERS[0].line;
+  for (const tier of WRITING_CHEERS) if (words >= tier.from) line = tier.line;
+  return line;
+}
+
 function writingCopy(words: number, days: number, projects: number, topProject: string | null): string {
   const where = projects > 1 ? ` across ${projects} projects` : "";
   const most = topProject && projects > 1 ? ` Your biggest share went into ${topProject}.` : topProject ? ` Those words went into ${topProject}.` : "";
-  const cheer = words >= 50_000 ? " That is a whole draft's worth." : words >= 10_000 ? " Those are real pages." : "";
-  return `${days === 1 ? "On" : "Over"} ${plural(days, "day", "days")}${where}.${most}${cheer}`;
+  return `${days === 1 ? "On" : "Over"} ${plural(days, "day", "days")}${where}.${most} ${writingCheer(words)}`;
 }
 
 /**
@@ -432,7 +444,7 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
   const slides: Slide[] = [];
   const add = (slide: Omit<Slide, "tone" | "art">) => slides.push({ ...slide, tone: TONES[slide.kind], art: WRAPPED_ART[slide.kind] });
 
-  add({ kind: "intro", eyebrow: "Your year at Quill & Cup", headline: `${name}, look what you did`, big: String(w.year), text: "Grab a coffee. Here is your writing year, one small win at a time." });
+  add({ kind: "intro", eyebrow: "Your year at Quill & Cup", headline: `${name}, look what you did`, big: String(w.year), text: "Grab a coffee. Here is your writing year, one prickle at a time." });
 
   if (w.prickles) {
     add({ kind: "prickles", eyebrow: "Showing up", big: w.prickles.count.toLocaleString("en-US"), ...pricklesCopy(w.prickles.count, w.prickles.days) });
@@ -516,8 +528,7 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
       headline: "Something to be proud of",
       big: String(badges.length),
       unit: badges.length === 1 ? "badge" : "badges",
-      text: "Well earned.",
-      list: slideList("Your badges", badges),
+      ...namesSentence(badges, "Well earned."),
     });
   }
   const awards = uniqueNames(w.awards ?? []);
@@ -528,8 +539,7 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
       headline: "Your work got noticed",
       big: String(awards.length),
       unit: awards.length === 1 ? "award" : "awards",
-      text: "Well deserved.",
-      list: slideList("Your awards", awards),
+      ...namesSentence(awards, "Well deserved."),
     });
   }
   if (w.tenure && (w.tenure.joinedThisYear || w.tenure.months >= 1)) {
@@ -549,7 +559,7 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
       kind: "quiet",
       eyebrow: "A quieter year",
       headline: "Not every year is loud",
-      text: `We could not find much of your ${w.year} here, and that is perfectly fine. Writing happens in many places, and life comes first. Your seat is still here whenever you want it.`,
+      text: `Your ${w.year} may have happened somewhere the Hub cannot see, and that is perfectly fine. Writing happens in many places, and life comes first. Your seat is still here whenever you want it.`,
     });
   } else {
     add({ kind: "share", eyebrow: "That was your year", headline: "Thank you for writing with us", text: "Want to show it off? Pick the numbers you like and share a card. Nothing goes anywhere unless you choose it." });
