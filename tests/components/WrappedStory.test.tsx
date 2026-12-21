@@ -131,6 +131,72 @@ describe("WrappedStory", () => {
       expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
     });
 
+    describe("books", () => {
+      const A = "book_AAAAAAAAAAA1";
+      const B = "book_BBBBBBBBBBB2";
+      const C = "book_CCCCCCCCCCC3";
+      const D = "book_DDDDDDDDDDD4";
+      const books = [
+        { id: A, title: "First Fake", isPublic: true },
+        { id: B, title: "Second Fake", isPublic: true },
+        { id: C, title: "Third Fake", isPublic: true },
+        { id: D, title: "Fourth Fake", isPublic: true },
+        { id: "book_EEEEEEEEEEE5", title: "Hidden Fake", isPublic: false },
+      ];
+      async function openBooks(list = books) {
+        render(<WrappedStory year={2026} slides={slides} available={available} cards={signAllCards(2026, available, list.filter((b) => b.isPublic).map((b) => b.id))} shareBooks={list} />);
+        screen.getByRole("region", { name: "Your 2026 in review" }).focus();
+        await userEvent.keyboard("{End}");
+      }
+      const tokenFor = (ids: string[], stats = { prickles: 3, streak: 3 }) => signShareCard({ year: 2026, stats, bookIds: ids })!;
+
+      it("offers a tick for each public book, none ticked at first, and a note about the others without naming them", async () => {
+        await openBooks();
+        for (const title of ["First Fake", "Second Fake", "Third Fake", "Fourth Fake"]) expect(screen.getByRole("checkbox", { name: title })).not.toBeChecked();
+        expect(screen.queryByText(/Hidden Fake/)).not.toBeInTheDocument();
+        expect(screen.getByText("Books you have not made public on the Bookshelf are not listed.")).toBeInTheDocument();
+        expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([])}`);
+      });
+
+      it("puts the ticked books on the card, in the order offered, with the titles in the text but only ids in the address", async () => {
+        await openBooks();
+        await userEvent.click(screen.getByRole("checkbox", { name: "Third Fake" }));
+        await userEvent.click(screen.getByRole("checkbox", { name: "First Fake" }));
+        const card = screen.getByRole("img", { name: /Your card/ });
+        expect(card.getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([A, C])}`);
+        expect(card.getAttribute("src")).not.toMatch(/Fake/);
+        expect(card.getAttribute("alt")).toContain("My books: First Fake and Third Fake.");
+        await userEvent.click(screen.getByRole("checkbox", { name: "Third Fake" }));
+        expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("alt")).toContain("My book: First Fake.");
+      });
+
+      it("stops at three books", async () => {
+        await openBooks();
+        for (const title of ["First Fake", "Second Fake", "Third Fake"]) await userEvent.click(screen.getByRole("checkbox", { name: title }));
+        expect(screen.getByRole("checkbox", { name: "Fourth Fake" })).toBeDisabled();
+        await userEvent.click(screen.getByRole("checkbox", { name: "Second Fake" }));
+        expect(screen.getByRole("checkbox", { name: "Fourth Fake" })).toBeEnabled();
+      });
+
+      it("can share books alone, with no number ticked", async () => {
+        await openBooks();
+        await userEvent.click(screen.getByRole("checkbox", { name: /Prickles I joined/ }));
+        await userEvent.click(screen.getByRole("checkbox", { name: /My longest streak/ }));
+        expect(screen.queryByRole("img", { name: /Your card/ })).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole("checkbox", { name: "Second Fake" }));
+        expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([B], {} as never)}`);
+      });
+
+      it("shows no books section for a member with no books of the year, and only the note when none is public", async () => {
+        await openBooks([]);
+        expect(screen.queryByText(/Books you published/)).not.toBeInTheDocument();
+        cleanup();
+        await openBooks([{ id: "book_EEEEEEEEEEE5", title: "Hidden Fake", isPublic: false }]);
+        expect(screen.getByText(/Books you have not made public/)).toBeInTheDocument();
+        expect(screen.queryByText("Hidden Fake")).not.toBeInTheDocument();
+      });
+    });
+
     it("copies a link that carries just the ticked numbers", async () => {
       await openShare();
       await userEvent.click(screen.getByRole("button", { name: "Copy link" }));

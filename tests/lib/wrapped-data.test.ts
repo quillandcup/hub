@@ -39,7 +39,7 @@ function repos(overrides: Record<string, unknown> = {}) {
     },
     milestones: { ofMember: vi.fn(async () => [{ kind: "the_end", status: "confirmed", achievedOn: "2026-06-01" }]) },
     awards: { ofMember: vi.fn(async () => [{ award_name: "Pen Prize", award_date: "2026-04-01" }]) },
-    books: { publishedBetween: vi.fn(async () => [{ member_id: "m1", title: "Ada's Debut", published_date: "2026-03-05" }]) },
+    books: { publishedBetween: vi.fn(async () => [{ id: "book_AAAAAAAAAAA1", member_id: "m1", title: "Ada's Debut", published_date: "2026-03-05", visibility: "public" }, { id: "book_AAAAAAAAAAA2", member_id: "m1", title: "Ada's Draft", published_date: "2026-03-06", visibility: "private" }]) },
     ...overrides,
   };
   return { built, forMemberWithPrickles, startingBetween };
@@ -64,7 +64,12 @@ describe("loadWrapped", () => {
     expect(result?.wrapped.finished).toEqual(["the_end"]);
     expect(result?.wrapped.badges).toEqual(["Steady"]);
     expect(result?.wrapped.awards).toEqual(["Pen Prize"]);
-    expect(result?.wrapped.books).toEqual(["Ada's Debut"]);
+    expect(result?.wrapped.books).toEqual(["Ada's Debut", "Ada's Draft"]);
+    // For the share step: the ids and whether each may be ticked (only a public one), never anything beyond the member's own page.
+    expect(result?.shareBooks).toEqual([
+      { id: "book_AAAAAAAAAAA1", title: "Ada's Debut", isPublic: true },
+      { id: "book_AAAAAAAAAAA2", title: "Ada's Draft", isPublic: false },
+    ]);
   });
 
   it("reads only this member's own books, from the first day of the year to today", async () => {

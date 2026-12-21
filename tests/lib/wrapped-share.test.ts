@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableShareStats, chosenCard, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/wrapped-share";
+import { availableShareStats, chosenCard, clipTitle, shareCardKey, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/wrapped-share";
 import type { WrappedYear } from "@/lib/wrapped";
 
 const year = (overrides: Partial<WrappedYear> = {}): WrappedYear => ({
@@ -63,5 +63,24 @@ describe("what the card says", () => {
   it("makes one sentence for the post", () => {
     expect(shareText({ year: 2026, stats: { prickles: 142 } })).toBe("My 2026 at Quill & Cup: 142 prickles.");
     expect(shareText({ year: 2026, stats: { prickles: 142, streak: 12, words: 52300 } })).toBe("My 2026 at Quill & Cup: 142 prickles, 12 weeks in a row and 52,300 words.");
+  });
+  it("names the books only when there are titles, and is the same as before without", () => {
+    const card = { year: 2026, stats: { prickles: 142 } };
+    expect(shareText(card, [])).toBe(shareText(card));
+    expect(shareText(card, ["Ada's Debut"])).toBe("My 2026 at Quill & Cup: 142 prickles. My book: Ada's Debut.");
+    expect(shareText(card, ["One", "Two", "Three"])).toBe("My 2026 at Quill & Cup: 142 prickles. My books: One, Two and Three.");
+    expect(shareText({ year: 2026, stats: {} }, ["Ada's Debut"])).toBe("My 2026 at Quill & Cup. My book: Ada's Debut.");
+    expect(shareText({ year: 2026, stats: {} })).toBe("My 2026 at Quill & Cup.");
+  });
+  it("keeps a very long title short in the text, on one line", () => {
+    expect(clipTitle("  Short \n Title ")).toBe("Short Title");
+    const clipped = clipTitle("word ".repeat(40));
+    expect(clipped).toHaveLength(60);
+    expect(clipped.endsWith("…")).toBe(true);
+  });
+  it("keys a choice of numbers and books, books after a bar", () => {
+    expect(shareCardKey(["prickles", "words"])).toBe("prickles,words");
+    expect(shareCardKey(["prickles"], ["book_AAAAAAAAAAA1", "book_BBBBBBBBBBB2"])).toBe("prickles|book_AAAAAAAAAAA1,book_BBBBBBBBBBB2");
+    expect(shareCardKey([], ["book_AAAAAAAAAAA1"])).toBe("|book_AAAAAAAAAAA1");
   });
 });

@@ -31,7 +31,7 @@ describe("the signed share token (fuzz)", () => {
       fc.property(cards, (card) => {
         const token = signShareCard(card);
         expect(token).not.toBeNull();
-        expect(token!.length).toBeLessThanOrEqual(48);
+        expect(token!.length).toBeLessThanOrEqual(50);
         expect(verifyShareToken(token, NOW)).toEqual(card);
       }),
       { numRuns: 300 },

@@ -1,3 +1,4 @@
+import { isId } from "@/lib/ids";
 import { randomInt } from "@/lib/random-int";
 import { fetchAllRows, fetchRowWindow } from "@/lib/supabase/paginate";
 import type { Db, Insert, Row, Update } from "./db";
@@ -54,6 +55,9 @@ export type PublicBook = Pick<BookRow, "title" | "cover_url" | "published_date" 
   purchase_url: string | null;
 };
 
+/** What a shared card needs of a book at the globe: its id (so a caller can keep its own order), its title, and the library image of its cover to draw. No author, no member. */
+export type PublicCardBook = Pick<BookRow, "id" | "title" | "cover_asset_id">;
+
 export type PublicShelfQuery = {
   /** Only books with this genre tag (case-insensitive); null = every genre. */
   genre: string | null;
@@ -68,7 +72,7 @@ export type BookWithLegacyCover = Pick<BookRow, "id" | "member_id" | "title" | "
 export type BookAuthorRow = Pick<BookRow, "id" | "member_id" | "title" | "pen_name">;
 
 /** A live book with its publication day and owner, for the year in review: the member's own page and the batched "has something" check. */
-export type PublishedBook = Pick<BookRow, "member_id" | "title" | "published_date">;
+export type PublishedBook = Pick<BookRow, "id" | "member_id" | "title" | "published_date" | "visibility">;
 
 /** Thrown by {@link BookRepository.add} when the book's project already has a live book. */
 export class BookExistsError extends Error {
@@ -99,6 +103,12 @@ function publicBook(
     purchase_url: firstPurchaseUrl(editions),
   };
 }
+
+/** How many ids {@link BookRepository.publicCardBooks} looks at: a card has three, so more is never a card. */
+const PUBLIC_CARD_BOOKS_MAX_IDS = 10;
+
+/** The distinct, well-formed `book_` ids among those asked for, the first `PUBLIC_CARD_BOOKS_MAX_IDS`. */
+const askedBookIds = (ids: readonly string[]) => [...new Set(ids.slice(0, PUBLIC_CARD_BOOKS_MAX_IDS).filter((id) => isId(id, "book")))];
 
 /** A search word with the characters that mean something to LIKE or to a PostgREST filter neutralized. */
 const searchWord = (word: string) => word.replace(/[\\%_,()"]/g, " ").trim();
@@ -171,6 +181,12 @@ export interface BookRepository {
    * past 1000 rows. The author is the book's pen name, else the member's display name, else null: never the legal name.
    */
   publicShelf(query: PublicShelfQuery): Promise<PublicBook[]>;
+  /**
+   * The titles of these books, only those that are live and at the globe right now (service role: its readers are not signed in; the
+   * year in review's shared card). An id that is not a book id, is private or community level, deleted or unknown is left out, silently.
+   * At most `PUBLIC_CARD_BOOKS_MAX_IDS` ids are looked at. Never an author or a member.
+   */
+  publicCardBooks(ids: readonly string[]): Promise<PublicCardBook[]>;
   /** Whether a live book at the globe uses this library image as its cover: only then may a visitor who is not signed in be given it. */
   isPublicCover(assetId: string): Promise<boolean>;
   /** Books (deleted ones included) whose cover is not a library image yet, by id. Paginated. */
@@ -279,11 +295,13 @@ export class SupabaseBookRepository implements BookRepository {
   }
 
   async publishedBetween(from: string, to: string, memberId?: string) {
-    return fetchAllRows<PublishedBook>((a, b) => {
-      let query = this.db.from("member_books").select("member_id, title, published_date").is("deleted_at", null).gte("published_date", from).lte("published_date", to);
+    const rows = await fetchAllRows<Omit<PublishedBook, "visibility"> & { visibility: string }>((a, b) => {
+      let query = this.db.from("member_books").select("id, member_id, title, published_date, visibility").is("deleted_at", null).gte("published_date", from).lte("published_date", to);
       if (memberId) query = query.eq("member_id", memberId);
       return query.order("published_date").order("id").range(a, b);
     });
+    // The check constraint allows only the three levels; anything else is held back as private.
+    return rows.map((r): PublishedBook => ({ ...r, visibility: isVisibility(r.visibility) ? r.visibility : "private" }));
   }
 
   async search(q: BookSearch) {
@@ -315,6 +333,14 @@ export class SupabaseBookRepository implements BookRepository {
       return query.order("published_date", { ascending: false }).order("id").range(from, to);
     });
     return rows.map((row) => publicBook(row, rowEditions(row.editions), one(row.author)?.display_name ?? null));
+  }
+
+  async publicCardBooks(ids: readonly string[]) {
+    const wanted = askedBookIds(ids);
+    if (wanted.length === 0) return [];
+    const { data, error } = await this.db.from("member_books").select("id, title, cover_asset_id").in("id", wanted).eq("visibility", "public").is("deleted_at", null);
+    if (error) throw new Error(error.message);
+    return data ?? [];
   }
 
   async isPublicCover(assetId: string) {
@@ -520,7 +546,7 @@ export class InMemoryBookRepository implements BookRepository {
     return this.live()
       .filter((b) => b.published_date >= from && b.published_date <= to && (memberId === undefined || b.member_id === memberId))
       .sort((a, b) => (a.published_date !== b.published_date ? (a.published_date < b.published_date ? -1 : 1) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-      .map(({ member_id, title, published_date }) => ({ member_id, title, published_date }));
+      .map(({ id, member_id, title, published_date, visibility }) => ({ id, member_id, title, published_date, visibility }));
   }
 
   async search(q: BookSearch) {
@@ -549,6 +575,14 @@ export class InMemoryBookRepository implements BookRepository {
       .sort(newestFirst)
       .slice(0, limit)
       .map((b) => publicBook(b, this.editionsOf(b), this.author(b.member_id)?.displayName ?? null));
+  }
+
+  async publicCardBooks(ids: readonly string[]) {
+    const wanted = new Set(askedBookIds(ids));
+    return this.live()
+      .filter((b) => b.visibility === "public" && wanted.has(b.id))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(({ id, title, cover_asset_id }) => ({ id, title, cover_asset_id }));
   }
 
   async isPublicCover(assetId: string) {

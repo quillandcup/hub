@@ -1,6 +1,6 @@
 # Secret Rotation Runbook
 
-> **Status:** living. **Last reviewed:** 2026-11-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Steps to rotate the project's secrets and credentials after an exposure or as routine hygiene. When to use this: after any credential exposure (a leaked `.env` file, a secret dumped into
 a session log, a compromised laptop, etc.), or routine rotation hygiene. Written up after a
@@ -168,7 +168,7 @@ management).
 - `RESEND_WEBHOOK_SECRET`: https://resend.com/webhooks -> the webhook posting to `/api/webhooks/resend` -> signing secret. Rotating it: Resend accepts both secrets' signatures for a while, but this route checks only the one it has, so sync the new value (`pnpm env:sync --only=RESEND_WEBHOOK_SECRET`) right after rotating.
 
 ### Self-generated secrets (no external dashboard)
-`SUDO_SECRET`, `CRON_SECRET`, `CRON_INTERNAL_SECRET` and `WRAPPED_SHARE_SECRET` (never rotate that one: the share links already out would turn generic) aren't tied to any provider -- just
+`SUDO_SECRET`, `CRON_SECRET`, `CRON_INTERNAL_SECRET` and `WRAPPED_SHARE_SECRET` (a comma separated list of keys: append to rotate, blank a slot if one leaks, never reorder; see `docs/architecture/SHARING.md`, "Rotating the key") aren't tied to any provider -- just
 generate a fresh one and paste it in:
 ```bash
 openssl rand -hex 32

@@ -1,6 +1,6 @@
 # Integration Links
 
-> **Status:** living. **Last reviewed:** 2026-11-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Dashboard links and quick facts for every external service the Hub integrates with, such as Zoom, Slack, Kajabi, Vercel and Supabase. These dashboards are hard to find — bookmark this file.
 
@@ -61,7 +61,7 @@ Vercel values. `config/env-vars.ts` is the source of truth for which var goes wh
 | `VERCEL_TOKEN` | https://vercel.com/account/tokens (team-scoped, not project-scoped) | `pnpm env:sync:github` |
 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | IDs, not credentials: https://vercel.com/quillandcup/hub/settings | `pnpm env:sync:github` |
 | `SUDO_SECRET`, `CRON_SECRET` | Self-generated: `openssl rand -hex 32` | `pnpm env:sync` |
-| `WRAPPED_SHARE_SECRET` | Self-generated: `openssl rand -hex 32`. Signs the year-in-review share links; never rotate (cards already shared would turn generic) | `pnpm env:sync --only=WRAPPED_SHARE_SECRET` |
+| `WRAPPED_SHARE_SECRET` | Self-generated: `openssl rand -hex 32`. Signs the year-in-review share links; a comma separated list of keys, append to rotate (`docs/architecture/SHARING.md`, "Rotating the key") | `pnpm env:sync --only=WRAPPED_SHARE_SECRET` |
 | `CRON_INTERNAL_SECRET` | Self-generated: `openssl rand -hex 32` | `pnpm env:sync` and `pnpm env:sync:vault` |
 | `GOOGLE_CALENDAR_WEBHOOK_TOKEN` | Self-generated; set when registering the watch channel (`WEBHOOK_SETUP.md`) | Vercel dashboard only (not in `config/env-vars.ts` yet) |
 

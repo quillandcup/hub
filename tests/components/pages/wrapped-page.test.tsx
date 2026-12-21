@@ -41,7 +41,7 @@ const wrappedYear = (year = 2026) =>
 beforeEach(() => {
   resetServerPageMocks();
   hasFeature.mockReset().mockResolvedValue(true);
-  loadWrapped.mockReset().mockImplementation(async (_repos: unknown, _id: string, year: number) => ({ wrapped: wrappedYear(year), name: "Fern" }));
+  loadWrapped.mockReset().mockImplementation(async (_repos: unknown, _id: string, year: number) => ({ wrapped: wrappedYear(year), name: "Fern", shareBooks: [] }));
   signInAs(MEMBER_USER, MEMBER_IDENTITY);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-20T15:00:00Z"));
@@ -103,6 +103,21 @@ describe("/wrapped", () => {
     it("hands over no card without the secret, so the share step is not offered", async () => {
       vi.stubEnv("WRAPPED_SHARE_SECRET", "");
       expect((await storyProps())?.cards).toEqual({});
+    });
+
+    it("signs the choices of public books only, with their ids and never a title, and passes the books down for the ticks", async () => {
+      vi.stubEnv("WRAPPED_SHARE_SECRET", "page-secret");
+      const books = [
+        { id: "book_AAAAAAAAAAA1", title: "Ada Example's Debut", isPublic: true },
+        { id: "book_AAAAAAAAAAA2", title: "A Quiet Draft", isPublic: false },
+      ];
+      loadWrapped.mockImplementation(async (_r: unknown, _id: string, year: number) => ({ wrapped: wrappedYear(year), name: "Fern", shareBooks: books }));
+      const story = (await storyProps()) as { cards: Record<string, string>; shareBooks: unknown };
+      expect(Object.keys(story.cards).sort()).toEqual(["prickles", "prickles|book_AAAAAAAAAAA1", "|book_AAAAAAAAAAA1"].sort());
+      const now = new Date("2026-12-20T15:00:00Z");
+      expect(verifyShareToken(story.cards["prickles|book_AAAAAAAAAAA1"], now)).toEqual({ year: 2026, stats: { prickles: 1 }, bookIds: ["book_AAAAAAAAAAA1"] });
+      expect(JSON.stringify(story.cards)).not.toContain("Debut");
+      expect(story.shareBooks).toEqual(books);
     });
 
     afterEach(() => vi.unstubAllEnvs());
