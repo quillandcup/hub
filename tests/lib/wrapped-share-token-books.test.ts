@@ -260,3 +260,28 @@ describe("signAllCards with books", () => {
     expect(signAllCards(2026, { prickles: 3 }, [A])).toEqual({});
   });
 });
+
+describe("the member's name in the token", () => {
+  const card: ShareCard = { year: 2026, stats: { prickles: 3 }, bookIds: [A], name: "Ada Example" };
+  it("comes back with the card, signed with the rest", () => {
+    const token = signShareCard(card)!;
+    expect(verifyShareToken(token, NOW)).toEqual(card);
+    expect(verifyShareToken(signShareCard({ ...card, name: "Ada Examplf" })!, NOW)?.name).toBe("Ada Examplf");
+    expect(token).not.toBe(signShareCard({ ...card, name: "Ada Examplf" }));
+  });
+  it("is optional, and a name the Hub would have cleaned is refused", () => {
+    expect(verifyShareToken(signShareCard({ year: 2026, stats: { prickles: 3 } })!, NOW)?.name).toBeUndefined();
+    expect(signShareCard({ ...card, name: "" })).toBeNull();
+    expect(signShareCard({ ...card, name: " Ada  Example" })).toBeNull();
+    expect(signShareCard({ ...card, name: "x".repeat(41) })).toBeNull();
+  });
+  it("carries a name with no books, and any non-ASCII name, in a token that fits the guard", () => {
+    const token = signShareCard({ year: 2026, stats: { prickles: 3, words: 9_999_999 }, bookIds: [A, B, C], name: "é".repeat(20) })!;
+    expect(token.length).toBeLessThanOrEqual(150);
+    expect(verifyShareToken(token, NOW)?.name).toBe("é".repeat(20));
+    expect(verifyShareToken(signShareCard({ year: 2026, stats: { prickles: 3 }, name: "Ada" })!, NOW)?.name).toBe("Ada");
+  });
+  it("signs every card with the name when signing them all", () => {
+    for (const token of Object.values(signAllCards(2026, { prickles: 3 }, [A], "Ada  Example"))) expect(verifyShareToken(token, NOW)?.name).toBe("Ada Example");
+  });
+});

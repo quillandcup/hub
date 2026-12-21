@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import Icon from "@/components/Icon";
 import Tooltip from "@/components/Tooltip";
 import { SocialMark } from "@/components/landing/social-marks";
-import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, shareIntentUrl, shareMessage, type ShareNetwork } from "@/lib/share-links";
+import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, shareIntentUrl, type ShareNetwork } from "@/lib/share-links";
 
 /**
  * THE way to offer "share this" (docs/architecture/SHARING.md): a row of round buttons for the device's own share sheet (where there is
@@ -17,7 +17,10 @@ import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, shareIntentUrl,
  *   nothing of its own, so the page decides what may leave the Hub.
  * - The device's share sheet takes the picture along when the device can send files; Facebook, X, LinkedIn, Bluesky and Threads open
  *   their own share screen in a new tab with the link filled in.
- * - Instagram has no address that takes a link or a text, so with a picture its button saves the picture and copies the text, and says so.
+ * - Instagram has no address that takes a link or a text, so with a picture its button saves the picture and copies the text (without
+ *   the link: a link in a caption can't be tapped), and says so. `instagramImage` is the picture to save for it when it needs another shape.
+ * - Facebook and LinkedIn take only the link, so their buttons also copy the text, for the member to paste into the post. X takes a text but
+ *   no picture, so with a picture its button also copies the picture, to paste into the post.
  * - Each control is a button or link with its own name (`aria-label`) and a Tooltip; what happened ("Link copied") is announced.
  */
 export type ShareImage = { src: string; fileName: string };
@@ -31,6 +34,8 @@ export type ShareButtonsProps = {
   title?: string;
   /** A picture to go with it: sent by the device's share sheet, and saved for Instagram. */
   image?: ShareImage;
+  /** The picture Instagram saves, when it should be another shape than `image` (Instagram crops a wide picture to a square at first). */
+  instagramImage?: ShareImage;
   /** Which networks to show; all by default. Instagram shows only when there is an image. */
   networks?: readonly (ShareNetwork | "instagram")[];
   className?: string;
@@ -62,6 +67,21 @@ async function fetchImage(image: ShareImage): Promise<Blob | null> {
   }
 }
 
+/** Puts a picture on the clipboard as a PNG. The picture is asked for inside the click, so the browser still counts it as the member's own action. */
+async function copyImage(image: ShareImage): Promise<boolean> {
+  try {
+    const png = fetchImage(image).then((blob) => {
+      if (!blob) throw new Error("no picture");
+      return blob;
+    });
+    png.catch(() => undefined);
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function saveBlob(blob: Blob, fileName: string) {
   const href = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -73,7 +93,7 @@ function saveBlob(blob: Blob, fileName: string) {
   URL.revokeObjectURL(href);
 }
 
-export default function ShareButtons({ url, text, title, image, networks = DEFAULT_NETWORKS, className }: ShareButtonsProps) {
+export default function ShareButtons({ url, text, title, image, instagramImage, networks = DEFAULT_NETWORKS, className }: ShareButtonsProps) {
   const nativeShare = useSyncExternalStore(noopSubscribe, canShare, () => false);
   const origin = useSyncExternalStore(noopSubscribe, currentOrigin, () => "");
   const [status, setStatus] = useState<string | null>(null);
@@ -99,13 +119,25 @@ export default function ShareButtons({ url, text, title, image, networks = DEFAU
   }
 
   async function instagram() {
-    if (!full || !image) return;
-    const [blob, copied] = await Promise.all([fetchImage(image), copyText(shareMessage(text, full))]);
-    if (blob) saveBlob(blob, image.fileName);
+    const picture = instagramImage ?? image;
+    if (!full || !picture) return;
+    const [blob, copied] = await Promise.all([fetchImage(picture), copyText(text.trim())]);
+    if (blob) saveBlob(blob, picture.fileName);
     if (blob && copied) setStatus("Picture saved and text copied. Open Instagram, add the picture, and paste the text.");
     else if (blob) setStatus("Picture saved. Open Instagram and add it to a post or story.");
     else if (copied) setStatus("Text copied, but the picture couldn't be saved. Open Instagram and paste the text.");
     else setStatus("Couldn't save the picture or copy the text.");
+  }
+
+  /** Facebook and LinkedIn take no text, X no picture: the button's own tab opens as usual, and what it can't carry goes on the clipboard. */
+  async function carry(network: ShareNetwork) {
+    if (network === "facebook" || network === "linkedin") {
+      const copied = await copyText(text.trim());
+      setStatus(copied ? `Text copied. Paste it into your ${SHARE_NETWORK_LABELS[network]} post.` : null);
+    } else if (network === "x" && image) {
+      const copied = await copyImage(image);
+      setStatus(copied ? "Picture copied. Paste it into your X post." : null);
+    }
   }
 
   const visible = networks.filter((n) => n !== "instagram" || image);
@@ -151,6 +183,7 @@ export default function ShareButtons({ url, text, title, image, networks = DEFAU
                   rel="noopener noreferrer"
                   aria-label={`Share on ${label} (opens in a new tab)`}
                   aria-disabled={!full}
+                  onClick={() => void carry(network)}
                   className={BUTTON}
                 >
                   <SocialMark network={network} look="dark" className="h-5 w-5 dark:invert" />

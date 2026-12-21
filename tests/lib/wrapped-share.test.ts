@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SHARE_FIELDS, SHARE_FIELDS, availableShareStats, chosenCard, clipTitle, shareCardKey, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/wrapped-share";
+import { DEFAULT_SHARE_FIELDS, MAX_SHARE_NAME_BYTES, cleanShareName, shareMessageText, shareSquareImagePath, shareTitle, SHARE_FIELDS, availableShareStats, chosenCard, clipTitle, shareCardKey, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/wrapped-share";
 import { badgesEarnedCount, type WrappedYear } from "@/lib/wrapped";
 
 const year = (overrides: Partial<WrappedYear> = {}): WrappedYear => ({
@@ -106,5 +106,40 @@ describe("what the card says", () => {
     expect(shareCardKey(["prickles", "words"])).toBe("prickles,words");
     expect(shareCardKey(["prickles"], ["book_AAAAAAAAAAA1", "book_BBBBBBBBBBB2"])).toBe("prickles|book_AAAAAAAAAAA1,book_BBBBBBBBBBB2");
     expect(shareCardKey([], ["book_AAAAAAAAAAA1"])).toBe("|book_AAAAAAAAAAA1");
+  });
+});
+
+describe("the member's name", () => {
+  it("is cleaned to one line that fits: single spaces, no control characters, cut at a whole character", () => {
+    expect(cleanShareName("  Ada \n  Example ")).toBe("Ada Example");
+    expect(cleanShareName(null)).toBe("");
+    const long = cleanShareName("é".repeat(60));
+    expect(new TextEncoder().encode(long).length).toBeLessThanOrEqual(MAX_SHARE_NAME_BYTES);
+    expect(long).toBe("é".repeat(20));
+  });
+  it("titles the page with the name, or without one as before", () => {
+    expect(shareTitle({ year: 2026, stats: {}, name: "Ada Example" })).toBe("Ada Example's 2026 at Quill & Cup");
+    expect(shareTitle({ year: 2026, stats: {} })).toBe("My 2026 at Quill & Cup");
+  });
+  it("is in a chosen card only when given", () => {
+    expect(chosenCard(2026, { prickles: 3 }, ["prickles"], "Ada Example")).toEqual({ year: 2026, stats: { prickles: 3 }, name: "Ada Example" });
+    expect(chosenCard(2026, { prickles: 3 }, ["prickles"])).toEqual({ year: 2026, stats: { prickles: 3 } });
+  });
+});
+
+describe("the message that goes with a card", () => {
+  const card = { year: 2026, stats: { prickles: 274, streak: 51 } };
+  it("cheers and leaves the numbers to the picture", () => {
+    const text = shareMessageText(card);
+    expect(text).toContain("My 2026 at Quill & Cup");
+    expect(text).not.toMatch(/274|51|https?:/);
+  });
+  it("names the books, one or several", () => {
+    expect(shareMessageText(card, ["Safe in Sound"])).toContain("And my book, Safe in Sound, is out in the world!");
+    expect(shareMessageText(card, ["One", "Two", "Three"])).toContain("And my books are out in the world: One, Two and Three!");
+  });
+  it("asks for the square picture with or without a token", () => {
+    expect(shareSquareImagePath("abc")).toBe("/api/wrapped/card?c=abc&shape=square");
+    expect(shareSquareImagePath()).toBe("/api/wrapped/card?shape=square");
   });
 });

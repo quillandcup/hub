@@ -6,7 +6,7 @@ import { badgeChipClass } from "@/components/BadgeChip";
 import { InfoTip } from "@/components/InfoTip";
 import ShareButtons from "@/components/ShareButtons";
 import { noOrphan } from "@/lib/no-orphan";
-import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_BOOKS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareCardKey, shareImagePath, sharePagePath, shareText, type ShareBook, type ShareField } from "@/lib/wrapped-share";
+import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_BOOKS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareCardKey, shareImagePath, shareMessageText, sharePagePath, shareSquareImagePath, shareText, type ShareBook, type ShareField } from "@/lib/wrapped-share";
 import { sentenceList, type Slide, type SlideBadges, type SlideChart, type SlideTitles } from "@/lib/wrapped";
 import { THEMES, type WrappedTheme } from "./wrapped-themes";
 
@@ -458,9 +458,10 @@ export default function WrappedStory({
                     <ShareButtons
                       className="mt-4"
                       url={sharePagePath(token)}
-                      text={shareText(card, titles)}
+                      text={shareMessageText(card, titles)}
                       title={`My ${year} at Quill & Cup`}
                       image={{ src: shareImagePath(token), fileName: `my-${year}-at-quill-and-cup.png` }}
+                      instagramImage={{ src: shareSquareImagePath(token), fileName: `my-${year}-at-quill-and-cup-square.png` }}
                     />
                   </>
                 ) : (

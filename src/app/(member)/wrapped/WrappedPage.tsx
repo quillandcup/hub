@@ -41,7 +41,7 @@ export default async function WrappedPage({ yearSegment }: { yearSegment: string
   const available = availableShareStats(loaded.wrapped);
   // Only a book that is public on the Bookshelf may be ticked; its id goes into the signed link (never its title), and the title is
   // looked up when the card is drawn.
-  const cards = signAllCards(year, available, loaded.shareBooks.filter((b) => b.isPublic).map((b) => b.id));
+  const cards = signAllCards(year, available, loaded.shareBooks.filter((b) => b.isPublic).map((b) => b.id), loaded.fullName);
 
   return <WrappedView years={wrappedYears(now)} year={year} slides={slides} available={available} cards={cards} shareBooks={loaded.shareBooks} />;
 }

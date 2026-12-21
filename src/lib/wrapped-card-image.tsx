@@ -262,3 +262,24 @@ function NumbersCard({ card, lines }: { card: ShareCard | null; lines: Line[] })
     </Backdrop>
   );
 }
+
+/** The size of the square picture Instagram takes (`?shape=square`): the wide card, whole, between two bands of the card's own background. */
+export const SQUARE_SIZE = 1200;
+
+/**
+ * The same card for Instagram, which shows a post as a square first and crops a wide picture to its middle. The wide card is drawn
+ * unchanged at full width, centered, with the brand's gradient above and below it, so the square crop loses nothing.
+ */
+export function WrappedSquareCardImage({ card, books }: { card: ShareCard | null; books?: readonly ShareBookView[] }) {
+  return (
+    <div style={{ position: "relative", width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", background: BACKGROUND }}>
+      <div style={{ position: "absolute", top: 120, left: 90, width: 18, height: 18, borderRadius: 9, background: GOLD, display: "flex" }} />
+      <div style={{ position: "absolute", top: 210, right: 150, width: 10, height: 10, borderRadius: 5, background: GOLD, display: "flex" }} />
+      <div style={{ position: "absolute", bottom: 130, left: 170, width: 12, height: 12, borderRadius: 6, background: GOLD, display: "flex" }} />
+      <div style={{ position: "absolute", bottom: 200, right: 90, width: 16, height: 16, borderRadius: 8, background: GOLD, display: "flex" }} />
+      <div style={{ display: "flex", width: SQUARE_SIZE, height: 630, borderTop: "3px solid rgba(255,211,77,0.55)", borderBottom: "3px solid rgba(255,211,77,0.55)" }}>
+        <WrappedCardImage card={card} books={books} />
+      </div>
+    </div>
+  );
+}

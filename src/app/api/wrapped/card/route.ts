@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
-import { WrappedCardImage } from "@/lib/wrapped-card-image";
+import { SQUARE_SIZE, WrappedCardImage, WrappedSquareCardImage } from "@/lib/wrapped-card-image";
 import { SHARE_TOKEN_PARAM } from "@/lib/wrapped-share";
 import { shareBooks, type ShareBookView } from "@/lib/wrapped-share-books";
 import { verifyShareToken } from "@/lib/wrapped-share-token";
@@ -33,9 +33,11 @@ export async function GET(request: NextRequest) {
   }
   // A card of books alone whose books are no longer public has nothing left to show: it is the generic one.
   const shown = card && Object.keys(card.stats).length === 0 && books.length === 0 ? null : card;
-  return new ImageResponse(createElement(WrappedCardImage, { card: shown, books }), {
+  // `?shape=square` is the same card on a square, for Instagram (which crops a wide picture); it is not part of the signed token.
+  const square = request.nextUrl.searchParams.get("shape") === "square";
+  return new ImageResponse(createElement(square ? WrappedSquareCardImage : WrappedCardImage, { card: shown, books }), {
     width: 1200,
-    height: 630,
+    height: square ? SQUARE_SIZE : 630,
     headers: { "Cache-Control": wanted ? BOOKS_CACHE : NUMBERS_CACHE },
   });
 }

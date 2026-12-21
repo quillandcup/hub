@@ -2342,6 +2342,10 @@ A public page can hold anything a member types (a bio), and a visitor has no way
 ### Writer profiles: handle squatting and impersonation _(Needs Scheduling)_
 Anyone with an account can claim any handle that is not reserved, and a given-up handle is held for 90 days. **Why deferred:** needs the owner's policy: who may take a name close to a real writer's or to the community's, and whether staff can reclaim one. **Where to start:** `writerProfiles` in `config/app.ts` (`reservedHandles`, `handleReservationDays`) and `set_writer_handle` in `supabase/migrations/20270828000000_writer_profiles.sql`; staff reclaiming a handle would be a second service-role path that also writes an Activity Log entry.
 
+### Wrapped: check the share buttons on Bluesky, and the link previews on X and LinkedIn _(Needs Scheduling)_
+
+The share buttons were tried by hand on Instagram, Facebook, X, LinkedIn and Threads, and reworked (a warm text, a square picture for Instagram, the text or picture copied for the networks that cannot take it). Still open: Bluesky was never tried (no account to test with); X's compose box may show the link preview late or not at all, which is why its button now copies the picture to paste; LinkedIn's compose box shows a small thumbnail for a link whatever the picture's size (a pasted picture would show large, but its button does not copy one yet). Start with the share step in `WrappedStory.tsx` and `docs/architecture/SHARING.md`.
+
 ### Wrapped: a permanent link to your year, on your writer profile _(Idea)_
 Wanted: a link a member can paste into their Notion annual review, a blog post or a bio that always shows their year in review, for any year ("my 2026"), without the member being signed in. Today a shared card is a signed token with the chosen numbers (`docs/architecture/SHARING.md`, "Signed links"): it is a snapshot of what the member ticked on the day, it cannot be taken back once posted, and nothing ties it to a person or to the other years.
 

@@ -81,3 +81,18 @@ describe("GET /api/wrapped/card", () => {
     expect(Buffer.from(noSecret.bytes).equals(Buffer.from(generic.bytes))).toBe(true);
   });
 });
+
+describe("the square picture, for Instagram", () => {
+  it("is 1200 by 1200, a PNG, for a signed card and for the generic one", async () => {
+    for (const query of [`?c=${token()}&shape=square`, "?shape=square"]) {
+      const res = await get(query);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("image/png");
+      const png = await readPng(res);
+      expect([png.width, png.height]).toEqual([1200, 1200]);
+    }
+  });
+  it("is the wide card when the shape is anything else", async () => {
+    expect((await readPng(await get(`?c=${token()}&shape=other`))).height).toBe(630);
+  });
+});

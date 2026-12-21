@@ -1,6 +1,6 @@
 # Sharing out of the Hub
 
-> **Status:** living. **Last reviewed:** 2026-12-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 How a page lets a member send something to a social network or another app: one component, `src/components/ShareButtons.tsx`, with the network addresses in `src/lib/share-links.ts`.
 
@@ -13,7 +13,8 @@ How a page lets a member send something to a social network or another app: one 
 - **Only what the page passes is shared.** The component reads nothing of its own. The page decides what may leave the Hub, so a page that shares something personal must pass an address and a picture that are safe for anyone who holds them (the year in review's card is the example: its address carries the numbers, and up to 3 book ids, the member ticked, signed so only the Hub can issue one; when the link is opened, the titles and covers of the chosen books are looked up, and only for books that are public on the Bookshelf; `docs/product/WRAPPED.md`, "Sharing").
 - **`url`** is a path or a full address; a path is completed with this site's address in the browser. Only `http` and `https` are accepted; anything else leaves the buttons disabled.
 - **What it offers.** The device's own share sheet where there is one (with the picture, if the device can send files); Copy link; and a share screen in a new tab for Facebook, X, LinkedIn, Bluesky and Threads.
-- **Instagram** has no address that takes a link or a text. With an `image`, its button saves the picture and copies the text, and tells the member what to do next. Without an image it is left out.
+- **Instagram** has no address that takes a link or a text. With an `image`, its button saves the picture and copies the text, and tells the member what to do next. The text goes without the link, because a link in a caption can't be tapped. `instagramImage` is the picture to save when Instagram needs another shape: it crops a wide picture to a square at first, so the year in review passes a square version (`?shape=square` on the card address). Without an image it is left out.
+- **Facebook and LinkedIn take only a link**, not a text, and **X takes a text but no picture**. Their buttons still open the share screen, and also put on the clipboard what the screen can't carry (the text for Facebook and LinkedIn, the picture for X) and say to paste it. If the browser refuses the copy, nothing is said and the screen is as before.
 - **`networks`** limits which buttons show.
 
 ## Rules
