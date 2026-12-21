@@ -62,15 +62,6 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
-    slug: "attendance-history-stays-put",
-    date: "2026-12-21",
-    audience: "product",
-    category: "fixed",
-    title: "Attendance History no longer jumps down the page",
-    summary: "Opening or refreshing Attendance History now leaves the page where it is, instead of scrolling to your latest prickle.",
-    body: "The page used to scroll to your most recent prickle every time it loaded, which could hide what was above it. It now stays put, and still scrolls to a date when you pick one.",
-  },
-  {
     slug: "your-time-in-prickles",
     date: "2026-12-20",
     audience: "product",
