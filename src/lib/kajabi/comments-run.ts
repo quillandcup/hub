@@ -10,7 +10,7 @@
 
 import type { Db } from "../data/db";
 import { SupabaseKajabiCourseRepository } from "../data/kajabi-courses";
-import { parseComments, type KeySource, type PageComments, type ParsedComment, type PostLink } from "./comments-capture";
+import { countBlankComments, parseComments, type KeySource, type PageComments, type ParsedComment, type PostLink } from "./comments-capture";
 import { loadKnownLessonIds } from "./progress-run";
 
 /** The Kajabi login is no longer valid: stop the run and log in again. */
@@ -135,6 +135,12 @@ export interface CommentsSummary {
   lessonsWithoutList: number;
   /** Lessons cut off at the Show More limit (nothing written for them). */
   lessonsCapped: number;
+  /** Lessons where some comments were read with no author and no text (a comment template this read does not know): nothing written for them, nothing removed, and the run fails. */
+  lessonsBlankRead: number;
+  /** Those blank comments, over all lessons: never rows. */
+  commentsBlank: number;
+  /** Comments written with an author but no text, or text but no author (an image-only comment, say). */
+  commentsPartial: number;
   /** Lessons where the page's own total differs from what was read (written, but nothing removed when fewer were read). */
   lessonsMismatched: number;
   lessonsFailed: number;
@@ -154,6 +160,11 @@ export interface CommentsSummary {
   lessonReports: LessonReport[];
   /** Lines to read first: anything that suggests comments were missed. */
   warnings: string[];
+}
+
+/** Whether the run should end with a non-zero exit: a lesson failed, was cut off, or was read with blank comments. */
+export function commentsRunFailed(summary: Pick<CommentsSummary, "lessonsFailed" | "lessonsCapped" | "lessonsBlankRead">): boolean {
+  return summary.lessonsFailed > 0 || summary.lessonsCapped > 0 || summary.lessonsBlankRead > 0;
 }
 
 export async function runCommentsCapture(options: CommentsRunOptions): Promise<CommentsSummary> {
@@ -182,6 +193,9 @@ export async function runCommentsCapture(options: CommentsRunOptions): Promise<C
     lessonsLocked: 0,
     lessonsWithoutList: 0,
     lessonsCapped: 0,
+    lessonsBlankRead: 0,
+    commentsBlank: 0,
+    commentsPartial: 0,
     lessonsMismatched: 0,
     lessonsFailed: 0,
     presses: 0,
@@ -251,6 +265,22 @@ export async function runCommentsCapture(options: CommentsRunOptions): Promise<C
       } else if (result.read.capped) {
         summary.lessonsCapped++;
         warn(`lesson ${lesson.lessonKajabiId}: stopped at the Show More limit, nothing written for it`);
+      } else if (countBlankComments(result.read.page.comments) > 0) {
+        // The page shows comments but some were read with no author and no text: its template is not one this read knows.
+        // Nothing is written for the lesson (so nothing is removed either), and the run fails.
+        const blank = countBlankComments(result.read.page.comments);
+        const text = `${blank} comments read with no author or text (the page's comment template is not recognised)`;
+        summary.lessonsBlankRead++;
+        summary.commentsBlank += blank;
+        summary.lessonReports.push({
+          lessonKajabiId: lesson.lessonKajabiId,
+          comments: result.read.page.comments.length,
+          replies: 0,
+          presses: result.read.presses ?? 0,
+          declaredTotal: result.read.page.total,
+          warnings: [text],
+        });
+        warn(`lesson ${lesson.lessonKajabiId}: ${text}`);
       } else {
         const { page } = result.read;
         const presses = result.read.presses ?? 0;
@@ -261,6 +291,10 @@ export async function runCommentsCapture(options: CommentsRunOptions): Promise<C
           lessonWarnings.push(text);
           warn(`lesson ${lesson.lessonKajabiId}: ${text}`);
         };
+        if (parsed.partial > 0) {
+          summary.commentsPartial += parsed.partial;
+          flag(`${parsed.partial} comment(s) read with an author but no text, or text but no author (written as read)`);
+        }
         if (page.total !== null && page.total !== parsed.comments.length) {
           summary.lessonsMismatched++;
           flag(`the page says ${page.total} comments, read ${parsed.comments.length}`);

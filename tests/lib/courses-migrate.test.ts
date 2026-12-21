@@ -790,7 +790,7 @@ describe("parseProgressSummary and parseCommentsSummary against the real printer
     expect(parseProgressSummary(progress)).toEqual({ roster: rows, lessons: { written: 7, unchanged: 1, removed: 0 }, failed: 2 });
     const comments = formatCommentsTotals(true, {
       lessonsListed: 5, lessonsNotInBronze: 0, lessonsCaptured: 5, lessonsWithComments: 3, comments: 7, replies: 2, rows, keySources: { "reply-link": 1, "reply-container": 1, "data-comment": 1, hash: 0 },
-      duplicateKeys: 0, lessonsNoComments: 0, lessonsQuizzes: 0, lessonsLocked: 0, lessonsWithoutList: 0, lessonsCapped: 1, lessonsMismatched: 0, lessonsFailed: 2,
+      duplicateKeys: 0, lessonsNoComments: 0, lessonsQuizzes: 0, lessonsLocked: 0, lessonsWithoutList: 0, lessonsCapped: 1, lessonsBlankRead: 0, commentsBlank: 0, commentsPartial: 0, lessonsMismatched: 0, lessonsFailed: 2,
       presses: 0, lessonsEmptyList: 0, lessonsVerifiedEmpty: 2, lessonsPendingControls: 0, lessonsWithFrames: 0, removalsHeld: 0, lessonReports: [], warnings: [],
     });
     expect(parseCommentsSummary(comments)).toEqual({ rows, lessonsFailed: 2, lessonsCapped: 1 });
