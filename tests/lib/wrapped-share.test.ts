@@ -133,6 +133,8 @@ describe("the message that goes with a card", () => {
     const text = shareMessageText(card);
     expect(text).toContain("My 2026 at Quill & Cup");
     expect(text).not.toMatch(/274|51|https?:/);
+    // Threads turned an emoji in the address into replacement characters.
+    expect(text).toMatch(/^[\x20-\x7e]+$/);
   });
   it("names the books, one or several", () => {
     expect(shareMessageText(card, ["Safe in Sound"])).toContain("And my book, Safe in Sound, is out in the world!");

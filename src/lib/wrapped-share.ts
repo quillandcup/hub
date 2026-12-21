@@ -138,10 +138,11 @@ export function shareTitle(card: ShareCard): string {
 
 /**
  * The message that goes with a shared card, in the Quill & Cup voice. The numbers are in the picture, so the words don't repeat them:
- * they cheer, and name the books that are public on the card.
+ * they cheer, and name the books that are public on the card. Plain characters only: an emoji in a share address came out as
+ * replacement characters on Threads.
  */
 export function shareMessageText(card: ShareCard, titles: readonly string[] = []): string {
-  const head = `My ${card.year} at Quill & Cup: a whole year of writing alongside people who cheer for each other. ☕✨`;
+  const head = `My ${card.year} at Quill & Cup: a whole year of writing alongside people who cheer for each other.`;
   if (titles.length === 0) return head;
   const named = joinList(titles.map((t) => clipTitle(t)));
   return titles.length === 1 ? `${head} And my book, ${named}, is out in the world!` : `${head} And my books are out in the world: ${named}!`;
