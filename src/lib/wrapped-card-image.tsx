@@ -205,7 +205,7 @@ export function WrappedCardImage({ card, books: bookViews = [] }: { card: ShareC
           <Label>My books</Label>
           <div style={{ display: "flex", marginTop: 16 }}>
             {books.map((book, i) => (
-              <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: column, marginLeft: i === 0 ? 0 : 0 }}>
+              <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: column }}>
                 <Cover book={book} layout={layout} />
                 <div style={{ display: "flex", marginTop: 14 }}>
                   <Caption book={book} layout={layout} align="center" />
