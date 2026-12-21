@@ -8,6 +8,7 @@ import { signShareCard } from "@/lib/wrapped-share-token";
 import SharedWrappedPage, { generateMetadata } from "@/app/wrapped/share/page";
 
 const props = (query: Record<string, string | string[]>) => ({ searchParams: Promise.resolve(query) }) as never;
+const named = () => signShareCard({ year: 2026, stats: { prickles: 142, streak: 12 }, name: "Ada Example" })!;
 const token = () => signShareCard({ year: 2026, stats: { prickles: 142, streak: 12 } })!;
 
 beforeEach(() => {
@@ -21,15 +22,20 @@ afterEach(() => {
 });
 
 describe("/wrapped/share", () => {
-  it("shows the numbers in the signed address and nothing else, with no name", async () => {
-    await renderServerPage(SharedWrappedPage, props({ c: token() }));
-    expect(screen.getByRole("heading", { name: "A member's 2026 at Quill & Cup" })).toBeInTheDocument();
-    expect(screen.getByText("142")).toBeInTheDocument();
-    expect(screen.getByText(/weeks in a row/)).toBeInTheDocument();
-    expect(screen.getByRole("img")).toHaveAttribute("src", `/api/wrapped/card?c=${token()}`);
+  it("shows the picture, the member's name in the title and the way to Quill & Cup, without repeating the numbers", async () => {
+    await renderServerPage(SharedWrappedPage, props({ c: named() }));
+    expect(screen.getByRole("heading", { name: "Ada Example's 2026 at Quill & Cup" })).toBeInTheDocument();
+    expect(screen.getByRole("img")).toHaveAttribute("src", `/api/wrapped/card?c=${named()}`);
     expect(screen.getByRole("link", { name: /Find out about Quill/ })).toHaveAttribute("href", SITE_URL);
-    // Two numbers were opted in, so only two lines are on the page.
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    // The numbers are in the picture; its description is for people who can't see it.
+    expect(screen.queryByText("142")).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByRole("img").getAttribute("alt")).toContain("142 prickles");
+  });
+
+  it("is titled with the year alone for a card that carries no name", async () => {
+    await renderServerPage(SharedWrappedPage, props({ c: token() }));
+    expect(screen.getByRole("heading", { name: "My 2026 at Quill & Cup" })).toBeInTheDocument();
   });
 
   it.each([
@@ -40,14 +46,13 @@ describe("/wrapped/share", () => {
   ])("is the generic card, not an error page, for %s", async (_name, query) => {
     await renderServerPage(SharedWrappedPage, props(query));
     expect(screen.getByRole("heading", { name: "A year of writing at Quill & Cup" })).toBeInTheDocument();
-    expect(screen.queryByText("142")).not.toBeInTheDocument();
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
     expect(screen.getByRole("img")).toHaveAttribute("src", "/api/wrapped/card");
   });
 
   it("takes the first of a repeated token", async () => {
-    await renderServerPage(SharedWrappedPage, props({ c: [token(), "junk"] }));
-    expect(screen.getByText("142")).toBeInTheDocument();
+    await renderServerPage(SharedWrappedPage, props({ c: [named(), "junk"] }));
+    expect(screen.getByRole("heading", { name: "Ada Example's 2026 at Quill & Cup" })).toBeInTheDocument();
   });
 });
 
@@ -55,15 +60,16 @@ describe("the share page's metadata, as the networks read it", () => {
   const image = (meta: Awaited<ReturnType<typeof generateMetadata>>) => (meta.openGraph?.images as { url: string; width: number; height: number; alt: string }[])[0];
 
   it("gives Facebook, LinkedIn, Threads and Bluesky a title, a description, a type and an absolute picture", async () => {
-    const meta = await generateMetadata(props({ c: token() }));
-    expect(meta.title).toBe("My 2026 at Quill & Cup");
-    expect(meta.description).toBe("My 2026 at Quill & Cup: 142 prickles and 12 weeks in a row.");
-    expect(meta.openGraph).toMatchObject({ type: "website", title: "My 2026 at Quill & Cup", description: meta.description, url: `${APP_URL}/wrapped/share?c=${token()}` });
+    const meta = await generateMetadata(props({ c: named() }));
+    expect(meta.title).toBe("Ada Example's 2026 at Quill & Cup");
+    // The numbers are in the picture, so the description does not repeat them.
+    expect(meta.description).toBe("Find out about Quill & Cup");
+    expect(meta.openGraph).toMatchObject({ type: "website", title: "Ada Example's 2026 at Quill & Cup", description: meta.description, url: `${APP_URL}/wrapped/share?c=${named()}` });
     const og = image(meta);
-    expect(og.url).toBe(`${APP_URL}/api/wrapped/card?c=${token()}`);
+    expect(og.url).toBe(`${APP_URL}/api/wrapped/card?c=${named()}`);
     expect(og.url).toMatch(/^https:\/\//);
     expect([og.width, og.height]).toEqual([1200, 630]);
-    expect(og.alt).toBeTruthy();
+    expect(og.alt).toBe("My 2026 at Quill & Cup: 142 prickles and 12 weeks in a row.");
   });
 
   it("gives X a large summary card with the same picture and a description of it", async () => {
@@ -92,6 +98,6 @@ describe("the share page's metadata, as the networks read it", () => {
     const one = signShareCard({ year: 2026, stats: { prickles: 7 } })!;
     const meta = await generateMetadata(props({ c: one }));
     expect(JSON.stringify(meta)).not.toMatch(/streak|words|hosted|badge|Ada/i);
-    expect(meta.description).toBe("My 2026 at Quill & Cup: 7 prickles.");
+    expect(meta.description).toBe("Find out about Quill & Cup");
   });
 });

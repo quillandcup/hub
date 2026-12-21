@@ -48,6 +48,18 @@ export interface ShareCard {
   stats: Partial<Record<ShareField, number>>;
   /** The `book_` ids the member ticked (up to 3, signed with the numbers). Not titles. */
   bookIds?: readonly string[];
+  /** The member's name as the card's page and link title show it ("Ada Example's 2026"), signed with the numbers. */
+  name?: string;
+}
+
+/** Longest name a card carries, in bytes of UTF-8. */
+export const MAX_SHARE_NAME_BYTES = 40;
+
+/** A name as a card carries it: whitespace made single, control characters dropped, cut to fit at a whole character. Empty when nothing is left. */
+export function cleanShareName(name: string | null | undefined): string {
+  let out = (name ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim();
+  while (new TextEncoder().encode(out).length > MAX_SHARE_NAME_BYTES) out = Array.from(out).slice(0, -1).join("").trimEnd();
+  return out;
 }
 
 /** The numbers of a year that could go on a card, for the ones the member has something to show for. */
@@ -64,13 +76,13 @@ export function availableShareStats(w: WrappedYear): Partial<Record<ShareField, 
 }
 
 /** The card for the fields the member ticked, from the numbers they have; a ticked field they have nothing for is left out. */
-export function chosenCard(year: number, available: Partial<Record<ShareField, number>>, chosen: readonly ShareField[]): ShareCard {
+export function chosenCard(year: number, available: Partial<Record<ShareField, number>>, chosen: readonly ShareField[], name?: string): ShareCard {
   const stats: Partial<Record<ShareField, number>> = {};
   for (const field of SHARE_FIELDS) {
     const value = available[field];
     if (chosen.includes(field) && value !== undefined) stats[field] = value;
   }
-  return { year, stats };
+  return name ? { year, stats, name } : { year, stats };
 }
 
 /** The query parameter that carries a card's signed token (`src/lib/wrapped-share-token.ts`). */
@@ -118,3 +130,22 @@ export function shareText(card: ShareCard, titles: readonly string[] = []): stri
 /** Where a card lives, on this site: the public page, and the picture drawn from the same token. No token is the generic card. */
 export const sharePagePath = (token?: string) => (token ? `/wrapped/share?${SHARE_TOKEN_PARAM}=${token}` : "/wrapped/share");
 export const shareImagePath = (token?: string) => (token ? `/api/wrapped/card?${SHARE_TOKEN_PARAM}=${token}` : "/api/wrapped/card");
+
+/** What the page and the link preview call a card: the member's name with the year, or just the year when it carries no name. */
+export function shareTitle(card: ShareCard): string {
+  return card.name ? `${card.name}'s ${card.year} at Quill & Cup` : `My ${card.year} at Quill & Cup`;
+}
+
+/**
+ * The message that goes with a shared card, in the Quill & Cup voice. The numbers are in the picture, so the words don't repeat them:
+ * they cheer, and name the books that are public on the card.
+ */
+export function shareMessageText(card: ShareCard, titles: readonly string[] = []): string {
+  const head = `My ${card.year} at Quill & Cup: a whole year of writing alongside people who cheer for each other. ☕✨`;
+  if (titles.length === 0) return head;
+  const named = joinList(titles.map((t) => clipTitle(t)));
+  return titles.length === 1 ? `${head} And my book, ${named}, is out in the world!` : `${head} And my books are out in the world: ${named}!`;
+}
+
+/** The path of the picture made for Instagram: square, so its crop shows all of the card. */
+export const shareSquareImagePath = (token?: string) => `${shareImagePath(token)}${token ? "&" : "?"}shape=square`;

@@ -104,8 +104,53 @@ describe("ShareButtons", () => {
     await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture saved and text copied"));
     expect(click).toHaveBeenCalled();
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`Hello ${window.location.origin}/s/abc`);
+    // A link in an Instagram caption can't be tapped, so the text goes without it.
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("Hello");
     click.mockRestore();
+  });
+
+  it("saves the picture made for Instagram when there is one", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) });
+    vi.stubGlobal("fetch", fetchMock);
+    URL.createObjectURL = vi.fn().mockReturnValue("blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} instagramImage={{ src: "/square.png", fileName: "square.png" }} />);
+    await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture saved"));
+    expect(fetchMock).toHaveBeenCalledWith("/square.png");
+    click.mockRestore();
+  });
+
+  it("copies the text for Facebook and LinkedIn, which take only a link, and says to paste it", async () => {
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    await userEvent.click(screen.getByRole("link", { name: /share on facebook/i }));
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("Hello");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Text copied. Paste it into your Facebook post."));
+    await userEvent.click(screen.getByRole("link", { name: /share on linkedin/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Paste it into your LinkedIn post."));
+  });
+
+  it("copies the picture for X, which takes no picture, and says to paste it", async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    setNavigator({ clipboard: { writeText: vi.fn(), write } });
+    vi.stubGlobal("ClipboardItem", class { constructor(public items: unknown) {} });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    await userEvent.click(screen.getByRole("link", { name: /share on x/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture copied. Paste it into your X post."));
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("copies nothing for X without a picture, and says nothing when the picture can't be copied", async () => {
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    await userEvent.click(screen.getByRole("link", { name: /share on x/i }));
+    expect(screen.getByRole("status")).toHaveTextContent("");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    cleanup();
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    await userEvent.click(screen.getByRole("link", { name: /share on x/i }));
+    expect(screen.getByRole("status")).toHaveTextContent("");
   });
 
   it("says what failed for Instagram when the picture cannot be fetched", async () => {

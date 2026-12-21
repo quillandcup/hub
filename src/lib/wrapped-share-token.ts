@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isId } from "@/lib/ids";
-import { MAX_OFFERED_BOOKS, MAX_SHARE_BOOKS, MAX_SHARE_NUMBER, SHARE_FIELDS, shareCardKey, type ShareCard, type ShareField } from "@/lib/wrapped-share";
+import { MAX_OFFERED_BOOKS, MAX_SHARE_BOOKS, MAX_SHARE_NAME_BYTES, MAX_SHARE_NUMBER, SHARE_FIELDS, cleanShareName, shareCardKey, type ShareCard, type ShareField } from "@/lib/wrapped-share";
 import { WRAPPED_FIRST_YEAR } from "@/lib/wrapped";
 
 /**
@@ -19,6 +19,10 @@ import { WRAPPED_FIRST_YEAR } from "@/lib/wrapped";
  * key. Never a title: the page and the picture look titles up when they are drawn, and only for books that are public then
  * (`src/lib/wrapped-share-books.ts`). Three books and two numbers are 44 bytes, 59 characters.
  *
+ * Name: mask bit 7 says the member's name follows the books, as one length byte (1 to 40) and that many bytes of UTF-8, signed with
+ * the rest. It is what the shared page and the link preview call the card ("Ada Example's 2026 at Quill & Cup"); a name that
+ * `cleanShareName` would change is refused, so there is one spelling of it too.
+ *
  * Keys: `WRAPPED_SHARE_SECRET` is a comma separated list, and a key's position is its key index (0 to 15). New links are signed with
  * the last entry; a link is verified with only the key its index names. An empty entry is a retired key, and a link that names it
  * is the generic card. A single value is a list of one. Anything that does not make a usable list (empty, more than 16 entries, an
@@ -33,8 +37,9 @@ export const MAX_SHARE_KEYS = 16;
 /** What a key may be made of: hex or base64url characters, and the few more `openssl rand` and base64 produce. No comma, no space. */
 const KEY_CHARS = /^[A-Za-z0-9_+/=.~-]*$/;
 /** Longest valid token: version and key index, year, mask, six numbers of up to 4 bytes, a count and three book ids, and the tag, as base64url. A guard before any decoding. */
-const MAX_TOKEN_CHARS = 88;
+const MAX_TOKEN_CHARS = 150;
 const BOOKS_BIT = SHARE_FIELDS.length;
+const NAME_BIT = BOOKS_BIT + 1;
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const ID_CHARS = 12;
 const ID_BYTES = 9;
@@ -125,6 +130,12 @@ function encodePayload(card: ShareCard, keyIndex: number): Buffer | null {
       bytes.push(...idBytes);
     }
   }
+  if (card.name !== undefined) {
+    const name = Buffer.from(card.name, "utf8");
+    if (card.name === "" || cleanShareName(card.name) !== card.name || name.length > MAX_SHARE_NAME_BYTES) return null;
+    bytes[2] |= 1 << NAME_BIT;
+    bytes.push(name.length, ...name);
+  }
   return Buffer.from(bytes);
 }
 
@@ -150,19 +161,25 @@ function decodePayload(payload: Buffer, now: Date): ShareCard | null {
     if (value < 1 || value > MAX_SHARE_NUMBER) return null;
     stats[field] = value;
   }
-  if (mask >> (BOOKS_BIT + 1) !== 0) return null;
   const bookIds: string[] = [];
   if (mask & (1 << BOOKS_BIT)) {
     const count = payload[at++];
-    if (!(count >= 1 && count <= MAX_SHARE_BOOKS) || payload.length - at !== count * ID_BYTES) return null;
+    if (!(count >= 1 && count <= MAX_SHARE_BOOKS) || payload.length - at < count * ID_BYTES) return null;
     for (let i = 0; i < count; i++) {
       const id = bookIdOf(payload.subarray(at + i * ID_BYTES, at + (i + 1) * ID_BYTES));
       if (!id) return null;
       bookIds.push(id);
     }
+    at += count * ID_BYTES;
   }
+  let name: string | undefined;
+  if (mask & (1 << NAME_BIT)) {
+    const length = payload[at++];
+    if (!(length >= 1 && length <= MAX_SHARE_NAME_BYTES) || payload.length - at !== length) return null;
+    name = payload.subarray(at, at + length).toString("utf8");
+  } else if (at !== payload.length) return null;
   if (Object.keys(stats).length === 0 && bookIds.length === 0) return null;
-  const card: ShareCard = bookIds.length > 0 ? { year, stats, bookIds } : { year, stats };
+  const card: ShareCard = { year, stats, ...(bookIds.length > 0 ? { bookIds } : {}), ...(name ? { name } : {}) };
   // One spelling only: whatever decoded must encode to exactly these bytes.
   return encodePayload(card, keyIndex)?.equals(payload) ? card : null;
 }
@@ -200,7 +217,8 @@ export function verifyShareToken(token: string | null | undefined, now: Date = n
  * in the page's order; only the first `MAX_OFFERED_BOOKS` are offered), and every choice of up to 3 of them is signed, with or
  * without each choice of numbers. Empty without a secret (the share step is hidden).
  */
-export function signAllCards(year: number, available: Partial<Record<ShareField, number>>, bookIds: readonly string[] = []): Record<string, string> {
+export function signAllCards(year: number, available: Partial<Record<ShareField, number>>, bookIds: readonly string[] = [], memberName?: string): Record<string, string> {
+  const name = cleanShareName(memberName);
   const fields = SHARE_FIELDS.filter((f) => available[f] !== undefined);
   const offered = bookIds.slice(0, MAX_OFFERED_BOOKS);
   const bookChoices: string[][] = [[]];
@@ -214,7 +232,7 @@ export function signAllCards(year: number, available: Partial<Record<ShareField,
     const stats: Partial<Record<ShareField, number>> = {};
     for (const f of chosen) stats[f] = available[f];
     for (const books of bookChoices) {
-      const token = signShareCard(books.length > 0 ? { year, stats, bookIds: books } : { year, stats });
+      const token = signShareCard({ year, stats, ...(books.length > 0 ? { bookIds: books } : {}), ...(name ? { name } : {}) });
       if (token) out[shareCardKey(chosen, books)] = token;
     }
   }

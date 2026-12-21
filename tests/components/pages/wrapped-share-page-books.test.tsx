@@ -30,22 +30,20 @@ afterEach(() => {
 });
 
 describe("/wrapped/share with books", () => {
-  it("lists the public titles, and puts them in the description and the picture's alt text, but never in an address", async () => {
+  it("puts the public titles in the picture's alt text only, never in an address or the page", async () => {
     current.sources = await wrappedBookSources([
       { id: A, title: "The First Fake" },
       { id: B, title: "The Second Fake" },
     ]);
     const t = token([A, B]);
     const meta = await generateMetadata(props(t));
-    expect(meta.description).toBe("My 2026 at Quill & Cup: 142 prickles and 12 weeks in a row. My books: The First Fake and The Second Fake.");
+    expect(meta.description).toBe("Find out about Quill & Cup");
     expect(meta.title).toBe("My 2026 at Quill & Cup");
     const og = (meta.openGraph?.images as { url: string; alt: string }[])[0];
-    expect(og.alt).toBe(meta.description);
+    expect(og.alt).toBe("My 2026 at Quill & Cup: 142 prickles and 12 weeks in a row. My books: The First Fake and The Second Fake.");
     expect(og.url).not.toMatch(/First|Second/);
 
     await renderServerPage(SharedWrappedPage, props(t));
-    expect(screen.getByText("Their books")).toBeInTheDocument();
-    expect(screen.getByText("The First Fake")).toBeInTheDocument();
     expect(screen.getByRole("img")).toHaveAttribute("src", `/api/wrapped/card?c=${t}`);
     expect(screen.getByRole("img").getAttribute("alt")).toContain("The Second Fake");
     expect(screen.getByRole("img").getAttribute("src")).not.toMatch(/First|Second/);
@@ -53,9 +51,8 @@ describe("/wrapped/share with books", () => {
 
   it("says 'My book' for one", async () => {
     current.sources = await wrappedBookSources([{ id: A, title: "Only Fake" }]);
-    expect((await generateMetadata(props(token([A])))).description).toBe("My 2026 at Quill & Cup: 142 prickles and 12 weeks in a row. My book: Only Fake.");
-    await renderServerPage(SharedWrappedPage, props(token([A])));
-    expect(screen.getByText("Their book")).toBeInTheDocument();
+    const og = ((await generateMetadata(props(token([A])))).openGraph?.images as { alt: string }[])[0];
+    expect(og.alt).toBe("My 2026 at Quill & Cup: 142 prickles and 12 weeks in a row. My book: Only Fake.");
   });
 
   it("shows the numbers alone, with no title and no mention of books, for a book that is private, community level or deleted", async () => {
@@ -66,12 +63,11 @@ describe("/wrapped/share with books", () => {
     ]);
     const t = token([A, B, C]);
     const meta = await generateMetadata(props(t));
-    expect(meta.description).toBe("My 2026 at Quill & Cup: 142 prickles and 12 weeks in a row.");
+    expect((meta.openGraph?.images as { alt: string }[])[0].alt).toBe("My 2026 at Quill & Cup: 142 prickles and 12 weeks in a row.");
     expect(JSON.stringify(meta)).not.toMatch(/Fake/);
     await renderServerPage(SharedWrappedPage, props(t));
     expect(screen.queryByText(/Fake/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Their book/)).not.toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("img").getAttribute("alt")).not.toMatch(/Fake/);
   });
 
   it("is the generic card for a card of books alone when none is public now", async () => {
@@ -86,26 +82,25 @@ describe("/wrapped/share with books", () => {
   it("shows a card of books alone with its titles when they are public", async () => {
     current.sources = await wrappedBookSources([{ id: A, title: "Alone Fake" }]);
     const meta = await generateMetadata(props(token([A], {})));
-    expect(meta.description).toBe("My 2026 at Quill & Cup. My book: Alone Fake.");
+    expect((meta.openGraph?.images as { alt: string }[])[0].alt).toBe("My 2026 at Quill & Cup. My book: Alone Fake.");
   });
 
-  it("shows markup in a title as text, and keeps the description plain text", async () => {
+  it("keeps markup in a title as plain text in the picture's description", async () => {
     current.sources = await wrappedBookSources([{ id: A, title: '<img src=x onerror="alert(1)"> & <b>Bold</b>' }]);
     const t = token([A]);
     const { container } = await renderServerPage(SharedWrappedPage, props(t));
-    expect(container.querySelector("li img, li b, script")).toBeNull();
-    expect(screen.getByText(/onerror/)).toBeInTheDocument();
-    const meta = await generateMetadata(props(t));
-    expect(meta.description).toContain('<img src=x onerror="alert(1)"> & <b>Bold</b>');
-    expect(typeof meta.description).toBe("string");
+    expect(container.querySelector("main b, main script, main img:not([src^='/api/wrapped/card'])")).toBeNull();
+    const alt = ((await generateMetadata(props(t))).openGraph?.images as { alt: string }[])[0].alt;
+    expect(alt).toContain('<img src=x onerror="alert(1)"> & <b>Bold</b>');
+    expect(typeof alt).toBe("string");
   });
 
-  it("cuts a very long title in the shared text, and drops a title with nothing drawable", async () => {
+  it("cuts a very long title in the description of the picture, and drops a title with nothing drawable", async () => {
     current.sources = await wrappedBookSources([
       { id: A, title: "Long ".repeat(60) },
       { id: B, title: "\u{1F4DA}" },
     ]);
-    const description = (await generateMetadata(props(token([A, B])))).description!;
+    const description = ((await generateMetadata(props(token([A, B])))).openGraph?.images as { alt: string }[])[0].alt;
     expect(description.length).toBeLessThan(200);
     expect(description).toContain("…");
   });
@@ -129,6 +124,6 @@ describe("/wrapped/share with books", () => {
       throw new Error("database is down");
     };
     const meta = await generateMetadata(props(token([A])));
-    expect(meta.description).toBe("My 2026 at Quill & Cup: 142 prickles and 12 weeks in a row.");
+    expect((meta.openGraph?.images as { alt: string }[])[0].alt).toBe("My 2026 at Quill & Cup: 142 prickles and 12 weeks in a row.");
   });
 });
