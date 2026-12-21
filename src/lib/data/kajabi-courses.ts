@@ -32,7 +32,7 @@ export type NewKajabiQuizResponse = Bronze["kajabi_quiz_responses"]["Insert"];
 /** A lesson's comment as stored (soft-deleted ones included). */
 export type StoredLessonComment = Pick<
   Bronze["kajabi_lesson_comments"]["Row"],
-  "course_kajabi_id" | "comment_key" | "parent_comment_key" | "author_name" | "posted_at" | "body" | "deleted_at"
+  "course_kajabi_id" | "comment_key" | "parent_comment_key" | "author_name" | "author_contact_kajabi_id" | "captured_from" | "posted_at" | "body" | "deleted_at"
 >;
 
 /** A comment of a lesson as the Hub import reads it (soft-deleted ones included). */
@@ -581,7 +581,7 @@ export class SupabaseKajabiCourseRepository implements KajabiCourseRepository {
       (a, b) =>
         this.bronze
           .from("kajabi_lesson_comments")
-          .select("course_kajabi_id, comment_key, parent_comment_key, author_name, posted_at, body, deleted_at")
+          .select("course_kajabi_id, comment_key, parent_comment_key, author_name, author_contact_kajabi_id, captured_from, posted_at, body, deleted_at")
           .eq("lesson_kajabi_id", lessonKajabiId)
           .order("comment_key")
           .range(a, b),
@@ -593,7 +593,7 @@ export class SupabaseKajabiCourseRepository implements KajabiCourseRepository {
       (a, b) =>
         this.bronze
           .from("kajabi_lesson_comments")
-          .select("lesson_kajabi_id, course_kajabi_id, comment_key, parent_comment_key, author_name, posted_at, body, captured_at, deleted_at")
+          .select("lesson_kajabi_id, course_kajabi_id, comment_key, parent_comment_key, author_name, author_contact_kajabi_id, captured_from, posted_at, body, captured_at, deleted_at")
           .eq("course_kajabi_id", courseKajabiId)
           .order("lesson_kajabi_id")
           .order("comment_key")
@@ -997,11 +997,13 @@ export class InMemoryKajabiCourseRepository implements KajabiCourseRepository {
   async lessonComments(lessonKajabiId: string) {
     return this.data.kajabiLessonComments
       .filter((c) => c.lesson_kajabi_id === lessonKajabiId)
-      .map(({ course_kajabi_id, comment_key, parent_comment_key, author_name, posted_at, body, deleted_at }) => ({
+      .map(({ course_kajabi_id, comment_key, parent_comment_key, author_name, author_contact_kajabi_id, captured_from, posted_at, body, deleted_at }) => ({
         course_kajabi_id,
         comment_key,
         parent_comment_key,
         author_name,
+        author_contact_kajabi_id: author_contact_kajabi_id ?? null,
+        captured_from: captured_from ?? null,
         posted_at,
         body,
         deleted_at,
@@ -1012,12 +1014,14 @@ export class InMemoryKajabiCourseRepository implements KajabiCourseRepository {
   async commentsOfCourse(courseKajabiId: string) {
     return this.data.kajabiLessonComments
       .filter((c) => c.course_kajabi_id === courseKajabiId)
-      .map(({ lesson_kajabi_id, course_kajabi_id, comment_key, parent_comment_key, author_name, posted_at, body, captured_at, deleted_at }) => ({
+      .map(({ lesson_kajabi_id, course_kajabi_id, comment_key, parent_comment_key, author_name, author_contact_kajabi_id, captured_from, posted_at, body, captured_at, deleted_at }) => ({
         lesson_kajabi_id,
         course_kajabi_id,
         comment_key,
         parent_comment_key,
         author_name,
+        author_contact_kajabi_id: author_contact_kajabi_id ?? null,
+        captured_from: captured_from ?? null,
         posted_at,
         body,
         captured_at,
@@ -1030,7 +1034,7 @@ export class InMemoryKajabiCourseRepository implements KajabiCourseRepository {
     for (const row of rows) {
       const existing = this.data.kajabiLessonComments.find((x) => x.lesson_kajabi_id === row.lesson_kajabi_id && x.comment_key === row.comment_key);
       if (existing) Object.assign(existing, row);
-      else this.data.kajabiLessonComments.push({ captured_at: new Date().toISOString(), deleted_at: null, parent_comment_key: null, posted_at: null, ...row });
+      else this.data.kajabiLessonComments.push({ captured_at: new Date().toISOString(), deleted_at: null, parent_comment_key: null, posted_at: null, author_contact_kajabi_id: null, captured_from: null, ...row });
     }
   }
 

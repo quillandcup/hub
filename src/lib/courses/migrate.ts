@@ -1,4 +1,5 @@
 import { isValidDay, parseAccessDuration, type MigrateArgs } from "@/lib/courses/migrate-args";
+import { COMMENTS_SOURCE_ADMIN_LINE, COMMENTS_SOURCE_MEMBER_LINE } from "@/lib/kajabi/capture-totals";
 
 /**
  * The one-command Kajabi course migration (`pnpm courses:migrate`, docs/product/COURSES.md "Migration pipeline"):
@@ -55,6 +56,8 @@ export interface CommentsCaptureCounts {
   rows: RowCounts;
   lessonsFailed: number;
   lessonsCapped: number;
+  /** Which source the capture printed: the member lesson pages or Kajabi's admin comments list. Null when the output named none. */
+  source: "member" | "admin" | null;
 }
 
 /** What the comments import counts (dry run or real). */
@@ -320,6 +323,7 @@ export function parseCommentsSummary(output: string): CommentsCaptureCounts | nu
     rows,
     lessonsFailed: Number(/(\d+) failed/.exec(lessonsLine)?.[1] ?? 0),
     lessonsCapped: Number(/(\d+) cut off/.exec(lessonsLine)?.[1] ?? 0),
+    source: lines.includes(COMMENTS_SOURCE_ADMIN_LINE) ? "admin" : lines.includes(COMMENTS_SOURCE_MEMBER_LINE) ? "member" : null,
   };
 }
 
@@ -400,9 +404,9 @@ const hasNewRows =(...counts: RowCounts[]) => counts.some((c) => c.written + c.r
  */
 async function optionalCapture<C>(
   ctx: Context,
-  options: { label: string; flag: string; parse: (output: string) => C | null; isNew: (counts: C) => boolean; question: string; hint: string }
+  options: { label: string; flag: string; extraArgs?: string[]; parse: (output: string) => C | null; isNew: (counts: C) => boolean; question: string; hint: string }
 ): Promise<{ outcome: OptionalOutcome; counts: C | null }> {
-  const base = ["--course", ctx.args.courseId, "--env", ctx.args.envFile, options.flag];
+  const base = ["--course", ctx.args.courseId, "--env", ctx.args.envFile, options.flag, ...(options.extraArgs ?? [])];
   const failed = (message: string, counts: C | null) => {
     ctx.failures.push(`${options.label} capture ${message}. ${options.hint}`);
     ctx.io.log(`The ${options.label} capture failed; carrying on with the next step.`);
@@ -635,6 +639,8 @@ const stepComments: MigrateStep = {
     ctx.summary.comments = await optionalCapture(ctx, {
       label: "comments",
       flag: "--comments",
+      // The default is not passed, so the member-page run is exactly the command it always was.
+      extraArgs: ctx.args.commentsFrom === "admin" ? ["--comments-from", "admin"] : [],
       parse: parseCommentsSummary,
       isNew: (c) => hasNewRows(c.rows),
       question: "Write the comments the dry run found to Bronze (the next step shows them in the Hub)?",
@@ -669,7 +675,7 @@ const stepCommentsImport: MigrateStep = {
       };
       ctx.io.log(
         `Dry run: ${counts.inserted} comments would be added and ${counts.updated} updated, ${counts.unchanged} already the same; ` +
-          `${dry.replies ?? 0} replies (${dry.orphanReplies ?? 0} without their comment), ${dry.authors?.matched ?? 0} authors matched to members (${dry.authors?.byContactName ?? 0} by their exact Kajabi contact name, ${dry.authors?.byAlias ?? 0} by a reviewed name alias;${dry.authors?.instructors ?? 0} of them instructors of this course, shown with the Instructor badge), ` +
+          `${dry.replies ?? 0} replies (${dry.orphanReplies ?? 0} without their comment), ${dry.authors?.matched ?? 0} authors matched to members (${dry.authors?.byContactId ?? 0} matched by Kajabi contact, ${dry.authors?.byContactName ?? 0} matched by name (their exact Kajabi contact name), ${dry.authors?.byAlias ?? 0} by a reviewed name alias;${dry.authors?.instructors ?? 0} of them instructors of this course, shown with the Instructor badge), ` +
           `${counts.unmatchedLessonComments} comments on lessons the Hub doesn't have, ${dry.skipped ?? 0} skipped. Nobody is notified and nobody follows a lesson because of this.`
       );
       // Read-only completeness note: how many of the course's lessons have captured comments, so a capture that clearly missed lessons stands out.
@@ -981,7 +987,7 @@ export function formatSummary(result: MigrateResult): string[] {
     const captured = s.comments.outcome === "applied" || s.comments.outcome === "nothing_new";
     lines.push(
       captured
-        ? "Comments: captured to Bronze." + (c ? ` (${c.rows.written} written, ${c.rows.unchanged} unchanged, ${c.rows.removed} removed.)` : "")
+        ? `Comments${c?.source === "admin" ? " (read from Kajabi's admin comments list)" : c?.source === "member" ? " (read from the member lesson pages)" : ""}: captured to Bronze.` + (c ? ` (${c.rows.written} written, ${c.rows.unchanged} unchanged, ${c.rows.removed} removed.)` : "")
         : `Comments: ${s.comments.outcome === "declined" ? "not written (declined)" : "capture failed"}.`
     );
   }

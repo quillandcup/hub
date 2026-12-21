@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildSteps, formatSummary, parseCommentsSummary, parseContentSummary, parseGrantDatesSummary, parseProgressSummary, parseResponsesSummary, resolveEnvironment, runMigration, LOCAL_APP_URL, type MigrateIO, type MigrateStep } from "@/lib/courses/migrate";
-import { formatCommentsTotals, formatContentTotals, formatProgressTotals, formatResponsesTotals } from "@/lib/kajabi/capture-totals";
+import { emptySummary } from "@/lib/kajabi/comments-admin-run";
+import { COMMENTS_SOURCE_ADMIN_LINE, COMMENTS_SOURCE_MEMBER_LINE, formatCommentsTotals, formatContentTotals, formatProgressTotals, formatResponsesTotals } from "@/lib/kajabi/capture-totals";
 import type { ResponsesSummary } from "@/lib/kajabi/quiz-responses-run";
 import { formatGrantDatesTotals, type GrantDatesCapture } from "@/lib/kajabi/grant-dates-run";
 import { parseMigrateArgs, type MigrateArgs } from "@/lib/courses/migrate-args";
@@ -473,7 +474,7 @@ const PROGRESS_LINES = (roster: number, lessons: number, failed = 0, verb = "Dry
   `\n${verb}: 4 students in the roster (${roster} written, 1 unchanged, 0 removed; 0 unusable, 0 duplicate emails)\n` +
   `lessons: 4 students captured, 20 lessons listed, 9 completed; ${lessons} rows written, 2 unchanged, 0 removed; 0 students with no lessons, ${failed} failed, 0 lessons not in Bronze`;
 const COMMENT_LINES = (written: number, failed = 0, verb = "Dry run, nothing written") =>
-  `\n${verb}: 5 lessons captured, 3 with comments; 7 comments and replies (2 replies); ${written} rows written, 1 unchanged, 0 removed\n` +
+  `\n${COMMENTS_SOURCE_MEMBER_LINE}\n${verb}: 5 lessons captured, 3 with comments; 7 comments and replies (2 replies); ${written} rows written, 1 unchanged, 0 removed\n` +
   "comment ids: 7 from the page (5 reply link, 1 reply container, 1 data-comment), 0 hashed, 0 repeated within a lesson\n" +
   `lessons: 0 cut off at the Show More limit, 0 with a different total on the page, 2 with no comments (the page has a comment box), 0 quizzes (no comments by design), 0 locked until an earlier lesson is completed (their comments cannot be read from this preview), 0 with none of those (look at these), ${failed} failed, 0 not in Bronze (skipped)`;
 const ok = (output: string) => ({ code: 0, output });
@@ -724,7 +725,7 @@ describe("optional progress and comments steps", () => {
     await runMigration(withOptional(["--skip-progress"]), ENV, some.io);
     expect(some.logs.join("\n")).not.toContain("no instructors set");
     expect(some.logs.join("\n")).toContain("1 of them instructors of this course");
-    expect(some.logs.join("\n")).toContain("3 authors matched to members (2 by their exact Kajabi contact name, 1 by a reviewed name alias;");
+    expect(some.logs.join("\n")).toContain("3 authors matched to members (0 matched by Kajabi contact, 2 matched by name (their exact Kajabi contact name), 1 by a reviewed name alias;");
 
     // A course with no comments to import has nothing to badge, so there is nothing to warn about.
     const empty = harness({ routes: baseRoutes({ "/api/process/course-comments": COMMENTS_ROUTE(0, { instructors: 0, commentsInBronze: 0 }) }), content: [...bDone, ok(COMMENT_LINES(0))] });
@@ -778,9 +779,54 @@ describe("optional progress and comments steps", () => {
     });
     const result = await runMigration(withOptional(["--yes"]), ENV, h.io);
     const text = formatSummary(result).join("\n");
-    expect(text).toContain("Comments: captured to Bronze.");
+    expect(text).toContain("Comments (read from the member lesson pages): captured to Bronze.");
     expect(text).toContain("(4 written, 1 unchanged, 0 removed.)");
     expect(text).toContain("Progress: nothing new in Bronze");
+  });
+});
+
+describe("--comments-from admin in step K", () => {
+  const bDone = [ok(NOTHING_NEW)];
+  const adminRun = () => {
+    const s = emptySummary();
+    s.rows = { written: 6, unchanged: 1, removed: 0 };
+    s.lessonsCaptured = 4;
+    s.lessonsWithComments = 4;
+    s.comments = 7;
+    s.replies = 2;
+    s.admin.readComplete = true;
+    return s;
+  };
+
+  it("does not pass the flag by default (the member-page command is unchanged) and passes it when asked", async () => {
+    const member = harness({ routes: baseRoutes(), content: [...bDone, ok(COMMENT_LINES(0))] });
+    await runMigration(withOptional(["--skip-progress"]), ENV, member.io);
+    expect(member.contentRuns.find((r) => r.includes("--comments"))).toEqual(["--course", "42", "--env", ".env.local", "--comments"]);
+
+    const admin = harness({ routes: baseRoutes(), content: [...bDone, ok(formatCommentsTotals(false, adminRun())), ok(formatCommentsTotals(true, adminRun()))], confirms: [true, false] });
+    await runMigration(withOptional(["--skip-progress", "--comments-from", "admin"]), ENV, admin.io);
+    const runs = admin.contentRuns.filter((r) => r.includes("--comments"));
+    expect(runs[0]).toEqual(["--course", "42", "--env", ".env.local", "--comments", "--comments-from", "admin"]);
+    expect(runs[1]).toEqual([...runs[0], "--apply"]);
+  });
+
+  it("reads the admin printer's output back, with the source, and the summary says which source was used", async () => {
+    const dry = formatCommentsTotals(false, adminRun());
+    expect(parseCommentsSummary(dry)).toEqual({ rows: { written: 6, unchanged: 1, removed: 0 }, lessonsFailed: 0, lessonsCapped: 0, source: "admin" });
+    expect(parseCommentsSummary(formatCommentsTotals(false, { ...adminRun(), admin: undefined }))?.source).toBe("member");
+
+    const h = harness({ routes: baseRoutes({ "/api/process/course-progress": PROGRESS_ROUTE(0) }), content: [...bDone, ok(dry), ok(formatCommentsTotals(true, adminRun()))] });
+    const result = await runMigration(withOptional(["--skip-progress", "--yes", "--comments-from", "admin"]), ENV, h.io);
+    expect(formatSummary(result).join("\n")).toContain("Comments (read from Kajabi's admin comments list): captured to Bronze.");
+  });
+
+  it("the admin printer's text holds counts only", () => {
+    const s = adminRun();
+    s.admin.noContact = 3;
+    const text = formatCommentsTotals(true, s);
+    expect(text).toContain("3 with no contact id");
+    expect(text).toContain(COMMENTS_SOURCE_ADMIN_LINE);
+    expect(text).not.toMatch(/@|https?:/);
   });
 });
 
@@ -794,7 +840,9 @@ describe("parseProgressSummary and parseCommentsSummary against the real printer
       duplicateKeys: 0, lessonsNoComments: 0, lessonsQuizzes: 0, lessonsLocked: 0, lessonsWithoutList: 0, lessonsCapped: 1, lessonsBlankRead: 0, commentsBlank: 0, commentsPartial: 0, lessonsMismatched: 0, lessonsFailed: 2,
       presses: 0, lessonsEmptyList: 0, lessonsVerifiedEmpty: 2, lessonsPendingControls: 0, lessonsWithFrames: 0, removalsHeld: 0, lessonReports: [], warnings: [],
     });
-    expect(parseCommentsSummary(comments)).toEqual({ rows, lessonsFailed: 2, lessonsCapped: 1 });
+    expect(parseCommentsSummary(comments)).toEqual({ rows, lessonsFailed: 2, lessonsCapped: 1, source: "member" });
+    const admin = formatCommentsTotals(true, { ...emptySummary(), rows, lessonsFailed: 2, lessonsCapped: 1 });
+    expect(parseCommentsSummary(admin)).toEqual({ rows, lessonsFailed: 2, lessonsCapped: 1, source: "admin" });
   });
 });
 
@@ -827,7 +875,7 @@ describe("parseProgressSummary and parseCommentsSummary", () => {
       lessons: { written: 12, unchanged: 2, removed: 0 },
       failed: 1,
     });
-    expect(parseCommentsSummary(COMMENT_LINES(3, 2))).toEqual({ rows: { written: 3, unchanged: 1, removed: 0 }, lessonsFailed: 2, lessonsCapped: 0 });
+    expect(parseCommentsSummary(COMMENT_LINES(3, 2))).toEqual({ rows: { written: 3, unchanged: 1, removed: 0 }, lessonsFailed: 2, lessonsCapped: 0, source: "member" });
   });
 
   it("return null for output they cannot read", () => {

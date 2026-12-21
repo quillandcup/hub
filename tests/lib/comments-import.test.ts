@@ -22,6 +22,8 @@ const bronze = (lesson: string, key: string, over: Partial<Bronze> = {}): Bronze
   comment_key: key,
   parent_comment_key: null,
   author_name: "Ada Example",
+  author_contact_kajabi_id: null,
+  captured_from: null,
   posted_at: "2025-02-03T10:00:00Z",
   body: `Comment ${key}`,
   captured_at: "2026-11-01T10:00:00Z",
@@ -111,7 +113,7 @@ describe("importKajabiLessonComments", () => {
     expect(summary).toMatchObject({ lessonsInCourse: 2, lessonsWithComments: 2 });
     expect(summary).toMatchObject({ commentsInBronze: 4, inserted: 4, updated: 0, unchanged: 0, replies: 2, orphanReplies: 0, unmatchedLessonComments: 0, instructors: 1 });
     // Bea teaches the course (two names Kajabi shows are hers); Sam is staff but not an instructor of it.
-    expect(summary.authors).toEqual({ matched: 4, byContactName: 4, byAlias: 0, instructors: 2, unmatched: 0, ambiguous: 0 });
+    expect(summary.authors).toEqual({ matched: 4, byContactId: 0, byContactName: 4, byAlias: 0, instructors: 2, unmatched: 0, ambiguous: 0 });
     const byKey = new Map(stored(w.data).map((r) => [r.source_key, r]));
     const top = byKey.get("kl-1/c1")!;
     expect(top).toMatchObject({ lesson_id: L1, member_id: ADA, parent_id: null, body: "Comment c1", is_staff_reply: false, held_at: null, hidden_at: null, deleted_at: null });
@@ -148,7 +150,7 @@ describe("importKajabiLessonComments", () => {
 
     const summary = await course(w);
 
-    expect(summary.authors).toEqual({ matched: 1, byContactName: 1, byAlias: 0, instructors: 0, unmatched: 0, ambiguous: 0 });
+    expect(summary.authors).toEqual({ matched: 1, byContactId: 0, byContactName: 1, byAlias: 0, instructors: 0, unmatched: 0, ambiguous: 0 });
     expect(stored(w.data)[0].member_id).toBe(ADA);
   });
 
@@ -170,13 +172,83 @@ describe("importKajabiLessonComments", () => {
 
     expect(stored(w.data).map((r) => r.source_key).sort()).toEqual(["kl-1/ok", "kl-1/reply"]);
     expect(summary).toMatchObject({ inserted: 2, unmatchedAuthorComments: 7, ambiguousAuthorComments: 1, orphanReplies: 1 });
-    expect(summary.authors).toEqual({ matched: 2, byContactName: 2, byAlias: 0, instructors: 0, unmatched: 6, ambiguous: 1 });
+    expect(summary.authors).toEqual({ matched: 2, byContactId: 0, byContactName: 2, byAlias: 0, instructors: 0, unmatched: 6, ambiguous: 1 });
     expect(summary.ambiguousAuthors).toEqual([{ name: "Cy Twin", comments: 1, members: 2 }]);
     expect(summary.unmatchedAuthors[0]).toEqual({ name: "Adie", comments: 2 });
     expect(summary.unmatchedAuthors.map((a) => a.name).sort()).toEqual(["(an email address)", "(no name)", "Ada Exampl", "Ada Example.", "Adie", "Ghost Contact"]);
     expect(JSON.stringify(summary)).not.toContain("ada@example.test");
     // The reply's comment was not imported, so it stands as a top-level comment and is counted.
     expect(stored(w.data).find((r) => r.source_key === "kl-1/reply")!.parent_id).toBeNull();
+  });
+
+  describe("Kajabi contact ids (the admin list capture)", () => {
+    const withContact = (contactId: string | null, over: Partial<Bronze> = {}): Partial<Bronze> => ({ author_contact_kajabi_id: contactId, captured_from: "admin_list", ...over });
+
+    it("matches the author by contact id first, even when the name Kajabi shows is not theirs, and counts it as matched by contact", async () => {
+      const w = world([
+        bronze("kl-1", "c1", withContact("k3", { author_name: "Totally Different Display" })),
+        bronze("kl-1", "c2", withContact("k2", { author_name: "Ada Example" })),
+      ]);
+
+      const summary = await course(w);
+
+      const byKey = new Map(stored(w.data).map((r) => [r.source_key, r]));
+      // k3 is Bea's contact; k2 is Ada's contact under her alias address (resolved like the progress import does).
+      expect(byKey.get("kl-1/c1")?.member_id).toBe(BEA);
+      expect(byKey.get("kl-1/c2")?.member_id).toBe(ADA);
+      expect(summary.authors).toEqual({ matched: 2, byContactId: 2, byContactName: 0, byAlias: 0, instructors: 0, unmatched: 0, ambiguous: 0 });
+      expect(summary).toMatchObject({ inserted: 2, unmatchedAuthorComments: 0 });
+    });
+
+    it("lets the contact id win over a name that would have matched someone else", async () => {
+      // The name says Ada, the contact id says Bea: the contact id is the more exact thing.
+      const w = world([bronze("kl-1", "c1", withContact("k3", { author_name: "Ada Example" }))]);
+
+      await course(w);
+
+      expect(stored(w.data)[0].member_id).toBe(BEA);
+    });
+
+    it("falls back to the exact name when the contact id names no member, and leaves the comment out (counted, never guessed) when the name does not settle it either", async () => {
+      const w = world([
+        bronze("kl-1", "fallback", withContact("k7", { author_name: "Bea Example" })),
+        bronze("kl-1", "unknown", withContact("k404", { author_name: "Nobody Known" })),
+        bronze("kl-1", "ghost", withContact("k7", { author_name: "Ghost Contact" })),
+        bronze("kl-1", "nocontact", withContact(null, { author_name: "Ada Example" })),
+      ]);
+
+      const summary = await course(w);
+
+      expect(stored(w.data).map((r) => [r.source_key, r.member_id]).sort()).toEqual([
+        ["kl-1/fallback", BEA],
+        ["kl-1/nocontact", ADA],
+      ]);
+      expect(summary).toMatchObject({ inserted: 2, unmatchedAuthorComments: 2 });
+      expect(summary.authors).toMatchObject({ matched: 2, byContactId: 0, byContactName: 2, unmatched: 2 });
+    });
+
+    it("calls a contact whose address is shared by two members ambiguous instead of picking one", async () => {
+      const w = world([bronze("kl-1", "c1", withContact("k9", { author_name: "Shared Address" }))]);
+      w.data.members.push({ id: "mbr_AAAAAAAAAAA6", name: "Twin Two", email: "shared@example.test", userId: "u-t2" } as never);
+      w.data.members.push({ id: "mbr_AAAAAAAAAAA7", name: "Twin Three", email: "SHARED@example.test", userId: "u-t3" } as never);
+      w.data.kajabiContacts.push(contact("k9", "Shared Address", "shared@example.test"));
+
+      const summary = await course(w);
+
+      expect(stored(w.data)).toEqual([]);
+      expect(summary).toMatchObject({ ambiguousAuthorComments: 1, inserted: 0 });
+    });
+
+    it("keeps the instructor badge rule for an author matched by contact id, and changes nothing when run again", async () => {
+      const w = world([bronze("kl-1", "c1", withContact("k4", { author_name: "S. Staff" }))], [SAM]);
+
+      const first = await course(w);
+      const second = await course(w);
+
+      expect(stored(w.data)[0]).toMatchObject({ member_id: SAM, is_staff_reply: true });
+      expect(first.authors.instructors).toBe(1);
+      expect(second).toMatchObject({ inserted: 0, updated: 0, unchanged: 1 });
+    });
   });
 
   describe("name aliases", () => {
@@ -192,7 +264,7 @@ describe("importKajabiLessonComments", () => {
       expect(authorOf(w, "inst")).toBe(BEA);
       expect(authorOf(w, "inst2")).toBe(BEA);
       expect(authorOf(w, "a")).toBe(ADA);
-      expect(summary.authors).toEqual({ matched: 2, byContactName: 1, byAlias: 1, instructors: 1, unmatched: 0, ambiguous: 0 });
+      expect(summary.authors).toEqual({ matched: 2, byContactId: 0, byContactName: 1, byAlias: 1, instructors: 1, unmatched: 0, ambiguous: 0 });
       // The instructor flag follows the settled member, as for a contact match.
       expect(stored(w.data).find((r) => r.source_key === "kl-1/inst")!.is_staff_reply).toBe(true);
     });
@@ -201,7 +273,7 @@ describe("importKajabiLessonComments", () => {
       const w = world([bronze("kl-1", "a")], [], [nameAlias(1, ADA, "Ada Example")]);
       const summary = await course(w);
       expect(authorOf(w, "a")).toBe(ADA);
-      expect(summary.authors).toMatchObject({ matched: 1, byContactName: 1, byAlias: 0 });
+      expect(summary.authors).toMatchObject({ matched: 1, byContactId: 0, byContactName: 1, byAlias: 0 });
     });
 
     it("leaves the comments out as ambiguous when an alias points at a different member than the contact match", async () => {
