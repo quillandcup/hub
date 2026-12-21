@@ -4,6 +4,8 @@ import { useState } from "react";
 import RecordHistoryButton from "@/components/RecordHistoryButton";
 import { useRouter } from "next/navigation";
 import { buildMembershipTimeline, type TimelineSegment } from "@/lib/membership-timeline";
+import { easternDayStart } from "@/lib/membership-movement";
+import { ORG_TIMEZONE } from "@/lib/config";
 import type { CoverageWindow } from "@/lib/membership-coverage";
 
 interface HiatusRow {
@@ -41,8 +43,9 @@ interface MemberTimelinePanelProps {
   readOnly?: boolean;
 }
 
+/** Today as an Eastern day (`YYYY-MM-DD`): the UTC date is already tomorrow from 7pm Eastern. */
 function todayDateOnly(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: ORG_TIMEZONE }).format(new Date());
 }
 
 function durationText(startDate: Date, endDate: Date | null): string {
@@ -58,7 +61,9 @@ function durationText(startDate: Date, endDate: Date | null): string {
   return `${durationDays} day${durationDays !== 1 ? "s" : ""}${suffix}`;
 }
 
-const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+// Eastern days, never the host's zone: the server (UTC) and an Eastern browser print different days for a late-evening
+// instant, which React reports as a hydration mismatch.
+const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: ORG_TIMEZONE });
 
 export default function MemberTimelinePanel({
   memberId,
@@ -93,7 +98,8 @@ export default function MemberTimelinePanel({
     membershipHistory,
     hiatusHistory,
     programOverrides,
-    otherCoverage
+    otherCoverage,
+    { dayStart: easternDayStart }
   );
 
   const resetForm = () => {

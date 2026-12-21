@@ -63,6 +63,20 @@ describe("MemberTimelinePanel", () => {
     expect(screen.getByText(`${expectedStart} → ${expectedEnd}`)).toBeInTheDocument();
   });
 
+  it("shows a membership's start as the Eastern day, whatever zone the server or browser runs in", () => {
+    // 02:30 UTC on 10 March is 22:30 on 9 March in Eastern. The server (UTC) and an Eastern browser used to
+    // print different days for it, which React reports as a hydration mismatch (#418) on the member page.
+    render(
+      <MemberTimelinePanel
+        memberId="m1"
+        hiatusHistory={[]}
+        membershipHistory={[{ created_at_kajabi: "2026-03-10T02:30:00Z", derived_end_at: "2026-06-10T02:30:00Z", status: "active" }]}
+      />
+    );
+
+    expect(screen.getByText("Mar 9, 2026 → Jun 9, 2026")).toBeInTheDocument();
+  });
+
   it("renders a muted gap row for a stretch with no membership, hiatus, or program coverage", () => {
     render(
       <MemberTimelinePanel
