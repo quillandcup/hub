@@ -529,9 +529,16 @@ describe("awards as titles, and badges in a sentence", () => {
 
   it("leads with the award's name: one is the hero with no count", () => {
     const slide = awardsSlide(["Pen Prize"])!;
-    expect(slide).toMatchObject({ eyebrow: "Recognition", text: "Well deserved.", titles: { items: [{ text: "Pen Prize" }], more: [] } });
+    expect(slide).toMatchObject({ eyebrow: "Recognition", text: "Somebody saw what you made and said so out loud. Take a bow, you earned it!", titles: { items: [{ text: "Pen Prize" }], more: [] } });
     expect(slide.big).toBeUndefined();
     expect(slide.unit).toBeUndefined();
+  });
+
+  it("cheers one award and several awards in their own words", () => {
+    expect(awardsSlide(["Pen Prize"])?.text).toMatch(/you earned it!$/);
+    expect(awardsSlide(["Pen Prize", "Quill Cup"])?.text).toBe("That is a whole shelf of proof that your writing lands. Take a bow, you earned every one!");
+    // Two spellings of one award are one award, so the singular line.
+    expect(awardsSlide(["Pen Prize", " pen prize "])?.text).toMatch(/you earned it!$/);
   });
 
   it("stacks up to three names, then and N more, with the count in the eyebrow", () => {

@@ -371,7 +371,7 @@ describe("title-led slides (awards and published books)", () => {
     const { container } = open("awards", { awards: ["Pen Prize"] });
     expect(titlesOf(container)?.textContent).toBe("Pen Prize");
     expect(heroOf(container)).toBeNull();
-    expect(screen.getByText("Well deserved.")).toBeInTheDocument();
+    expect(screen.getByText("Somebody saw what you made and said so out loud. Take a bow, you earned it!")).toBeInTheDocument();
     expect(screen.getByText("Recognition")).toBeInTheDocument();
   });
 
