@@ -131,9 +131,9 @@ describe("ShareButtons", () => {
     render(<ShareButtons url="/s/abc" text="Hello" />);
     await userEvent.click(screen.getByRole("link", { name: /share on facebook/i }));
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("Hello");
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Text copied. Paste it into your Facebook post."));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Text copied. Click in your Facebook post and press ⌘V"));
     await userEvent.click(screen.getByRole("link", { name: /share on linkedin/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Paste it into your LinkedIn post."));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Click in your LinkedIn post and press ⌘V"));
   });
 
   it("opens Facebook, LinkedIn and X in a small window beside the Hub on a wide screen, so what was copied stays in view", async () => {
@@ -166,7 +166,7 @@ describe("ShareButtons", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
     await userEvent.click(screen.getByRole("link", { name: /share on x/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture copied. Paste it into your X post."));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture copied. Click in your X post and press ⌘V"));
     expect(write).toHaveBeenCalledTimes(1);
   });
 

@@ -145,10 +145,10 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
     }
     if (network === "facebook" || network === "linkedin") {
       const copied = await copyText(text.trim());
-      setStatus(copied ? `Text copied. Paste it into your ${SHARE_NETWORK_LABELS[network]} post.` : null);
+      setStatus(copied ? `Text copied. Click in your ${SHARE_NETWORK_LABELS[network]} post and press ⌘V (Ctrl+V on Windows) to paste it.` : null);
     } else if (network === "x" && image) {
       const copied = await copyImage(image);
-      setStatus(copied ? "Picture copied. Paste it into your X post." : null);
+      setStatus(copied ? "Picture copied. Click in your X post and press ⌘V (Ctrl+V on Windows) to add it." : null);
     }
   }
 
