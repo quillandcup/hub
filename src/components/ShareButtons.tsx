@@ -47,6 +47,12 @@ export type ShareButtonsProps = {
 
 const DEFAULT_NETWORKS: readonly (ShareNetwork | "instagram")[] = ["instagram", ...SHARE_NETWORKS];
 
+const subscribeToTouch = (onChange: () => void) => {
+  const query = window.matchMedia("(hover: none)");
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+const isTouch = () => typeof window.matchMedia === "function" && window.matchMedia("(hover: none)").matches;
 const noopSubscribe = () => () => {};
 const canShare = () => typeof navigator !== "undefined" && typeof navigator.share === "function";
 const currentOrigin = () => window.location.origin;
@@ -99,13 +105,14 @@ function saveBlob(blob: Blob, fileName: string) {
 
 /** What a network's button puts on the clipboard for the member to paste (it takes no text, or no picture), or null when nothing needs pasting. */
 function carried(network: ShareNetwork | "instagram", hasImage: boolean): string | null {
-  if (network === "facebook" || network === "linkedin") return "Copies your text to paste.";
-  if (network === "x" && hasImage) return "Copies the picture to paste.";
+  if (network === "facebook" || network === "linkedin") return "Copies your text: paste it with ⌘V (Ctrl+V on Windows).";
+  if (network === "x" && hasImage) return "Copies the picture: paste it with ⌘V (Ctrl+V on Windows).";
   return null;
 }
 
 export default function ShareButtons({ url, text, plainText, title, image, instagramImage, networks = DEFAULT_NETWORKS, className }: ShareButtonsProps) {
   const nativeShare = useSyncExternalStore(noopSubscribe, canShare, () => false);
+  const touch = useSyncExternalStore(typeof window !== "undefined" && typeof window.matchMedia === "function" ? subscribeToTouch : noopSubscribe, isTouch, () => false);
   const origin = useSyncExternalStore(noopSubscribe, currentOrigin, () => "");
   const [status, setStatus] = useState<string | null>(null);
   const full = origin ? absoluteShareUrl(url, origin) : null;
@@ -164,10 +171,9 @@ export default function ShareButtons({ url, text, plainText, title, image, insta
   const intentText = (network: ShareNetwork) => (network === "threads" || network === "bluesky" ? (plainText ?? text) : text);
   const visible = networks.filter((n) => n !== "instagram" || image);
   // Said before anything is clicked, since the share window can take the member's eyes away from the message that follows a click.
-  const textNetworks = visible.filter((n) => n === "facebook" || n === "linkedin").map((n) => SHARE_NETWORK_LABELS[n as ShareNetwork]);
-  const pictureNetwork = visible.includes("x") && image;
-  const parts = [textNetworks.length > 0 ? `${textNetworks.join(" and ")}: we copy your text.` : null, pictureNetwork ? "X: we copy the picture." : null].filter(Boolean);
-  const hint = parts.length > 0 ? `${parts.join(" ")} Click in the post and press ⌘V (Ctrl+V on Windows) to paste it.` : null;
+  // Where there is a pointer, the buttons' tooltips say what they copy; on a touch screen there is no hover, so one line says it up front.
+  const copiesSomething = visible.some((n) => n !== "instagram" && carried(n, Boolean(image)) !== null);
+  const hint = touch && copiesSomething ? "Where a network can't take everything from a link, its button copies the rest for you. Press and hold in your post to paste it." : null;
 
   return (
     <div className={className}>

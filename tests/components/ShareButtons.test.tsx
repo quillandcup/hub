@@ -127,16 +127,18 @@ describe("ShareButtons", () => {
     click.mockRestore();
   });
 
-  it("says before any click what Facebook, LinkedIn and X will copy, and how to paste it", () => {
+  it("tells a touch screen up front, in one line, that some buttons copy what the network can't take; a pointer gets it in the tooltips", () => {
+    const touch = (matches: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: matches && query === "(hover: none)", addEventListener: () => {}, removeEventListener: () => {} }));
+    touch(false);
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
-    expect(screen.getByText(/Facebook and LinkedIn: we copy your text\. X: we copy the picture\. Click in the post and press ⌘V/)).toBeInTheDocument();
+    expect(screen.queryByText(/copies the rest for you/)).not.toBeInTheDocument();
+    cleanup();
+    touch(true);
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    expect(screen.getByText(/copies the rest for you\. Press and hold in your post to paste it/)).toBeInTheDocument();
     cleanup();
     render(<ShareButtons url="/s/abc" text="Hello" networks={["threads"]} />);
-    expect(screen.queryByText(/we copy/)).not.toBeInTheDocument();
-    cleanup();
-    render(<ShareButtons url="/s/abc" text="Hello" />);
-    expect(screen.getByText(/Facebook and LinkedIn: we copy your text\. Click in the post/)).toBeInTheDocument();
-    expect(screen.queryByText(/X: we copy/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/copies the rest for you/)).not.toBeInTheDocument();
   });
 
   it("copies the text for Facebook and LinkedIn, which take only a link, and says to paste it", async () => {
