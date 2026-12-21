@@ -70,6 +70,9 @@ describe("ShareButtons", () => {
     const [arg] = share.mock.calls[0];
     expect(arg.files).toHaveLength(1);
     expect(arg.files[0].name).toBe("my-year.png");
+    // The picture already shows the card, so the link is not sent along with it.
+    expect(arg.url).toBeUndefined();
+    expect(arg.text).toBe("Hello");
   });
 
   it("shares without the picture when the device cannot send files", async () => {
@@ -80,6 +83,7 @@ describe("ShareButtons", () => {
     await userEvent.click(screen.getByRole("button", { name: "Share with another app" }));
     await waitFor(() => expect(share).toHaveBeenCalled());
     expect(share.mock.calls[0][0].files).toBeUndefined();
+    expect(share.mock.calls[0][0].url).toBe(`${window.location.origin}/s/abc`);
   });
 
   it("stays quiet when the person closes the share sheet, and explains a real failure", async () => {

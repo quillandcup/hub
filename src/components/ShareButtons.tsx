@@ -15,7 +15,9 @@ import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, shareIntentUrl,
  *
  * - `url` is a path or a full address; a path is made full with this site's address. Only what you pass is shared: the component reads
  *   nothing of its own, so the page decides what may leave the Hub.
- * - The device's share sheet takes the picture along when the device can send files; Facebook, X, LinkedIn, Bluesky and Threads open
+ * - The device's share sheet takes the picture along when the device can send files, and then sends it without the link (apps such as
+ *   Messages would show both); without a picture, or on a device that can't send files, it sends the link.
+ * - Facebook, X, LinkedIn, Bluesky and Threads open
  *   their own share screen in a new tab with the link filled in.
  * - Instagram has no address that takes a link or a text, so with a picture its button saves the picture and copies the text (without
  *   the link: a link in a caption can't be tapped), and says so. `instagramImage` is the picture to save for it when it needs another shape.
@@ -104,8 +106,9 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
     try {
       const blob = image ? await fetchImage(image) : null;
       const file = blob ? new File([blob], image!.fileName, { type: blob.type || "image/png" }) : null;
-      const withFile = file && navigator.canShare?.({ files: [file] }) ? { files: [file] } : {};
-      await navigator.share({ title, text, url: full, ...withFile });
+      // With the picture the link is left out: apps like Messages show both, and the link then repeats what the picture already shows.
+      const payload = file && navigator.canShare?.({ files: [file] }) ? { title, text, files: [file] } : { title, text, url: full };
+      await navigator.share(payload);
     } catch (e) {
       // Closing the share sheet is not a failure.
       if (e instanceof DOMException && e.name === "AbortError") return;
