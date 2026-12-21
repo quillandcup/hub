@@ -45,10 +45,40 @@ Kind `wrapped_ready` ("Your year in review", News about the Hub), through `creat
 
 **Nothing runs automatically.** The route `/api/internal/wrapped-ready` (`?year=` optional) is run by an admin opening the URL, like the weekly digest, and is not in `vercel.json`. To roll out: preview as staff, switch `wrapped` on (globally or for a segment), read the dry-run logs, then switch `wrapped_notifications` on and open the route.
 
-## Adding a slide
+## How the slides look
 
-Add the section's data to `WrappedInput` and `WrappedYear` in `src/lib/wrapped.ts`, compute it in `computeWrapped` (null when there is nothing), add its slide in `buildSlides`, read its data in `src/lib/wrapped-data.ts`, and test both in `tests/lib/wrapped.test.ts`. A number that may go on a card is a field in `src/lib/wrapped-share.ts` (whole numbers only, unticked unless it is in `DEFAULT_SHARE_FIELDS`).
+One full-height card per slide (`src/app/(member)/wrapped/WrappedStory.tsx`), left-aligned: a small spaced-out eyebrow with a thin rule, a huge hero figure in the brand serif (sized from its length with container units, so it follows the card, not the window), a plain headline and a line of text. The card is the same on a light or dark page; it brings its own colors. Mobile first (about 360 px up), a centered card at most 32rem wide on a desktop, safe-area padding at the bottom.
+
+- **Colors.** Eleven tones (`src/app/(member)/wrapped/wrapped-themes.ts`), each a warm gradient with two large soft shapes, sparkles and a little paper grain, drawn from the mascot's art: dusty rose and berry plum (blazer and bow), gold (glasses and brooch), cream and blush (fur and shirt), sage (the plants), espresso and latte browns (the desk), mist. Each slide kind has a default tone in `TONES` (`src/lib/wrapped.ts`): greeting berry, prickles gold, rhythm sage, streak espresso, hosting rose, writing cream, finish lines plum, badges mist, awards gilt, tenure latte, quiet year mist, thank-you night. `rose` and `sage` were added to `config/tailwind.ts` for this. `tests/lib/wrapped-themes.test.ts` computes contrast: text and the line above it at least 4.5:1, the hero and chart marks at least 3:1, on every stop of the gradient and under each shape.
+- **Charts, only where they earn a place.** Rhythm: seven bars by weekday, the favorite in the highlight color *and* with a ring, bold underlined label and its count (never color alone). Streak: a dot for every week of the year so far (13 to a row), with the longest run as big dots, the other prickle weeks medium and empty weeks small and hollow. Both are `role="img"` with the whole chart in words in `aria-label` (built in `buildSlides`, so the text and the picture share one source). Counts, writing and the rest are one number, so they have no chart.
+- **Motion** (`globals.css`, the `wrapped-*` classes, and `useCountUp`): the hero counts up from zero, the eyebrow, headline and text rise in one after another, bars and dots grow in, shapes drift and sparkles twinkle. All of it runs only for people who have not asked their device for less motion; with reduced motion, or where `matchMedia` is missing, the final slide shows at once and nothing runs. Each slide is mounted afresh (`key`), so a count still running when the member moves on is cancelled, never left half-run. A screen reader hears the final number only.
+- **Moving.** Tap the left third of the card for back and the rest for next (not on the thank-you slide, which has controls), Back and Next buttons, arrow keys, Home and End on the focused story; the bar at the top (one segment per slide, in the slide's text color) and "n of N" stay.
+- **Art.** Each slide has an optional picture (`Slide.art`: file, description, frame `arch`, `banner` or `round`). Without one it is finished, with big type and shapes. The greeting and quiet year show the mascot in a gold arch rising from the bottom edge, the tenure slide a soft banner across the top, the thank-you a round portrait. They are plain `sips` crops of `public/hedgie-billie.png` in `public/wrapped/`, never redrawn.
+
+## Art prompts
+
+To give a slide a scene of its own: paste the prompt into your image generator together with `public/hedgie-admin.png` as the style anchor, so every scene keeps the same warm painterly look (dusty rose blazer, gold glasses and brooch, pearls, cream shirt, soft lamplight, sage plants, latte tones). Save it as a JPEG, **portrait 4:5, at least 1080 px wide**, under about 200 KB, as the file name below in `public/wrapped/`, then change that slide kind's line in `WRAPPED_ART` in `src/lib/wrapped.ts` to `{ src: "/wrapped/<file>", alt: "<what it shows>", frame: "arch" }` (`arch` for a portrait scene rising from the bottom, `banner` for a wide one, `round` for a small portrait). Keep text and signs out of the picture, and keep the lower third calm: the arch crops from the bottom up.
+
+| Slide | File | Prompt (one line) |
+|---|---|---|
+| prickles | `prickles.jpg` | The hedgehog mascot at a desk with a laptop, a latte with a heart in the foam and a glowing countdown timer, pen in hand, about to start a writing sprint. |
+| rhythm | `rhythm.jpg` | The hedgehog mascot at a window desk at golden hour, a tiny wall calendar behind her and a steaming latte, looking at her favorite time of day. |
+| streak | `streak.jpg` | The hedgehog mascot holding a long glowing gold ribbon that loops across the scene, proud and smiling. |
+| hosting | `hosting.jpg` | The hedgehog mascot hosting at a round table set with cups, notebooks and plants, waving welcome. |
+| writing | `writing.jpg` | The hedgehog mascot beside a tall stack of handwritten pages and open notebooks, ink on her paw, delighted. |
+| finished | `finished.jpg` | The hedgehog mascot hugging a stack of books with a plain cream book on top, a gold quill pin on her blazer, celebrating. |
+| badges | `badges.jpg` | The hedgehog mascot wearing a cream sash covered in small gold and rose enamel badges, standing proudly. |
+| awards | `awards.jpg` | The hedgehog mascot holding a small gold trophy shaped like a quill, soft spotlight, sparkles. |
+| tenure | `tenure.jpg` | The hedgehog mascot in her armchair among well-loved bookshelves, a row of dated journals behind her. |
+| quiet | `quiet.jpg` | The hedgehog mascot in a cozy blanket with a mug of tea on a rainy evening, a closed notebook beside her, gentle and calm. |
+| share | `thanks.jpg` | The hedgehog mascot with both paws on her heart and a happy-tear smile, confetti falling softly behind her. |
+
+## Adding a slide, a theme or a picture
+
+- **A slide:** add the section's data to `WrappedInput` and `WrappedYear` in `src/lib/wrapped.ts`, compute it in `computeWrapped` (null when there is nothing), add its slide in `buildSlides` (with `tone` from `TONES`, a `big` and `unit` when there is a figure, and a `chart` only if the figure alone does not say it, with its words in `alt`), give its copy variants by number where a count changes the line, read its data in `src/lib/wrapped-data.ts`, and test both in `tests/lib/wrapped.test.ts` and `tests/components/WrappedStory.test.tsx`. A number that may go on a card is a field in `src/lib/wrapped-share.ts` (whole numbers only, unticked unless it is in `DEFAULT_SHARE_FIELDS`).
+- **A tone:** add the name to `SlideTone`, a `WrappedTheme` to `THEMES` (every class written out whole so Tailwind sees it) and use it from `TONES`; the contrast test tells you if the pairing fails.
+- **A picture:** a line in `WRAPPED_ART` (see Art prompts); no other code.
 
 ## Tests
 
-`tests/lib/wrapped.test.ts` (year boundaries, DST, ties, sparse years), `wrapped-data.test.ts`, `wrapped-share.test.ts` (parsing and clamping), `wrapped-notify.test.ts` (dedup, dry run, who is skipped, email default, route), `wrapped-share-token.test.ts` and `wrapped-share-token-fuzz.test.ts` (signing, tampering, round trip), `wrapped-card-route.test.ts`, `proxy-wrapped-share.test.ts`, `tests/components/WrappedStory.test.tsx`, `tests/components/pages/wrapped-page.test.tsx` and `wrapped-share-page.test.tsx`.
+`tests/lib/wrapped.test.ts` (year boundaries, DST, ties, sparse years), `wrapped-data.test.ts`, `wrapped-share.test.ts` (parsing and clamping), `wrapped-notify.test.ts` (dedup, dry run, who is skipped, email default, route), `wrapped-share-token.test.ts` and `wrapped-share-token-fuzz.test.ts` (signing, tampering, round trip), `wrapped-card-route.test.ts`, `proxy-wrapped-share.test.ts`, `wrapped-themes.test.ts` (contrast), `tests/components/WrappedStory.test.tsx`, `tests/components/pages/wrapped-page.test.tsx` and `wrapped-share-page.test.tsx`.

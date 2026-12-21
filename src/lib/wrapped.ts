@@ -62,10 +62,14 @@ export interface WrappedPrickles {
   days: number;
 }
 
+export type StreakCell = 0 | 1 | 2;
+
 export interface WrappedRhythm {
   weekday: (typeof WEEKDAYS)[number];
   /** 0 to 23, Eastern. */
   hour: number;
+  /** Distinct prickles by the Eastern weekday they started on, Sunday first (the order of `WEEKDAYS`). */
+  weekdayCounts: number[];
 }
 
 export interface WrappedWriting {
@@ -93,6 +97,8 @@ export interface WrappedYear {
   rhythm: WrappedRhythm | null;
   /** The longest run of weeks in a row with a prickle, within the year. */
   streakWeeks: number | null;
+  /** Every week of the year so far, Monday first: 0 no prickle, 1 a prickle, 2 a prickle inside the longest run. Null with no streak. */
+  streakStrip: StreakCell[] | null;
   hosted: number | null;
   writing: WrappedWriting | null;
   finished: MilestoneKind[] | null;
@@ -141,10 +147,37 @@ function mostCommon<T>(values: readonly T[], order: readonly T[]): T | null {
   return best;
 }
 
-function computePrickles(input: WrappedInput, start: Date, end: Date): { prickles: WrappedPrickles | null; rhythm: WrappedRhythm | null; streakWeeks: number | null; attended: Set<string> } {
+const MS_PER_DAY = 86_400_000;
+
+/** The Eastern Monday-week a date falls in, as a whole number (the weeks `computeStreaks` counts). */
+function weekOf(iso: string): number {
+  const [y, m, d] = etDate(iso).split("-").map(Number);
+  const day = Date.UTC(y, m - 1, d);
+  const dow = new Date(day).getUTCDay();
+  return Math.floor((day - (dow === 0 ? 6 : dow - 1) * MS_PER_DAY) / (7 * MS_PER_DAY));
+}
+
+/** The weeks of the year up to `through`, marked with the prickle weeks and the earliest longest run among them. */
+function computeStrip(joinTimes: readonly string[], through: Date, startIso: string): { strip: StreakCell[]; longest: number } {
+  const weeks = [...new Set(joinTimes.map(weekOf))].sort((a, b) => a - b);
+  let best = { from: 0, len: 0 };
+  let run = { from: 0, len: 0 };
+  weeks.forEach((w, i) => {
+    run = i > 0 && w === weeks[i - 1] + 1 ? { from: run.from, len: run.len + 1 } : { from: w, len: 1 };
+    if (run.len > best.len) best = run;
+  });
+  const first = weekOf(startIso);
+  const last = weekOf(through.toISOString());
+  const present = new Set(weeks);
+  const strip: StreakCell[] = [];
+  for (let w = first; w <= last; w++) strip.push(!present.has(w) ? 0 : w >= best.from && w < best.from + best.len ? 2 : 1);
+  return { strip, longest: best.len };
+}
+
+function computePrickles(input: WrappedInput, start: Date, end: Date): { prickles: WrappedPrickles | null; rhythm: WrappedRhythm | null; streakWeeks: number | null; streakStrip: StreakCell[] | null; attended: Set<string> } {
   const rows = input.attendance.filter((a) => inYear(a.joinTime, start, end));
   const attended = new Set(rows.map((a) => a.prickleId));
-  if (attended.size === 0) return { prickles: null, rhythm: null, streakWeeks: null, attended };
+  if (attended.size === 0) return { prickles: null, rhythm: null, streakWeeks: null, streakStrip: null, attended };
 
   // One entry per prickle, from its earliest join, so leaving and rejoining counts once.
   const firstJoin = new Map<string, WrappedAttendance>();
@@ -161,11 +194,16 @@ function computePrickles(input: WrappedInput, start: Date, end: Date): { prickle
     const weekdayName = mostCommon<string>(prickles.map((p) => etDow(startOf(p))), WEEKDAYS);
     const weekday = WEEKDAYS.find((d) => d === weekdayName) ?? null;
     const hour = mostCommon(prickles.map((p) => etHour(startOf(p))), Array.from({ length: 24 }, (_, h) => h));
-    if (weekday !== null && hour !== null) rhythm = { weekday, hour };
+    const weekdayCounts = WEEKDAYS.map((d) => prickles.filter((p) => etDow(startOf(p)) === d).length);
+    if (weekday !== null && hour !== null) rhythm = { weekday, hour, weekdayCounts };
   }
 
   const longest = computeStreaks(rows.map((a) => a.joinTime), input.now, ORG_TIMEZONE).longestStreak;
-  return { prickles: { count: attended.size, days }, rhythm, streakWeeks: longest >= MIN_STREAK_WEEKS ? longest : null, attended };
+  const hasStreak = longest >= MIN_STREAK_WEEKS;
+  const through = new Date(Math.min(input.now.getTime(), end.getTime() - 1));
+  // A year still running ends the strip at today; one that is over shows every week of it.
+  const strip = hasStreak ? computeStrip(rows.map((a) => a.joinTime), through, start.toISOString()).strip : null;
+  return { prickles: { count: attended.size, days }, rhythm, streakWeeks: hasStreak ? longest : null, streakStrip: strip, attended };
 }
 
 function computeWriting(input: WrappedInput): WrappedWriting | null {
@@ -184,7 +222,7 @@ function computeWriting(input: WrappedInput): WrappedWriting | null {
   return {
     words: Math.round(total),
     days: new Set(words.map((e) => e.entry_date)).size,
-    projects: new Set(inRange.map((e) => e.project_id)).size,
+    projects: new Set(words.map((e) => e.project_id)).size,
     topProject: top ? (input.projectTitles.get(top) ?? null) : null,
   };
 }
@@ -212,7 +250,7 @@ function computeTenure(input: WrappedInput, end: Date): WrappedTenure | null {
 /** A member's year, with `null` for every section that has nothing to say. */
 export function computeWrapped(input: WrappedInput): WrappedYear {
   const { start, end } = yearBounds(input.year);
-  const { prickles, rhythm, streakWeeks, attended } = computePrickles(input, start, end);
+  const { prickles, rhythm, streakWeeks, streakStrip, attended } = computePrickles(input, start, end);
   const hosted = input.hostedPrickleIds.filter((id) => attended.has(id)).length;
   const finished = input.milestones.filter((m) => m.status === "confirmed" && m.achievedOn !== null && m.achievedOn.startsWith(`${input.year}-`)).map((m) => m.kind);
   const badges = input.badges
@@ -224,6 +262,7 @@ export function computeWrapped(input: WrappedInput): WrappedYear {
     prickles,
     rhythm,
     streakWeeks,
+    streakStrip,
     hosted: hosted > 0 ? hosted : null,
     writing: computeWriting(input),
     finished: finished.length > 0 ? finished : null,
@@ -238,19 +277,67 @@ export function hasAnythingToShow(w: WrappedYear): boolean {
   return Boolean(w.prickles || w.hosted || w.writing || w.finished || w.badges || w.awards);
 }
 
+
 // --- the slides ---
 
 export type SlideKind = "intro" | "prickles" | "rhythm" | "streak" | "hosting" | "writing" | "finished" | "badges" | "awards" | "tenure" | "quiet" | "share";
 
+/** A slide's colors (`src/app/(member)/wrapped/wrapped-themes.ts` has the look of each). Each slide kind has a default, so the family stays together. */
+export type SlideTone = "berry" | "gold" | "sage" | "espresso" | "rose" | "cream" | "plum" | "mist" | "gilt" | "latte" | "night";
+
+/** A picture for a slide: a file under `public/wrapped/` and what it shows, for people who cannot see it. */
+export interface SlideArt {
+  src: string;
+  alt: string;
+  /** An arch rising from the bottom edge of the card, a banner across the top, or a small round portrait. */
+  frame: "arch" | "banner" | "round";
+}
+
+/** A small chart that goes with a slide. Always with a text alternative; the highlight is never the only way to tell. */
+export type SlideChart =
+  | { kind: "weekdays"; days: { label: string; count: number; favorite: boolean }[]; alt: string; caption: string }
+  | { kind: "weeks"; cells: StreakCell[]; alt: string; caption: string };
+
 export interface Slide {
   kind: SlideKind;
+  tone: SlideTone;
   /** A small line above the headline. */
   eyebrow: string;
   headline: string;
-  /** The one big figure, when there is one. */
+  /** The one big figure or word, when there is one. */
   big?: string;
+  /** What the big figure counts, under it ("weeks in a row"). */
+  unit?: string;
   text: string;
+  chart?: SlideChart;
+  art?: SlideArt;
 }
+
+/**
+ * The picture of each slide kind. A slide with no entry here is finished without one (big type and shapes); to add a picture, drop the
+ * file in `public/wrapped/` and add a line here (docs/product/WRAPPED.md, "Art prompts").
+ */
+export const WRAPPED_ART: Partial<Record<SlideKind, SlideArt>> = {
+  intro: { src: "/wrapped/hedgie-face.jpg", alt: "Our hedgehog mascot in round gold glasses, smiling.", frame: "arch" },
+  tenure: { src: "/wrapped/hedgie-glasses.jpg", alt: "Our hedgehog mascot, smiling warmly behind round gold glasses.", frame: "banner" },
+  quiet: { src: "/wrapped/hedgie-face.jpg", alt: "Our hedgehog mascot, smiling kindly.", frame: "arch" },
+  share: { src: "/wrapped/hedgie-thumb.jpg", alt: "Our hedgehog mascot, smiling.", frame: "round" },
+};
+
+const TONES: Record<SlideKind, SlideTone> = {
+  intro: "berry",
+  prickles: "gold",
+  rhythm: "sage",
+  streak: "espresso",
+  hosting: "rose",
+  writing: "cream",
+  finished: "plum",
+  badges: "mist",
+  awards: "gilt",
+  tenure: "latte",
+  quiet: "mist",
+  share: "night",
+};
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
@@ -269,109 +356,157 @@ export function sentenceList(items: readonly string[], max = 4): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
+/** The headline and line under the prickle count. The big number already says how many, so the words say what it means; a bigger year gets a bigger cheer. */
+function pricklesCopy(count: number, days: number): Pick<Slide, "headline" | "text" | "unit"> {
+  const on = days === 1 ? "On 1 day" : `On ${days.toLocaleString("en-US")} different days`;
+  const unit = count === 1 ? "prickle joined" : "prickles joined";
+  if (count === 1) return { unit, headline: "You showed up", text: "One prickle, one real stretch of writing in good company. Every year of writing starts with one." };
+  if (count < 10) return { unit, headline: "You pulled up a chair", text: `${on}, you sat down with the community and wrote. Small wins add up, and these ones are yours.` };
+  if (count < 50) return { unit, headline: "Showing up is most of the work", text: `${on}, you sat down with the community and wrote. You did the hard part, prickle after prickle.` };
+  if (count < 100) return { unit, headline: "You are a regular", text: `${on}, there you were. Your chair at the table is basically yours now.` };
+  return { unit, headline: "The table was lucky to have you!", text: `${on}, you showed up and wrote. That is a lot of coffee, and a lot of words in the world because of it.` };
+}
+
+/** What a streak of this many weeks means, without repeating the number the slide already shows big. */
+function streakCopy(weeks: number): string {
+  if (weeks < 4) return "At least one prickle, week after week. Every streak starts exactly like this.";
+  if (weeks < 12) return "That is not luck, that is a habit taking root.";
+  if (weeks < 26) return "A whole season of showing up for your writing.";
+  return "Hedgehogs hibernate; you did not. Half a year or more of showing up, every single week.";
+}
+
+function writingCopy(words: number, days: number, projects: number, topProject: string | null): string {
+  const where = projects > 1 ? ` across ${projects} projects` : "";
+  const most = topProject && projects > 1 ? ` Your biggest share went into ${topProject}.` : topProject ? ` Those words went into ${topProject}.` : "";
+  const cheer = words >= 50_000 ? " That is a whole novel's worth." : words >= 10_000 ? " Those are real pages." : "";
+  return `${days === 1 ? "On" : "Over"} ${plural(days, "day", "days")}${where}.${most}${cheer}`;
+}
+
 /**
  * The slides for a year, in order. A section with nothing to say gets no slide, and a member with nothing at all gets a single warm
  * one in the middle. The last slide, where they can share, is only there when there is something to share.
  */
 export function buildSlides(w: WrappedYear, name: string): Slide[] {
-  const slides: Slide[] = [{ kind: "intro", eyebrow: `${w.year} at Quill & Cup`, headline: `Your ${w.year}, ${name}`, text: "Here is a look back at the year you had with us." }];
+  const slides: Slide[] = [];
+  const add = (slide: Omit<Slide, "tone" | "art">) => slides.push({ ...slide, tone: TONES[slide.kind], art: WRAPPED_ART[slide.kind] });
+
+  add({ kind: "intro", eyebrow: "Your year at Quill & Cup", headline: `${name}, look what you did`, big: String(w.year), text: "Grab a coffee. Here is your writing year, one small win at a time." });
 
   if (w.prickles) {
-    slides.push({
-      kind: "prickles",
-      eyebrow: "Showing up",
-      headline: `You joined ${plural(w.prickles.count, "prickle", "prickles")}`,
-      big: w.prickles.count.toLocaleString("en-US"),
-      text: `On ${plural(w.prickles.days, "different day", "different days")}, you sat down with the community and wrote. Every one of those was time you gave to your writing.`,
-    });
+    add({ kind: "prickles", eyebrow: "Showing up", big: w.prickles.count.toLocaleString("en-US"), ...pricklesCopy(w.prickles.count, w.prickles.days) });
   }
   if (w.rhythm) {
-    slides.push({
+    const { weekday, hour, weekdayCounts } = w.rhythm;
+    const favorite = WEEKDAYS.indexOf(weekday);
+    const days = WEEKDAYS.map((d, i) => ({ label: d.slice(0, 3), count: weekdayCounts[i] ?? 0, favorite: i === favorite }));
+    add({
       kind: "rhythm",
       eyebrow: "Your rhythm",
-      headline: `${w.rhythm.weekday}s are your day`,
-      big: w.rhythm.weekday,
-      text: `Most of your prickles started around ${hourLabel(w.rhythm.hour)} Eastern. It seems you know when your words come easiest.`,
+      headline: `${weekday}s are your most common day`,
+      big: weekday,
+      text: `Your prickles most often started around ${hourLabel(hour)} Eastern. That is when you most often sit down to write.`,
+      chart: {
+        kind: "weekdays",
+        days,
+        caption: "Prickles by day of the week",
+        alt: `Prickles by day of the week: ${WEEKDAYS.map((d, i) => `${d} ${days[i].count}`).join(", ")}. Your favorite is ${weekday}.`,
+      },
     });
   }
   if (w.streakWeeks) {
-    slides.push({
+    const cells = w.streakStrip ?? [];
+    const attended = cells.filter((c) => c > 0).length;
+    add({
       kind: "streak",
       eyebrow: "Staying steady",
       headline: "Your longest streak",
       big: String(w.streakWeeks),
-      text: `${w.streakWeeks} weeks in a row with at least one prickle. That is what steady looks like.`,
+      unit: "weeks in a row",
+      text: streakCopy(w.streakWeeks),
+      chart:
+        cells.length > 0
+          ? {
+              kind: "weeks",
+              cells,
+              caption: "Every week of your year. The big dots are your longest run.",
+              alt: `Your year in weeks: you joined a prickle in ${attended} of ${cells.length} weeks. Your longest run, ${w.streakWeeks} weeks in a row, is marked.`,
+            }
+          : undefined,
     });
   }
   if (w.hosted) {
-    slides.push({
+    add({
       kind: "hosting",
       eyebrow: "Holding the room",
-      headline: `You hosted ${plural(w.hosted, "prickle", "prickles")}`,
+      headline: "You held the room",
       big: String(w.hosted),
-      text: "Thank you for opening the room and keeping it warm for everyone else.",
+      unit: w.hosted === 1 ? "prickle hosted" : "prickles hosted",
+      text: w.hosted >= 10 ? "Thank you for opening the room and keeping it warm. Hosts like you keep this place going." : "Thank you for opening the room and keeping it warm for everyone who came.",
     });
   }
   if (w.writing) {
     const { words, days, projects, topProject } = w.writing;
-    const where = projects > 1 ? ` across ${projects} projects` : "";
-    const most = topProject && projects > 1 ? ` Most of those words went into ${topProject}.` : topProject ? ` Those words went into ${topProject}.` : "";
-    slides.push({
+    add({
       kind: "writing",
       eyebrow: "On the page",
-      headline: `You logged ${plural(words, "word", "words")}`,
+      headline: "Every one of them counts",
       big: words.toLocaleString("en-US"),
-      text: `Over ${plural(days, "day", "days")}${where}.${most}`,
+      unit: words === 1 ? "word" : "words",
+      text: writingCopy(words, days, projects, topProject),
     });
   }
   if (w.finished) {
     const phrases = w.finished.map((k) => (k === "the_end" ? "wrote THE END" : "got a manuscript ready to publish"));
-    slides.push({
+    add({
       kind: "finished",
-      eyebrow: "Finishing",
-      headline: w.finished.length === 1 ? "You finished something" : `You reached ${w.finished.length} finish lines`,
+      eyebrow: "THE END",
+      headline: w.finished.length === 1 ? "You finished something" : "Look at you, finishing things",
       big: String(w.finished.length),
-      text: `You ${sentenceList(phrases)}. That is no small thing.`,
+      unit: w.finished.length === 1 ? "finish line" : "finish lines",
+      text: `You ${sentenceList(phrases)}. ${w.finished.includes("the_end") ? "THE END really is the best two words in the English language." : "Finishing is the hard part, and you did it."}`,
     });
   }
   if (w.badges) {
-    slides.push({
+    add({
       kind: "badges",
-      eyebrow: "Badges",
-      headline: `You earned ${plural(w.badges.length, "badge", "badges")}`,
+      eyebrow: "Shiny things",
+      headline: "Something to be proud of",
       big: String(w.badges.length),
-      text: `${sentenceList(w.badges)}.`,
+      unit: w.badges.length === 1 ? "badge" : "badges",
+      text: `${sentenceList(w.badges)}. Well earned.`,
     });
   }
   if (w.awards) {
-    slides.push({
+    add({
       kind: "awards",
       eyebrow: "Recognition",
-      headline: w.awards.length === 1 ? "An award for your work" : `${w.awards.length} awards for your work`,
+      headline: "Your work got noticed",
       big: String(w.awards.length),
+      unit: w.awards.length === 1 ? "award" : "awards",
       text: `${sentenceList(w.awards)}. Well deserved.`,
     });
   }
   if (w.tenure && (w.tenure.joinedThisYear || w.tenure.months >= 1)) {
     const { joinedThisYear, years, months, since } = w.tenure;
-    slides.push({
+    add({
       kind: "tenure",
       eyebrow: "With us",
-      headline: joinedThisYear ? "You joined us this year" : years >= 1 ? `${plural(years, "year", "years")} with us` : `${plural(months, "month", "months")} with us`,
+      headline: joinedThisYear ? "You joined us this year" : "Thank you for staying",
       big: joinedThisYear ? undefined : years >= 1 ? String(years) : String(months),
-      text: joinedThisYear ? `You joined in ${since}, and we are so glad you did.` : `You have been part of Quill & Cup since ${since}. Thank you for staying.`,
+      unit: joinedThisYear ? undefined : years >= 1 ? (years === 1 ? "year" : "years") : months === 1 ? "month" : "months",
+      text: joinedThisYear ? `You joined in ${since}, and we are so glad you did. Welcome to the table.` : `You have been part of Quill & Cup since ${since}. We are so glad you are still here.`,
     });
   }
 
   if (!hasAnythingToShow(w)) {
-    slides.push({
+    add({
       kind: "quiet",
       eyebrow: "A quieter year",
       headline: "Not every year is loud",
       text: `We could not find much of your ${w.year} here, and that is perfectly fine. Writing happens in many places, and life comes first. Your seat is still here whenever you want it.`,
     });
   } else {
-    slides.push({ kind: "share", eyebrow: "That was your year", headline: "Thank you for writing with us", text: "If you would like, you can share a card with the numbers you choose. Nothing is shared unless you pick it." });
+    add({ kind: "share", eyebrow: "That was your year", headline: "Thank you for writing with us", text: "Want to show it off? Pick the numbers you like and share a card. Nothing goes anywhere unless you choose it." });
   }
   return slides;
 }

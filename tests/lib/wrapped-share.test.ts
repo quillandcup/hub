@@ -7,6 +7,7 @@ const year = (overrides: Partial<WrappedYear> = {}): WrappedYear => ({
   prickles: { count: 142, days: 100 },
   rhythm: null,
   streakWeeks: 12,
+  streakStrip: null,
   hosted: 8,
   writing: { words: 52300, days: 40, projects: 2, topProject: "Ada's Novel" },
   finished: ["the_end"],

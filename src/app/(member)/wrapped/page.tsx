@@ -45,7 +45,7 @@ export default async function WrappedPage({ searchParams }: PageProps<"/wrapped"
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Only you can see this page. Nothing is shared unless you choose it on the last slide.</p>
         </div>
       </header>
-      <main className="container mx-auto px-6 py-8">
+      <main className="container mx-auto px-4 py-4 sm:px-6 sm:py-8">
         <WrappedStory year={year} slides={slides} available={available} cards={cards} />
       </main>
     </div>

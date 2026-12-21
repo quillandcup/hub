@@ -1,34 +1,191 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import ShareButtons from "@/components/ShareButtons";
 import { DEFAULT_SHARE_FIELDS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareFieldsKey, shareImagePath, sharePagePath, shareText, type ShareField } from "@/lib/wrapped-share";
-import type { Slide } from "@/lib/wrapped";
+import type { Slide, SlideChart } from "@/lib/wrapped";
+import { THEMES, type WrappedTheme } from "./wrapped-themes";
 
 const BUTTON =
   "inline-flex min-h-11 min-w-24 items-center justify-center rounded-full px-5 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plum-600 disabled:opacity-40";
 
+/** Each part of a slide comes in a beat after the one before it (a CSS variable read by the `wrapped-*` animations). */
+const delay = (ms: number): CSSProperties => ({ "--d": `${ms}ms` }) as CSSProperties;
+
+/** Whether this visitor asked their device for less motion. Where that cannot be asked (no `matchMedia`), the answer is yes: show the end state. */
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+const COUNT_UP_MS = 1100;
+
 /**
- * The year in review as a story (docs/product/WRAPPED.md): one slide at a time, moved with the Back and Next buttons, the arrow keys
- * (with the story focused) or Home and End. Nothing here moves by itself, and the changes between slides do not animate for anyone who
- * asks their device for less motion. The last slide lets the member pick which of their own numbers go on a card; the card is drawn
- * from those numbers alone (`src/lib/wrapped-share.ts`), and nothing is shared until they use one of the share buttons.
+ * A whole number counted up from zero to `target` when the slide opens. The final number is what the server draws and what is shown
+ * under reduced motion, so nothing depends on the animation; leaving the slide stops it, so it is never left half-run.
+ */
+function useCountUp(target: number | null, enabled: boolean): number | null {
+  const [shown, setShown] = useState(target);
+  useLayoutEffect(() => {
+    if (target === null || !enabled || prefersReducedMotion()) return;
+    let frame = 0;
+    let startedAt: number | null = null;
+    setShown(0);
+    const tick = (now: number) => {
+      startedAt ??= now;
+      const t = Math.min(1, (now - startedAt) / COUNT_UP_MS);
+      setShown(Math.round(target * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, enabled]);
+  return shown;
+}
+
+const whole = (big: string) => (/^\d[\d,]*$/.test(big) ? Number(big.replace(/,/g, "")) : null);
+
+/** The big figure, set as large as its length allows in the card's width (a container unit, so it follows the card, not the window). */
+function Hero({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
+  const big = slide.big as string;
+  const target = whole(big);
+  // A year is not a count: it should not run up from zero.
+  const shown = useCountUp(target, slide.kind !== "intro");
+  const text = target !== null && shown !== null && shown !== target ? shown.toLocaleString("en-US") : big;
+  const size = `min(${big.length <= 3 ? 12 : 10}rem, ${(84 / (Math.max(big.length, 2) * 0.62)).toFixed(1)}cqw)`;
+  return (
+    <div className="wrapped-pop mt-5" style={delay(120)}>
+      <p className={`font-display font-black leading-[1.05] tracking-tight lining-nums ${theme.hero}`} style={{ fontSize: size }} data-hero="">
+        <span aria-hidden="true">{text}</span>
+        <span className="sr-only">{big}</span>
+      </p>
+      {slide.unit && <p className="mt-2 text-lg font-semibold">{slide.unit}</p>}
+    </div>
+  );
+}
+
+function Chart({ chart, theme }: { chart: SlideChart; theme: WrappedTheme }) {
+  if (chart.kind === "weekdays") {
+    const max = Math.max(1, ...chart.days.map((d) => d.count));
+    return (
+      <figure className="mt-6">
+        <div role="img" aria-label={chart.alt} className="grid grid-cols-7 items-end gap-2">
+          {chart.days.map((d, i) => (
+            <div key={d.label} className="flex flex-col items-center" aria-hidden="true">
+              <span className={`mb-1 text-sm tabular-nums ${d.favorite ? "font-extrabold" : "font-medium"}`}>{d.count}</span>
+              <div className="flex h-24 w-full items-end">
+                <div
+                  className={`wrapped-grow w-full rounded-t-lg ${d.favorite ? theme.barHi : theme.bar} ${d.favorite ? "ring-2 ring-current ring-offset-2 ring-offset-transparent" : ""}`}
+                  style={{ height: `${Math.max(6, (d.count / max) * 100)}%`, ...delay(250 + i * 70) }}
+                />
+              </div>
+              <span className={`mt-1.5 text-xs ${d.favorite ? "font-extrabold underline decoration-2 underline-offset-4" : "font-medium"}`}>{d.label}</span>
+            </div>
+          ))}
+        </div>
+        <figcaption className="mt-3 text-sm opacity-90">{chart.caption}</figcaption>
+      </figure>
+    );
+  }
+  return (
+    <figure className="mt-6">
+      <div role="img" aria-label={chart.alt} className="grid grid-cols-[repeat(13,minmax(0,1fr))] gap-1.5">
+        {chart.cells.map((c, i) => (
+          <span key={i} aria-hidden="true" className="flex aspect-square items-center justify-center">
+            <span
+              className={`wrapped-pop block rounded-full ${c === 2 ? `h-full w-full ${theme.barHi}` : c === 1 ? `h-3/5 w-3/5 ${theme.bar}` : "h-2/5 w-2/5 border border-current opacity-50"}`}
+              style={delay(300 + i * 18)}
+            />
+          </span>
+        ))}
+      </div>
+      <figcaption className="mt-3 text-sm opacity-90">{chart.caption}</figcaption>
+    </figure>
+  );
+}
+
+/** Big soft shapes, a few sparkles and a little paper grain, behind the words. Decoration only. */
+function Backdrop({ theme }: { theme: WrappedTheme }) {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className={`wrapped-float absolute -right-24 -top-24 h-80 w-80 rounded-full ${theme.shapeA}`} />
+      <div className={`absolute -bottom-28 -left-24 h-72 w-72 rounded-full ${theme.shapeB}`} />
+      <div className={`absolute -bottom-12 -right-10 h-44 w-44 rounded-full border-2 border-current opacity-20`} />
+      <span className={`wrapped-sparkle wrapped-twinkle absolute right-10 top-24 h-6 w-6 ${theme.sparkle}`} style={delay(0)} />
+      <span className={`wrapped-sparkle wrapped-twinkle absolute right-24 top-40 h-3 w-3 ${theme.sparkle}`} style={delay(700)} />
+      <span className={`wrapped-sparkle wrapped-twinkle absolute bottom-10 left-6 h-4 w-4 ${theme.sparkle}`} style={delay(1300)} />
+      <div className="wrapped-grain absolute inset-0" />
+    </div>
+  );
+}
+
+/** One slide's words, art and chart. Mounted afresh for each slide (`key`), so every animation and count starts at the top. */
+function SlideBody({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
+  const { art } = slide;
+  return (
+    <>
+      {art?.frame === "banner" && (
+        <div className="relative -mx-0 h-40 w-full [mask-image:linear-gradient(to_bottom,black_65%,transparent)]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={art.src} alt={art.alt} className="h-full w-full object-cover object-[50%_35%]" />
+        </div>
+      )}
+      <div className={`relative flex flex-1 flex-col justify-center px-7 ${art?.frame === "banner" ? "pt-2" : "pt-14"} ${art?.frame === "arch" ? "pb-4" : "pb-8"}`}>
+        {art?.frame === "round" && (
+          <div className="wrapped-pop mb-4" style={delay(0)}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={art.src} alt={art.alt} width={80} height={80} className={`h-20 w-20 rounded-full border-4 border-gold object-cover shadow-lg`} />
+          </div>
+        )}
+        <p className={`wrapped-rise flex items-center gap-3 text-sm font-bold uppercase tracking-[0.18em] ${theme.eyebrow}`} style={delay(0)}>
+          <span className={`h-0.5 w-8 shrink-0 rounded-full ${theme.rule}`} aria-hidden="true" />
+          {slide.eyebrow}
+        </p>
+        {slide.big && <Hero slide={slide} theme={theme} />}
+        <h2 className="wrapped-rise mt-4 font-display text-3xl font-bold leading-tight" style={delay(260)}>
+          {slide.headline}
+        </h2>
+        <p className="wrapped-rise mt-3 text-lg leading-snug" style={delay(400)}>
+          {slide.text}
+        </p>
+        {slide.chart && <Chart chart={slide.chart} theme={theme} />}
+      </div>
+      {art?.frame === "arch" && (
+        <div className="wrapped-rise relative mx-auto aspect-[4/5] w-[44%] overflow-hidden rounded-t-full border-4 border-b-0 border-gold shadow-xl" style={delay(520)}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={art.src} alt={art.alt} className="h-full w-full object-cover" />
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * The year in review as a story (docs/product/WRAPPED.md): one slide at a time, in its own colors, moved by tapping the card's left
+ * or right side, the Back and Next buttons, the arrow keys (with the story focused) or Home and End. Nothing here moves by itself.
+ * Motion (the count-up, the words rising in, the drifting shapes) runs only for visitors who have not asked their device for less;
+ * the rest see the finished slide at once. The last slide lets the member pick which of their own numbers go on a card; the card is
+ * drawn from those numbers alone (`src/lib/wrapped-share.ts`), and nothing is shared until they use one of the share buttons.
  */
 export default function WrappedStory({
   year,
   slides,
   available,
   cards,
+  initialIndex = 0,
 }: {
   year: number;
   slides: Slide[];
   available: Partial<Record<ShareField, number>>;
   /** The Hub-signed token of each card the member could pick, by `shareFieldsKey`. Empty when links cannot be signed here. */
   cards: Record<string, string>;
+  /** The slide to open on; the first unless a test or a link says otherwise. */
+  initialIndex?: number;
 }) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => Math.min(Math.max(0, initialIndex), Math.max(0, slides.length - 1)));
   const [chosen, setChosen] = useState<ShareField[]>(() => DEFAULT_SHARE_FIELDS.filter((f) => available[f] !== undefined));
   const slide = slides[index];
+  const theme = THEMES[slide.tone];
   const last = slides.length - 1;
   const go = (to: number) => setIndex(Math.min(last, Math.max(0, to)));
 
@@ -54,66 +211,79 @@ export default function WrappedStory({
       aria-label={`Your ${year} in review`}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      className="mx-auto w-full max-w-md rounded-3xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-plum-600"
+      className="mx-auto w-full max-w-md rounded-[2rem] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-plum-600 sm:max-w-lg"
     >
-      <ol className="mb-3 flex gap-1" aria-hidden="true">
-        {slides.map((s, i) => (
-          <li key={s.kind} className={`h-1 flex-1 rounded-full motion-safe:transition-colors ${i <= index ? "bg-plum-600 dark:bg-plum-400" : "bg-slate-200 dark:bg-slate-700"}`} />
-        ))}
-      </ol>
+      <div className="@container">
+        <div
+          role="group"
+          aria-roledescription="slide"
+          aria-label={`${index + 1} of ${slides.length}`}
+          aria-live="polite"
+          data-tone={slide.tone}
+          className={`relative isolate flex min-h-[min(42rem,calc(100svh-11rem))] flex-col overflow-hidden rounded-[2rem] pb-[env(safe-area-inset-bottom)] shadow-xl ${theme.bg} ${theme.text}`}
+        >
+          <Backdrop theme={theme} />
 
-      <div
-        role="group"
-        aria-roledescription="slide"
-        aria-label={`${index + 1} of ${slides.length}`}
-        aria-live="polite"
-        className="flex min-h-[28rem] flex-col justify-center rounded-3xl bg-plum-600 p-8 text-center text-white shadow-lg dark:bg-plum-800"
-      >
-        <p className="text-sm font-semibold uppercase tracking-wide text-plum-100">{slide.eyebrow}</p>
-        <h2 className="mt-3 text-2xl font-bold leading-tight">{slide.headline}</h2>
-        {slide.big && <p className="my-6 break-words text-6xl font-extrabold leading-none">{slide.big}</p>}
-        <p className="mt-4 text-lg leading-snug text-plum-50">{slide.text}</p>
+          {/* Over a photo along the top the bar goes white, on a soft dark band, so it reads on any picture. */}
+          {slide.art?.frame === "banner" && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/45 to-transparent" />}
+          <ol className={`absolute inset-x-5 top-4 z-raised flex gap-1 ${slide.art?.frame === "banner" ? "text-white" : ""}`} aria-hidden="true">
+            {slides.map((s, i) => (
+              <li key={`${s.kind}-${i}`} className={`h-1 flex-1 rounded-full bg-current motion-safe:transition-opacity ${i <= index ? "opacity-100" : "opacity-25"}`} />
+            ))}
+          </ol>
 
-        {slide.kind === "share" && (
-          <div className="mt-6 rounded-2xl bg-white p-4 text-left text-slate-900 dark:bg-slate-900 dark:text-slate-100">
-            <fieldset>
-              <legend className="text-sm font-semibold">What goes on your card</legend>
-              <div className="mt-2 flex flex-col gap-2">
-                {SHARE_FIELDS.filter((f) => available[f] !== undefined).map((field) => (
-                  <label key={field} className="flex min-h-9 items-center gap-3 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={chosen.includes(field)}
-                      onChange={(e) => setChosen((cur) => (e.target.checked ? [...cur, field] : cur.filter((f) => f !== field)))}
-                      className="h-5 w-5 rounded border-slate-400 text-plum-600 focus:ring-plum-600"
+          {slide.kind !== "share" && (
+            <>
+              <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => go(index - 1)} className="absolute inset-y-0 left-0 z-raised w-[30%] cursor-w-resize" data-tap="back" />
+              <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => go(index + 1)} className="absolute inset-y-0 right-0 z-raised w-[70%] cursor-e-resize" data-tap="next" />
+            </>
+          )}
+
+          <div key={index} className="relative flex flex-1 flex-col">
+            <SlideBody slide={slide} theme={theme} />
+
+            {slide.kind === "share" && (
+              <div className="relative mx-7 mb-8 rounded-2xl bg-white p-4 text-left text-slate-900 shadow-lg dark:bg-slate-900 dark:text-slate-100">
+                <fieldset>
+                  <legend className="text-sm font-semibold">What goes on your card</legend>
+                  <div className="mt-2 flex flex-col gap-2">
+                    {SHARE_FIELDS.filter((f) => available[f] !== undefined).map((field) => (
+                      <label key={field} className="flex min-h-9 items-center gap-3 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={chosen.includes(field)}
+                          onChange={(e) => setChosen((cur) => (e.target.checked ? [...cur, field] : cur.filter((f) => f !== field)))}
+                          className="h-5 w-5 rounded border-slate-400 text-plum-600 focus:ring-plum-600"
+                        />
+                        <span>
+                          {SHARE_FIELD_LABELS[field].choice}: <strong>{available[field]?.toLocaleString("en-US")}</strong>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                {!canShare ? (
+                  <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">Sharing a card is not available right now. Your year is still here for you.</p>
+                ) : hasCard && token ? (
+                  <>
+                    {/* The card is the real picture that gets shared, drawn from the ticked numbers only. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={shareImagePath(token)} alt={`Your card: ${shareText(card)}`} width={1200} height={630} className="mt-4 w-full rounded-lg border border-slate-200 dark:border-slate-700" />
+                    <ShareButtons
+                      className="mt-4"
+                      url={sharePagePath(token)}
+                      text={shareText(card)}
+                      title={`My ${year} at Quill & Cup`}
+                      image={{ src: shareImagePath(token), fileName: `my-${year}-at-quill-and-cup.png` }}
                     />
-                    <span>
-                      {SHARE_FIELD_LABELS[field].choice}: <strong>{available[field]?.toLocaleString("en-US")}</strong>
-                    </span>
-                  </label>
-                ))}
+                  </>
+                ) : (
+                  <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">Tick something to see your card. Nothing is shared until you use a share button.</p>
+                )}
               </div>
-            </fieldset>
-            {!canShare ? (
-              <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">Sharing a card is not available right now. Your year is still here for you.</p>
-            ) : hasCard && token ? (
-              <>
-                {/* The card is the real picture that gets shared, drawn from the ticked numbers only. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={shareImagePath(token)} alt={`Your card: ${shareText(card)}`} width={1200} height={630} className="mt-4 w-full rounded-lg border border-slate-200 dark:border-slate-700" />
-                <ShareButtons
-                  className="mt-4"
-                  url={sharePagePath(token)}
-                  text={shareText(card)}
-                  title={`My ${year} at Quill & Cup`}
-                  image={{ src: shareImagePath(token), fileName: `my-${year}-at-quill-and-cup.png` }}
-                />
-              </>
-            ) : (
-              <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">Tick something to see your card. Until you share it, only you can see it.</p>
             )}
           </div>
-        )}
+        </div>
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-3">

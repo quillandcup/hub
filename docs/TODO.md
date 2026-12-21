@@ -3416,3 +3416,9 @@ There used to be one narrow fix: changing a `measure='prickles'` goal's anchor a
 **Still open:** editing threshold/period on any goal, or changing its measure, silently rewrites history. Real point-in-time versioning (a goal "changed as of" record, with past periods evaluated against whatever was true then) would fix this properly.
 
 **Why deferred:** it's a known gap but hasn't caused a reported problem yet, and versioning every field is real design work (schema for change history, UI for "goal changed on this date," how charts/exports treat a versioned goal) beyond what's warranted to build speculatively.
+
+### Wrapped: more hedgie art for the slides _(Idea)_
+Only the greeting, the tenure, the quiet year and the thank-you slides have a picture today, all crops of the existing mascot photo (`public/wrapped/`). The other slides are finished without art but would be better with a scene each. **Why deferred:** the owner generates the scenes; the code has an art slot per slide kind. **Where to start:** `docs/product/WRAPPED.md`, "Art prompts", then one line in `WRAPPED_ART` (`src/lib/wrapped.ts`) per picture.
+
+### Wrapped: look at the slides in a real browser with the real font and the real card image _(Needs Scheduling)_
+The slides were checked in rendered screenshots from fixture data (Playfair Display fetched for the render, no Supabase), at 390 and 1280 pixels, light and dark. Not yet seen: the live page behind the flag with the loaded font and a real signed card on the last slide. **Where to start:** switch `wrapped` on for a staff preview and open `/wrapped`.

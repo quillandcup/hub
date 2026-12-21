@@ -52,7 +52,7 @@ beforeEach(() => {
 describe("the message", () => {
   it("says the year is ready, links to that year, and does not promise anything it cannot keep", () => {
     const m = wrappedReadyMessage(2026);
-    expect(m.title).toBe("Your 2026 in review is ready");
+    expect(m.title).toBe("Your 2026 at Quill & Cup is ready");
     expect(m.url).toBe(`${APP_URL}/wrapped?year=2026`);
     expect(m.text).toMatch(/just for you/);
     expect(m.text).not.toMatch(/\bAI\b/i);
