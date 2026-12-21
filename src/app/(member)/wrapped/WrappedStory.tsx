@@ -1,9 +1,11 @@
 "use client";
 
 import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { badgeChipClass } from "@/components/BadgeChip";
 import ShareButtons from "@/components/ShareButtons";
+import { noOrphan } from "@/lib/no-orphan";
 import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_BOOKS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareCardKey, shareImagePath, sharePagePath, shareText, type ShareBook, type ShareField } from "@/lib/wrapped-share";
-import { sentenceList, type Slide, type SlideChart, type SlideTitles } from "@/lib/wrapped";
+import { sentenceList, type Slide, type SlideBadges, type SlideChart, type SlideTitles } from "@/lib/wrapped";
 import { THEMES, type WrappedTheme } from "./wrapped-themes";
 
 const BUTTON =
@@ -104,6 +106,43 @@ function Titles({ titles, theme }: { titles: SlideTitles; theme: WrappedTheme })
   );
 }
 
+/**
+ * Badges as the hero (the retreats slide): the badge chips the app draws everywhere (`badgeChipClass`, in its light colors because the
+ * card brings its own background), wrapped, then "and N more". A name that was cut is read out in full to screen readers, as is
+ * every name behind "and N more".
+ */
+function Badges({ badges }: { badges: SlideBadges }) {
+  return (
+    <div className="wrapped-pop mt-5" style={delay(120)} data-badges="">
+      <ul className="flex flex-wrap gap-2">
+        {badges.items.map((item) => (
+          <li key={item.name} className={`${badgeChipClass(item.category, { light: true })} max-w-full`}>
+            <span className="text-xl leading-none" aria-hidden="true">
+              {item.icon}
+            </span>
+            <span className="min-w-0 text-sm font-medium text-slate-800 [overflow-wrap:anywhere]">
+              {item.fullName ? (
+                <>
+                  <span aria-hidden="true">{item.name}</span>
+                  <span className="sr-only">{item.fullName}</span>
+                </>
+              ) : (
+                item.name
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {badges.more.length > 0 && (
+        <p className="mt-3 font-display text-2xl font-bold">
+          <span aria-hidden="true">and {badges.more.length.toLocaleString("en-US")} more</span>
+          <span className="sr-only">and {sentenceList(badges.more, badges.more.length)}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Chart({ chart, theme }: { chart: SlideChart; theme: WrappedTheme }) {
   if (chart.kind === "weekdays") {
     const max = Math.max(1, ...chart.days.map((d) => d.count));
@@ -183,18 +222,12 @@ function SlideBody({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
         </p>
         {slide.big && <Hero slide={slide} theme={theme} />}
         {slide.titles && <Titles titles={slide.titles} theme={theme} />}
-        <h2 className="wrapped-rise mt-4 font-display text-3xl font-bold leading-tight" style={delay(260)}>
-          {slide.headline}
+        {slide.badges && <Badges badges={slide.badges} />}
+        <h2 className="wrapped-rise mt-4 font-display text-3xl font-bold leading-tight [text-wrap:balance]" style={delay(260)}>
+          {noOrphan(slide.headline)}
         </h2>
-        <p className="wrapped-rise mt-3 text-lg leading-snug" style={delay(400)}>
-          {slide.fullText ? (
-            <>
-              <span aria-hidden="true">{slide.text}</span>
-              <span className="sr-only">{slide.fullText}</span>
-            </>
-          ) : (
-            slide.text
-          )}
+        <p className="wrapped-rise mt-3 text-lg leading-snug [text-wrap:pretty]" style={delay(400)}>
+          {noOrphan(slide.text)}
         </p>
         {slide.chart && <Chart chart={slide.chart} theme={theme} />}
       </div>

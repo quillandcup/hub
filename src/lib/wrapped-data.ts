@@ -3,9 +3,16 @@ import type { Repos } from "@/lib/data/repos";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { chunk } from "@/lib/supabase/paginate";
 import type { ShareBook } from "@/lib/wrapped-share";
-import { computeWrapped, hasAnythingToShow, publishedWindow, yearBounds, type WrappedYear } from "@/lib/wrapped";
+import { computeWrapped, hasAnythingToShow, publishedWindow, yearBounds, type BadgeSetting, type WrappedYear } from "@/lib/wrapped";
 
 type WrappedRepos = Pick<Repos, "attendance" | "awards" | "badges" | "books" | "members" | "mentorship" | "milestones" | "prickles" | "programs" | "writing">;
+
+/** Whether a retreat was in person or online, from its event's own type; null for any other event type or no event. */
+export function badgeSetting(eventType: string | null | undefined): BadgeSetting | null {
+  if (eventType === "in_person_retreat") return "in_person";
+  if (eventType === "virtual_retreat") return "virtual";
+  return null;
+}
 
 /** The first word of the member's display name, for "Your 2026, Ada". Falls back to a plain word when there is no name. */
 export function greetingName(member: { name: string; displayName: string | null }): string {
@@ -53,7 +60,7 @@ export async function loadWrapped(repos: WrappedRepos, memberId: string, year: n
     hostedPrickleIds: hostedPrickles.filter((p) => Date.parse(p.startTime) <= now.getTime()).map((p) => p.id),
     entries,
     projectTitles: new Map([...activeProjects, ...pastProjects].map((p) => [p.id, p.title])),
-    badges: earned.map((b) => ({ name: b.levelName, firstAwardedAt: b.firstAwardedAt, lastAwardedAt: b.lastAwardedAt })),
+    badges: earned.map((b) => ({ name: b.levelName, icon: b.badgeType.icon, category: b.badgeType.category, setting: badgeSetting(b.badgeType.event_type), firstAwardedAt: b.firstAwardedAt, lastAwardedAt: b.lastAwardedAt })),
     milestones: milestones.map((m) => ({ kind: m.kind, status: m.status, achievedOn: m.achievedOn })),
     awards: awards.map((a) => ({ award_name: a.award_name, award_date: a.award_date })),
     books: books.map((b) => ({ title: b.title, publishedDate: b.published_date })),

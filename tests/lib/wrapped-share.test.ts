@@ -4,6 +4,7 @@ import type { WrappedYear } from "@/lib/wrapped";
 
 const year = (overrides: Partial<WrappedYear> = {}): WrappedYear => ({
   year: 2026,
+  inProgress: false,
   prickles: { count: 142, days: 100 },
   rhythm: null,
   streakWeeks: 12,
@@ -11,7 +12,10 @@ const year = (overrides: Partial<WrappedYear> = {}): WrappedYear => ({
   hosted: 8,
   writing: { words: 52300, days: 40, projects: 2, topProject: "Ada's Novel" },
   finished: ["the_end"],
-  badges: ["Steady", "Host"],
+  badges: [
+    { name: "Steady", icon: "🏅", category: "community", setting: null },
+    { name: "Host", icon: "🏅", category: "community", setting: null },
+  ],
   awards: null,
   books: ["Ada's Debut Novel"],
   tenure: null,
