@@ -73,6 +73,20 @@ describe("GET /api/wrapped/card with books", () => {
     expectPicture(await draw(tokenFor([A, B, C], all)));
   });
 
+  it.each([
+    ["one book, no cover, six numbers", [A], { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 5, finished: 2 }],
+    ["three books, none with a cover, one number", [A, B, C], { prickles: 142 }],
+    ["three books and no numbers", [A, B, C], {}],
+    ["one book and no numbers", [A], {}],
+  ])("draws a cover-shaped panel for books with no cover, and a very long title, for %s", async (_name, bookIds, stats) => {
+    const long = "A Very Long Fake Title About Quiet Rivers and the Many Small Hours Before Morning Comes Again";
+    await withBooks([A, B, C].map((id, i) => ({ id, title: i === 0 ? long : `Fake Book ${i}` })));
+    const withPanel = await draw(tokenFor(bookIds as string[], stats));
+    expectPicture(withPanel);
+    const numbersOnly = await draw(signShareCard({ year: 2026, stats: Object.keys(stats).length ? stats : { prickles: 1 } })!);
+    expect(Buffer.compare(withPanel.bytes, numbersOnly.bytes)).not.toBe(0);
+  });
+
   it("shows the numbers alone for a book that is private, at community level or deleted, exactly as a card with no books", async () => {
     await withBooks([
       { id: A, title: "Private Fake", visibility: "private", file: { bytes: await fakeCover("#993366"), type: "image/webp" } },
