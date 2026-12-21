@@ -95,6 +95,13 @@ function saveBlob(blob: Blob, fileName: string) {
   URL.revokeObjectURL(href);
 }
 
+/** What a network's button puts on the clipboard for the member to paste (it takes no text, or no picture), or null when nothing needs pasting. */
+function carried(network: ShareNetwork | "instagram", hasImage: boolean): string | null {
+  if (network === "facebook" || network === "linkedin") return "Copies your text to paste.";
+  if (network === "x" && hasImage) return "Copies the picture to paste.";
+  return null;
+}
+
 export default function ShareButtons({ url, text, title, image, instagramImage, networks = DEFAULT_NETWORKS, className }: ShareButtonsProps) {
   const nativeShare = useSyncExternalStore(noopSubscribe, canShare, () => false);
   const origin = useSyncExternalStore(noopSubscribe, currentOrigin, () => "");
@@ -153,6 +160,11 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
   }
 
   const visible = networks.filter((n) => n !== "instagram" || image);
+  // Said before anything is clicked, since the share window can take the member's eyes away from the message that follows a click.
+  const textNetworks = visible.filter((n) => n === "facebook" || n === "linkedin").map((n) => SHARE_NETWORK_LABELS[n as ShareNetwork]);
+  const pictureNetwork = visible.includes("x") && image;
+  const parts = [textNetworks.length > 0 ? `${textNetworks.join(" and ")}: we copy your text.` : null, pictureNetwork ? "X: we copy the picture." : null].filter(Boolean);
+  const hint = parts.length > 0 ? `${parts.join(" ")} Click in the post and press ⌘V (Ctrl+V on Windows) to paste it.` : null;
 
   return (
     <div className={className}>
@@ -188,7 +200,7 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
           }
           return (
             <li key={network}>
-              <Tooltip content={`Share on ${label}`}>
+              <Tooltip content={carried(network, Boolean(image)) ? `Share on ${label}. ${carried(network, true)}` : `Share on ${label}`}>
                 <a
                   href={full ? shareIntentUrl(network, { url: full, text }) : undefined}
                   target="_blank"
@@ -205,6 +217,7 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
           );
         })}
       </ul>
+      {hint && <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{hint}</p>}
       {/* Always in the page so it is announced; given a box only when there is something to say, so it can't be missed under the buttons. */}
       <p
         role="status"
