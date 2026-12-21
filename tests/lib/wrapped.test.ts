@@ -1,5 +1,7 @@
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { WRAPPED_ART, buildSlides, computeWrapped, hasAnythingToShow, hourLabel, sentenceList, wrappedYears, yearBounds, type WrappedAttendance, type WrappedInput } from "@/lib/wrapped";
+import { MAX_LISTED, MAX_NAME_LENGTH, WRAPPED_ART, buildSlides, computeWrapped, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueNames, wrappedYears, yearBounds, type WrappedAttendance, type WrappedInput } from "@/lib/wrapped";
 
 // Eastern is UTC-5 in winter and UTC-4 in summer: 2026-01-01T05:00:00Z is the first instant of the Eastern year.
 const NOW = new Date("2026-12-28T15:00:00Z");
@@ -373,7 +375,8 @@ describe("slide looks and copy that follows the numbers", () => {
     expect(writing(500).text).toBe("Over 3 days.");
     expect(slideFor({ writing: { words: 5, days: 1, projects: 1, topProject: null } }, "writing").text).toBe("On 1 day.");
     expect(writing(12_000).text).toMatch(/real pages/);
-    expect(writing(60_000).text).toMatch(/whole novel/);
+    expect(writing(60_000).text).toMatch(/whole draft/);
+    expect(writing(60_000).text).not.toMatch(/novel/);
     expect(writing(60_000).big).toBe("60,000");
     expect(slideFor({ hosted: 2 }, "hosting")).toMatchObject({ unit: "prickles hosted" });
     expect(slideFor({ hosted: 1 }, "hosting")).toMatchObject({ unit: "prickle hosted" });
@@ -386,5 +389,85 @@ describe("slide looks and copy that follows the numbers", () => {
     expect(publish.text).toMatch(/Finishing is the hard part/);
     expect(publish.text).not.toMatch(/two words/);
     expect(slideFor({ finished: ["the_end", "publish_ready"] }, "finished")).toMatchObject({ headline: "Look at you, finishing things", big: "2", unit: "finish lines" });
+  });
+});
+
+/** The pixel size of a JPEG, read from its header (no image library needed). */
+function jpegSize(file: string): { width: number; height: number } {
+  const b = readFileSync(file);
+  let i = 2;
+  while (i < b.length) {
+    if (b[i] !== 0xff) throw new Error(`${file}: not a JPEG`);
+    const marker = b[i + 1];
+    const len = b.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
+    i += 2 + len;
+  }
+  throw new Error(`${file}: no size found`);
+}
+
+describe("the art files", () => {
+  const publicDir = path.join(process.cwd(), "public");
+  const files = Object.entries(WRAPPED_ART).map(([kind, art]) => ({ kind, art: art!, file: path.join(publicDir, art!.src) }));
+
+  it.each(files.map((f) => [f.kind, f] as const))("%s: the file exists, is a sensible size and is not stretched for its frame", (_kind, { art, file }) => {
+    expect(statSync(file).size).toBeLessThan(200 * 1024);
+    const { width, height } = jpegSize(file);
+    const ratio = width / height;
+    // A picture is cropped to its frame's shape (docs/product/WRAPPED.md, "Cropping art"), never resized to fit; a stretched one has the wrong ratio.
+    if (art.frame === "banner") expect(ratio).toBeCloseTo(700 / 328, 1);
+    if (art.frame === "round") expect(width).toBe(height);
+    // The arch is 4:5 and fills with object-cover, so a square source (or a 4:5 one) is cropped to it, not squeezed.
+    if (art.frame === "arch") expect([1, 4 / 5].some((r) => Math.abs(ratio - r) < 0.02)).toBe(true);
+  });
+
+  it("keeps the round and arch pictures square", () => {
+    const sizes = ["hedgie-face.jpg", "hedgie-thumb.jpg"].map((f) => jpegSize(path.join(publicDir, "wrapped", f)));
+    expect(sizes.every((s) => s.width === s.height)).toBe(true);
+  });
+});
+
+describe("lists of awards and badges", () => {
+  const base = computeWrapped(input({ awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }] }));
+  const awardsSlide = (awards: string[]) => buildSlides({ ...base, awards }, "Ada").find((s) => s.kind === "awards");
+
+  it("puts one award in a list of one, with the warm line as plain text", () => {
+    const slide = awardsSlide(["Pen Prize"])!;
+    expect(slide).toMatchObject({ big: "1", unit: "award", text: "Well deserved." });
+    expect(slide.list).toEqual({ label: "Your awards", items: [{ text: "Pen Prize", full: "Pen Prize" }], more: 0 });
+  });
+
+  it("lists up to four, one name each, and says how many more", () => {
+    const names = ["A", "B", "C", "D", "E", "F"].map((n) => `${n} Prize`);
+    expect(awardsSlide(names.slice(0, 4))!.list).toMatchObject({ more: 0 });
+    expect(awardsSlide(names.slice(0, 4))!.list!.items).toHaveLength(MAX_LISTED);
+    const six = awardsSlide(names)!;
+    expect(six.big).toBe("6");
+    expect(six.unit).toBe("awards");
+    expect(six.list!.items.map((i) => i.full)).toEqual(names.slice(0, 4));
+    expect(six.list!.more).toBe(2);
+  });
+
+  it("counts an award given twice once, ignoring case and spacing", () => {
+    const slide = awardsSlide(["Pen Prize", "  pen prize ", "PEN  PRIZE", "Quill Cup"])!;
+    expect(slide.big).toBe("2");
+    expect(slide.list!.items.map((i) => i.text)).toEqual(["Pen Prize", "Quill Cup"]);
+    expect(uniqueNames(["", "  ", "a", "A"])).toEqual(["a"]);
+  });
+
+  it("shortens one very long name on screen and keeps the whole of it", () => {
+    const long = "The Extraordinarily Long Award For Showing Up Every Single Week";
+    const item = awardsSlide([long])!.list!.items[0];
+    expect(item.full).toBe(long);
+    expect(item.text.length).toBeLessThanOrEqual(MAX_NAME_LENGTH);
+    expect(item.text.endsWith("\u2026")).toBe(true);
+    expect(shortenName("x".repeat(MAX_NAME_LENGTH))).toBe("x".repeat(MAX_NAME_LENGTH));
+  });
+
+  it("has no awards slide with no awards, and lists badges the same way", () => {
+    expect(awardsSlide([])).toBeUndefined();
+    const badges = buildSlides({ ...base, badges: ["Early Bird", "early bird", "Steady"] }, "Ada").find((s) => s.kind === "badges")!;
+    expect(badges).toMatchObject({ big: "2", unit: "badges", text: "Well earned." });
+    expect(badges.list).toMatchObject({ label: "Your badges", more: 0 });
   });
 });
