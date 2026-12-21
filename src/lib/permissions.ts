@@ -105,6 +105,7 @@ export const PERMISSIONS = {
   "system.search.use": "The admin search",
   "system.internal.run": "Internal jobs (digest, CSP health, notifications)",
   "roles.read": "The Roles page: every permission and which role holds it",
+  "gallery.read": "The Demo gallery: member screens drawn from invented data, in every state, theme and device size",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

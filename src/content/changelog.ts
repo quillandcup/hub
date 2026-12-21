@@ -62,6 +62,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "demo-gallery",
+    date: "2026-12-21",
+    audience: "staff",
+    category: "new",
+    title: "Demo gallery: see what members see, in every state",
+    summary: "Open Admin, Demo gallery to look at the Your year in review story for five invented members, in light or dark, on a phone, a tablet or a desktop, without running anything.",
+    body: [
+      "Open **Admin → Demo gallery**. The tree on the left lists what can be looked at (today, **Wrapped → Your year in review**) and the search box narrows it.",
+      "- **Persona.** Choose a member: a big year, a single prickle, a quiet year, one book, or five awards with one very long name. Each is invented, so you can see the in-between states that are hard to find on a real account.",
+      "- **Start on.** Jump to any slide of the story.",
+      "- **Colour scheme and device.** Light or dark, and desktop, tablet or any of the popular phones, drawn at that screen's real size so the layout is what a member would get.",
+      "The share step shows its \"not available\" state here, because a share card is drawn and signed for a real member. The Roles page lists who can open the gallery: admins and assistants today.",
+    ].join("\n\n"),
+  },
+  {
     slug: "your-time-in-prickles",
     date: "2026-12-20",
     audience: "product",

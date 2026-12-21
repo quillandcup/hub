@@ -41,6 +41,7 @@ const ADMIN_PAGE_PERMISSIONS: ReadonlyArray<readonly [RegExp, Permission]> = [
   [/^\/admin\/events(\/|$)/, "events.manage"],
   [/^\/admin\/feedback(\/|$)/, "system.feedback.manage"],
   [/^\/admin\/(finishers|hedgieversaries|work-queue)(\/|$)/, "community.manage"],
+  [/^\/admin\/gallery(\/|$)/, "gallery.read"],
   [/^\/admin\/hosts(\/|$)/, "prickles.manage"],
   [/^\/admin\/hygiene\/reconciliation\/subscriptions(\/|$)/, "data.pipeline.run"],
   [/^\/admin\/hygiene\/reconciliation(\/|$)/, "billing.reconciliation.read"],

@@ -104,6 +104,8 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "system.dev_tools.use": [],
   "system.search.use": [],
   "system.internal.run": [],
+  // The gallery shows invented data only, but it is a staff tool for the people who build and review screens: no limited role asked for it.
+  "gallery.read": [],
 };
 
 const LIMITED: LimitedRole[] = ["community_manager", "conversion_specialist"];
