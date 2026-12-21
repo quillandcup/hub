@@ -70,6 +70,8 @@ import { captureGrantDates, formatGrantDatesTotals, GrantDatesSessionExpiredErro
 import { ProgressSessionExpiredError, runProgressCapture } from "../src/lib/kajabi/progress-run";
 import { describeRosterResponse, forwardableHeaders, rosterHasMembers } from "../src/lib/kajabi/progress-capture";
 import { EXPANDER_PATTERN, extractCommentsInPage, mergePostLessons, nextPostsPageUrl, parsePostsList, type PostLink } from "../src/lib/kajabi/comments-capture";
+import { adminListUrl, adminThreadUrl, extractAdminListInPage, extractThreadInPage, siteIdFromHrefs } from "../src/lib/kajabi/comments-admin";
+import { runAdminCommentsCapture } from "../src/lib/kajabi/comments-admin-run";
 import { CommentsSessionExpiredError, commentsRunFailed, runCommentsCapture, type LessonRead } from "../src/lib/kajabi/comments-run";
 import { formatCommentsTotals, formatContentTotals, formatProgressTotals } from "../src/lib/kajabi/capture-totals";
 import { QUIZ_ANSWER_FILES_BUCKET } from "../src/lib/courses/quiz-files";
@@ -769,6 +771,66 @@ async function captureComments(courseId: string): Promise<void> {
   }
 }
 
+/**
+ * Comments mode, admin source (docs/product/COURSES.md, "Lesson comments", "The admin list source"). Reads the course's
+ * admin comments list (unread and read views) and each reply's thread page: server-rendered HTML, so each is one page
+ * load read in the page. UNVERIFIED against the live site beyond the structure the maintainer checked: the dry run is the
+ * first real test. The site id is found from the links of the course's admin page (or `--site-id`). Prints counts only.
+ */
+async function captureAdminComments(courseId: string): Promise<void> {
+  console.log(`${args.apply ? "Capturing" : "Dry run: capturing"} lesson comments from the Kajabi admin list for course ${courseId} from ${args.envFile}`);
+  const context = await chromium.launchPersistentContext(args.profileDir ?? join(homedir(), ".hub-kajabi-profile"), {
+    channel: "chrome",
+    headless: args.headless,
+  });
+  try {
+    await context.route("**/*", (route) => (SKIPPED_RESOURCES.has(route.request().resourceType()) ? route.abort() : route.continue()));
+    await context.addInitScript("window.__name = window.__name || function (fn) { return fn; };");
+    await ensureLoggedIn(context);
+
+    /** Opens an admin page and runs `read` in it; a login redirect or a 401/403 means the session expired. */
+    const readAdminPage = async <T>(address: string, read: () => T): Promise<T> => {
+      const page = await context.newPage();
+      try {
+        const response = await page.goto(address, { waitUntil: "domcontentloaded", timeout: COMMENTS_PAGE_TIMEOUT_MS });
+        if (response && (response.status() === 401 || response.status() === 403)) throw new CommentsSessionExpiredError(`Kajabi answered ${response.status()}: the login expired. Run again and log in.`);
+        if (!new URL(page.url()).pathname.startsWith("/admin/")) throw new CommentsSessionExpiredError("Kajabi sent an admin page to its login screen: the login expired. Run again and log in.");
+        if (response && !response.ok()) throw new Error(`Kajabi answered ${response.status()}`);
+        return await page.evaluate(read);
+      } finally {
+        await page.close();
+      }
+    };
+
+    let siteId = args.siteId;
+    if (!siteId) {
+      const hrefs = await readAdminPage(`${KAJABI_APP}/admin/products/${courseId}`, () => Array.from(document.querySelectorAll("a[href]")).map((a) => a.getAttribute("href") ?? ""));
+      siteId = siteIdFromHrefs(hrefs);
+      if (!siteId) throw new Error("Could not find the Kajabi site id from the course's admin page. Give it with --site-id <id> (the number in /admin/sites/<id>/ in the address bar).");
+    }
+
+    const site: string = siteId;
+    const summary = await runAdminCommentsCapture({
+      db: supabase as never,
+      courseKajabiId: courseId,
+      readListPage: (filter, page) => readAdminPage(adminListUrl(KAJABI_APP, site, courseId, filter, page), extractAdminListInPage),
+      readThread: (commentId) => readAdminPage(adminThreadUrl(KAJABI_APP, commentId), extractThreadInPage),
+      apply: args.apply,
+      timeZone: ORG_TIMEZONE,
+      concurrency: args.concurrency,
+      log: (line) => console.log(line),
+    }).catch((error) => {
+      if (error instanceof CommentsSessionExpiredError) throw new SessionExpiredError(error.message);
+      throw error;
+    });
+
+    console.log(formatCommentsTotals(args.apply, summary));
+    if (commentsRunFailed(summary)) process.exitCode = 1;
+  } finally {
+    await context.close();
+  }
+}
+
 // Responses: how long to let a page's own API calls arrive, the most pages of one Results tab, and how long a file may take.
 const RESPONSES_SETTLE_MS = 3_000;
 const RESPONSES_MAX_PAGES = 200;
@@ -1144,7 +1206,7 @@ async function main() {
   }
   if (args.comments) {
     if (!args.scope || !("courseId" in args.scope)) throw new Error("--comments needs --course");
-    return captureComments(args.scope.courseId);
+    return args.commentsFrom === "admin" ? captureAdminComments(args.scope.courseId) : captureComments(args.scope.courseId);
   }
   if (!args.scope) throw new Error("Give --course or --lesson");
   const lessons = await selectLessons(supabase, args.scope, { includeDrafts: !args.skipDrafts });

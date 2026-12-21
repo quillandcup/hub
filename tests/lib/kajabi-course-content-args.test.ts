@@ -19,6 +19,8 @@ describe("parseContentArgs", () => {
       concurrency: 2,
       headless: false,
       profileDir: null,
+      commentsFrom: "member",
+      siteId: null,
     });
   });
 
@@ -56,6 +58,17 @@ describe("parseContentArgs", () => {
     expect(parseContentArgs(["--course", "1", "--responses", "--comments"])).toMatchObject({ ok: false });
     expect(parseContentArgs(["--course", "1", "--responses", "--hero"])).toMatchObject({ ok: false, error: expect.stringContaining("--responses captures quiz responses only") });
     expect(parseContentArgs(["--course", "1", "--responses", "--skip-drafts"])).toMatchObject({ ok: false });
+  });
+
+  it("--comments-from picks the comments source (member by default) and --site-id belongs to the admin source", () => {
+    expect(parseContentArgs(["--course", "1", "--comments"])).toMatchObject({ ok: true, commentsFrom: "member", siteId: null });
+    expect(parseContentArgs(["--course", "1", "--comments", "--comments-from", "member"])).toMatchObject({ ok: true, commentsFrom: "member" });
+    expect(parseContentArgs(["--course", "1", "--comments", "--comments-from=admin", "--apply"])).toMatchObject({ ok: true, commentsFrom: "admin", comments: true, apply: true });
+    expect(parseContentArgs(["--course", "1", "--comments", "--comments-from", "admin", "--site-id", "123"])).toMatchObject({ ok: true, siteId: "123" });
+    expect(parseContentArgs(["--course", "1", "--comments", "--comments-from", "other"])).toMatchObject({ ok: false, error: expect.stringContaining("member or admin") });
+    expect(parseContentArgs(["--course", "1", "--comments-from", "admin"])).toMatchObject({ ok: false, error: expect.stringContaining("for --comments") });
+    expect(parseContentArgs(["--course", "1", "--comments", "--site-id", "123"])).toMatchObject({ ok: false, error: expect.stringContaining("--comments-from admin") });
+    expect(parseContentArgs(["--course", "1", "--comments", "--comments-from", "admin", "--site-id", "abc"])).toMatchObject({ ok: false, error: expect.stringContaining("digits") });
   });
 
   it("--comments needs a course and excludes the other modes", () => {

@@ -15,6 +15,7 @@ describe("parseMigrateArgs", () => {
       skipProgress: false,
       skipResponses: false,
       skipComments: false,
+      commentsFrom: "member",
       skipGrantDates: false,
     });
   });
@@ -34,6 +35,7 @@ describe("parseMigrateArgs", () => {
       skipProgress: true,
       skipResponses: true,
       skipComments: true,
+      commentsFrom: "member",
       skipGrantDates: true,
     });
   });
@@ -71,6 +73,15 @@ describe("parseAccessDuration", () => {
     expect(parseAccessDuration("2year")).toBe("2 years");
     expect(parseAccessDuration(" Lifetime ")).toBeNull();
     expect(parseAccessDuration("forever")).toBeUndefined();
+  });
+});
+
+describe("--comments-from", () => {
+  it("is member unless admin is asked for, and nothing else is accepted", () => {
+    expect(parseMigrateArgs(["--course", "1"])).toMatchObject({ ok: true, commentsFrom: "member" });
+    expect(parseMigrateArgs(["--course", "1", "--comments-from", "admin"])).toMatchObject({ ok: true, commentsFrom: "admin" });
+    expect(parseMigrateArgs(["--course=1", "--comments-from=member"])).toMatchObject({ ok: true, commentsFrom: "member" });
+    expect(parseMigrateArgs(["--course", "1", "--comments-from", "both"])).toMatchObject({ ok: false, error: expect.stringContaining("member or admin") });
   });
 });
 

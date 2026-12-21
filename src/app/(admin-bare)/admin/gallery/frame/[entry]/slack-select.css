@@ -1,0 +1,8 @@
+/* The Slack renderer fixes each drop-down option at 28px, so a long option wraps and runs into the next one. Let the row grow. */
+.slack_blocks_to_jsx #static_select_popup button {
+  height: auto !important;
+  min-height: 1.75rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  line-height: 1.3;
+}

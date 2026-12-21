@@ -3,6 +3,7 @@
 import { useSyncExternalStore, type ComponentProps } from "react";
 import { Message } from "slack-blocks-to-jsx";
 import "slack-blocks-to-jsx/dist/style.css";
+import "./slack-select.css";
 import type { GalleryTheme } from "@/lib/gallery/view-state";
 
 type Blocks = ComponentProps<typeof Message>["blocks"];

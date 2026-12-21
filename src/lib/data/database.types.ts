@@ -284,9 +284,11 @@ export type Database = {
       }
       kajabi_lesson_comments: {
         Row: {
+          author_contact_kajabi_id: string | null
           author_name: string
           body: string
           captured_at: string
+          captured_from: string | null
           comment_key: string
           course_kajabi_id: string
           deleted_at: string | null
@@ -295,9 +297,11 @@ export type Database = {
           posted_at: string | null
         }
         Insert: {
+          author_contact_kajabi_id?: string | null
           author_name: string
           body: string
           captured_at?: string
+          captured_from?: string | null
           comment_key: string
           course_kajabi_id: string
           deleted_at?: string | null
@@ -306,9 +310,11 @@ export type Database = {
           posted_at?: string | null
         }
         Update: {
+          author_contact_kajabi_id?: string | null
           author_name?: string
           body?: string
           captured_at?: string
+          captured_from?: string | null
           comment_key?: string
           course_kajabi_id?: string
           deleted_at?: string | null
