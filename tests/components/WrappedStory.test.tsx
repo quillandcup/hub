@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import WrappedStory from "@/app/(member)/wrapped/WrappedStory";
 import { buildSlides, computeWrapped } from "@/lib/wrapped";
@@ -355,7 +355,7 @@ describe("motion", () => {
   });
 });
 
-describe("the awards list", () => {
+describe("the awards sentence", () => {
   beforeEach(() => stubMotion(true));
   afterEach(() => vi.unstubAllGlobals());
 
@@ -364,31 +364,22 @@ describe("the awards list", () => {
     return render(<WrappedStory year={2026} slides={slides} available={richAvailable} cards={{}} initialIndex={slides.findIndex((s) => s.kind === "awards")} />);
   };
 
-  it("shows each award on its own row of a real list, with the warm line after it", () => {
+  it("keeps the names in one sentence", () => {
     open(["Pen Prize", "Quill Cup", "Coffee Crown"]);
-    const list = screen.getByRole("list", { name: "Your awards" });
-    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Pen Prize", "Quill Cup", "Coffee Crown"]);
-    expect(screen.getByText("Well deserved.")).toBeInTheDocument();
+    expect(screen.getByText("Pen Prize, Quill Cup and Coffee Crown. Well deserved.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: /awards/i })).not.toBeInTheDocument();
   });
 
-  it("ends with and N more past four", () => {
-    open(["A", "B", "C", "D", "E", "F"].map((n) => `${n} Prize`));
-    const rows = within(screen.getByRole("list", { name: "Your awards" })).getAllByRole("listitem");
-    expect(rows.map((li) => li.textContent)).toEqual(["A Prize", "B Prize", "C Prize", "D Prize", "and 2 more"]);
-  });
-
-  it("shows a long name short, with the whole name in the tooltip and for screen readers", () => {
+  it("reads a long name out in full while showing it cut short", () => {
     const long = "The Extraordinarily Long Award For Showing Up Every Single Week";
-    open([long]);
-    const row = within(screen.getByRole("list", { name: "Your awards" })).getByRole("listitem");
-    expect(row).not.toHaveAttribute("title");
-    expect(row.querySelector(".sr-only")?.textContent).toBe(long);
-    expect(row.querySelector("[aria-hidden='true'].min-w-0")?.textContent).toMatch(/\u2026$/);
+    open([long, "Pen Prize"]);
+    expect(screen.getByText(/Showing Up Every Single Week and Pen Prize\. Well deserved\./, { selector: ".sr-only" })).toBeInTheDocument();
+    expect(screen.getByText(/\u2026 and Pen Prize\. Well deserved\./)).toHaveAttribute("aria-hidden", "true");
   });
 
   it("counts a repeated award once", () => {
     const { container } = open(["Pen Prize", "pen prize"]);
     expect(heroOf(container)?.querySelector(".sr-only")?.textContent).toBe("1");
-    expect(within(screen.getByRole("list", { name: "Your awards" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText("Pen Prize. Well deserved.")).toBeInTheDocument();
   });
 });

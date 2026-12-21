@@ -2,9 +2,8 @@
 
 import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import ShareButtons from "@/components/ShareButtons";
-import Tooltip from "@/components/Tooltip";
 import { DEFAULT_SHARE_FIELDS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareFieldsKey, shareImagePath, sharePagePath, shareText, type ShareField } from "@/lib/wrapped-share";
-import type { Slide, SlideChart, SlideList } from "@/lib/wrapped";
+import type { Slide, SlideChart } from "@/lib/wrapped";
 import { THEMES, type WrappedTheme } from "./wrapped-themes";
 
 const BUTTON =
@@ -105,39 +104,6 @@ function Chart({ chart, theme }: { chart: SlideChart; theme: WrappedTheme }) {
   );
 }
 
-/** The names on a slide, one to a row. A long name is cut short on screen, with the whole name in a tooltip and read out in full. */
-function NameList({ list, theme }: { list: SlideList; theme: WrappedTheme }) {
-  const ROW = "wrapped-rise flex items-center gap-3 rounded-xl border border-current/25 bg-white/10 px-4 py-2.5 text-base font-semibold leading-snug";
-  return (
-    <ul aria-label={list.label} className="mt-4 flex flex-col gap-2">
-      {list.items.map((item, i) => {
-        const cut = item.text !== item.full;
-        const row = (
-          <li key={`${item.full}-${i}`} className={ROW} style={delay(380 + i * 80)}>
-            <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${theme.rule}`} />
-            <span aria-hidden={cut ? "true" : undefined} className="min-w-0 break-words">
-              {item.text}
-            </span>
-            {cut && <span className="sr-only">{item.full}</span>}
-          </li>
-        );
-        return cut ? (
-          <Tooltip key={`${item.full}-${i}`} content={item.full}>
-            {row}
-          </Tooltip>
-        ) : (
-          row
-        );
-      })}
-      {list.more > 0 && (
-        <li className="wrapped-rise px-4 text-base font-medium opacity-90" style={delay(380 + list.items.length * 80)}>
-          and {list.more.toLocaleString("en-US")} more
-        </li>
-      )}
-    </ul>
-  );
-}
-
 /** Big soft shapes, a few sparkles and a little paper grain, behind the words. Decoration only. */
 function Backdrop({ theme }: { theme: WrappedTheme }) {
   return (
@@ -179,9 +145,15 @@ function SlideBody({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
         <h2 className="wrapped-rise mt-4 font-display text-3xl font-bold leading-tight" style={delay(260)}>
           {slide.headline}
         </h2>
-        {slide.list && <NameList list={slide.list} theme={theme} />}
         <p className="wrapped-rise mt-3 text-lg leading-snug" style={delay(400)}>
-          {slide.text}
+          {slide.fullText ? (
+            <>
+              <span aria-hidden="true">{slide.text}</span>
+              <span className="sr-only">{slide.fullText}</span>
+            </>
+          ) : (
+            slide.text
+          )}
         </p>
         {slide.chart && <Chart chart={slide.chart} theme={theme} />}
       </div>
