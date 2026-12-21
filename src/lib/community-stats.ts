@@ -1,4 +1,5 @@
 import { ORG_TIMEZONE } from "@/lib/config";
+import { minutesByDay, type MinutesByDay } from "@/lib/prickle-minutes";
 
 const TZ = ORG_TIMEZONE;
 
@@ -177,24 +178,16 @@ export function computeHeroStats(
 }
 
 
-export type MinutesByDay = { date: string; writing: number; all: number }
+export type { MinutesByDay }
 
 /**
- * Minutes members spent in prickles, per Eastern day of when they joined: `all` counts every prickle,
- * `writing` only those whose type is for writing. Time with no valid duration (a missing or reversed
- * join/leave) counts as 0, and a prickle with no type counts toward `all` only.
+ * Minutes members spent in prickles, per Eastern day of when they joined (see `minutesByDay`): `writing`
+ * counts only prickles whose type is for writing, and a prickle with no type counts toward `all` only.
  */
 export function computeMinutesByDay(prickles: PrickleRow[], attendance: AttRow[]): MinutesByDay[] {
   const writingIds = new Set(prickles.filter((p) => p.prickle_types?.purpose === "writing").map((p) => p.id))
-  const byDay = new Map<string, MinutesByDay>()
-  for (const a of attendance) {
-    const minutes = (new Date(a.leave_time).getTime() - new Date(a.join_time).getTime()) / 60000
-    if (!Number.isFinite(minutes) || minutes <= 0) continue
-    const date = etDate(a.join_time)
-    const day = byDay.get(date) ?? { date, writing: 0, all: 0 }
-    day.all += minutes
-    if (writingIds.has(a.prickle_id)) day.writing += minutes
-    byDay.set(date, day)
-  }
-  return [...byDay.values()].sort((x, y) => (x.date < y.date ? -1 : 1))
+  return minutesByDay(
+    attendance.map((a) => ({ joinTime: a.join_time, leaveTime: a.leave_time, writing: writingIds.has(a.prickle_id) })),
+    ORG_TIMEZONE
+  )
 }

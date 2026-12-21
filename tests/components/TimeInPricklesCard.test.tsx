@@ -37,6 +37,6 @@ describe("TimeInPricklesCard", () => {
 
   it("says how many hours the range holds", () => {
     const { container } = render(<TimeInPricklesCard minutesByDay={minutes} from="2026-01-01" to="2026-04-30" />);
-    expect(container.textContent).toContain("2 hours in this date range");
+    expect(container.textContent).toContain("2 hours (120 minutes) in this range");
   });
 });
