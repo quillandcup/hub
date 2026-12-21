@@ -128,7 +128,7 @@ function Titles({ titles, theme }: { titles: SlideTitles; theme: WrappedTheme })
   const fontSize = TITLE_SIZES[covered ? (Math.max(1, titles.step - 1) as SlideTitles["step"]) : titles.step];
   return (
     <div className={`wrapped-pop mt-4 flex flex-col ${covered ? "min-h-0 flex-1" : ""}`} style={delay(120)} data-titles="">
-      <ul className={`flex flex-col ${covered ? "min-h-0 flex-1" : ""} ${covered && !lone ? "gap-3" : "gap-3"}`}>
+      <ul className={`flex flex-col ${covered ? "min-h-0 flex-1" : ""} gap-3`}>
         {titles.items.map((item) => {
           const name = (
             <span className={`min-w-0 ${lone && item.cover ? "line-clamp-3 w-full flex-none text-center" : "line-clamp-2 flex-1"} font-display font-black leading-[1.08] tracking-tight [overflow-wrap:anywhere] ${theme.hero}`} style={{ fontSize }}>
