@@ -298,6 +298,16 @@ export type SlideChart =
   | { kind: "weekdays"; days: { label: string; count: number; favorite: boolean }[]; alt: string; caption: string }
   | { kind: "weeks"; cells: StreakCell[]; alt: string; caption: string };
 
+/** The names on a slide as a list: the first few, one per row, and how many more there are. */
+export interface SlideList {
+  /** What the list is, for people who cannot see it ("Your awards"). */
+  label: string;
+  /** `text` is what is drawn (shortened if it is very long); `full` is the whole name, for the tooltip and screen readers. */
+  items: { text: string; full: string }[];
+  /** How many more there are than the items shown; the slide ends with "and N more" when this is above zero. */
+  more: number;
+}
+
 export interface Slide {
   kind: SlideKind;
   tone: SlideTone;
@@ -310,6 +320,7 @@ export interface Slide {
   unit?: string;
   text: string;
   chart?: SlideChart;
+  list?: SlideList;
   art?: SlideArt;
 }
 
@@ -356,6 +367,37 @@ export function sentenceList(items: readonly string[], max = 4): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
+/** The most names a slide lists; the rest become "and N more". */
+export const MAX_LISTED = 4;
+/** A name longer than this is shortened on the slide (the whole name stays in the tooltip and the screen-reader text). */
+export const MAX_NAME_LENGTH = 40;
+
+/** Names with blanks dropped and repeats removed (same name ignoring case and spacing; the first spelling wins), in their order. */
+export function uniqueNames(names: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of names) {
+    const name = raw.trim().replace(/\s+/g, " ");
+    const key = name.toLowerCase();
+    if (name === "" || seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out;
+}
+
+/** A name shortened to `max` characters with an ellipsis; a short one is left alone. */
+export function shortenName(name: string, max = MAX_NAME_LENGTH): string {
+  const chars = Array.from(name);
+  return chars.length <= max ? name : `${chars.slice(0, max - 1).join("").trimEnd()}\u2026`;
+}
+
+/** The list for a slide: up to `MAX_LISTED` names, shortened, and the count of the rest. */
+export function slideList(label: string, names: readonly string[], max = MAX_LISTED): SlideList {
+  const shown = names.slice(0, max);
+  return { label, items: shown.map((full) => ({ text: shortenName(full), full })), more: names.length - shown.length };
+}
+
 /** The headline and line under the prickle count. The big number already says how many, so the words say what it means; a bigger year gets a bigger cheer. */
 function pricklesCopy(count: number, days: number): Pick<Slide, "headline" | "text" | "unit"> {
   const on = days === 1 ? "On 1 day" : `On ${days.toLocaleString("en-US")} different days`;
@@ -378,7 +420,7 @@ function streakCopy(weeks: number): string {
 function writingCopy(words: number, days: number, projects: number, topProject: string | null): string {
   const where = projects > 1 ? ` across ${projects} projects` : "";
   const most = topProject && projects > 1 ? ` Your biggest share went into ${topProject}.` : topProject ? ` Those words went into ${topProject}.` : "";
-  const cheer = words >= 50_000 ? " That is a whole novel's worth." : words >= 10_000 ? " Those are real pages." : "";
+  const cheer = words >= 50_000 ? " That is a whole draft's worth." : words >= 10_000 ? " Those are real pages." : "";
   return `${days === 1 ? "On" : "Over"} ${plural(days, "day", "days")}${where}.${most}${cheer}`;
 }
 
@@ -466,24 +508,28 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
       text: `You ${sentenceList(phrases)}. ${w.finished.includes("the_end") ? "THE END really is the best two words in the English language." : "Finishing is the hard part, and you did it."}`,
     });
   }
-  if (w.badges) {
+  const badges = uniqueNames(w.badges ?? []);
+  if (badges.length > 0) {
     add({
       kind: "badges",
       eyebrow: "Shiny things",
       headline: "Something to be proud of",
-      big: String(w.badges.length),
-      unit: w.badges.length === 1 ? "badge" : "badges",
-      text: `${sentenceList(w.badges)}. Well earned.`,
+      big: String(badges.length),
+      unit: badges.length === 1 ? "badge" : "badges",
+      text: "Well earned.",
+      list: slideList("Your badges", badges),
     });
   }
-  if (w.awards) {
+  const awards = uniqueNames(w.awards ?? []);
+  if (awards.length > 0) {
     add({
       kind: "awards",
       eyebrow: "Recognition",
       headline: "Your work got noticed",
-      big: String(w.awards.length),
-      unit: w.awards.length === 1 ? "award" : "awards",
-      text: `${sentenceList(w.awards)}. Well deserved.`,
+      big: String(awards.length),
+      unit: awards.length === 1 ? "award" : "awards",
+      text: "Well deserved.",
+      list: slideList("Your awards", awards),
     });
   }
   if (w.tenure && (w.tenure.joinedThisYear || w.tenure.months >= 1)) {
