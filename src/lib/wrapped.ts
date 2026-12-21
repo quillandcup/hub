@@ -572,7 +572,9 @@ function streakCopy(weeks: number): string {
   if (weeks < 4) return "At least one prickle, week after week. Every streak starts exactly like this.";
   if (weeks < 12) return "That is not luck, that is a habit taking root.";
   if (weeks < 26) return "A whole season of showing up for your writing.";
-  return "Hedgehogs hibernate; you did not. Half a year or more of showing up, every single week.";
+  if (weeks < 40) return "Hedgehogs hibernate; you did not. Six months or more of showing up, every single week.";
+  if (weeks < 52) return "Hedgehogs hibernate; you did not. Nearly the whole year of showing up, every single week.";
+  return "Hedgehogs hibernate; you did not. The whole year of showing up, every single week.";
 }
 
 /** What goes under the streak while the year is still running: the number is the run so far, and the weeks still to come may add to it. */
@@ -587,7 +589,7 @@ export const WRITING_CHEERS: readonly { from: number; line: string }[] = [
   { from: 1_000, line: "Those are words that did not exist before you wrote them." },
   { from: 5_000, line: "All told, that is a short story's worth of words." },
   { from: 10_000, line: "Those are real pages." },
-  { from: 25_000, line: "All told, that is novella length, about half a draft." },
+  { from: 25_000, line: "All told, that is novella length, a whole story you built word by word." },
   { from: 50_000, line: "All told, that is a whole novel's worth." },
   { from: 80_000, line: "All told, that is a long novel's worth of words." },
 ];
@@ -613,7 +615,7 @@ function writingCopy(words: number, days: number, projects: number, topProject: 
 
 /**
  * The slides for a year, in order. A section with nothing to say gets no slide, and a member with nothing at all gets a single warm
- * one in the middle. The last slide, where they can share, is only there when there is something to share.
+ * "quieter year" slide. The last slide, where they can share, is only there when there is something to share.
  */
 export function buildSlides(w: WrappedYear, name: string): Slide[] {
   const slides: Slide[] = [];

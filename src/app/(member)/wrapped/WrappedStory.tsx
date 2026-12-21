@@ -8,6 +8,14 @@ import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_BOOKS, SHARE_FIELDS,
 import { sentenceList, type Slide, type SlideBadges, type SlideChart, type SlideTitles } from "@/lib/wrapped";
 import { THEMES, type WrappedTheme } from "./wrapped-themes";
 
+/**
+ * One height for every card but the share step, so no slide is taller or shorter than the next and the card's top never slides under
+ * the page header: as tall as the window leaves under the headers and above the Back and Next row (18rem of chrome), never shorter than
+ * the fullest slide needs and never taller than 44rem. Content is sized to fit it (nothing scrolls inside); the share step is exempt
+ * because it holds a list, a picture and buttons, so it takes what it needs and the page scrolls.
+ */
+export const CARD_HEIGHT = "h-[clamp(37rem,calc(100svh-18rem),44rem)]";
+
 const BUTTON =
   "inline-flex min-h-11 min-w-24 items-center justify-center rounded-full px-5 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plum-600 disabled:opacity-40";
 
@@ -54,13 +62,26 @@ function Hero({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
   // A year is not a count: it should not run up from zero.
   const shown = useCountUp(target, slide.kind !== "intro");
   const text = target !== null && shown !== null && shown !== target ? shown.toLocaleString("en-US") : big;
-  const size = `min(${big.length <= 3 ? 12 : 10}rem, ${(84 / (Math.max(big.length, 2) * 0.62)).toFixed(1)}cqw)`;
+  // A slide that also carries a chart shares the card's fixed height with it, so its figure is set smaller, with its unit beside it.
+  const compact = slide.chart !== undefined && slide.unit !== undefined;
+  const size = `min(${compact ? 6 : 8}rem, ${(84 / (Math.max(big.length, 2) * 0.62)).toFixed(1)}cqw)`;
+  const figure = (
+    <p className={`font-display font-black leading-[1.05] tracking-tight lining-nums ${theme.hero}`} style={{ fontSize: size }} data-hero="">
+      <span aria-hidden="true">{text}</span>
+      <span className="sr-only">{big}</span>
+    </p>
+  );
+  if (compact) {
+    return (
+      <div className="wrapped-pop mt-3 flex items-end gap-3" style={delay(120)}>
+        {figure}
+        <p className="pb-2 text-lg font-semibold leading-tight">{slide.unit}</p>
+      </div>
+    );
+  }
   return (
     <div className="wrapped-pop mt-5" style={delay(120)}>
-      <p className={`font-display font-black leading-[1.05] tracking-tight lining-nums ${theme.hero}`} style={{ fontSize: size }} data-hero="">
-        <span aria-hidden="true">{text}</span>
-        <span className="sr-only">{big}</span>
-      </p>
+      {figure}
       {slide.unit && <p className="mt-2 text-lg font-semibold">{slide.unit}</p>}
     </div>
   );
@@ -91,7 +112,7 @@ function BookCover({ src, title, large }: { src: string; title: string; large: b
       loading="lazy"
       onError={() => setBroken(true)}
       data-cover=""
-      className={`aspect-[2/3] h-auto shrink-0 rounded-md border border-gold/70 bg-white/20 object-cover shadow-lg shadow-black/25 ${large ? "w-[46%] max-w-48" : "w-14"}`}
+      className={`aspect-[2/3] w-auto rounded-md border border-gold/70 bg-white/20 object-cover shadow-lg shadow-black/25 ${large ? "min-h-0 max-h-72 flex-1" : "h-full max-h-24"}`}
     />
   );
 }
@@ -106,11 +127,11 @@ function Titles({ titles, theme }: { titles: SlideTitles; theme: WrappedTheme })
   const lone = titles.items.length === 1;
   const fontSize = TITLE_SIZES[covered ? (Math.max(1, titles.step - 1) as SlideTitles["step"]) : titles.step];
   return (
-    <div className="wrapped-pop mt-5" style={delay(120)} data-titles="">
-      <ul className={`flex flex-col ${covered && !lone ? "gap-4" : "gap-3"}`}>
+    <div className={`wrapped-pop mt-4 flex flex-col ${covered ? "min-h-0 flex-1" : ""}`} style={delay(120)} data-titles="">
+      <ul className={`flex flex-col ${covered ? "min-h-0 flex-1" : ""} ${covered && !lone ? "gap-3" : "gap-3"}`}>
         {titles.items.map((item) => {
           const name = (
-            <span className={`min-w-0 flex-1 ${lone && item.cover ? "line-clamp-3 w-full text-center" : "line-clamp-2"} font-display font-black leading-[1.08] tracking-tight [overflow-wrap:anywhere] ${theme.hero}`} style={{ fontSize }}>
+            <span className={`min-w-0 ${lone && item.cover ? "line-clamp-3 w-full flex-none text-center" : "line-clamp-2 flex-1"} font-display font-black leading-[1.08] tracking-tight [overflow-wrap:anywhere] ${theme.hero}`} style={{ fontSize }}>
               {item.fullText ? (
                 <>
                   <span aria-hidden="true">{item.text}</span>
@@ -124,7 +145,7 @@ function Titles({ titles, theme }: { titles: SlideTitles; theme: WrappedTheme })
           if (!item.cover) return <li key={item.text} className="flex">{name}</li>;
           const cover = <BookCover src={item.cover} title={item.fullText ?? item.text} large={lone} />;
           return (
-            <li key={item.text} className={lone ? "flex flex-col items-center gap-4" : "flex items-center gap-4"} data-book-row="">
+            <li key={item.text} className={`flex min-h-0 flex-1 items-center gap-3 ${lone ? "flex-col" : ""}`} data-book-row="">
               {cover}
               {name}
             </li>
@@ -236,6 +257,8 @@ function Backdrop({ theme }: { theme: WrappedTheme }) {
 /** One slide's words, art and chart. Mounted afresh for each slide (`key`), so every animation and count starts at the top. */
 function SlideBody({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
   const { art } = slide;
+  // A slide that carries a list or a chart as well as its words sets them a size smaller, so all of it fits the card's one height.
+  const dense = Boolean(slide.titles || slide.badges || slide.chart);
   return (
     <>
       {art?.frame === "banner" && (
@@ -244,7 +267,7 @@ function SlideBody({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
           <img src={art.src} alt={art.alt} className="h-full w-full object-cover object-[50%_35%]" />
         </div>
       )}
-      <div className={`relative flex flex-1 flex-col justify-center px-7 ${art?.frame === "banner" ? "pt-2" : "pt-14"} ${art?.frame === "arch" ? "pb-4" : "pb-8"}`}>
+      <div className={`relative flex min-h-0 flex-1 flex-col justify-center px-7 ${art?.frame === "banner" ? "pt-2" : "pt-11"} ${art?.frame === "arch" ? "pb-4" : "pb-6"}`}>
         {art?.frame === "round" && (
           <div className="wrapped-pop mb-4" style={delay(0)}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -258,10 +281,10 @@ function SlideBody({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
         {slide.big && <Hero slide={slide} theme={theme} />}
         {slide.titles && <Titles titles={slide.titles} theme={theme} />}
         {slide.badges && <Badges badges={slide.badges} />}
-        <h2 className="wrapped-rise mt-4 font-display text-3xl font-bold leading-tight [text-wrap:balance]" style={delay(260)}>
+        <h2 className={`wrapped-rise font-display font-bold leading-tight [text-wrap:balance] ${dense ? "mt-3 text-2xl" : "mt-4 text-3xl"}`} style={delay(260)}>
           {noOrphan(slide.headline)}
         </h2>
-        <p className="wrapped-rise mt-3 text-lg leading-snug [text-wrap:pretty]" style={delay(400)}>
+        <p className={`wrapped-rise leading-snug [text-wrap:pretty] ${dense ? "mt-2 text-base" : "mt-3 text-lg"}`} style={delay(400)}>
           {noOrphan(slide.text)}
         </p>
         {slide.chart && <Chart chart={slide.chart} theme={theme} />}
@@ -347,7 +370,7 @@ export default function WrappedStory({
           aria-label={`${index + 1} of ${slides.length}`}
           aria-live="polite"
           data-tone={slide.tone}
-          className={`relative isolate flex min-h-[min(42rem,calc(100svh-11rem))] flex-col overflow-hidden rounded-[2rem] pb-[env(safe-area-inset-bottom)] shadow-xl ${theme.bg} ${theme.text}`}
+          className={`relative isolate flex flex-col overflow-hidden ${slide.kind === "share" ? "" : CARD_HEIGHT} rounded-[2rem] pb-[env(safe-area-inset-bottom)] shadow-xl ${theme.bg} ${theme.text}`}
         >
           <Backdrop theme={theme} />
 
@@ -366,7 +389,7 @@ export default function WrappedStory({
             </>
           )}
 
-          <div key={index} className="relative flex flex-1 flex-col">
+          <div key={index} className="relative flex min-h-0 flex-1 flex-col">
             <SlideBody slide={slide} theme={theme} />
 
             {slide.kind === "share" && (
