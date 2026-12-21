@@ -67,6 +67,9 @@ export type BookWithLegacyCover = Pick<BookRow, "id" | "member_id" | "title" | "
 /** What matching a book to the name listed for it on the old Bookshelf page needs: never a description, cover or link. */
 export type BookAuthorRow = Pick<BookRow, "id" | "member_id" | "title" | "pen_name">;
 
+/** A live book with its publication day and owner, for the year in review: the member's own page and the batched "has something" check. */
+export type PublishedBook = Pick<BookRow, "member_id" | "title" | "published_date">;
+
 /** Thrown by {@link BookRepository.add} when the book's project already has a live book. */
 export class BookExistsError extends Error {
   constructor(message = "This project already has a book") {
@@ -155,6 +158,12 @@ export interface BookRepository {
   liveDatesByMember(): Promise<Map<string, string[]>>;
   /** How many live books that others may see (not private) were published on or before `date` (a YYYY-MM-DD day): a count, never a title or an author. A book with a later date is not published yet. */
   countPublishedOnOrBefore(date: string): Promise<number>;
+  /**
+   * Live books published from `from` to `to` (both inclusive YYYY-MM-DD days, no time zone), oldest first, whatever their visibility:
+   * the year in review is the member's own page and never shows a title to anyone else. One member's, or everyone's with no `memberId`
+   * (the batched check of who has something in their year). Paginated.
+   */
+  publishedBetween(from: string, to: string, memberId?: string): Promise<PublishedBook[]>;
   /** Live books matching the words, by author and publish date, newest published first; a private book only for its own member (`viewerId`). */
   search(query: BookSearch): Promise<BookHit[]>;
   /**
@@ -267,6 +276,14 @@ export class SupabaseBookRepository implements BookRepository {
     const dates = new Map<string, string[]>();
     for (const row of rows) dates.set(row.member_id, [...(dates.get(row.member_id) ?? []), row.published_date]);
     return dates;
+  }
+
+  async publishedBetween(from: string, to: string, memberId?: string) {
+    return fetchAllRows<PublishedBook>((a, b) => {
+      let query = this.db.from("member_books").select("member_id, title, published_date").is("deleted_at", null).gte("published_date", from).lte("published_date", to);
+      if (memberId) query = query.eq("member_id", memberId);
+      return query.order("published_date").order("id").range(a, b);
+    });
   }
 
   async search(q: BookSearch) {
@@ -497,6 +514,13 @@ export class InMemoryBookRepository implements BookRepository {
     const dates = new Map<string, string[]>();
     for (const b of this.live().filter((x) => x.visibility !== "private")) dates.set(b.member_id, [...(dates.get(b.member_id) ?? []), b.published_date]);
     return dates;
+  }
+
+  async publishedBetween(from: string, to: string, memberId?: string) {
+    return this.live()
+      .filter((b) => b.published_date >= from && b.published_date <= to && (memberId === undefined || b.member_id === memberId))
+      .sort((a, b) => (a.published_date !== b.published_date ? (a.published_date < b.published_date ? -1 : 1) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(({ member_id, title, published_date }) => ({ member_id, title, published_date }));
   }
 
   async search(q: BookSearch) {

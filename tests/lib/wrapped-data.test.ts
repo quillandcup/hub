@@ -39,6 +39,7 @@ function repos(overrides: Record<string, unknown> = {}) {
     },
     milestones: { ofMember: vi.fn(async () => [{ kind: "the_end", status: "confirmed", achievedOn: "2026-06-01" }]) },
     awards: { ofMember: vi.fn(async () => [{ award_name: "Pen Prize", award_date: "2026-04-01" }]) },
+    books: { publishedBetween: vi.fn(async () => [{ member_id: "m1", title: "Ada's Debut", published_date: "2026-03-05" }]) },
     ...overrides,
   };
   return { built, forMemberWithPrickles, startingBetween };
@@ -63,6 +64,23 @@ describe("loadWrapped", () => {
     expect(result?.wrapped.finished).toEqual(["the_end"]);
     expect(result?.wrapped.badges).toEqual(["Steady"]);
     expect(result?.wrapped.awards).toEqual(["Pen Prize"]);
+    expect(result?.wrapped.books).toEqual(["Ada's Debut"]);
+  });
+
+  it("reads only this member's own books, from the first day of the year to today", async () => {
+    const { built } = repos();
+    await loadWrapped(built as never, "m1", 2026, NOW);
+    expect((built.books as { publishedBetween: ReturnType<typeof vi.fn> }).publishedBetween).toHaveBeenCalledWith("2026-01-01", "2026-12-28", "m1");
+    const older = repos();
+    await loadWrapped(older.built as never, "m1", 2025, NOW);
+    expect((older.built.books as { publishedBetween: ReturnType<typeof vi.fn> }).publishedBetween).toHaveBeenCalledWith("2025-01-01", "2025-12-31", "m1");
+  });
+
+  it("does not ask for books of a year that has not started", async () => {
+    const { built } = repos();
+    const result = await loadWrapped(built as never, "m1", 2027, NOW);
+    expect((built.books as { publishedBetween: ReturnType<typeof vi.fn> }).publishedBetween).not.toHaveBeenCalled();
+    expect(result?.wrapped.books).toBeNull();
   });
 
   it("asks only for the member's own rows, from a day before the Eastern year", async () => {
@@ -100,6 +118,7 @@ describe("membersWithSomethingToShow", () => {
       writing: { entries: vi.fn(async () => []), projectSummaries: vi.fn(async () => []), wordsLoggedBetween: vi.fn(async () => []) },
       milestones: { ofMember: vi.fn(async () => []) },
       awards: { ofMember: vi.fn(async () => []) },
+      books: { publishedBetween: vi.fn(async () => []) },
     },
   });
 
@@ -113,6 +132,27 @@ describe("membersWithSomethingToShow", () => {
     expect(built.members.byId).not.toHaveBeenCalled();
     expect(built.attendance.joinedBetween).toHaveBeenCalledWith("2026-01-01T05:00:00.000Z", "2027-01-01T04:59:59.999Z");
     expect(built.writing.wordsLoggedBetween).toHaveBeenCalledWith("2026-01-01", "2026-12-31");
+  });
+
+  it("settles a member whose only news is a published book from one batched read, without loading them", async () => {
+    const { built } = emptyYear();
+    const rows = [
+      { member_id: "m1", title: "Ada's Debut", published_date: "2026-03-05" },
+      { member_id: "someone-else", title: "Not Asked About", published_date: "2026-03-05" },
+    ];
+    built.books.publishedBetween = vi.fn(async (_from: string, _to: string, id?: string) => rows.filter((r) => !id || r.member_id === id));
+    vi.mocked(badges.getMemberBadges).mockResolvedValue([]);
+    const found = await membersWithSomethingToShow(built as never, ["m1", "m2", "m3"], 2026, NOW);
+    expect([...found]).toEqual(["m1"]);
+    expect(built.books.publishedBetween).toHaveBeenCalledTimes(3);
+    expect(built.books.publishedBetween).toHaveBeenNthCalledWith(1, "2026-01-01", "2026-12-28");
+  });
+
+  it("does not count a book dated last year, or one not published yet", async () => {
+    const { built } = emptyYear();
+    built.books.publishedBetween = vi.fn(async (from: string, to: string, id?: string) => [{ member_id: "m1", title: "Old", published_date: "2025-03-05" }, { member_id: "m1", title: "Soon", published_date: "2026-12-30" }].filter((b) => b.published_date >= from && b.published_date <= to && (!id || b.member_id === id)));
+    vi.mocked(badges.getMemberBadges).mockResolvedValue([]);
+    expect((await membersWithSomethingToShow(built as never, ["m1"], 2026, NOW)).size).toBe(0);
   });
 
   it("is one prickle that is enough, and words that add up to nothing are not", async () => {

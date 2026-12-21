@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_LISTED, MAX_NAME_LENGTH, WRAPPED_ART, WRITING_CHEERS, writingCheer, buildSlides, computeWrapped, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueNames, wrappedYears, yearBounds, type WrappedAttendance, type WrappedInput } from "@/lib/wrapped";
+import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, WRAPPED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computeWrapped, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueNames, wrappedYears, yearBounds, type WrappedAttendance, type WrappedInput } from "@/lib/wrapped";
 
 // Eastern is UTC-5 in winter and UTC-4 in summer: 2026-01-01T05:00:00Z is the first instant of the Eastern year.
 const NOW = new Date("2026-12-28T15:00:00Z");
@@ -20,6 +20,7 @@ function input(overrides: Partial<WrappedInput> = {}): WrappedInput {
     badges: [],
     milestones: [],
     awards: [],
+    books: [],
     ...overrides,
   };
 }
@@ -201,6 +202,100 @@ describe("milestones, badges, awards", () => {
   });
 });
 
+describe("published books", () => {
+  const book = (title: string, publishedDate: string) => ({ title, publishedDate });
+
+  it("lists the member's books published in the year, oldest first, by the date alone", () => {
+    const w = computeWrapped(input({ books: [book("Second", "2026-09-01"), book("Last Day", "2026-12-28"), book("First", "2026-01-01"), book("Last Year", "2025-12-31"), book("Next Year", "2027-01-01")] }));
+    expect(w.books).toEqual(["First", "Second", "Last Day"]);
+  });
+
+  it("keeps the order of books on the same day, and leaves the section out with none in the year", () => {
+    expect(computeWrapped(input({ books: [book("B", "2026-05-01"), book("A", "2026-05-01")] })).books).toEqual(["B", "A"]);
+    expect(computeWrapped(input({ books: [book("Old", "2025-05-01")] })).books).toBeNull();
+    expect(computeWrapped(input()).books).toBeNull();
+  });
+
+  it("does not count a book dated after today in a year still running, but counts the whole of a finished year", () => {
+    const books = [book("Out", "2026-06-01"), book("Soon", "2026-11-01")];
+    expect(computeWrapped(input({ now: new Date("2026-07-01T12:00:00Z"), books })).books).toEqual(["Out"]);
+    expect(computeWrapped(input({ now: new Date("2027-02-01T12:00:00Z"), books })).books).toEqual(["Out", "Soon"]);
+  });
+
+  it("uses the Eastern day for today, on both sides of midnight at the new year", () => {
+    expect(publishedWindow(2026, new Date("2026-12-31T23:30:00-05:00"))).toEqual({ from: "2026-01-01", to: "2026-12-31" });
+    expect(publishedWindow(2026, new Date("2026-04-02T01:30:00Z"))).toEqual({ from: "2026-01-01", to: "2026-04-01" });
+    expect(publishedWindow(2026, new Date("2026-04-02T04:30:00Z"))).toEqual({ from: "2026-01-01", to: "2026-04-02" });
+    expect(publishedWindow(2027, new Date("2026-12-31T23:30:00-05:00"))).toBeNull();
+  });
+
+  it("is something to show on its own, so a member with only a book is not given the quiet year", () => {
+    const only = computeWrapped(input({ firstJoinedAt: null, books: [book("Ada's Debut", "2026-03-05")] }));
+    expect(hasAnythingToShow(only)).toBe(true);
+    const slides = buildSlides(only, "Ada");
+    expect(slides.map((s) => s.kind)).toEqual(["intro", "published", "share"]);
+    expect(hasAnythingToShow(computeWrapped(input({ firstJoinedAt: null, books: [book("Old", "2025-03-05")] })))).toBe(false);
+  });
+
+  it("puts the book slide after finishing and before the badges, in its own tone", () => {
+    const w = computeWrapped(input({ books: [book("Ada's Debut", "2026-03-05")], badges: [{ name: "Steady", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }], milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }] }));
+    const kinds = buildSlides(w, "Ada").map((s) => s.kind);
+    expect(kinds.slice(kinds.indexOf("finished"), kinds.indexOf("badges") + 1)).toEqual(["finished", "published", "badges"]);
+    expect(buildSlides(w, "Ada").find((s) => s.kind === "published")?.tone).toBe("gold");
+  });
+
+  it("leads with the title: one book is the hero, with no count, and a warm line", () => {
+    const slide = buildSlides(computeWrapped(input({ books: [book("Ada's Debut", "2026-03-05")] })), "Ada").find((s) => s.kind === "published")!;
+    expect(slide).toMatchObject({ eyebrow: "Published", headline: "Your book is out in the world", titles: { items: [{ text: "Ada's Debut" }], more: [], step: 4 } });
+    expect(slide.big).toBeUndefined();
+    expect(slide.text).toContain("not in the world before you made it");
+  });
+
+  it("stacks three books, then says and N more, counting in the quiet eyebrow", () => {
+    const names = ["One", "Two", "Three", "Four", "Five"];
+    const slide = buildSlides(computeWrapped(input({ books: names.map((n, i) => book(n, `2026-0${i + 1}-01`)) })), "Ada").find((s) => s.kind === "published")!;
+    expect(slide.eyebrow).toBe("Published \u00b7 5 books");
+    expect(slide.headline).toBe("Your books are out in the world");
+    expect(slide.titles?.items.map((i) => i.text)).toEqual(["One", "Two", "Three"]);
+    expect(slide.titles?.more).toEqual(["Four", "Five"]);
+    expect(MAX_STACKED).toBe(3);
+    expect(slide.text).toContain("THE END really is the best two words in the English language");
+  });
+
+  it("counts a title once however it is spelled, and never undersells", () => {
+    const slide = buildSlides(computeWrapped(input({ books: [book("Ada's Debut", "2026-03-05"), book("  ada's  debut ", "2026-04-05")] })), "Ada").find((s) => s.kind === "published")!;
+    expect(slide.titles?.items).toEqual([{ text: "Ada's Debut" }]);
+    expect(slide.eyebrow).toBe("Published");
+    expect(`${slide.headline} ${slide.text}`).not.toMatch(/\b(small|little|only|just)\b/i);
+  });
+
+  it("cuts a very long title for the page and keeps all of it for screen readers", () => {
+    const long = "The Unbelievably Long and Winding Story of How One Hedgehog Learned to Write a Whole Book on Tuesdays and Thursdays";
+    const slide = buildSlides(computeWrapped(input({ books: [book(long, "2026-03-05")] })), "Ada").find((s) => s.kind === "published")!;
+    expect(slide.titles?.items[0].text.length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
+    expect(slide.titles?.items[0].text.endsWith("\u2026")).toBe(true);
+    expect(slide.titles?.items[0].fullText).toBe(long);
+    expect(slide.titles?.step).toBe(1);
+  });
+
+  it("never carries a title anywhere a card could read it", async () => {
+    const { availableShareStats } = await import("@/lib/wrapped-share");
+    const w = computeWrapped(input({ books: [book("Ada's Debut", "2026-03-05")] }));
+    expect(JSON.stringify(availableShareStats(w))).not.toMatch(/Debut/);
+  });
+});
+
+describe("title stacks", () => {
+  it("steps the type down as the longest name grows, one step smaller for a stack", () => {
+    expect(titleStack(["Short"]).step).toBe(4);
+    expect(titleStack(["A name of twenty ch"]).step).toBe(3);
+    expect(titleStack(["A name that is longer than twenty-eight"]).step).toBe(2);
+    expect(titleStack(["x".repeat(60)]).step).toBe(1);
+    expect(titleStack(["Short", "Tiny"]).step).toBe(3);
+    expect(titleStack(["Short", "x".repeat(60)]).step).toBe(1);
+  });
+});
+
 describe("tenure", () => {
   it("counts whole years as of today while the year is running", () => {
     expect(computeWrapped(input({ firstJoinedAt: "2024-03-10" })).tenure).toMatchObject({ joinedThisYear: false, years: 2, since: "March 2024" });
@@ -230,12 +325,13 @@ describe("slides", () => {
         badges: [{ name: "Steady", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }],
         milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }],
         awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }],
+        books: [{ title: "Ada's Debut", publishedDate: "2026-03-05" }],
       }),
     );
 
   it("tells the whole story for a busy year, from a greeting to the share step", () => {
     const slides = buildSlides(full(), "Ada");
-    expect(slides.map((s) => s.kind)).toEqual(["intro", "prickles", "rhythm", "streak", "hosting", "writing", "finished", "badges", "awards", "tenure", "share"]);
+    expect(slides.map((s) => s.kind)).toEqual(["intro", "prickles", "rhythm", "streak", "hosting", "writing", "finished", "published", "badges", "awards", "tenure", "share"]);
     expect(slides[0]).toMatchObject({ headline: "Ada, look what you did", big: "2026", tone: "berry" });
     expect(slides.find((s) => s.kind === "prickles")?.big).toBe("3");
     expect(slides.find((s) => s.kind === "rhythm")?.text).toContain("10 AM Eastern");
@@ -426,41 +522,45 @@ describe("the art files", () => {
   });
 });
 
-describe("awards and badges in a sentence", () => {
+describe("awards as titles, and badges in a sentence", () => {
   const base = computeWrapped(input({ awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }] }));
   const awardsSlide = (awards: string[]) => buildSlides({ ...base, awards }, "Ada").find((s) => s.kind === "awards");
   const names = ["A", "B", "C", "D", "E", "F"].map((n) => `${n} Prize`);
 
-  it("says one, three and six awards in one line, with the rest as N more", () => {
-    expect(awardsSlide(["Pen Prize"])).toMatchObject({ big: "1", unit: "award", text: "Pen Prize. Well deserved." });
-    expect(awardsSlide(names.slice(0, 3))).toMatchObject({ big: "3", text: "A Prize, B Prize and C Prize. Well deserved." });
-    expect(awardsSlide(names.slice(0, 4))!.text).toBe("A Prize, B Prize, C Prize and D Prize. Well deserved.");
-    expect(awardsSlide(names)).toMatchObject({ big: "6", unit: "awards", text: "A Prize, B Prize, C Prize, D Prize and 2 more. Well deserved." });
-    expect(awardsSlide(names)!.fullText).toBeUndefined();
+  it("leads with the award's name: one is the hero with no count", () => {
+    const slide = awardsSlide(["Pen Prize"])!;
+    expect(slide).toMatchObject({ eyebrow: "Recognition", text: "Well deserved.", titles: { items: [{ text: "Pen Prize" }], more: [] } });
+    expect(slide.big).toBeUndefined();
+    expect(slide.unit).toBeUndefined();
+  });
+
+  it("stacks up to three names, then and N more, with the count in the eyebrow", () => {
+    expect(awardsSlide(names.slice(0, 3))).toMatchObject({ eyebrow: "Recognition \u00b7 3 awards", titles: { items: names.slice(0, 3).map((text) => ({ text })), more: [] } });
+    expect(awardsSlide(names)).toMatchObject({ eyebrow: "Recognition \u00b7 6 awards", titles: { more: ["D Prize", "E Prize", "F Prize"] } });
+    expect(MAX_LISTED).toBe(4);
   });
 
   it("counts an award given twice once, ignoring case and spacing", () => {
     const slide = awardsSlide(["Pen Prize", "  pen prize ", "PEN  PRIZE", "Quill Cup"])!;
-    expect(slide.big).toBe("2");
-    expect(slide.text).toBe("Pen Prize and Quill Cup. Well deserved.");
+    expect(slide.eyebrow).toBe("Recognition \u00b7 2 awards");
+    expect(slide.titles?.items.map((i) => i.text)).toEqual(["Pen Prize", "Quill Cup"]);
     expect(uniqueNames(["", "  ", "a", "A"])).toEqual(["a"]);
   });
 
-  it("shortens one very long name and keeps the whole sentence for screen readers", () => {
-    const long = "The Extraordinarily Long Award For Showing Up Every Single Week";
+  it("keeps a very long name's whole text for screen readers and cuts it for the page", () => {
+    const long = "The Extraordinarily Long Award For Showing Up Every Single Week Without Ever Missing One Of Them Not Even Once";
     const slide = awardsSlide([long, "Pen Prize"])!;
-    expect(slide.text).toBe(`${shortenName(long)} and Pen Prize. Well deserved.`);
-    expect(shortenName(long).length).toBeLessThanOrEqual(MAX_NAME_LENGTH);
-    expect(shortenName(long).endsWith("\u2026")).toBe(true);
-    expect(slide.fullText).toBe(`${long} and Pen Prize. Well deserved.`);
+    expect(slide.titles?.items[0].text).toBe(shortenName(long, MAX_TITLE_LENGTH));
+    expect(slide.titles?.items[0].fullText).toBe(long);
+    expect(slide.titles?.items[1]).toEqual({ text: "Pen Prize" });
     expect(shortenName("x".repeat(MAX_NAME_LENGTH))).toBe("x".repeat(MAX_NAME_LENGTH));
-    expect(MAX_LISTED).toBe(4);
   });
 
-  it("has no awards slide with no awards, and treats badges the same way", () => {
+  it("has no awards slide with no awards, and badges stay in a sentence", () => {
     expect(awardsSlide([])).toBeUndefined();
     const badges = buildSlides({ ...base, badges: ["Early Bird", "early bird", "Steady"] }, "Ada").find((s) => s.kind === "badges")!;
     expect(badges).toMatchObject({ big: "2", unit: "badges", text: "Early Bird and Steady. Well earned." });
+    expect(sentenceList(names, MAX_LISTED)).toBe("A Prize, B Prize, C Prize, D Prize and 2 more");
   });
 });
 

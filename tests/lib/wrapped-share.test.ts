@@ -13,6 +13,7 @@ const year = (overrides: Partial<WrappedYear> = {}): WrappedYear => ({
   finished: ["the_end"],
   badges: ["Steady", "Host"],
   awards: null,
+  books: ["Ada's Debut Novel"],
   tenure: null,
   ...overrides,
 });

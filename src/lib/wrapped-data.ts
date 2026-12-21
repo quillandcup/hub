@@ -2,7 +2,7 @@ import { getAttendedPrickleCount, getMemberBadges } from "@/lib/badges";
 import type { Repos } from "@/lib/data/repos";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { chunk } from "@/lib/supabase/paginate";
-import { computeWrapped, hasAnythingToShow, yearBounds, type WrappedYear } from "@/lib/wrapped";
+import { computeWrapped, hasAnythingToShow, publishedWindow, yearBounds, type WrappedYear } from "@/lib/wrapped";
 
 type WrappedRepos = Pick<Repos, "attendance" | "awards" | "badges" | "books" | "members" | "mentorship" | "milestones" | "prickles" | "programs" | "writing">;
 
@@ -24,7 +24,8 @@ export async function loadWrapped(repos: WrappedRepos, memberId: string, year: n
   const dayMs = 24 * 60 * 60 * 1000;
   const since = new Date(start.getTime() - dayMs).toISOString();
 
-  const [attendance, hostedPrickles, entries, activeProjects, pastProjects, milestones, awards, totalAttended] = await Promise.all([
+  const window = publishedWindow(year, now);
+  const [attendance, hostedPrickles, entries, activeProjects, pastProjects, milestones, awards, books, totalAttended] = await Promise.all([
     repos.attendance.forMemberWithPrickles(memberId, { prickleStartedSince: since }),
     repos.prickles.startingBetween({ from: start.toISOString(), to: end.toISOString(), hostId: memberId }),
     repos.writing.entries(memberId),
@@ -32,6 +33,8 @@ export async function loadWrapped(repos: WrappedRepos, memberId: string, year: n
     repos.writing.projectSummaries(memberId, { past: true }),
     repos.milestones.ofMember(memberId),
     repos.awards.ofMember(memberId),
+    // The member's own books, whatever their bookshelf level: this is their own page, and titles never go on a card.
+    window ? repos.books.publishedBetween(window.from, window.to, memberId) : Promise.resolve([]),
     getAttendedPrickleCount(repos.attendance, memberId),
   ]);
   const earned = await getMemberBadges(repos, memberId, totalAttended, member.firstJoinedAt, "self");
@@ -52,6 +55,7 @@ export async function loadWrapped(repos: WrappedRepos, memberId: string, year: n
     badges: earned.map((b) => ({ name: b.levelName, firstAwardedAt: b.firstAwardedAt, lastAwardedAt: b.lastAwardedAt })),
     milestones: milestones.map((m) => ({ kind: m.kind, status: m.status, achievedOn: m.achievedOn })),
     awards: awards.map((a) => ({ award_name: a.award_name, award_date: a.award_date })),
+    books: books.map((b) => ({ title: b.title, publishedDate: b.published_date })),
   });
   return { wrapped, name: greetingName(member) };
 }
@@ -61,21 +65,25 @@ const SOMETHING_BATCH = 10;
 /**
  * Which of these members have anything to show for the year (`hasAnythingToShow`), for deciding whom to tell that their year is ready
  * (`src/lib/wrapped-notify.ts`). Two steps so that a run is not a hundred members times a dozen reads: one read each, for everyone, of
- * the year's attendance and of the words logged in it, which settles most members (a prickle or any words is a slide); only the few
- * left, who might still have a badge, an award or a finish line, are worked out in full with `loadWrapped`, a few at a time.
+ * the year's attendance, of the words logged in it and of the books published in it, which settles most members (a prickle, any words
+ * or a book is a slide); only the few left, who might still have a badge, an award or a finish line, are worked out in full with
+ * `loadWrapped`, a few at a time.
  */
 export async function membersWithSomethingToShow(repos: WrappedRepos, memberIds: string[], year: number, now: Date): Promise<Set<string>> {
   const wanted = new Set(memberIds);
   const { start, end } = yearBounds(year);
-  const [joins, words] = await Promise.all([
+  const window = publishedWindow(year, now);
+  const [joins, words, books] = await Promise.all([
     repos.attendance.joinedBetween(start.toISOString(), new Date(end.getTime() - 1).toISOString()),
     repos.writing.wordsLoggedBetween(`${year}-01-01`, `${year}-12-31`),
+    window ? repos.books.publishedBetween(window.from, window.to) : Promise.resolve([]),
   ]);
   const found = new Set<string>();
   for (const join of joins) if (wanted.has(join.memberId)) found.add(join.memberId);
   const wordTotals = new Map<string, number>();
   for (const w of words) wordTotals.set(w.memberId, (wordTotals.get(w.memberId) ?? 0) + w.amount);
   for (const [memberId, total] of wordTotals) if (wanted.has(memberId) && total > 0) found.add(memberId);
+  for (const book of books) if (wanted.has(book.member_id)) found.add(book.member_id);
 
   const rest = memberIds.filter((id) => !found.has(id));
   for (const batch of chunk(rest, SOMETHING_BATCH)) {
