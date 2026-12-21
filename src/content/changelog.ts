@@ -73,6 +73,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "- **Persona.** Choose a member: a big year, a single prickle, a quiet year, one book, or five awards with one very long name. Each is invented, so you can see the in-between states that are hard to find on a real account.",
       "- **Start on.** Jump to any slide of the story.",
       "- **Colour scheme and device.** Light or dark, and desktop, tablet or any of the popular phones, drawn at that screen's real size so the layout is what a member would get.",
+      "The gallery uses the whole screen: the list on the left can be dragged wider or narrower, or hidden (it remembers), and a phone or tablet is shrunk to fit so you see all of it without scrolling. **100%** shows it at its real size.",
       "The share step shows its \"not available\" state here, because a share card is drawn and signed for a real member. The Roles page lists who can open the gallery: admins and assistants today.",
     ].join("\n\n"),
   },
