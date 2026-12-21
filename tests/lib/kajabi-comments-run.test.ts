@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LessonRead } from "@/lib/kajabi/comments-run";
-import { runCommentsCapture } from "@/lib/kajabi/comments-run";
+import { commentsRunFailed, runCommentsCapture } from "@/lib/kajabi/comments-run";
 import { formatCommentsTotals } from "@/lib/kajabi/capture-totals";
 import type { PageComments, RawComment } from "@/lib/kajabi/comments-capture";
 
@@ -149,6 +149,46 @@ describe("runCommentsCapture summary and warnings", () => {
     const { summary } = await run({ L1: capped });
     expect(summary.lessonsCapped).toBe(1);
     expect(summary.warnings[0]).toContain("stopped at the Show More limit");
+  });
+});
+
+describe("comments read with no author and no text", () => {
+  const blankRaw = (index: number): RawComment => ({ index, parentIndex: null, name: "  ", datetime: null, body: " \n ", idCandidates: [{ source: "data-comment", name: "", value: `b${index}` }] });
+
+  it("warns for the lesson, writes nothing and fails the run, while other lessons are still saved", async () => {
+    const { summary, logs } = await run({ L1: page([blankRaw(0), raw(1, "2")], { total: 2 }), L2: page([raw(0, "9")]) });
+    expect(summary).toMatchObject({ lessonsBlankRead: 1, commentsBlank: 1, lessonsCaptured: 1, comments: 1, lessonsFailed: 0 });
+    expect(logs).toContain("WARNING: lesson L1: 1 comments read with no author or text (the page's comment template is not recognised)");
+    expect(state.upserts.flat().map((r) => (r as { lesson_kajabi_id: string }).lesson_kajabi_id)).toEqual(["L2"]);
+    expect(commentsRunFailed(summary)).toBe(true);
+    expect(summary.lessonReports.find((r) => r.lessonKajabiId === "L1")?.warnings).toHaveLength(1);
+    const text = formatCommentsTotals(true, summary);
+    expect(text).toContain("blank: 1 lessons with comments read with no author or text (1 comments, never written");
+    expect(text).toContain("1 read with blank comments");
+  });
+
+  it("never lets the removal rule soft-delete stored comments after a blank read, even when the page total matches", async () => {
+    state.stored.set("L1", [stored("1"), stored("2"), stored("3")]);
+    const { summary } = await run({ L1: page([blankRaw(0), blankRaw(1), blankRaw(2)], { total: 3 }) });
+    expect(summary.rows).toEqual({ written: 0, unchanged: 0, removed: 0 });
+    expect(state.softDeletes).toEqual([]);
+    expect(state.upserts).toEqual([]);
+  });
+
+  it("only warns for a comment with a body and no author, or an author and no body, and writes it", async () => {
+    const noAuthor = { ...raw(0, "1"), name: "" };
+    const noBody = { ...raw(1, "2"), body: "" };
+    const { summary, logs } = await run({ L1: page([noAuthor, noBody]) });
+    expect(summary).toMatchObject({ lessonsBlankRead: 0, commentsPartial: 2, comments: 2 });
+    expect(summary.rows.written).toBe(2);
+    expect(logs.some((l) => l.startsWith("WARNING: lesson L1: 2 comment(s) read with an author but no text, or text but no author"))).toBe(true);
+    expect(commentsRunFailed(summary)).toBe(false);
+  });
+
+  it("fails only when a lesson failed, was cut off or was read blank", () => {
+    expect(commentsRunFailed({ lessonsFailed: 0, lessonsCapped: 0, lessonsBlankRead: 0 })).toBe(false);
+    expect(commentsRunFailed({ lessonsFailed: 1, lessonsCapped: 0, lessonsBlankRead: 0 })).toBe(true);
+    expect(commentsRunFailed({ lessonsFailed: 0, lessonsCapped: 1, lessonsBlankRead: 0 })).toBe(true);
   });
 });
 

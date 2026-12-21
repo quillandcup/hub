@@ -60,6 +60,15 @@ export function isExpanderText(text: string): boolean {
  * outside. tsx adds a `__name` helper to nested functions that the page lacks; the script defines it with an init
  * script (see `describeDomShape` in probe.ts). Only reads: it never clicks, types or submits anything. Text comes
  * from text nodes only, so markup in a body is never kept.
+ *
+ * Kajabi's lesson pages come in two comment templates, both read here (docs/product/COURSES.md, "Reading the capture's
+ * summary"). One: `p.comment__name` (author), `div.comment__body` (text), `a.comment__reply` (reply link). Two (seen on
+ * a course of about 650 older lessons): the container is `div.row.comment`, the author is the direct text of
+ * `h4.media-heading` (its `span.time` holds the date, not the name), the text is the non-empty `p` children of
+ * `div.media-body` (the empty `p[data-comment-body]` marker is skipped), and the reply link is `a.btn-comment-reply`,
+ * whose `parent_comment` value is this comment's own id, read exactly like the other template's reply link. A reply
+ * nested in a parent's `div.media-body` is assumed to be a nested `div.comment`; nested replies in the second
+ * template have NOT been seen on the live site (unverified).
  */
 export function extractCommentsInPage(): PageComments {
   const own = (c: Element, selector: string): Element | null =>
@@ -88,7 +97,7 @@ export function extractCommentsInPage(): PageComments {
     const parentEl = el.parentElement ? el.parentElement.closest("div.comment") : null;
     const idCandidates: RawKeyCandidate[] = [];
 
-    const reply = own(el, "a.comment__reply");
+    const reply = own(el, "a.comment__reply") ?? own(el, "a.btn-comment-reply");
     const href = reply ? reply.getAttribute("href") : null;
     if (href) {
       try {
@@ -107,14 +116,30 @@ export function extractCommentsInPage(): PageComments {
     if (attr && /^\d+$/.test(attr.trim())) idCandidates.push({ source: "data-comment", name: "", value: attr.trim() });
 
     const nameEl = own(el, "p.comment__name");
+    const headingEl = nameEl ? null : own(el, "h4.media-heading");
+    const headingName = headingEl
+      ? Array.from(headingEl.childNodes)
+          .filter((n) => n.nodeType === 3)
+          .map((n) => (n as Text).data)
+          .join("")
+      : "";
     const timeEl = own(el, "p.comment__date time") ?? own(el, "time");
     const bodyEl = own(el, "div.comment__body");
     const body: string[] = [];
-    if (bodyEl) textOf(bodyEl, body);
+    if (bodyEl) {
+      textOf(bodyEl, body);
+    } else {
+      // The second template: the comment's own paragraphs, one per line; the empty marker and empty paragraphs are skipped.
+      for (const p of Array.from(el.querySelectorAll("div.media-body > p")).filter((e) => e.closest("div.comment") === el)) {
+        const text: string[] = [];
+        textOf(p, text);
+        if (text.join("").trim() !== "") body.push(text.join("").trim(), "\n");
+      }
+    }
     return {
       index,
       parentIndex: parentEl ? elements.indexOf(parentEl) : null,
-      name: nameEl ? (nameEl.textContent ?? "") : "",
+      name: nameEl ? (nameEl.textContent ?? "") : headingName,
       datetime: timeEl ? timeEl.getAttribute("datetime") : null,
       body: body.join(""),
       idCandidates,
@@ -165,7 +190,12 @@ export interface ParsedComment {
 }
 
 export interface ParsedComments {
+  /** Comments to write: never one with no author and no text. */
   comments: ParsedComment[];
+  /** Comments read with no author and no text: not rows (a page template this read does not know gives these). */
+  blank: number;
+  /** Comments kept that have an author but no text (an image-only comment, say), or text but no author. */
+  partial: number;
   /** How the keys were found, in counts. */
   keySources: Record<KeySource, number>;
   /** Comments whose page id repeated within the lesson (hashed instead) or whose hash repeated (suffixed). */
@@ -179,6 +209,16 @@ function pageId(candidates: RawKeyCandidate[]): { key: string; source: Exclude<K
   if (container) return { key: container.value, source: "reply-container" };
   const attr = candidates.find((c) => c.source === "data-comment");
   return attr ? { key: attr.value, source: "data-comment" } : null;
+}
+
+/** A comment with no author and no text once whitespace is collapsed: it is not a row. */
+export function isBlankComment(c: Pick<RawComment, "name" | "body">): boolean {
+  return c.name.replace(/\s+/g, " ").trim() === "" && normalizeBody(c.body) === "";
+}
+
+/** How many of the comments read have neither an author nor a text. */
+export function countBlankComments(raw: readonly Pick<RawComment, "name" | "body">[]): number {
+  return raw.filter(isBlankComment).length;
 }
 
 /**
@@ -197,13 +237,20 @@ export function parseComments(raw: readonly RawComment[], lessonKajabiId: string
   // An id that two comments of the lesson carry is not a comment's own id (a reply link that names the thread, say): using
   // it would make the second comment overwrite the first. Such ids are dropped for every comment that carries them, so
   // each falls back to its content hash and the keys do not depend on the order the page lists them in.
-  const ids = raw.map((c) => pageId(c.idCandidates));
+  const ids = raw.map((c) => (isBlankComment(c) ? null : pageId(c.idCandidates)));
+  let blank = 0;
+  let partial = 0;
   const idCount = new Map<string, number>();
   for (const f of ids) if (f) idCount.set(f.key, (idCount.get(f.key) ?? 0) + 1);
 
   raw.forEach((c, i) => {
     const name = c.name.replace(/\s+/g, " ").trim();
     const body = normalizeBody(c.body);
+    if (name === "" && body === "") {
+      blank++;
+      return;
+    }
+    if (name === "" || body === "") partial++;
     const candidate = ids[i];
     const found = candidate && idCount.get(candidate.key) === 1 ? candidate : null;
     if (candidate && !found) duplicateKeys++;
@@ -230,7 +277,7 @@ export function parseComments(raw: readonly RawComment[], lessonKajabiId: string
       body,
     });
   });
-  return { comments, keySources, duplicateKeys };
+  return { comments, blank, partial, keySources, duplicateKeys };
 }
 
 export interface PostLink {

@@ -70,7 +70,7 @@ import { captureGrantDates, formatGrantDatesTotals, GrantDatesSessionExpiredErro
 import { ProgressSessionExpiredError, runProgressCapture } from "../src/lib/kajabi/progress-run";
 import { describeRosterResponse, forwardableHeaders, rosterHasMembers } from "../src/lib/kajabi/progress-capture";
 import { EXPANDER_PATTERN, extractCommentsInPage, mergePostLessons, nextPostsPageUrl, parsePostsList, type PostLink } from "../src/lib/kajabi/comments-capture";
-import { CommentsSessionExpiredError, runCommentsCapture, type LessonRead } from "../src/lib/kajabi/comments-run";
+import { CommentsSessionExpiredError, commentsRunFailed, runCommentsCapture, type LessonRead } from "../src/lib/kajabi/comments-run";
 import { formatCommentsTotals, formatContentTotals, formatProgressTotals } from "../src/lib/kajabi/capture-totals";
 import { QUIZ_ANSWER_FILES_BUCKET } from "../src/lib/courses/quiz-files";
 import { SupabaseKajabiCourseRepository } from "../src/lib/data/kajabi-courses";
@@ -763,7 +763,7 @@ async function captureComments(courseId: string): Promise<void> {
     });
 
     console.log(formatCommentsTotals(args.apply, summary));
-    if (summary.lessonsFailed > 0 || summary.lessonsCapped > 0) process.exitCode = 1;
+    if (commentsRunFailed(summary)) process.exitCode = 1;
   } finally {
     await context.close();
   }
