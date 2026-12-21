@@ -2,13 +2,13 @@ import { isValidDay, parseAccessDuration, type MigrateArgs } from "@/lib/courses
 
 /**
  * The one-command Kajabi course migration (`pnpm courses:migrate`, docs/product/COURSES.md "Migration pipeline"):
- * steps A (structure), B (content), the optional grant-dates capture, C (process), the optional progress and comments captures, and D (files, images, videos) run in order, stopping at the
+ * steps A (structure), B (content), the optional grant-dates capture, C (process), the optional progress, quiz responses and comments captures, and D (files, images, videos) run in order, stopping at the
  * first one that fails with what to do next. Every step is safe to repeat, so a re-run only does new work and
  * a run with nothing new is a no-op that prints the same summary.
  *
  * Everything outside is injected (`MigrateIO`: fetch, prompts, the Kajabi capture child process, output), so
  * the order, the stops, the questions and the upload loop are tested without a server, a browser or a terminal.
- * A step is an entry in `buildSteps`; a new one (the planned quiz step) is one more object in that list.
+ * A step is an entry in `buildSteps`; a new one is one more object in that list.
  */
 
 export interface MigrateIO {
@@ -79,6 +79,32 @@ export interface GrantDatesCounts {
   changed: number;
 }
 
+/** Counts from the quiz responses capture's totals line (`formatResponsesTotals`, src/lib/kajabi/capture-totals.ts). */
+export interface ResponsesCaptureCounts {
+  quizzes: number;
+  quizzesFailed: number;
+  listed: number;
+  read: number;
+  responders: number;
+  unreadable: number;
+  removedResponders: number;
+  openFailed: number;
+  notOpened: number;
+  rows: { created: number; updated: number; unchanged: number };
+  answers: number;
+  /** Uploaded files copied into storage (or, in a dry run, that would be), and the ones an earlier run already copied. */
+  files: { copied: number; alreadyCopied: number };
+}
+
+/** What the quiz responses import counts (`QuizResponseImport`, src/lib/courses/quiz-response-import.ts): dry run or real. */
+export interface ResponsesImportCounts {
+  submissionsInBronze: number;
+  responders: { matched: number; keptNoMember: number; ambiguous: number };
+  submissions: { imported: number; alreadyImported: number; keptNoMember: number; ambiguous: number; noQuiz: number };
+  answers: { imported: number; unlinked: number; questionGone: number; unreadable: number };
+  files: { copied: number; notCopied: number };
+}
+
 /** What an optional capture did: wrote, found nothing new, was declined, or failed (the run carries on, exit code 1). */
 export type OptionalOutcome = "applied" | "nothing_new" | "declined" | "failed";
 
@@ -104,10 +130,14 @@ export interface MigrateSummary {
   comments?: { outcome: OptionalOutcome; counts: CommentsCaptureCounts | null };
   /** The real grant day of holders with no purchase, read from Kajabi's admin into Bronze before access is derived. */
   grantDates?: { outcome: OptionalOutcome; counts: GrantDatesCounts | null };
+  /** Members' past quiz responses, read from Kajabi's Results tabs into Bronze (counts only). */
+  responses?: { outcome: OptionalOutcome; counts: ResponsesCaptureCounts | null };
+  /** The import of Bronze quiz responses into the members' quiz attempts: `done` is what the real call reported (zeros until it ran). */
+  responsesImport?: { dryRun: ResponsesImportCounts; done: ResponsesImportCounts | null; applied: boolean; declined?: boolean };
   /** The import of Bronze comments into the Hub's lesson comments (counts of comments). */
   commentsImport?: { dryRun: CommentsImportCounts; written: number; applied: boolean };
   /** Optional captures left out with --skip-progress / --skip-comments. */
-  skippedOptional?: ("progress" | "comments" | "grant dates")[];
+  skippedOptional?: ("progress" | "comments" | "grant dates" | "quiz responses")[];
   files?: { copied: number; alreadyCopied: number; removed: number; needsNewLink: number; waitingForLesson: number; failed: number };
   images?: { stored: number; failed: number } | null;
   videos?: {
@@ -310,6 +340,38 @@ export function commentsCompletenessNote(comments: number, withComments: number,
 }
 
 /**
+ * Reads the quiz responses capture's totals line (`formatResponsesTotals`). The capture also prints per-quiz lines, a
+ * "resource types seen" line and one choice-diagnostics line per question type (counts and type names only); they are
+ * ignored. A course whose quizzes are not captured yet prints one sentence and no totals: that is all zeros (nothing to
+ * read), not unreadable.
+ */
+export function parseResponsesSummary(output: string): ResponsesCaptureCounts | null {
+  const line = output.split("\n").find((l) => /\d+ quizzes \(\d+ could not be read\), \d+ submissions listed/.test(l));
+  if (!line) {
+    if (!/No quizzes of this course are captured yet/.test(output)) return null;
+    return {
+      quizzes: 0, quizzesFailed: 0, listed: 0, read: 0, responders: 0, unreadable: 0, removedResponders: 0, openFailed: 0, notOpened: 0,
+      rows: { created: 0, updated: 0, unchanged: 0 }, answers: 0, files: { copied: 0, alreadyCopied: 0 },
+    };
+  }
+  const n = (re: RegExp) => Number(re.exec(line)?.[1] ?? 0);
+  return {
+    quizzes: n(/(\d+) quizzes/),
+    quizzesFailed: n(/\((\d+) could not be read\)/),
+    listed: n(/(\d+) submissions listed/),
+    read: n(/(\d+) read from/),
+    responders: n(/read from (\d+) responders/),
+    unreadable: n(/(\d+) unreadable/),
+    removedResponders: n(/(\d+) skipped because the member was removed/),
+    openFailed: n(/(\d+) could not be opened/),
+    notOpened: n(/(\d+) listed but never opened/),
+    rows: { created: n(/rows (\d+) new/), updated: n(/(\d+) changed, \d+ unchanged; \d+ answers/), unchanged: n(/(\d+) unchanged; \d+ answers/) },
+    answers: n(/; (\d+) answers;/),
+    files: { copied: n(/files (\d+) (?:copied|would copy)/), alreadyCopied: n(/(\d+) already copied/) },
+  };
+}
+
+/**
  * Reads the grant-dates capture's totals (`formatGrantDatesTotals`, src/lib/kajabi/grant-dates-run.ts): the "N read, N with no
  * line ..., N listed with different days, N unreadable" line and the Hub's "Would write|Written: N new, N changed" line. A
  * course that needs no dates ("No holder needs a date", a lifetime course) is all zeros.
@@ -468,6 +530,98 @@ const stepProgressImport: MigrateStep = {
     }
   },
 };
+
+const stepResponsesCapture: MigrateStep = {
+  id: "R1",
+  title: "Members' past quiz responses from Kajabi (opens Chrome, optional, Bronze only)",
+  async run(ctx) {
+    if (ctx.args.skipResponses) {
+      ctx.io.log("Skipped (--skip-responses).");
+      (ctx.summary.skippedOptional ??= []).push("quiz responses");
+      return;
+    }
+    ctx.summary.responses = await optionalCapture(ctx, {
+      label: "quiz responses",
+      flag: "--responses",
+      parse: parseResponsesSummary,
+      // A submission that is new or changed, or an uploaded file still to copy, is something to write.
+      isNew: (c) => c.rows.created + c.rows.updated + c.files.copied > 0,
+      question: "Write the quiz responses (and copy the uploaded files into private storage) the dry run found to Bronze (the next step gives them to the members)?",
+      hint: "This capture is not verified against the live Kajabi site; videos and files still run. Read the lines above, then re-run.",
+    });
+  },
+};
+
+const stepResponsesImport: MigrateStep = {
+  id: "R2",
+  title: "Quiz responses into the Hub (optional)",
+  async run(ctx) {
+    if (ctx.args.skipResponses) {
+      ctx.io.log("Skipped (--skip-responses).");
+      return;
+    }
+    if (ctx.summary.responses?.outcome === "failed") {
+      ctx.io.log("Skipped: the quiz responses capture failed, so the Hub import would work from a half-captured snapshot. Fix that and re-run.");
+      return;
+    }
+    try {
+      const probe = await callStep(ctx, "Step R2 (quiz responses)", "/api/process/quiz-responses", { course: ctx.slug, dryRun: true }, "Fix that and re-run.");
+      const dry = readResponsesImport((probe.courses ?? [])[0]);
+      if (!dry) throw new Error("the route returned no course");
+      ctx.io.log(
+        `Dry run: ${dry.submissions.imported} submissions would become quiz attempts (${dry.answers.imported} answers), ${dry.submissions.alreadyImported} already in the Hub, ` +
+          `${dry.submissions.keptNoMember} kept in Bronze until a member with that email exists, ${dry.submissions.ambiguous} skipped (an email shared by several members), ${dry.submissions.noQuiz} for quizzes the Hub doesn't have.`
+      );
+      ctx.io.log(
+        `  Answers: ${dry.answers.unlinked} kept with their own wording (no question of the Hub's quiz matches), ${dry.answers.questionGone} whose question is gone, ${dry.answers.unreadable} unreadable. ` +
+          `Files: ${dry.files.copied} would be copied into storage, ${dry.files.notCopied} not.`
+      );
+      ctx.io.log("  Nothing is scored and nobody is notified. A member sees their own past answers, with or without access to the course. Insert only: an attempt is added once and never changed.");
+      if (dry.submissions.imported === 0) {
+        ctx.summary.responsesImport = { dryRun: dry, done: null, applied: false };
+        ctx.io.log("Nothing to add.");
+        return;
+      }
+      if (
+        !ctx.args.yes &&
+        !(await ctx.io.confirm(`\nAdd ${dry.submissions.imported} past quiz submissions (${dry.answers.imported} answers, ${dry.files.copied} files copied into storage) to the members' own quiz history?`))
+      ) {
+        ctx.summary.responsesImport = { dryRun: dry, done: null, applied: false, declined: true };
+        ctx.io.log("Skipped adding the quiz responses. Nothing changed; run the command again to add them.");
+        return;
+      }
+      const real = await callStep(ctx, "Step R2 (quiz responses)", "/api/process/quiz-responses", { course: ctx.slug, dryRun: false }, "Fix that and re-run.");
+      const done = readResponsesImport((real.courses ?? [])[0]);
+      if (!done) throw new Error("the route returned no course");
+      ctx.summary.responsesImport = { dryRun: dry, done, applied: true };
+      ctx.io.log(
+        `Added ${done.submissions.imported} quiz attempts (${done.answers.imported} answers); ${done.files.copied} files copied into storage, ${done.files.notCopied} not copied. Safe to repeat: a second run adds nothing twice.`
+      );
+    } catch (error) {
+      ctx.failures.push(`quiz responses import into the Hub failed: ${error instanceof Error ? error.message : String(error)}`);
+      ctx.io.log("The quiz responses import failed; carrying on with the next step.");
+    }
+  },
+};
+
+/** Reads one course's entry of the quiz responses route; missing counts are zero. */
+function readResponsesImport(entry: any): ResponsesImportCounts | null {
+  if (!entry) return null;
+  const n = (v: unknown) => (typeof v === "number" ? v : 0);
+  return {
+    submissionsInBronze: n(entry.submissionsInBronze),
+    responders: { matched: n(entry.responders?.matched), keptNoMember: n(entry.responders?.keptNoMember), ambiguous: n(entry.responders?.ambiguous) },
+    submissions: {
+      imported: n(entry.submissions?.imported),
+      alreadyImported: n(entry.submissions?.alreadyImported),
+      keptNoMember: n(entry.submissions?.keptNoMember),
+      ambiguous: n(entry.submissions?.ambiguous),
+      noQuiz: n(entry.submissions?.noQuiz),
+    },
+    answers: { imported: n(entry.answers?.imported), unlinked: n(entry.answers?.unlinked), questionGone: n(entry.answers?.questionGone), unreadable: n(entry.answers?.unreadable) },
+    files: { copied: n(entry.files?.copied), notCopied: n(entry.files?.notCopied) },
+  };
+}
 
 const stepComments: MigrateStep = {
   id: "K",
@@ -732,9 +886,9 @@ const stepVideos: MigrateStep = {
   },
 };
 
-/** The steps in order. A quiz step would go between B and C; the optional progress and comments steps follow C (they need its lessons and access rows). */
+/** The steps in order. The optional progress, quiz responses and comments steps follow C: they need its lessons, quizzes and access rows (the responses capture reads the quizzes B found; the import needs them and the members in the Hub). */
 export function buildSteps(): MigrateStep[] {
-  return [stepA, stepB, stepGrantDates, stepC, stepProgressCapture, stepProgressImport, stepComments, stepCommentsImport, stepFiles, stepVideos];
+  return [stepA, stepB, stepGrantDates, stepC, stepProgressCapture, stepProgressImport, stepResponsesCapture, stepResponsesImport, stepComments, stepCommentsImport, stepFiles, stepVideos];
 }
 
 export async function runMigration(args: MigrateArgs, env: MigrateEnvironment, io: MigrateIO, steps: MigrateStep[] = buildSteps()): Promise<MigrateResult> {
@@ -794,6 +948,31 @@ export function formatSummary(result: MigrateResult): string[] {
       `Progress in the Hub: ${p.inserted} completed lessons added, ${p.completedExisting} started lessons marked completed${p.applied ? "" : p.declined ? ` (declined; ${p.dryRun.inserted} would be added, ${p.dryRun.completedExisting} marked)` : " (nothing to add)"}, ` +
         `${p.dryRun.alreadyCompleted} already completed, ${p.dryRun.keptUncompleted} kept as the member left them. ` +
         "Union of Kajabi and the Hub: nothing a member completed is lowered or moved, an un-complete after an earlier import sticks, and a re-run changes nothing."
+    );
+  }
+  if (s.skippedOptional?.includes("quiz responses")) lines.push("Quiz responses: skipped (--skip-responses).");
+  if (s.responses) {
+    const c = s.responses.counts;
+    const what = { applied: "captured to Bronze", nothing_new: "nothing new in Bronze", declined: "not written (declined)", failed: "capture failed" }[s.responses.outcome];
+    lines.push(
+      `Quiz responses: ${what}` +
+        (c
+          ? ` (${c.read} submissions read from ${c.responders} responders; rows ${c.rows.created} new, ${c.rows.updated} changed, ${c.rows.unchanged} unchanged; ${c.answers} answers; ` +
+            `files ${c.files.copied} ${s.responses.outcome === "applied" ? "copied into private storage" : "not copied yet"}, ${c.files.alreadyCopied} already there).`
+          : ".")
+    );
+  }
+  if (s.responsesImport) {
+    const r = s.responsesImport;
+    const c = r.done ?? r.dryRun;
+    const files = r.applied
+      ? `files: ${c.files.copied} copied into storage, ${c.files.notCopied} not copied`
+      : `files: none copied into storage (${r.dryRun.files.copied} would be, ${r.dryRun.files.notCopied} would not)`;
+    lines.push(
+      `Quiz responses in the Hub: ${r.applied ? `${c.submissions.imported} quiz attempts added (${c.answers.imported} answers)` : `none added${r.declined ? " (declined)" : " (nothing to add)"}; ${r.dryRun.submissions.imported} would be`}, ` +
+        `${c.submissions.alreadyImported} already there, ${c.submissions.keptNoMember} kept in Bronze until a member with that email exists, ${c.submissions.ambiguous} skipped for a shared email, ${c.submissions.noQuiz} for quizzes the Hub doesn't have; ` +
+        `${c.answers.unlinked} answers kept with their own wording, ${c.answers.questionGone} whose question is gone, ${c.answers.unreadable} unreadable; ${files}. ` +
+        "Nothing is scored or notified, and a re-run adds nothing twice."
     );
   }
   if (s.skippedOptional?.includes("comments")) lines.push("Comments: skipped (--skip-comments).");

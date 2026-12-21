@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildSteps, formatSummary, parseCommentsSummary, parseContentSummary, parseGrantDatesSummary, parseProgressSummary, resolveEnvironment, runMigration, LOCAL_APP_URL, type MigrateIO, type MigrateStep } from "@/lib/courses/migrate";
-import { formatCommentsTotals, formatContentTotals, formatProgressTotals } from "@/lib/kajabi/capture-totals";
+import { buildSteps, formatSummary, parseCommentsSummary, parseContentSummary, parseGrantDatesSummary, parseProgressSummary, parseResponsesSummary, resolveEnvironment, runMigration, LOCAL_APP_URL, type MigrateIO, type MigrateStep } from "@/lib/courses/migrate";
+import { formatCommentsTotals, formatContentTotals, formatProgressTotals, formatResponsesTotals } from "@/lib/kajabi/capture-totals";
+import type { ResponsesSummary } from "@/lib/kajabi/quiz-responses-run";
 import { formatGrantDatesTotals, type GrantDatesCapture } from "@/lib/kajabi/grant-dates-run";
 import { parseMigrateArgs, type MigrateArgs } from "@/lib/courses/migrate-args";
 
@@ -12,10 +13,12 @@ function args(extra: string[] = []): MigrateArgs {
   return withOptional(["--skip-progress", "--skip-comments", ...extra]);
 }
 
-/** The grant-dates step is left out unless a test passes `--with-grant-dates` (a marker for this helper, not a real flag). */
+/** The grant-dates and quiz responses steps are left out unless a test passes `--with-grant-dates` / `--with-responses` (markers for this helper, not real flags). */
 function withOptional(extra: string[] = []): MigrateArgs {
   const withDates = extra.includes("--with-grant-dates");
-  const parsed = parseMigrateArgs(["--course", "42", ...extra.filter((a) => a !== "--with-grant-dates"), ...(withDates ? [] : ["--skip-grant-dates"])]);
+  const withResponses = extra.includes("--with-responses");
+  const markers = ["--with-grant-dates", "--with-responses"];
+  const parsed = parseMigrateArgs(["--course", "42", ...extra.filter((a) => !markers.includes(a)), ...(withDates ? [] : ["--skip-grant-dates"]), ...(withResponses ? [] : ["--skip-responses"])]);
   if (!parsed.ok) throw new Error(parsed.error);
   return parsed;
 }
@@ -156,7 +159,7 @@ describe("runMigration", () => {
     const h = harness({ routes: baseRoutes(), content: content() });
     const result = await runMigration(args(), ENV, h.io);
 
-    expect(buildSteps().map((s) => s.id)).toEqual(["A", "B", "G", "C", "P1", "P2", "K", "K2", "D1", "D2"]);
+    expect(buildSteps().map((s) => s.id)).toEqual(["A", "B", "G", "C", "P1", "P2", "R1", "R2", "K", "K2", "D1", "D2"]);
     expect(h.paths()).toEqual(["/api/import/kajabi-courses", "/api/process/courses", "/api/process/course-files", "/api/process/course-media:plan"]);
     expect(h.calls.every((c) => c.auth === `Bearer ${SECRET}`)).toBe(true);
     expect(h.calls[0].body).toEqual({ courseIds: ["42"] });
@@ -486,7 +489,9 @@ describe("optional progress and comments steps", () => {
     const ids = buildSteps().map((s) => s.id);
     expect(ids.indexOf("C")).toBeLessThan(ids.indexOf("P1"));
     expect(ids.indexOf("P1")).toBeLessThan(ids.indexOf("P2"));
-    expect(ids.indexOf("P2")).toBeLessThan(ids.indexOf("K"));
+    expect(ids.indexOf("P2")).toBeLessThan(ids.indexOf("R1"));
+    expect(ids.indexOf("R1")).toBeLessThan(ids.indexOf("R2"));
+    expect(ids.indexOf("R2")).toBeLessThan(ids.indexOf("K"));
     expect(ids.indexOf("K")).toBeLessThan(ids.indexOf("K2"));
     expect(ids.indexOf("K2")).toBeLessThan(ids.indexOf("D1"));
   });
@@ -921,5 +926,190 @@ describe("optional grant-dates step", () => {
     expect(h.contentRuns).toHaveLength(1);
     expect(result.summary.grantDates).toBeUndefined();
     expect(formatSummary(result).join("\n")).toContain("Grant dates: skipped (--skip-grant-dates)");
+  });
+});
+
+// The quiz responses steps (R1 capture, R2 import).
+const RESP_SUMMARY = (over: Partial<ResponsesSummary> = {}): ResponsesSummary =>
+  ({
+    quizzes: 1, quizzesFailed: 0, listed: 4, read: 4, responders: 3, unreadable: 0, removedResponders: 0, openFailed: 0, notOpened: 0,
+    rows: { created: 4, updated: 1, unchanged: 2 }, answers: 12, files: { copied: 2, alreadyCopied: 1, failed: {} },
+    ...over,
+  }) as unknown as ResponsesSummary;
+const CHOICE_LINE = 'choice questions "checkboxes": 3 answers, 9 choice records (selected true 4, false 5, missing 0)';
+const RESP_DRY = (over: Partial<ResponsesSummary> = {}) => `quiz 11: 4 submissions\nresource types seen: a, b; question types seen: c\n${CHOICE_LINE}\n${formatResponsesTotals(false, RESP_SUMMARY(over))}`;
+const RESP_APPLIED = (over: Partial<ResponsesSummary> = {}) => `${CHOICE_LINE}\n${formatResponsesTotals(true, RESP_SUMMARY(over))}`;
+const RESP_NOTHING = RESP_DRY({ rows: { created: 0, updated: 0, unchanged: 7 }, files: { copied: 0, alreadyCopied: 3, failed: {} } } as Partial<ResponsesSummary>);
+const RESP_ROUTE = (imported: number, over: Record<string, unknown> = {}) => ({
+  success: true,
+  dryRun: false,
+  courses: [{
+    slug: "demo-course", submissionsInBronze: 9, responders: { matched: 3, keptNoMember: 1, ambiguous: 0 },
+    submissions: { imported, alreadyImported: 2, keptNoMember: 1, ambiguous: 1, noQuiz: 0 },
+    answers: { imported: imported * 3, unlinked: 1, questionGone: 0, unreadable: 0 }, files: { copied: 2, notCopied: 1 },
+    ...over,
+  }],
+});
+
+describe("quiz responses steps (R1, R2)", () => {
+  const bDone = [ok(NOTHING_NEW)];
+  const only = (extra: string[] = []) => withOptional(["--with-responses", "--skip-progress", "--skip-comments", ...extra]);
+  const apply = (runs: string[][]) => runs.filter((r) => r.includes("--apply"));
+
+  it("go after step C and the progress steps, before the comments and the media", () => {
+    const ids = buildSteps().map((s) => s.id);
+    expect(ids.indexOf("B")).toBeLessThan(ids.indexOf("R1"));
+    expect(ids.indexOf("C")).toBeLessThan(ids.indexOf("R1"));
+    expect(ids.indexOf("R2")).toBeLessThan(ids.indexOf("D1"));
+  });
+
+  it("are on by default and --skip-responses leaves both out and says so", async () => {
+    const parsed = parseMigrateArgs(["--course", "42"]);
+    expect(parsed).toMatchObject({ ok: true, skipResponses: false });
+
+    const h = harness({ routes: baseRoutes(), content: bDone });
+    const result = await runMigration(withOptional(["--skip-progress", "--skip-comments"]), ENV, h.io);
+    expect(h.contentRuns).toHaveLength(1);
+    expect(h.paths()).not.toContain("/api/process/quiz-responses");
+    expect(result.summary.responses).toBeUndefined();
+    expect(formatSummary(result).join("\n")).toContain("Quiz responses: skipped (--skip-responses).");
+  });
+
+  it("the capture does a dry run, asks, then applies; the import does a dry run, asks, then the real call", async () => {
+    const h = harness({
+      routes: baseRoutes({ "/api/process/quiz-responses": () => RESP_ROUTE(5) }),
+      content: [...bDone, ok(RESP_DRY()), ok(RESP_APPLIED())],
+      confirms: [true, true],
+    });
+    const result = await runMigration(only(["--env", ".env.prod"]), ENV, h.io);
+
+    expect(h.contentRuns.slice(1)).toEqual([
+      ["--course", "42", "--env", ".env.prod", "--responses"],
+      ["--course", "42", "--env", ".env.prod", "--responses", "--apply"],
+    ]);
+    expect(h.confirmed).toHaveLength(2);
+    expect(h.confirmed[0]).toMatch(/quiz responses/);
+    expect(h.confirmed[1]).toBe("\nAdd 5 past quiz submissions (15 answers, 2 files copied into storage) to the members' own quiz history?");
+    expect(h.calls.filter((c) => c.path === "/api/process/quiz-responses").map((c) => c.body)).toEqual([
+      { course: "demo-course", dryRun: true },
+      { course: "demo-course", dryRun: false },
+    ]);
+    const order = h.paths();
+    expect(order.indexOf("/api/process/courses")).toBeLessThan(order.indexOf("/api/process/quiz-responses"));
+    expect(order.lastIndexOf("/api/process/quiz-responses")).toBeLessThan(order.indexOf("/api/process/course-files"));
+    expect(result.summary.responses).toMatchObject({ outcome: "applied", counts: { read: 4, responders: 3, rows: { created: 4, updated: 1, unchanged: 2 }, answers: 12 } });
+    expect(result.summary.responsesImport).toMatchObject({ applied: true, done: { submissions: { imported: 5 }, files: { copied: 2, notCopied: 1 } } });
+    expect(result.ok).toBe(true);
+  });
+
+  it("--yes asks nothing for either step", async () => {
+    const h = harness({ routes: baseRoutes({ "/api/process/quiz-responses": RESP_ROUTE(3) }), content: [...bDone, ok(RESP_DRY()), ok(RESP_APPLIED())] });
+    const result = await runMigration(only(["--yes"]), ENV, h.io);
+    expect(h.confirmed).toEqual([]);
+    expect(apply(h.contentRuns)).toHaveLength(1);
+    expect(result.summary.responsesImport?.applied).toBe(true);
+  });
+
+  it("a dry run with nothing new skips the capture's write and still imports what Bronze holds", async () => {
+    const h = harness({ routes: baseRoutes({ "/api/process/quiz-responses": RESP_ROUTE(2) }), content: [...bDone, ok(RESP_NOTHING)], confirms: [true] });
+    const result = await runMigration(only(), ENV, h.io);
+    expect(result.summary.responses?.outcome).toBe("nothing_new");
+    expect(apply(h.contentRuns)).toHaveLength(0);
+    expect(h.confirmed).toHaveLength(1);
+    expect(h.paths()).toContain("/api/process/quiz-responses");
+  });
+
+  it("a course with no captured quizzes prints one sentence: nothing new, not a failure", async () => {
+    const h = harness({
+      routes: baseRoutes({ "/api/process/quiz-responses": RESP_ROUTE(0, { submissions: { imported: 0, alreadyImported: 0, keptNoMember: 0, ambiguous: 0, noQuiz: 0 } }) }),
+      content: [...bDone, ok("No quizzes of this course are captured yet: run the lesson capture first (it finds the course's quizzes).")],
+    });
+    const result = await runMigration(only(), ENV, h.io);
+    expect(result.summary.responses?.outcome).toBe("nothing_new");
+    expect(h.confirmed).toEqual([]);
+    expect(result.summary.responsesImport).toMatchObject({ applied: false });
+    expect(h.calls.filter((c) => c.path === "/api/process/quiz-responses")).toHaveLength(1);
+    expect(result.ok).toBe(true);
+  });
+
+  it("declining the capture skips only the capture (exit ok); declining the import writes nothing", async () => {
+    const noCapture = harness({ routes: baseRoutes({ "/api/process/quiz-responses": RESP_ROUTE(3) }), content: [...bDone, ok(RESP_DRY())], confirms: [false, true] });
+    const first = await runMigration(only(), ENV, noCapture.io);
+    expect(first.summary.responses?.outcome).toBe("declined");
+    expect(apply(noCapture.contentRuns)).toHaveLength(0);
+    expect(first.stopped).toBeNull();
+    expect(first.ok).toBe(true);
+    expect(noCapture.paths()).toContain("/api/process/course-files");
+
+    const noImport = harness({ routes: baseRoutes({ "/api/process/quiz-responses": RESP_ROUTE(3) }), content: [...bDone, ok(RESP_DRY()), ok(RESP_APPLIED())], confirms: [true, false] });
+    const second = await runMigration(only(), ENV, noImport.io);
+    expect(noImport.calls.filter((c) => c.path === "/api/process/quiz-responses").map((c) => c.body.dryRun)).toEqual([true]);
+    expect(second.summary.responsesImport).toMatchObject({ applied: false, declined: true });
+    expect(second.ok).toBe(true);
+    expect(formatSummary(second).join("\n")).toContain("none added (declined); 3 would be");
+  });
+
+  it("a failed capture skips the import, carries on to the media steps and fails the run", async () => {
+    const h = harness({ routes: baseRoutes({ "/api/process/quiz-responses": RESP_ROUTE(3) }), content: [...bDone, { code: 1, output: RESP_DRY() }] });
+    const result = await runMigration(only(), ENV, h.io);
+    expect(result.summary.responses?.outcome).toBe("failed");
+    expect(h.paths()).not.toContain("/api/process/quiz-responses");
+    expect(h.paths()).toEqual(expect.arrayContaining(["/api/process/course-files", "/api/process/course-media:plan"]));
+    expect(result.stopped).toBeNull();
+    expect(result.ok).toBe(false);
+    expect(result.failures.join("\n")).toMatch(/quiz responses capture failed \(exit 1\)/);
+    expect(h.logs.join("\n")).toContain("Skipped: the quiz responses capture failed");
+  });
+
+  it("a capture that cannot start is a failure, not a crash", async () => {
+    const h = harness({ routes: baseRoutes() , content: bDone });
+    const io = { ...h.io, runContent: async (a: string[]) => { if (a.includes("--responses")) throw new Error("spawn pnpm ENOENT"); return h.io.runContent(a); } };
+    const result = await runMigration(only(), ENV, io);
+    expect(result.summary.responses?.outcome).toBe("failed");
+    expect(result.failures.join("\n")).toMatch(/could not start/);
+    expect(h.paths()).toContain("/api/process/course-files");
+  });
+
+  it("a failed import is reported, the run carries on to the media steps and exits failing", async () => {
+    const h = harness({ routes: baseRoutes({ "/api/process/quiz-responses": { status: 500, json: { error: "boom" } } }), content: [...bDone, ok(RESP_DRY()), ok(RESP_APPLIED())], confirms: [true] });
+    const result = await runMigration(only(), ENV, h.io);
+    expect(result.failures.join("\n")).toMatch(/quiz responses import into the Hub failed: .*boom/);
+    expect(h.paths()).toContain("/api/process/course-files");
+    expect(result.stopped).toBeNull();
+    expect(result.ok).toBe(false);
+  });
+
+  it("the summary says what happened to writing and files, in counts, and carries no personal data", async () => {
+    const h = harness({ routes: baseRoutes({ "/api/process/quiz-responses": RESP_ROUTE(5) }), content: [...bDone, ok(RESP_DRY()), ok(RESP_APPLIED())] });
+    const result = await runMigration(only(["--yes"]), ENV, h.io);
+    const text = formatSummary(result).join("\n");
+    expect(text).toContain("Quiz responses: captured to Bronze (4 submissions read from 3 responders; rows 4 new, 1 changed, 2 unchanged; 12 answers; files 2 copied into private storage, 1 already there).");
+    expect(text).toContain("Quiz responses in the Hub: 5 quiz attempts added (15 answers), 2 already there, 1 kept in Bronze until a member with that email exists, 1 skipped for a shared email, 0 for quizzes the Hub doesn't have; 1 answers kept with their own wording, 0 whose question is gone, 0 unreadable; files: 2 copied into storage, 1 not copied.");
+    expect(text).not.toMatch(/@|example\.test/);
+    expect(`${text}\n${h.logs.join("\n")}`).not.toContain(SECRET);
+
+    // Not applied: the files are said not to be in storage yet.
+    const dry = harness({ routes: baseRoutes({ "/api/process/quiz-responses": RESP_ROUTE(5) }), content: [...bDone, ok(RESP_DRY())], confirms: [false, false] });
+    const declined = formatSummary(await runMigration(only(), ENV, dry.io)).join("\n");
+    expect(declined).toContain("Quiz responses: not written (declined) (4 submissions read");
+    expect(declined).toContain("files 2 not copied yet");
+    expect(declined).toContain("files: none copied into storage (2 would be, 1 would not)");
+  });
+});
+
+describe("parseResponsesSummary against the real printer", () => {
+  it("reads what formatResponsesTotals builds, dry run or real, past the diagnostics lines", () => {
+    const expected = {
+      quizzes: 1, quizzesFailed: 0, listed: 4, read: 4, responders: 3, unreadable: 0, removedResponders: 0, openFailed: 0, notOpened: 0,
+      rows: { created: 4, updated: 1, unchanged: 2 }, answers: 12, files: { copied: 2, alreadyCopied: 1 },
+    };
+    expect(parseResponsesSummary(RESP_DRY())).toEqual(expected);
+    expect(parseResponsesSummary(RESP_APPLIED())).toEqual(expected);
+  });
+
+  it("reads the failure counts and returns null for output it cannot read", () => {
+    const line = formatResponsesTotals(true, RESP_SUMMARY({ quizzesFailed: 1, unreadable: 2, removedResponders: 1, openFailed: 3, notOpened: 4, files: { copied: 0, alreadyCopied: 0, failed: { expired: 1 } } } as Partial<ResponsesSummary>));
+    expect(parseResponsesSummary(line)).toMatchObject({ quizzesFailed: 1, unreadable: 2, removedResponders: 1, openFailed: 3, notOpened: 4, files: { copied: 0, alreadyCopied: 0 } });
+    expect(parseResponsesSummary("nothing here")).toBeNull();
   });
 });
