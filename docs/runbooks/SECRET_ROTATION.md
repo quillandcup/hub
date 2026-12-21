@@ -1,6 +1,6 @@
 # Secret Rotation Runbook
 
-> **Status:** living. **Last reviewed:** 2026-12-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Steps to rotate the project's secrets and credentials after an exposure or as routine hygiene. When to use this: after any credential exposure (a leaked `.env` file, a secret dumped into
 a session log, a compromised laptop, etc.), or routine rotation hygiene. Written up after a

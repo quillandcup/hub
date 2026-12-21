@@ -44,7 +44,7 @@ const mist = {
 };
 
 /**
- * Two more from the mascot art, for the Wrapped slides and anything else that wants them: `rose` is the dusty rose of her blazer and
+ * Two more from the mascot art, for the Penned slides and anything else that wants them: `rose` is the dusty rose of her blazer and
  * bow, `sage` the green of the plants on her desk. They sit next to plum, mist, cream, gold and the browns.
  */
 const rose = { 100: "#fbeaec", 200: "#f3cdd3", 300: "#e6a7b3", 400: "#d58a99", 500: "#c4707f", 600: "#a85468", 700: "#8a4256", 900: "#4e2330" };

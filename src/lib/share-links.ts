@@ -47,7 +47,7 @@ export function linkedinComposeUrl(text: string): string {
   return `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(text.trim())}`;
 }
 
-/** A path ("/wrapped") becomes a full address on the given origin; an absolute address is kept. Only http and https are shared. */
+/** A path ("/penned") becomes a full address on the given origin; an absolute address is kept. Only http and https are shared. */
 export function absoluteShareUrl(url: string, origin: string): string | null {
   try {
     const full = new URL(url, origin);

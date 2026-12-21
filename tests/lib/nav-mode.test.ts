@@ -13,7 +13,7 @@ describe("nav mode", () => {
     expect(resolveNavMode(undefined, "/chat/chn_x")).toBe("auto");
     expect(resolveNavMode(null, "/dashboard")).toBe("open");
     expect(resolveNavMode(null, "/admin/gallery")).toBe("auto");
-    expect(resolveNavMode(undefined, "/admin/gallery/frame/wrapped")).toBe("auto");
+    expect(resolveNavMode(undefined, "/admin/gallery/frame/penned")).toBe("auto");
     expect(resolveNavMode("open", "/admin/gallery")).toBe("open");
     expect(resolveNavMode(null, "/admin/galleryx")).toBe("open");
     expect(resolveNavMode("open", "/chat")).toBe("open");

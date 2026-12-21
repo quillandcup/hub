@@ -1,4 +1,4 @@
-import { WRAPPED_FIXTURES } from "@/content/gallery/wrapped";
+import { PENNED_FIXTURES } from "@/content/gallery/penned";
 import type { GalleryEntry } from "./entry-types";
 import { NOTIFICATION_GALLERY_ENTRIES } from "./notification-entries";
 
@@ -13,12 +13,12 @@ const capitalFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  */
 export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
   {
-    id: "wrapped",
-    section: "Wrapped",
+    id: "penned",
+    section: "Penned",
     title: "Your year in review",
     keywords: ["story", "slides", "share card", "year", "highlights"],
     note: 'The share step shows its "not available" state here: a share card is a picture the Hub signs and draws for a real member, and the gallery holds no signing secret.',
-    personas: WRAPPED_FIXTURES.map((f) => ({
+    personas: PENNED_FIXTURES.map((f) => ({
       id: f.id,
       label: f.label,
       description: f.description,

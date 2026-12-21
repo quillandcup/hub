@@ -10,7 +10,7 @@ const CATEGORY_STYLES: Record<string, string> = {
   special: "bg-rose-50 dark:bg-rose-900/20 border-rose-200 dark:border-rose-800",
 };
 
-/** The same chips in their light colors only, for a card that brings its own background and looks the same on a light or dark page (Wrapped). */
+/** The same chips in their light colors only, for a card that brings its own background and looks the same on a light or dark page (Penned). */
 const CATEGORY_STYLES_LIGHT: Record<string, string> = {
   milestone: "bg-amber-50 border-amber-200",
   community: "bg-mist-50 border-mist-200",

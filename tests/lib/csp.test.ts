@@ -103,6 +103,24 @@ describe("next.config redirects", () => {
     const config = (await import("../../next.config")).default as { redirects?: () => Promise<{ source: string; destination: string; permanent: boolean }[]> };
     expect(await config.redirects!()).toContainEqual({ source: "/admin/members/:id/identity", destination: "/admin/members/:id/account", permanent: true });
   });
+
+  it("sends the old Wrapped addresses to Penned, permanently, so links already shared keep working", async () => {
+    const config = (await import("../../next.config")).default as { redirects?: () => Promise<{ source: string; destination: string; permanent: boolean }[]> };
+    const rules = await config.redirects!();
+    expect(rules).toContainEqual({ source: "/wrapped", destination: "/penned", permanent: true });
+    expect(rules).toContainEqual({ source: "/wrapped/:path*", destination: "/penned/:path*", permanent: true });
+    expect(rules).toContainEqual({ source: "/api/wrapped/card", destination: "/api/penned/card", permanent: true });
+  });
+
+  it("redirects the old shared card page and picture before the proxy, so no sign-in rule is needed for them", async () => {
+    const config = (await import("../../next.config")).default as { redirects?: () => Promise<{ source: string; destination: string; permanent: boolean }[]> };
+    const rules = await config.redirects!();
+    const matches = (path: string) => rules.some((r) => r.source.endsWith(":path*") ? path.startsWith(r.source.replace(":path*", "")) : r.source === path);
+    expect(matches("/wrapped/share")).toBe(true);
+    expect(matches("/wrapped/2026")).toBe(true);
+    expect(matches("/api/wrapped/card")).toBe(true);
+    expect(matches("/penned/share")).toBe(false);
+  });
 });
 
 describe("enforcedCsp", () => {

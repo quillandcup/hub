@@ -1,6 +1,6 @@
 # Route handlers: inventory and who may call each
 
-> **Status:** living. **Last reviewed:** 2026-12-01. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Every HTTP route handler under `src/app` (the API routes, the sign-in endpoints under `src/app/auth` and the two member download routes), with its path, the methods it answers and the credential its caller must present. The table is generated from the code and a test fails when it is out of date, so it cannot drift from the routes.
 
@@ -164,8 +164,8 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/internal/csp-health` | GET | `admin` |
 | `/api/internal/lesson-comment-notifications` | GET | `admin` |
 | `/api/internal/member-reminders` | POST | `internal-secret` |
+| `/api/internal/penned-ready` | GET | `admin` |
 | `/api/internal/prickle-checkins` | POST | `internal-secret` |
-| `/api/internal/wrapped-ready` | GET | `admin` |
 | `/api/landing/opt-in` | POST | `public` |
 | `/api/live-room` | GET | `session` |
 | `/api/media` | GET, POST | `admin` |
@@ -186,6 +186,7 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/oauth/slack/bot/start` | GET | `admin` |
 | `/api/oauth/slack/callback` | GET | `admin` + `session` |
 | `/api/oauth/slack/start` | GET | `session` |
+| `/api/penned/card` | GET | `public` |
 | `/api/prickle-schedule-locks` | GET, POST | `admin` |
 | `/api/prickle-schedules` | GET, POST | `admin` |
 | `/api/prickle-schedules/[id]` | PATCH, DELETE | `admin` |
@@ -232,7 +233,6 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/webhooks/slack/commands` | POST | `webhook-signature` |
 | `/api/webhooks/slack/interactions` | POST | `webhook-signature` |
 | `/api/webhooks/zoom` | GET, POST | `webhook-signature` |
-| `/api/wrapped/card` | GET | `public` |
 | `/api/zoom/ignore` | POST, DELETE | `admin` |
 | `/api/zoom/prickles` | GET | `admin` |
 | `/api/zoom/resolve-ambiguous` | POST | `admin` |

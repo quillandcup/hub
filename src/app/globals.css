@@ -370,39 +370,39 @@ html[data-animations="off"] *::after {
   --puck-color-overlay-backdrop: rgb(0 0 0 / 75%);
 }
 
-/* Wrapped, the year in review (src/app/(member)/wrapped): motion only when the visitor allows it. With reduced motion none of these
+/* Penned, the year in review (src/app/(member)/penned): motion only when the visitor allows it. With reduced motion none of these
    run, so every slide shows its final state at once. A slide is mounted fresh on each change, so these always start from the top. */
-.wrapped-grain {
+.penned-grain {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
   mix-blend-mode: soft-light;
   opacity: 0.45;
 }
-.wrapped-sparkle {
+.penned-sparkle {
   clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .wrapped-rise {
-    animation: wrapped-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  .penned-rise {
+    animation: penned-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
     animation-delay: var(--d, 0ms);
   }
-  .wrapped-pop {
-    animation: wrapped-pop 0.8s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  .penned-pop {
+    animation: penned-pop 0.8s cubic-bezier(0.2, 1.3, 0.4, 1) both;
     animation-delay: var(--d, 0ms);
   }
-  .wrapped-grow {
+  .penned-grow {
     transform-origin: bottom;
-    animation: wrapped-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: penned-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
     animation-delay: var(--d, 0ms);
   }
-  .wrapped-float {
-    animation: wrapped-float 9s ease-in-out infinite alternate;
+  .penned-float {
+    animation: penned-float 9s ease-in-out infinite alternate;
   }
-  .wrapped-twinkle {
-    animation: wrapped-twinkle 2.6s ease-in-out infinite;
+  .penned-twinkle {
+    animation: penned-twinkle 2.6s ease-in-out infinite;
     animation-delay: var(--d, 0ms);
   }
 }
-@keyframes wrapped-rise {
+@keyframes penned-rise {
   from {
     opacity: 0;
     transform: translateY(18px);
@@ -412,7 +412,7 @@ html[data-animations="off"] *::after {
     transform: none;
   }
 }
-@keyframes wrapped-pop {
+@keyframes penned-pop {
   from {
     opacity: 0;
     transform: scale(0.6);
@@ -422,7 +422,7 @@ html[data-animations="off"] *::after {
     transform: none;
   }
 }
-@keyframes wrapped-grow {
+@keyframes penned-grow {
   from {
     transform: scaleY(0);
   }
@@ -430,7 +430,7 @@ html[data-animations="off"] *::after {
     transform: none;
   }
 }
-@keyframes wrapped-float {
+@keyframes penned-float {
   from {
     transform: translate3d(0, 0, 0) rotate(0deg);
   }
@@ -438,7 +438,7 @@ html[data-animations="off"] *::after {
     transform: translate3d(0.75rem, -1rem, 0) rotate(6deg);
   }
 }
-@keyframes wrapped-twinkle {
+@keyframes penned-twinkle {
   0%,
   100% {
     opacity: 0.35;

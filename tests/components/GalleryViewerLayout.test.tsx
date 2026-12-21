@@ -15,8 +15,8 @@ import GalleryViewer from "@/app/(admin)/admin/gallery/GalleryViewer";
 
 const ENTRIES: GalleryEntry[] = [
   {
-    id: "wrapped",
-    section: "Wrapped",
+    id: "penned",
+    section: "Penned",
     title: "Your year in review",
     keywords: [],
     personas: [{ id: "big", label: "Big year", description: "About Big year", now: "2026-12-28T15:00:00.000Z", steps: [] }],
@@ -26,7 +26,7 @@ const ENTRIES: GalleryEntry[] = [
 const frame = () => screen.getByTitle(/./) as HTMLIFrameElement;
 const nav = () => screen.getByRole("navigation", { name: "Gallery" });
 const separator = () => screen.getByRole("separator", { name: "Resize the list" });
-const open = (device: GalleryViewState["device"] = "desktop") => render(<GalleryViewer entries={ENTRIES} initial={{ entry: "wrapped", persona: "big", step: "0", theme: null, device, options: {} }} />);
+const open = (device: GalleryViewState["device"] = "desktop") => render(<GalleryViewer entries={ENTRIES} initial={{ entry: "penned", persona: "big", step: "0", theme: null, device, options: {} }} />);
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/admin/gallery");

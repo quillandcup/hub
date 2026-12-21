@@ -92,7 +92,7 @@ describe("every notification kind has a gallery entry", () => {
   it("maps an entry id back to its kind, and nothing else to one", () => {
     expect(notificationEntryId("prickle_checkin")).toBe("notification-prickle-checkin");
     expect(notificationKindOfEntry("notification-prickle-checkin")).toBe("prickle_checkin");
-    expect(notificationKindOfEntry("wrapped")).toBeUndefined();
+    expect(notificationKindOfEntry("penned")).toBeUndefined();
     expect(notificationKindOfEntry("notification-nothing")).toBeUndefined();
   });
 
