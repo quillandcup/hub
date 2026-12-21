@@ -32,6 +32,8 @@ export type ShareButtonsProps = {
   url: string;
   /** The words that go with the link. */
   text: string;
+  /** The same words without emoji, for the networks whose share address garbles them (Threads, Bluesky); `text` when not given. */
+  plainText?: string;
   /** A short title for the share sheet (used by email and some apps). */
   title?: string;
   /** A picture to go with it: sent by the device's share sheet, and saved for Instagram. */
@@ -102,7 +104,7 @@ function carried(network: ShareNetwork | "instagram", hasImage: boolean): string
   return null;
 }
 
-export default function ShareButtons({ url, text, title, image, instagramImage, networks = DEFAULT_NETWORKS, className }: ShareButtonsProps) {
+export default function ShareButtons({ url, text, plainText, title, image, instagramImage, networks = DEFAULT_NETWORKS, className }: ShareButtonsProps) {
   const nativeShare = useSyncExternalStore(noopSubscribe, canShare, () => false);
   const origin = useSyncExternalStore(noopSubscribe, currentOrigin, () => "");
   const [status, setStatus] = useState<string | null>(null);
@@ -159,6 +161,7 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
     }
   }
 
+  const intentText = (network: ShareNetwork) => (network === "threads" || network === "bluesky" ? (plainText ?? text) : text);
   const visible = networks.filter((n) => n !== "instagram" || image);
   // Said before anything is clicked, since the share window can take the member's eyes away from the message that follows a click.
   const textNetworks = visible.filter((n) => n === "facebook" || n === "linkedin").map((n) => SHARE_NETWORK_LABELS[n as ShareNetwork]);
@@ -202,12 +205,12 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
             <li key={network}>
               <Tooltip content={carried(network, Boolean(image)) ? `Share on ${label}. ${carried(network, true)}` : `Share on ${label}`}>
                 <a
-                  href={full ? shareIntentUrl(network, { url: full, text }) : undefined}
+                  href={full ? shareIntentUrl(network, { url: full, text: intentText(network) }) : undefined}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Share on ${label} (opens in a new tab)`}
                   aria-disabled={!full}
-                  onClick={(event) => void carry(network, event, full ? shareIntentUrl(network, { url: full, text }) : undefined)}
+                  onClick={(event) => void carry(network, event, full ? shareIntentUrl(network, { url: full, text: intentText(network) }) : undefined)}
                   className={BUTTON}
                 >
                   <SocialMark network={network} look="dark" className="h-5 w-5 dark:invert" />

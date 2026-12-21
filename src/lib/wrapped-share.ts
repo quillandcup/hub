@@ -136,16 +136,25 @@ export function shareTitle(card: ShareCard): string {
   return card.name ? `${card.name}'s ${card.year} at Quill & Cup` : `My ${card.year} at Quill & Cup`;
 }
 
+/** The hashtag every shared year carries, one for all years so the posts gather in one place. */
+export const SHARE_HASHTAG = "#QuillAndCupWrapped";
+
 /**
- * The message that goes with a shared card, in the Quill & Cup voice. The numbers are in the picture, so the words don't repeat them:
- * they cheer, and name the books that are public on the card. Plain characters only: an emoji in a share address came out as
- * replacement characters on Threads.
+ * The message that goes with a shared card, in the Quill & Cup voice: it brags on the member's behalf (their public books, and the
+ * streak when they ticked it; the other numbers are in the picture), then invites their friends. Quill & Cup is not the hero, so it is
+ * named only by the hashtag. `plain` leaves the emoji out, for the networks whose share address garbles it (Threads showed
+ * replacement characters; Bluesky is untried).
  */
-export function shareMessageText(card: ShareCard, titles: readonly string[] = []): string {
-  const head = `My ${card.year} at Quill & Cup: a whole year of writing alongside people who cheer for each other.`;
-  if (titles.length === 0) return head;
+export function shareMessageText(card: ShareCard, titles: readonly string[] = [], plain = false): string {
   const named = joinList(titles.map((t) => clipTitle(t)));
-  return titles.length === 1 ? `${head} And my book, ${named}, is out in the world!` : `${head} And my books are out in the world: ${named}!`;
+  const brags: string[] = [];
+  if (titles.length === 1) brags.push(`my book, ${named}, is out in the world`);
+  else if (titles.length > 1) brags.push(`my books, ${named}, are out in the world`);
+  const streak = card.stats.streak;
+  if (streak !== undefined && streak >= 2) brags.push(`I showed up for my writing ${streak} weeks in a row this year`);
+  const lead = brags.length > 0 ? joinList(brags) : `I spent ${card.year} writing alongside people who cheer for each other`;
+  const sentence = `${lead.charAt(0).toUpperCase()}${lead.slice(1)}!`;
+  return `${sentence}${plain ? "" : " \u{1F389}"} Been meaning to write? Come write with us. ${SHARE_HASHTAG}`;
 }
 
 /** The path of the picture made for Instagram: square, so its crop shows all of the card. */

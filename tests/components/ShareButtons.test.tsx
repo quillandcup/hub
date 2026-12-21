@@ -171,6 +171,15 @@ describe("ShareButtons", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it("gives Threads and Bluesky the plain text and the others the text with its emoji", () => {
+    render(<ShareButtons url="/s/abc" text={"Hello \u{1F389}"} plainText="Hello" />);
+    const text = (name: RegExp) => new URL(screen.getByRole("link", { name }).getAttribute("href")!).searchParams.get("text");
+    expect(text(/share on threads/i)).toContain("Hello ");
+    expect(text(/share on threads/i)).not.toContain("\u{1F389}");
+    expect(text(/share on bluesky/i)).not.toContain("\u{1F389}");
+    expect(text(/share on x/i)).toBe("Hello \u{1F389}");
+  });
+
   it("copies the picture for X, which takes no picture, and says to paste it", async () => {
     const write = vi.fn().mockResolvedValue(undefined);
     setNavigator({ clipboard: { writeText: vi.fn(), write } });
