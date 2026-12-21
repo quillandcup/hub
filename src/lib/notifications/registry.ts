@@ -101,7 +101,7 @@ export const NOTIFICATION_KINDS = [
     // The id is stored (notification_log, preferences, usage events) and the flag key too: they keep the old name until the migration in docs/TODO.md, "Penned: rename the stored names (flag keys, notification kind, share secret)".
     id: "wrapped_ready",
     category: "News about the Hub",
-    label: "Your year, Penned",
+    label: "Your year in review (Penned)",
     description: "One message, once a year, when your Penned (your year in review) is ready to look through. It is just for you.",
     defaultChannels: ["slack", "in_app", "email"],
     feature: "wrapped",

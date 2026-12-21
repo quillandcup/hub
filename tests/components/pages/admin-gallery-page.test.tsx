@@ -47,7 +47,7 @@ describe("the frame page", () => {
     const quiet = PENNED_FIXTURES.find((f) => f.id === "quiet-year")!;
     render((await frame("penned", { persona: "quiet-year", step: "1", theme: "dark" })) as ReactElement);
     expect(requirePermission).toHaveBeenCalledWith("gallery.read");
-    expect(screen.getByRole("heading", { name: `Your ${quiet.props.year} in review` })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: `Your ${quiet.props.year}, Penned` })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: `2 of ${quiet.props.slides.length}` })).toBeInTheDocument();
     // The frame follows the colour scheme it was asked for, without touching the shared theme setting.
     expect(document.documentElement).toHaveClass("dark");
@@ -92,7 +92,7 @@ describe("the registry and the address", () => {
     expect(galleryEntry("nope")).toBeUndefined();
     expect(filterGalleryEntries(GALLERY_ENTRIES, "")).toHaveLength(GALLERY_ENTRIES.length);
     // "Your year in review" is also the name of the notification about it, so these words find both.
-    for (const word of ["year in review", "penned"]) expect(filterGalleryEntries(GALLERY_ENTRIES, word).map((e) => e.id), word).toEqual(["penned", "notification-penned-ready"]);
+    for (const word of ["year in review", "penned"]) expect(filterGalleryEntries(GALLERY_ENTRIES, word).map((e) => e.id), word).toEqual(["penned", "notification-wrapped-ready"]);
     for (const word of ["share card", "five awards", "PENNED STORY"]) expect(filterGalleryEntries(GALLERY_ENTRIES, word).map((e) => e.id), word).toEqual(["penned"]);
     expect(filterGalleryEntries(GALLERY_ENTRIES, "penned nonsense")).toEqual([]);
   });

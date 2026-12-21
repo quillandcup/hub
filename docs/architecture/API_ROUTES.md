@@ -164,8 +164,8 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/internal/csp-health` | GET | `admin` |
 | `/api/internal/lesson-comment-notifications` | GET | `admin` |
 | `/api/internal/member-reminders` | POST | `internal-secret` |
-| `/api/internal/prickle-checkins` | POST | `internal-secret` |
 | `/api/internal/penned-ready` | GET | `admin` |
+| `/api/internal/prickle-checkins` | POST | `internal-secret` |
 | `/api/landing/opt-in` | POST | `public` |
 | `/api/live-room` | GET | `session` |
 | `/api/media` | GET, POST | `admin` |
@@ -186,6 +186,7 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/oauth/slack/bot/start` | GET | `admin` |
 | `/api/oauth/slack/callback` | GET | `admin` + `session` |
 | `/api/oauth/slack/start` | GET | `session` |
+| `/api/penned/card` | GET | `public` |
 | `/api/prickle-schedule-locks` | GET, POST | `admin` |
 | `/api/prickle-schedules` | GET, POST | `admin` |
 | `/api/prickle-schedules/[id]` | PATCH, DELETE | `admin` |
@@ -232,7 +233,6 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/api/webhooks/slack/commands` | POST | `webhook-signature` |
 | `/api/webhooks/slack/interactions` | POST | `webhook-signature` |
 | `/api/webhooks/zoom` | GET, POST | `webhook-signature` |
-| `/api/penned/card` | GET | `public` |
 | `/api/zoom/ignore` | POST, DELETE | `admin` |
 | `/api/zoom/prickles` | GET | `admin` |
 | `/api/zoom/resolve-ambiguous` | POST | `admin` |
