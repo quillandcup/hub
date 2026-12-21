@@ -2,7 +2,7 @@
 
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { useWithSecondaryTime } from "@/components/SecondaryTimezone";
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { SortableTh } from "@/components/SortableTh";
@@ -105,9 +105,12 @@ export default function AttendanceListTable({
   const formatTime = (date: Date) =>
     date.toLocaleTimeString("en-US", { timeZone: timezone, hour: "numeric", minute: "2-digit" });
 
-  // Scroll to the active date section when it changes
+  // Scroll to the active date section when it changes, not on the first render: on load (or a refresh)
+  // that would pull the page away from where the member is, and past anything above the list.
+  const shownDateKey = useRef(activeListDateKey);
   useEffect(() => {
-    if (!activeListDateKey) return;
+    if (!activeListDateKey || activeListDateKey === shownDateKey.current) return;
+    shownDateKey.current = activeListDateKey;
     const id = `list-date-${activeListDateKey.replace(/\//g, "-")}`;
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [activeListDateKey]);
