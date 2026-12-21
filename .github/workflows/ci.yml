@@ -171,10 +171,12 @@ jobs:
     # !cancelled() keeps these running if `changes` itself fails: only an explicit `true` skips.
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
-    # 15, not 10: the same suite takes 5 to 9.5 minutes depending on the runner it lands on (setup, import and
-    # tests all scale together), the suite grows by ~30 files a day, and at 10 six runs in four days were
-    # cancelled at the limit. Lower it again once the suite is sharded or measurably faster.
-    timeout-minutes: 15
+    # 20, not 15 (and before that 10): the same suite takes 5 to 15 minutes depending on the runner it lands on
+    # (setup, import and tests all scale together) and grows by ~30 files a day. At 10, six runs in four days were
+    # cancelled at the limit; at 15 the `main` run of 2026-12-21 was (its PR run took 11 minutes), which skipped the
+    # coverage, migration and deploy jobs. Lower it again once the suite is sharded or measurably faster
+    # (docs/TODO.md, "Make the Unit Test Job Faster, then Lower Its Timeout Again").
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
