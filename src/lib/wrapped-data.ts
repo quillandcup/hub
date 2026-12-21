@@ -1,4 +1,5 @@
 import { getAttendedPrickleCount, getMemberBadges } from "@/lib/badges";
+import { bookCoverUrl } from "@/lib/bookCover";
 import type { Repos } from "@/lib/data/repos";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { chunk } from "@/lib/supabase/paginate";
@@ -63,7 +64,7 @@ export async function loadWrapped(repos: WrappedRepos, memberId: string, year: n
     badges: earned.map((b) => ({ name: b.levelName, icon: b.badgeType.icon, category: b.badgeType.category, setting: badgeSetting(b.badgeType.event_type), firstAwardedAt: b.firstAwardedAt, lastAwardedAt: b.lastAwardedAt })),
     milestones: milestones.map((m) => ({ kind: m.kind, status: m.status, achievedOn: m.achievedOn })),
     awards: awards.map((a) => ({ award_name: a.award_name, award_date: a.award_date })),
-    books: books.map((b) => ({ title: b.title, publishedDate: b.published_date })),
+    books: books.map((b) => ({ title: b.title, publishedDate: b.published_date, coverUrl: bookCoverUrl(b.cover_url) })),
   });
   // The books of the year (already in its window, oldest first), for the share step: only a public one may be ticked, and its title
   // is never put in the link (`src/lib/wrapped-share-books.ts`).
