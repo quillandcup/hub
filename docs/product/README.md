@@ -21,7 +21,7 @@ How each feature works and why.
 - [Member Reminders](MEMBER_REMINDERS.md): The Hub nudges members on its own to introduce themselves on Slack and to put a prickle on their calendar, from one hourly job
 - [Prospecting: finding ideal Hedgies on Instagram](PROSPECTING.md): Prospecting finds and ranks Instagram writers who would suit Quill & Cup, so daily outreach starts from a list
 - [Slack-Bridged Chat: Design](SLACK_BRIDGED_CHAT.md): Hub chat mirrors our Slack channels, so a message typed in either place shows in both, and the Hub keeps the permanent archive
-- [Your year in review (Wrapped)](WRAPPED.md): A personal look back at a member's year, stepped through like a story at `/wrapped`, with a card they can choose to share
+- [Your year in review (Wrapped)](WRAPPED.md): A personal look back at a member's year, stepped through like a story at `/wrapped/<year>`, with a card they can choose to share
 - [Writer profiles](WRITER_PROFILES.md): A member can opt in to a page of their own on the open web, at an address they choose: `/w/<handle>`
 - [Writer titles](WRITER_TITLES.md): The words we use for members and their milestones, in the Hub, on public pages, in emails and in the changelog
 

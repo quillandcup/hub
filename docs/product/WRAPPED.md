@@ -2,7 +2,7 @@
 
 > **Status:** living. **Last reviewed:** 2026-12-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-A personal look back at a member's year, stepped through like a story at `/wrapped`, with a card they can choose to share. It is for the member alone: nothing is public unless they tick it and share it. It is behind the `wrapped` feature flag (off for everyone to start with), and a one-time "your year is ready" message is sent only when an admin runs it.
+A personal look back at a member's year, stepped through like a story at `/wrapped/<year>`, with a card they can choose to share. It is for the member alone: nothing is public unless they tick it and share it. It is behind the `wrapped` feature flag (off for everyone to start with), and a one-time "your year is ready" message is sent only when an admin runs it.
 
 ## The slides
 
@@ -30,7 +30,8 @@ Prod shape when this was built (read only, 2026-12-20): attendance starts at the
 ## Access and rollout
 
 - `wrapped` (the page) and `wrapped_notifications` (who gets the message for real) are flags in `src/lib/features.ts`, added by migration as off for everyone. The page is a 404 without `wrapped`, decided for the effective member (`effectiveMemberHasFeature`), so an admin in sudo sees exactly what that member would. Staff preview it with their own per-user preview first, then a segment, then everyone.
-- The page opens `?year=` for any year from the first one the Hub has data for; without it, the year just ending (July to December) or the one that just ended (January to June).
+- **Routes.** Each year has its own path, `/wrapped/<year>` (`src/app/(member)/wrapped/[year]/page.tsx`, which renders the shared `WrappedPage.tsx`), for any year from the first one the Hub has data for up to the current one (`wrappedYears`). The segment must be four digits and one of those years, else it is a 404 (`/wrapped/1999`, `/wrapped/abc`, a future year). `/wrapped` itself only redirects to `/wrapped/<default year>`: the year just ending (July to December) or the one that just ended (January to June). There is no `?year=` handling. The static `/wrapped/share` (public) is its own folder and wins over `[year]`; the year pages are behind the sign-in and the `wrapped` flag like before.
+- **Year switcher.** When more than one year is available (`wrappedYears(now).length > 1`; only 2026 exists so far, so it does not show yet) the page header has a row of links to `/wrapped/<year>` (`WrappedYearSwitcher.tsx`), the open year marked `aria-current="page"`.
 
 ## Sharing
 
@@ -41,7 +42,7 @@ Prod shape when this was built (read only, 2026-12-20): attendance starts at the
 - **Books on the card.** Under the numbers the member sees "Books you published", one tick for each of their books of the year that is public on the Hedgie Bookshelf (up to 3 can be ticked, and the first three start ticked: a published book is what a member is here for and it is public already, so the card shows it off, and they can untick it). A book that is private or members-only is not listed, and one line says "Books you have not made public on the Bookshelf are not listed", with no title of those books anywhere. An (i) help button beside the heading ("Missing a book?", an `InfoTip`) explains why a book can be missing and how to fix it: open My Books (`/projects/books`) and change its visibility to public (the globe), then come back. The card then shows each cover, large, with its title (one book is the hero beside the numbers; two or three are a row of equal covers), or a cover-shaped panel carrying the title when a book has no cover; a very long title is cut to two lines with an ellipsis. Only public books are ever shown: a book made private or deleted after the card was shared disappears from the page and picture (within an hour for caches), and a card left with no book shows its numbers, or the generic card when it only had books. The shared text and the page's description name the books when any are shown. Making a book public is done on the Bookshelf, not here.
 - **Why not a stored record.** A stored record needs a table, RLS, a repository, removal handling and a way to revoke; a signed token needs only the key, and it holds nothing the member did not choose to publish. Titles are not in it, so a book that stops being public stops being shown. If names or free text are ever wanted on a card, that is the point to add a stored, revocable record (`docs/TODO.md`, "Wrapped: names and titles on a shared card").
 - **What the networks read** (title, description, `og:type`, an absolute `og:image` of 1200 by 630 built from `APP_URL`, `twitter:card` `summary_large_image`) is tested for both a signed and the generic card; how to check a card in the real debuggers is in `docs/architecture/SHARING.md`, "Checking a card".
-- The public routes: `/wrapped/share` is public in the proxy (`src/lib/supabase/middleware.ts`), the picture is under `/api/` (public to the proxy, listed with its reason in `scripts/api-route-inventory.ts`). The member's own `/wrapped` stays behind the sign-in.
+- The public routes: `/wrapped/share` is public in the proxy (`src/lib/supabase/middleware.ts`), the picture is under `/api/` (public to the proxy, listed with its reason in `scripts/api-route-inventory.ts`). The member's own `/wrapped/<year>` stays behind the sign-in.
 
 ## The notification
 
