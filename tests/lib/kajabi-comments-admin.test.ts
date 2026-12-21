@@ -145,6 +145,12 @@ describe("collectFilter", () => {
     expect(result.comments.size).toBe(0);
   });
 
+  it("treats an empty view that still links to its page 1 as complete", async () => {
+    const result = await collectFilter(async () => ({ comments: [], pageNumbers: [1] }), "unread");
+
+    expect(result).toMatchObject({ complete: true, warnings: [] });
+  });
+
   it("is not complete when the pagination named a page the loop never got new comments from (a total that fell short on a repeat)", async () => {
     const s = served(Array.from({ length: 12 }, (_, i) => String(100 + i)), 10, [1, 2, 3]);
 

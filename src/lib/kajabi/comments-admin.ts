@@ -172,7 +172,8 @@ export async function collectFilter(read: (page: number) => Promise<RawAdminList
   }
   let complete = ended;
   if (!ended) warnings.push(`the ${filter} list was still adding comments after ${maxPages} pages: read as partial`);
-  if (ended && highestLinked > lastWithNew) {
+  // An empty view may still link to its page 1: that is not a shortfall.
+  if (ended && highestLinked > Math.max(lastWithNew, 1)) {
     complete = false;
     warnings.push(`the ${filter} list links to page ${highestLinked} but the pages gave new comments only up to page ${lastWithNew}: the total fell short, read as partial`);
   }
