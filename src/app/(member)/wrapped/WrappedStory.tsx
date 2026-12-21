@@ -3,7 +3,7 @@
 import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import ShareButtons from "@/components/ShareButtons";
 import { DEFAULT_SHARE_FIELDS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareFieldsKey, shareImagePath, sharePagePath, shareText, type ShareField } from "@/lib/wrapped-share";
-import type { Slide, SlideChart } from "@/lib/wrapped";
+import { sentenceList, type Slide, type SlideChart, type SlideTitles } from "@/lib/wrapped";
 import { THEMES, type WrappedTheme } from "./wrapped-themes";
 
 const BUTTON =
@@ -60,6 +60,46 @@ function Hero({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
         <span className="sr-only">{big}</span>
       </p>
       {slide.unit && <p className="mt-2 text-lg font-semibold">{slide.unit}</p>}
+    </div>
+  );
+}
+
+/** The type size of each step of a title-led slide (`SlideTitles.step`): a rem ceiling and a share of the card's width, so it follows the card. */
+const TITLE_SIZES: Record<SlideTitles["step"], string> = {
+  4: "min(4.25rem, 16cqw)",
+  3: "min(3.25rem, 12cqw)",
+  2: "min(2.5rem, 9.5cqw)",
+  1: "min(2rem, 8cqw)",
+};
+
+/**
+ * Names as the hero (the awards, the published books): one per line in the display serif, at most two lines each with an ellipsis, then
+ * "and N more". A name that was cut is read out in full to screen readers, as is every name behind "and N more".
+ */
+function Titles({ titles, theme }: { titles: SlideTitles; theme: WrappedTheme }) {
+  const fontSize = TITLE_SIZES[titles.step];
+  return (
+    <div className="wrapped-pop mt-5" style={delay(120)} data-titles="">
+      <ul className="flex flex-col gap-3">
+        {titles.items.map((item) => (
+          <li key={item.text} className={`line-clamp-2 font-display font-black leading-[1.08] tracking-tight [overflow-wrap:anywhere] ${theme.hero}`} style={{ fontSize }}>
+            {item.fullText ? (
+              <>
+                <span aria-hidden="true">{item.text}</span>
+                <span className="sr-only">{item.fullText}</span>
+              </>
+            ) : (
+              item.text
+            )}
+          </li>
+        ))}
+      </ul>
+      {titles.more.length > 0 && (
+        <p className="mt-3 font-display text-2xl font-bold">
+          <span aria-hidden="true">and {titles.more.length.toLocaleString("en-US")} more</span>
+          <span className="sr-only">and {sentenceList(titles.more, titles.more.length)}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -142,6 +182,7 @@ function SlideBody({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
           {slide.eyebrow}
         </p>
         {slide.big && <Hero slide={slide} theme={theme} />}
+        {slide.titles && <Titles titles={slide.titles} theme={theme} />}
         <h2 className="wrapped-rise mt-4 font-display text-3xl font-bold leading-tight" style={delay(260)}>
           {slide.headline}
         </h2>

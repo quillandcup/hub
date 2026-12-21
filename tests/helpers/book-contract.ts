@@ -187,6 +187,27 @@ export function defineBookContract(name: string, setup: () => BookContractContex
       expect(await ctx.repo().liveDates(m2.id, "self")).toEqual([]);
     });
 
+    it("lists the live books published in a range of days, oldest first, whatever their visibility, for one member or everyone", async () => {
+      const [m1, m2] = await ctx.members();
+      const tag = ctx.unique("Pb");
+      const t = (label: string) => `${tag} ${label}`;
+      const first = await ctx.repo().add(book(m1.id, t("First"), { published_date: "2026-01-01" }));
+      const last = await ctx.repo().add(book(m1.id, t("Last"), { published_date: "2026-12-31", visibility: "private" }));
+      const early = await ctx.repo().add(book(m1.id, t("Early"), { published_date: "2025-12-31" }));
+      const late = await ctx.repo().add(book(m1.id, t("Late"), { published_date: "2027-01-01" }));
+      const gone = await ctx.repo().add(book(m1.id, t("Gone"), { published_date: "2026-06-01" }));
+      await ctx.repo().remove(gone);
+      const other = await ctx.repo().add(book(m2.id, t("Other"), { published_date: "2026-03-01" }));
+      const titles = async (memberId?: string) => (await ctx.repo().publishedBetween("2026-01-01", "2026-12-31", memberId)).filter((b) => b.title.startsWith(tag));
+      const mine = await titles(m1.id);
+      expect(mine.map((b) => b.published_date)).toEqual(["2026-01-01", "2026-12-31"]);
+      expect(mine[0]).toEqual({ member_id: m1.id, title: t("First"), published_date: "2026-01-01" });
+      expect(mine[1].title).toBe(t("Last"));
+      expect((await titles()).map((b) => b.member_id).sort()).toEqual([m1.id, m1.id, m2.id].sort());
+      expect(await titles(m2.id)).toHaveLength(1);
+      expect([first, last, early, late, gone, other]).toHaveLength(6);
+    });
+
     it("searches live books for every word in the title or description, any case, newest first", async () => {
       const [m1, m2] = await ctx.members();
       const tag = ctx.unique("zq").toLowerCase().replace(/[^a-z0-9]/g, "");

@@ -18,6 +18,7 @@ const wrapped = computeWrapped({
   badges: [],
   milestones: [],
   awards: [],
+  books: [],
 });
 const slides = buildSlides(wrapped, "Ada");
 const available = availableShareStats(wrapped);
@@ -150,6 +151,7 @@ const richYear = computeWrapped({
   badges: [{ name: "Early Bird", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }],
   milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }],
   awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }],
+  books: [{ title: "The Ada Chronicles", publishedDate: "2026-03-05" }],
 });
 const richSlides = buildSlides(richYear, "Ada");
 const richAvailable = availableShareStats(richYear);
@@ -164,7 +166,7 @@ describe("each slide kind", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("covers every kind of slide the builder can make", () => {
-    expect(richSlides.map((s) => s.kind)).toEqual(["intro", "prickles", "rhythm", "streak", "hosting", "writing", "finished", "badges", "awards", "tenure", "share"]);
+    expect(richSlides.map((s) => s.kind)).toEqual(["intro", "prickles", "rhythm", "streak", "hosting", "writing", "finished", "published", "badges", "awards", "tenure", "share"]);
   });
 
   it.each(richSlides.map((s, i) => [s.kind, i] as const))("%s shows its eyebrow, headline, text, big figure and colors", (_kind, i) => {
@@ -211,8 +213,8 @@ describe("each slide kind", () => {
       return out;
     };
     expect(art(0)).toEqual({ src: "/wrapped/hedgie-face.jpg", alt: richSlides[0].art?.alt });
-    expect(art(9).src).toBe("/wrapped/hedgie-glasses.jpg");
-    expect(art(10).src).toBe("/wrapped/hedgie-thumb.jpg");
+    expect(art(10).src).toBe("/wrapped/hedgie-glasses.jpg");
+    expect(art(11).src).toBe("/wrapped/hedgie-thumb.jpg");
     expect(art(1).src).toBeUndefined();
   });
 
@@ -355,31 +357,55 @@ describe("motion", () => {
   });
 });
 
-describe("the awards sentence", () => {
+describe("title-led slides (awards and published books)", () => {
   beforeEach(() => stubMotion(true));
   afterEach(() => vi.unstubAllGlobals());
 
-  const open = (awards: string[]) => {
-    const slides = buildSlides({ ...richYear, awards }, "Ada");
-    return render(<WrappedStory year={2026} slides={slides} available={richAvailable} cards={{}} initialIndex={slides.findIndex((s) => s.kind === "awards")} />);
+  const open = (kind: "awards" | "published", over: Partial<typeof richYear>) => {
+    const slides = buildSlides({ ...richYear, ...over }, "Ada");
+    return render(<WrappedStory year={2026} slides={slides} available={richAvailable} cards={{}} initialIndex={slides.findIndex((s) => s.kind === kind)} />);
   };
+  const titlesOf = (container: HTMLElement) => container.querySelector("[data-titles]");
 
-  it("keeps the names in one sentence", () => {
-    open(["Pen Prize", "Quill Cup", "Coffee Crown"]);
-    expect(screen.getByText("Pen Prize, Quill Cup and Coffee Crown. Well deserved.")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: /awards/i })).not.toBeInTheDocument();
+  it("sets one award's name as the hero, with no number", () => {
+    const { container } = open("awards", { awards: ["Pen Prize"] });
+    expect(titlesOf(container)?.textContent).toBe("Pen Prize");
+    expect(heroOf(container)).toBeNull();
+    expect(screen.getByText("Well deserved.")).toBeInTheDocument();
+    expect(screen.getByText("Recognition")).toBeInTheDocument();
   });
 
-  it("reads a long name out in full while showing it cut short", () => {
-    const long = "The Extraordinarily Long Award For Showing Up Every Single Week";
-    open([long, "Pen Prize"]);
-    expect(screen.getByText(/Showing Up Every Single Week and Pen Prize\. Well deserved\./, { selector: ".sr-only" })).toBeInTheDocument();
-    expect(screen.getByText(/\u2026 and Pen Prize\. Well deserved\./)).toHaveAttribute("aria-hidden", "true");
+  it("stacks up to three names one per line as a list, and the count is the quiet eyebrow", () => {
+    open("awards", { awards: ["Pen Prize", "Quill Cup", "Coffee Crown"] });
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Pen Prize", "Quill Cup", "Coffee Crown"]);
+    expect(screen.getByText(/Recognition \u00b7 3 awards/)).toBeInTheDocument();
+  });
+
+  it("says and N more for a long list, and reads the hidden names out to screen readers", () => {
+    open("awards", { awards: ["A Prize", "B Prize", "C Prize", "D Prize", "E Prize"] });
+    expect(screen.getByText("and 2 more")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("and D Prize and E Prize", { selector: ".sr-only" })).toBeInTheDocument();
+  });
+
+  it("reads a very long name out in full while showing it cut short, never with a title attribute", () => {
+    const long = "The Extraordinarily Long Award For Showing Up Every Single Week Without Ever Missing One Of Them Not Even Once";
+    const { container } = open("awards", { awards: [long, "Pen Prize"] });
+    expect(screen.getByText(long, { selector: ".sr-only" })).toBeInTheDocument();
+    expect(screen.getByText(/\u2026$/)).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector("[title]")).toBeNull();
+    expect(container.querySelector("[data-titles] li")?.className).toContain("line-clamp-2");
   });
 
   it("counts a repeated award once", () => {
-    const { container } = open(["Pen Prize", "pen prize"]);
-    expect(heroOf(container)?.querySelector(".sr-only")?.textContent).toBe("1");
-    expect(screen.getByText("Pen Prize. Well deserved.")).toBeInTheDocument();
+    open("awards", { awards: ["Pen Prize", "pen prize"] });
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("shows the published books, in order, with a warm line and no number hero", () => {
+    const { container } = open("published", { books: ["Ada's Debut", "The Second Draft"] });
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ada's Debut", "The Second Draft"]);
+    expect(heroOf(container)).toBeNull();
+    expect(headline()).toBe("Your books are out in the world");
+    expect(screen.getByText(/Published \u00b7 2 books/)).toBeInTheDocument();
   });
 });

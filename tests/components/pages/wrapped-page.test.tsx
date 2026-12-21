@@ -35,6 +35,7 @@ const wrappedYear = (year = 2026) =>
     badges: [],
     milestones: [],
     awards: [],
+    books: [],
   });
 
 beforeEach(() => {

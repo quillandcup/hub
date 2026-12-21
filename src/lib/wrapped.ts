@@ -39,6 +39,9 @@ export type WrappedMilestone = { kind: MilestoneKind; status: string; achievedOn
 
 export type WrappedAward = { award_name: string; award_date: string };
 
+/** One of the member's own live books, by the day it was published (a date with no zone, YYYY-MM-DD). */
+export type WrappedBook = { title: string; publishedDate: string };
+
 export interface WrappedInput {
   year: number;
   /** Today. A year still running counts up to here, and tenure is measured to here. */
@@ -53,6 +56,8 @@ export interface WrappedInput {
   badges: readonly WrappedBadge[];
   milestones: readonly WrappedMilestone[];
   awards: readonly WrappedAward[];
+  /** The member's own live books, whatever their bookshelf visibility (this is their own page). Titles never leave it: not on the card, not in a link. */
+  books: readonly WrappedBook[];
 }
 
 export interface WrappedPrickles {
@@ -104,6 +109,8 @@ export interface WrappedYear {
   finished: MilestoneKind[] | null;
   badges: string[] | null;
   awards: string[] | null;
+  /** Titles of the member's books published in the year, in publication order (same day: as read). The member's own page only. */
+  books: string[] | null;
   tenure: WrappedTenure | null;
 }
 
@@ -127,6 +134,18 @@ export function wrappedYears(now: Date): number[] {
 export function defaultWrappedYear(now: Date): number {
   const [year, month] = etDate(now.toISOString()).split("-").map(Number);
   return Math.max(WRAPPED_FIRST_YEAR, month <= 6 ? year - 1 : year);
+}
+
+/**
+ * The days a book may be dated for the year's slide, inclusive: the year's own days, up to today in Eastern for a year still running
+ * (a book dated later is not published yet). Null when the year has not started. Shared by `computeWrapped` and the batched read in
+ * `src/lib/wrapped-data.ts`, so both agree on who has a book.
+ */
+export function publishedWindow(year: number, now: Date): { from: string; to: string } | null {
+  const from = `${year}-01-01`;
+  const today = etDate(now.toISOString());
+  const to = today < `${year}-12-31` ? today : `${year}-12-31`;
+  return to < from ? null : { from, to };
 }
 
 const inYear = (iso: string, start: Date, end: Date) => {
@@ -257,6 +276,13 @@ export function computeWrapped(input: WrappedInput): WrappedYear {
     .filter((b) => [b.firstAwardedAt, b.lastAwardedAt].some((d) => d !== null && inYear(d.length === 10 ? `${d}T12:00:00Z` : d, start, end)))
     .map((b) => b.name);
   const awards = input.awards.filter((a) => a.award_date.startsWith(`${input.year}-`)).map((a) => a.award_name);
+  const window = publishedWindow(input.year, input.now);
+  const books = window
+    ? input.books
+        .filter((b) => b.publishedDate >= window.from && b.publishedDate <= window.to)
+        .sort((a, b) => (a.publishedDate < b.publishedDate ? -1 : a.publishedDate > b.publishedDate ? 1 : 0))
+        .map((b) => b.title)
+    : [];
   return {
     year: input.year,
     prickles,
@@ -268,19 +294,20 @@ export function computeWrapped(input: WrappedInput): WrappedYear {
     finished: finished.length > 0 ? finished : null,
     badges: badges.length > 0 ? badges : null,
     awards: awards.length > 0 ? awards : null,
+    books: books.length > 0 ? books : null,
     tenure: computeTenure(input, end),
   };
 }
 
 /** Whether the year has anything to show besides how long they have been a member. */
 export function hasAnythingToShow(w: WrappedYear): boolean {
-  return Boolean(w.prickles || w.hosted || w.writing || w.finished || w.badges || w.awards);
+  return Boolean(w.prickles || w.hosted || w.writing || w.finished || w.books || w.badges || w.awards);
 }
 
 
 // --- the slides ---
 
-export type SlideKind = "intro" | "prickles" | "rhythm" | "streak" | "hosting" | "writing" | "finished" | "badges" | "awards" | "tenure" | "quiet" | "share";
+export type SlideKind = "intro" | "prickles" | "rhythm" | "streak" | "hosting" | "writing" | "finished" | "published" | "badges" | "awards" | "tenure" | "quiet" | "share";
 
 /** A slide's colors (`src/app/(member)/wrapped/wrapped-themes.ts` has the look of each). Each slide kind has a default, so the family stays together. */
 export type SlideTone = "berry" | "gold" | "sage" | "espresso" | "rose" | "cream" | "plum" | "mist" | "gilt" | "latte" | "night";
@@ -298,6 +325,19 @@ export type SlideChart =
   | { kind: "weekdays"; days: { label: string; count: number; favorite: boolean }[]; alt: string; caption: string }
   | { kind: "weeks"; cells: StreakCell[]; alt: string; caption: string };
 
+/**
+ * A slide whose hero is names, not a number (the awards and the published books): the names stacked in big display type, one per line.
+ * The count is a quiet word in the eyebrow, never the hero.
+ */
+export interface SlideTitles {
+  /** The names shown, one per line (at most `MAX_STACKED`); a very long one is cut here and carries its whole `fullText` for screen readers. */
+  items: { text: string; fullText?: string }[];
+  /** The names that did not fit, shown as "and N more" and read out in full to screen readers. */
+  more: string[];
+  /** How big the type is, 4 (a short name) down to 1 (a very long one), chosen from the longest name shown. */
+  step: 1 | 2 | 3 | 4;
+}
+
 export interface Slide {
   kind: SlideKind;
   tone: SlideTone;
@@ -311,6 +351,8 @@ export interface Slide {
   text: string;
   /** The whole of `text` when a very long name was cut short in it; read out in full to screen readers. */
   fullText?: string;
+  /** Names set big as the slide's hero, instead of `big`. */
+  titles?: SlideTitles;
   chart?: SlideChart;
   art?: SlideArt;
 }
@@ -334,6 +376,7 @@ const TONES: Record<SlideKind, SlideTone> = {
   hosting: "rose",
   writing: "cream",
   finished: "plum",
+  published: "gold",
   badges: "mist",
   awards: "gilt",
   tenure: "latte",
@@ -382,6 +425,30 @@ export function shortenName(name: string, max = MAX_NAME_LENGTH): string {
   const chars = Array.from(name);
   return chars.length <= max ? name : `${chars.slice(0, max - 1).join("").trimEnd()}\u2026`;
 }
+
+/** The most names stacked as the hero of a slide; the rest become "and N more". */
+export const MAX_STACKED = 3;
+/** A title or award name longer than this is cut with an ellipsis in the hero (the whole name is read out to screen readers). */
+export const MAX_TITLE_LENGTH = 90;
+
+/**
+ * Names for a title-led slide: de-duplicated by the caller, up to `MAX_STACKED` of them one per line, the rest counted. One shared type
+ * step for the list, from the longest shown name (a stack of several is kept a step smaller, so three long names still fit).
+ */
+export function titleStack(names: readonly string[]): SlideTitles {
+  const shown = names.slice(0, MAX_STACKED);
+  const items = shown.map((full) => {
+    const text = shortenName(full, MAX_TITLE_LENGTH);
+    return text === full ? { text } : { text, fullText: full };
+  });
+  const longest = Math.max(...items.map((i) => Array.from(i.text).length));
+  const byLength = longest <= 14 ? 4 : longest <= 28 ? 3 : longest <= 48 ? 2 : 1;
+  const step = shown.length > 1 ? Math.min(byLength, 3) : byLength;
+  return { items, more: names.slice(MAX_STACKED), step: step as SlideTitles["step"] };
+}
+
+/** "Published", or "Published · 3 books": the count is a quiet word in the eyebrow, the names are the hero. */
+const countedEyebrow = (label: string, n: number, many: string) => (n > 1 ? `${label} · ${n} ${many}` : label);
 
 /** A sentence of names ("A, B and C. Closing."), each shortened; `fullText` is set only when something was cut. */
 function namesSentence(names: readonly string[], closing: string): Pick<Slide, "text" | "fullText"> {
@@ -520,6 +587,19 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
       text: `You ${sentenceList(phrases)}. ${w.finished.includes("the_end") ? "THE END really is the best two words in the English language." : "Finishing is the hard part, and you did it."}`,
     });
   }
+  const books = uniqueNames(w.books ?? []);
+  if (books.length > 0) {
+    add({
+      kind: "published",
+      eyebrow: countedEyebrow("Published", books.length, "books"),
+      headline: books.length === 1 ? "Your book is out in the world" : "Your books are out in the world",
+      titles: titleStack(books),
+      text:
+        books.length === 1
+          ? "You wrote it, you finished it and you put it in readers' hands. That book was not in the world before you made it, and now it is."
+          : "Every one of these is a book that was not in the world before you made it. THE END really is the best two words in the English language, and you kept going past them.",
+    });
+  }
   const badges = uniqueNames(w.badges ?? []);
   if (badges.length > 0) {
     add({
@@ -535,11 +615,10 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
   if (awards.length > 0) {
     add({
       kind: "awards",
-      eyebrow: "Recognition",
+      eyebrow: countedEyebrow("Recognition", awards.length, "awards"),
       headline: "Your work got noticed",
-      big: String(awards.length),
-      unit: awards.length === 1 ? "award" : "awards",
-      ...namesSentence(awards, "Well deserved."),
+      titles: titleStack(awards),
+      text: "Well deserved.",
     });
   }
   if (w.tenure && (w.tenure.joinedThisYear || w.tenure.months >= 1)) {
