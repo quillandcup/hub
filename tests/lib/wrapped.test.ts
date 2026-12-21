@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, WRAPPED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computeWrapped, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueBadges, uniqueNames, MAX_BADGE_CHIPS, badgeChips, wrappedYears, yearBounds, type WrappedAttendance, type WrappedInput, type WrappedYearBadge } from "@/lib/wrapped";
+import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, WRAPPED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computeWrapped, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueBadges, uniqueNames, MAX_BADGE_CHIPS, badgeChips, wrappedYears, yearBounds, type WrappedAttendance, type WrappedCourseInput, type WrappedInput, type WrappedProgramInput, type WrappedYearBadge, type WrappedYearProgram, badgesEarnedCount } from "@/lib/wrapped";
 
 // Eastern is UTC-5 in winter and UTC-4 in summer: 2026-01-01T05:00:00Z is the first instant of the Eastern year.
 const NOW = new Date("2026-12-28T15:00:00Z");
@@ -18,6 +18,8 @@ function input(overrides: Partial<WrappedInput> = {}): WrappedInput {
     entries: [],
     projectTitles: new Map(),
     badges: [],
+    programs: [],
+    courses: [],
     milestones: [],
     awards: [],
     books: [],
@@ -718,21 +720,29 @@ describe("the writing line: the total first, the cheer about the total", () => {
   });
 });
 
-describe("the retreats slide", () => {
+describe("the slide of retreats and programs", () => {
   const badge = (name: string, over: Partial<WrappedYearBadge> = {}): WrappedYearBadge => ({ name, icon: "🏕️", category: "retreat", setting: null, ...over });
-  const slideFor = (badges: WrappedYearBadge[]) => buildSlides({ ...computeWrapped(input()), badges }, "Ada").find((s) => s.kind === "badges")!;
+  const program = (name: string, over: Partial<WrappedYearProgram> = {}): WrappedYearProgram => ({ kind: "program", name, icon: "🎓", completed: false, badge: false, ...over });
+  const course = (name: string): WrappedYearProgram => program(name, { kind: "course", icon: "📚" });
+  const slidesFor = (badges: WrappedYearBadge[], programs: WrappedYearProgram[] = []) => buildSlides({ ...computeWrapped(input()), badges: badges.length ? badges : null, programs: programs.length ? programs : null }, "Ada");
+  const slideFor = (badges: WrappedYearBadge[], programs: WrappedYearProgram[] = []) => slidesFor(badges, programs).find((s) => s.kind === "retreats")!;
+  /** Words that would claim a finish, or say where in the program someone is. */
+  const FORBIDDEN = /\bfinish(ed|ing)?\b|complet|earned|middle|halfway|partway|underway|still going|part of|yours to keep/i;
 
-  it("shows the badges themselves, with the count only in the eyebrow", () => {
+  it("shows retreats alone as chips, with the count only in the eyebrow", () => {
     const slide = slideFor([badge("Spring Gathering"), badge("Autumn Gathering"), badge("Winter Gathering")]);
-    expect(slide).toMatchObject({ eyebrow: "Retreats · 3 badges", headline: "Wherever we gathered, you came" });
+    expect(slide).toMatchObject({ kind: "retreats", tone: "dusk", eyebrow: "Retreats · 3 retreats", headline: "Wherever we gathered, you came" });
     expect(slide.big).toBeUndefined();
     expect(slide.badges?.items.map((i) => i.name)).toEqual(["Spring Gathering", "Autumn Gathering", "Winter Gathering"]);
     expect(slide.badges?.items[0]).toMatchObject({ icon: "🏕️", category: "retreat" });
     expect(slide.badges?.more).toEqual([]);
+    expect(slide.text).toBe("3 retreats. You showed up for every one of them, and the community is better for having you in it. Wear them proudly!");
   });
 
-  it("has no count for one badge", () => {
-    expect(slideFor([badge("Spring Gathering")]).eyebrow).toBe("Retreats");
+  it("has no count in the eyebrow for one retreat, and no count sentence either", () => {
+    const slide = slideFor([badge("Spring Gathering")]);
+    expect(slide.eyebrow).toBe("Retreats");
+    expect(slide.text).toBe("You showed up, and the community is better for having you in it. Wear it proudly!");
   });
 
   it("splits in person and virtual from the event's type, never from the name", () => {
@@ -742,21 +752,23 @@ describe("the retreats slide", () => {
     expect(text([badge("Plain", { setting: "virtual" })])).toMatch(/^1 virtual retreat\. /);
   });
 
-  it("names no split when no badge has an event type, and still shows a badge not tied to an event", () => {
-    const slide = slideFor([badge("A Program"), badge("A Gathering", { setting: "virtual" })]);
-    expect(slide.badges?.items.map((i) => i.name)).toEqual(["A Program", "A Gathering"]);
-    const none = slideFor([badge("A Program"), badge("Another Program")]);
-    expect(none.text).toMatch(/^Every one of these is a place or a program you showed up for/);
-    expect(slideFor([badge("A Program")]).text).toMatch(/^This is a place or a program you showed up for.* Wear it proudly!$/);
-    expect(none.text).not.toMatch(/in-person|virtual/);
+  it("never lets the split disagree with the chips: a retreat with no event type turns it into a plain count", () => {
+    const slide = slideFor([badge("A", { setting: "virtual" }), badge("B"), badge("C", { setting: "in_person" })]);
+    expect(slide.text).toMatch(/^3 retreats\. /);
+    expect(slide.text).not.toMatch(/in-person|virtual/);
   });
 
-  it("shows the first six as chips and counts the rest, and cuts a very long name for the page", () => {
-    const names = ["A", "B", "C", "D", "E", "F", "G", "H"].map((n) => `${n} Gathering`);
-    const slide = slideFor(names.map((n) => badge(n)));
+  it("counts every retreat in the split, the ones behind 'and N more' too, and never a program", () => {
+    const retreats = ["A", "B", "C", "D", "E"].map((n, i) => badge(`${n} Gathering`, { setting: i < 2 ? "in_person" : "virtual" }));
+    const slide = slideFor(retreats, [program("Memoir Sprint"), program("Outline Studio"), course("Craft Course")]);
     expect(MAX_BADGE_CHIPS).toBe(6);
-    expect(slide.badges?.items).toHaveLength(6);
-    expect(slide.badges?.more).toEqual(["G Gathering", "H Gathering"]);
+    expect(slide.badges?.items.map((i) => i.name)).toEqual(["A Gathering", "B Gathering", "C Gathering", "D Gathering", "E Gathering", "Memoir Sprint"]);
+    expect(slide.badges?.more).toEqual(["Outline Studio", "Craft Course"]);
+    expect(slide.text).toMatch(/^2 in-person retreats and 3 virtual retreats\. /);
+    expect(slide.eyebrow).toBe("Retreats, programs and courses · 8 in all");
+  });
+
+  it("cuts a very long name for the page and keeps the whole name for a screen reader", () => {
     const long = "The Extraordinarily Long Gathering Name That Goes On And On";
     expect(badgeChips([badge(long)]).items[0]).toEqual({ name: shortenName(long), icon: "🏕️", category: "retreat", fullName: long });
   });
@@ -766,11 +778,82 @@ describe("the retreats slide", () => {
     expect(slideFor([badge("Spring"), badge("SPRING")]).eyebrow).toBe("Retreats");
   });
 
-  it("is the general badges slide when any badge is not a retreat badge, with the split kept", () => {
-    const slide = slideFor([badge("Spring", { setting: "virtual" }), badge("Steady", { category: "milestone", icon: "⭐" })]);
-    expect(slide).toMatchObject({ eyebrow: "Shiny things · 2 badges", headline: "Something to be proud of" });
-    expect(slide.text).toMatch(/^1 virtual retreat\. Every one of these was earned by you/);
-    expect(slideFor([badge("Steady", { category: "milestone" })])).toMatchObject({ eyebrow: "Shiny things", text: "You earned this one, and it shows. Well earned!" });
+  it("celebrates the yes of a program joined, with a headline that names it and no word about finishing", () => {
+    const slide = slideFor([], [program("Memoir Sprint")]);
+    expect(slide).toMatchObject({ kind: "retreats", eyebrow: "Programs", headline: "You said yes to the Memoir Sprint" });
+    expect(slide.text).toBe("You didn't just wish for the book. You signed up for it. Every Finisher starts with a yes like that one.");
+    expect(slide.badges?.items).toEqual([{ name: "Memoir Sprint", icon: "🎓", category: "course" }]);
+    expect(`${slide.headline} ${slide.text} ${slide.eyebrow}`).not.toMatch(FORBIDDEN);
+  });
+
+  it("lists several programs once each, in the same wording", () => {
+    const slide = slideFor([], [program("Memoir Sprint"), program("The Outline Studio"), program("Memoir Sprint")]);
+    expect(slide.eyebrow).toBe("Programs · 2 in all");
+    expect(slide.headline).toBe("You said yes to 2 programs");
+    expect(slide.text).toBe("The Memoir Sprint and The Outline Studio. You didn't just wish for the book. You signed up for it. Every Finisher starts with a yes like that one.");
+    expect(slide.badges?.items).toHaveLength(2);
+    expect(`${slide.headline} ${slide.text}`).not.toMatch(FORBIDDEN);
+  });
+
+  it("says a program was finished only when a person recorded it", () => {
+    expect(slideFor([], [program("Memoir Sprint", { completed: true, badge: true })])).toMatchObject({ headline: "You finished the Memoir Sprint", text: "You followed through on a big promise to your writing. Wear it proudly!" });
+    const mixed = slideFor([], [program("Memoir Sprint", { completed: true, badge: true }), program("Outline Studio")]);
+    expect(mixed.headline).toBe("You said yes to 2 programs");
+    expect(mixed.text).toBe("You finished the Memoir Sprint and said yes to the Outline Studio. Every Finisher starts with a yes like that one.");
+    const many = slideFor([], [program("Memoir Sprint", { completed: true }), program("Outline Studio", { completed: true })]);
+    expect(many.headline).toBe("You finished 2 programs");
+  });
+
+  it("says the same words whatever state the program is in", () => {
+    const running = slideFor([], [program("Memoir Sprint", { badge: false })]);
+    const ended = slideFor([], [program("Memoir Sprint", { badge: true })]);
+    expect(ended.headline).toBe(running.headline);
+    expect(ended.text).toBe(running.text);
+  });
+
+  it("puts one retreat and one program together under a headline about the big things", () => {
+    const slide = slideFor([badge("Spring Gathering", { setting: "in_person" })], [program("Memoir Sprint")]);
+    expect(slide).toMatchObject({ eyebrow: "Retreats and programs · 2 in all", headline: "You showed up for the big things" });
+    expect(slide.text).toBe("1 in-person retreat. You also said yes to the Memoir Sprint. Every Finisher starts with a yes like that one.");
+    expect(slide.badges?.items.map((i) => [i.name, i.category])).toEqual([["Spring Gathering", "retreat"], ["Memoir Sprint", "course"]]);
+    expect(slide.text).not.toMatch(FORBIDDEN);
+  });
+
+  it("reads right for three retreats and a program, and counts the retreats only", () => {
+    const slide = slideFor([badge("A", { setting: "in_person" }), badge("B", { setting: "virtual" }), badge("C", { setting: "virtual" })], [program("Memoir Sprint")]);
+    expect(slide.eyebrow).toBe("Retreats and programs · 4 in all");
+    expect(slide.text).toBe("1 in-person retreat and 2 virtual retreats. You also said yes to the Memoir Sprint. Every Finisher starts with a yes like that one.");
+  });
+
+  it("has a recorded program in the sentence of retreats too", () => {
+    expect(slideFor([badge("A"), badge("B")], [program("Memoir Sprint", { completed: true })]).text).toBe("2 retreats. You also finished the Memoir Sprint. Big things, all of them. Wear them proudly!");
+    expect(slideFor([badge("A")], [program("Memoir Sprint", { completed: true }), program("Outline Studio")]).text).toBe("You also finished the Memoir Sprint and said yes to the Outline Studio. Every Finisher starts with a yes like that one.");
+  });
+
+  it("calls a bought course a yes too, and never a completion", () => {
+    const only = slideFor([], [course("The Craft Course")]);
+    expect(only).toMatchObject({ eyebrow: "Courses", headline: "You said yes to The Craft Course" });
+    expect(only.badges?.items[0]).toMatchObject({ icon: "📚", category: "course" });
+    expect(`${only.headline} ${only.text}`).not.toMatch(FORBIDDEN);
+    expect(slideFor([], [course("The Craft Course"), course("A Second Course")]).headline).toBe("You said yes to 2 courses");
+    const both = slideFor([], [course("The Craft Course"), program("Memoir Sprint")]);
+    expect(both).toMatchObject({ eyebrow: "Programs and courses · 2 in all", headline: "You said yes to 2 big things" });
+  });
+
+  it("keeps the general badges slide only for other categories, and never splits retreats there", () => {
+    const slides = slidesFor([badge("Spring", { setting: "virtual" }), badge("Steady", { category: "milestone", icon: "⭐" })]);
+    expect(slides.find((s) => s.kind === "retreats")).toMatchObject({ eyebrow: "Retreats", text: expect.stringMatching(/^1 virtual retreat\. /) });
+    const general = slides.find((s) => s.kind === "badges")!;
+    expect(general).toMatchObject({ eyebrow: "Shiny things", headline: "Something to be proud of", text: "You earned this one, and it shows. Well earned!" });
+    expect(general.badges?.items.map((i) => i.name)).toEqual(["Steady"]);
+    const only = slidesFor([badge("Steady", { category: "milestone" }), badge("Founding", { category: "special" })]);
+    expect(only.find((s) => s.kind === "retreats")).toBeUndefined();
+    expect(only.find((s) => s.kind === "badges")).toMatchObject({ eyebrow: "Shiny things · 2 badges", text: "Every one of these was earned by you. Well earned!" });
+  });
+
+  it("puts the retreats slide before the general badges slide", () => {
+    const kinds = slidesFor([badge("Spring"), badge("Steady", { category: "milestone" })], [program("Memoir Sprint")]).map((s) => s.kind);
+    expect(kinds.indexOf("retreats")).toBeLessThan(kinds.indexOf("badges"));
   });
 
   it("keeps the badges in the order they were awarded in the year", () => {
@@ -784,5 +867,92 @@ describe("the retreats slide", () => {
       }),
     );
     expect(w.badges?.map((b) => b.name)).toEqual(["Early", "Leveled", "Late"]);
+  });
+});
+
+describe("which programs and courses count for a year", () => {
+  const prog = (over: Partial<WrappedProgramInput> = {}): WrappedProgramInput => ({ id: "prog_1", name: "Memoir Sprint", icon: null, hasBadge: true, cohorts: [], recordedAt: [], ...over });
+  const programsOf = (programs: WrappedProgramInput[], courses: WrappedCourseInput[] = [], over: Partial<WrappedInput> = {}) => computeWrapped(input({ programs, courses, ...over })).programs;
+
+  it("counts a cohort that started in the year, running or ended, as the same yes", () => {
+    const running = programsOf([prog({ cohorts: [{ startsAt: "2026-10-05", expiresAt: "2027-04-05" }] })]);
+    const ended = programsOf([prog({ cohorts: [{ startsAt: "2026-02-01", expiresAt: "2026-08-01" }] })]);
+    expect(running).toEqual([{ kind: "program", name: "Memoir Sprint", icon: "🎓", completed: false, badge: false }]);
+    expect(ended).toEqual([{ kind: "program", name: "Memoir Sprint", icon: "🎓", completed: false, badge: true }]);
+  });
+
+  it("counts a cohort of an earlier year that ended in the year, and leaves out one that only spans it or has not begun", () => {
+    expect(programsOf([prog({ cohorts: [{ startsAt: "2025-10-05", expiresAt: "2026-04-05" }] })])).toHaveLength(1);
+    expect(programsOf([prog({ cohorts: [{ startsAt: "2025-10-05", expiresAt: "2027-04-05" }] })])).toBeNull();
+    expect(programsOf([prog({ cohorts: [{ startsAt: "2027-01-05", expiresAt: "2027-07-05" }] })])).toBeNull();
+    expect(programsOf([prog({ cohorts: [{ startsAt: "2024-10-05", expiresAt: "2025-04-05" }] })])).toBeNull();
+  });
+
+  it("takes the year edges as calendar dates, 1 January to 31 December", () => {
+    expect(programsOf([prog({ cohorts: [{ startsAt: "2026-12-31", expiresAt: "2027-06-30" }] })])).toHaveLength(1);
+    expect(programsOf([prog({ cohorts: [{ startsAt: "2025-07-01", expiresAt: "2025-12-31" }] })])).toBeNull();
+    expect(programsOf([prog({ cohorts: [{ startsAt: "2025-07-01", expiresAt: "2026-01-01" }] })])).toHaveLength(1);
+  });
+
+  it("shows a program once however many of its cohorts count, and takes its icon from the badge type", () => {
+    const found = programsOf([prog({ icon: "🌱", cohorts: [{ startsAt: "2026-01-10", expiresAt: "2026-03-10" }, { startsAt: "2026-05-10", expiresAt: "2026-07-10" }] })]);
+    expect(found).toEqual([{ kind: "program", name: "Memoir Sprint", icon: "🌱", completed: false, badge: true }]);
+  });
+
+  it("holds a badge only for a program that has a badge type, and only once a cohort of the year has ended", () => {
+    const cohorts = [{ startsAt: "2026-02-01", expiresAt: "2026-08-01" }];
+    expect(programsOf([prog({ hasBadge: false, cohorts })])?.[0].badge).toBe(false);
+    expect(programsOf([prog({ cohorts: [{ startsAt: "2026-02-01", expiresAt: "2026-12-28" }] })])?.[0].badge).toBe(true);
+    expect(programsOf([prog({ cohorts: [{ startsAt: "2026-02-01", expiresAt: "2026-12-29" }] })])?.[0].badge).toBe(false);
+  });
+
+  it("calls a program completed only for a row a person recorded in the year", () => {
+    const recorded = programsOf([prog({ recordedAt: ["2026-05-20T12:00:00Z"] })]);
+    expect(recorded).toEqual([{ kind: "program", name: "Memoir Sprint", icon: "🎓", completed: true, badge: true }]);
+    expect(programsOf([prog({ recordedAt: ["2025-05-20"] })])).toBeNull();
+    expect(programsOf([prog({ recordedAt: ["2026-01-01T03:00:00Z"] })])).toBeNull();
+    expect(programsOf([prog({ recordedAt: ["2026-01-01T05:00:00Z"] })])).toHaveLength(1);
+    expect(programsOf([prog({ recordedAt: ["2026-03-01"], cohorts: [{ startsAt: "2026-02-01", expiresAt: "2026-08-01" }] })])).toHaveLength(1);
+  });
+
+  it("lists them in the order they began, then by name", () => {
+    const found = programsOf([
+      prog({ id: "b", name: "Late Program", cohorts: [{ startsAt: "2026-09-01", expiresAt: "2027-01-31" }] }),
+      prog({ id: "a", name: "Early Program", cohorts: [{ startsAt: "2026-02-01", expiresAt: "2026-06-01" }] }),
+      prog({ id: "c", name: "Another Early", cohorts: [{ startsAt: "2026-02-01", expiresAt: "2026-06-01" }] }),
+    ]);
+    expect(found?.map((p) => p.name)).toEqual(["Another Early", "Early Program", "Late Program"]);
+  });
+
+  it("counts a bought course for the Eastern year its access began, and never as completed", () => {
+    expect(programsOf([], [{ title: "The Craft Course", startsAt: "2026-05-08T19:18:00Z" }])).toEqual([{ kind: "course", name: "The Craft Course", icon: "📚", completed: false, badge: false }]);
+    expect(programsOf([], [{ title: "Old", startsAt: "2026-01-01T04:30:00Z" }])).toBeNull();
+    expect(programsOf([], [{ title: "Edge", startsAt: "2026-01-01T05:00:00Z" }])).toHaveLength(1);
+    expect(programsOf([], [{ title: "Next", startsAt: "2027-01-01T04:59:00Z" }])).toHaveLength(1);
+    expect(programsOf([], [{ title: "Next", startsAt: "2027-01-01T05:00:00Z" }])).toBeNull();
+  });
+
+  it("is something to show on its own: a member with only a program or only a retreat is not told they had a quiet year", () => {
+    const onlyProgram = computeWrapped(input({ programs: [prog({ cohorts: [{ startsAt: "2026-10-05", expiresAt: "2027-04-05" }] })] }));
+    expect(hasAnythingToShow(onlyProgram)).toBe(true);
+    expect(buildSlides(onlyProgram, "Ada").map((s) => s.kind)).toEqual(["intro", "retreats", "tenure", "share"]);
+    const onlyRetreat = computeWrapped(input({ badges: [{ name: "Spring", icon: "x", category: "retreat", setting: null, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }] }));
+    expect(hasAnythingToShow(onlyRetreat)).toBe(true);
+    expect(buildSlides(onlyRetreat, "Ada").map((s) => s.kind)).toEqual(["intro", "retreats", "tenure", "share"]);
+    const onlyCourse = computeWrapped(input({ courses: [{ title: "The Craft Course", startsAt: "2026-05-08T19:18:00Z" }] }));
+    expect(hasAnythingToShow(onlyCourse)).toBe(true);
+    expect(hasAnythingToShow(computeWrapped(input()))).toBe(false);
+  });
+
+  it("gives the slides and the share count one definition of the badges of the year", () => {
+    const retreat = (name: string) => ({ name, icon: "x", category: "retreat", setting: null, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" });
+    const ended = prog({ cohorts: [{ startsAt: "2026-02-01", expiresAt: "2026-08-01" }] });
+    const w = computeWrapped(input({ badges: [retreat("A"), retreat("B"), retreat("C")], programs: [ended] }));
+    const slide = buildSlides(w, "Ada").find((s) => s.kind === "retreats")!;
+    expect(slide.badges!.items.length + slide.badges!.more.length).toBe(4);
+    expect(badgesEarnedCount(w)).toBe(4);
+    const running = computeWrapped(input({ badges: [retreat("A"), retreat("B"), retreat("C")], programs: [prog({ cohorts: [{ startsAt: "2026-10-05", expiresAt: "2027-04-05" }] })] }));
+    expect(badgesEarnedCount(running)).toBe(3);
+    expect(buildSlides(running, "Ada").find((s) => s.kind === "retreats")!.badges!.items).toHaveLength(4);
   });
 });

@@ -811,6 +811,28 @@ export function defineCourseContract(name: string, setup: () => CourseContractCo
       expect(await repo.memberDataOf(newCourseId("crs"))).toEqual({ access: 0, grants: 0, progress: 0, comments: 0, chatVideos: 0 });
     });
 
+    it("lists the courses a member bought, oldest first, and not access that was held through an offer or granted", async () => {
+      const repo = ctx.courses();
+      const [m1, m2] = await ctx.members();
+      const first = newCourse("bought-first");
+      const second = newCourse("bought-second");
+      const held = newCourse("held");
+      const granted = newCourse("granted");
+      await ctx.seed.courses([first, second, held, granted]);
+      await ctx.seed.access([
+        accessRow({ member_id: m1, course_id: second.id, starts_at: "2090-06-01T00:00:00.000Z" }),
+        accessRow({ member_id: m1, course_id: first.id, starts_at: "2090-03-01T00:00:00.000Z" }),
+        accessRow({ member_id: m1, course_id: held.id, origin: "offer_holder", starts_at: "2090-04-01T00:00:00.000Z" }),
+        accessRow({ member_id: m1, course_id: granted.id, origin: "grant", starts_at: "2090-05-01T00:00:00.000Z" }),
+        accessRow({ member_id: m2, course_id: first.id, starts_at: "2090-03-02T00:00:00.000Z" }),
+      ]);
+
+      const bought = await repo.purchasedBy(m1);
+      expect(bought.map((b) => [b.courseId, b.title])).toEqual([[first.id, first.title], [second.id, second.title]]);
+      expect(bought.map((b) => new Date(b.startsAt).toISOString())).toEqual(["2090-03-01T00:00:00.000Z", "2090-06-01T00:00:00.000Z"]);
+      expect(await repo.purchasedBy(m2)).toHaveLength(1);
+    });
+
     it("deletes an unused Hub draft course with its modules, lessons and downloads, and leaves other courses alone", async () => {
       const repo = ctx.courses();
       const course = newCourse("del", { is_draft: true });

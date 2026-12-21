@@ -9,7 +9,7 @@ const NOW = new Date("2026-12-28T15:00:00Z");
 const att = (prickleId: string, joinTime: string): WrappedAttendance => ({ prickleId, joinTime, prickleStartTime: joinTime, typeName: "Writing" });
 
 function input(overrides: Partial<WrappedInput> = {}): WrappedInput {
-  return { year: 2026, now: NOW, firstJoinedAt: "2024-03-10", attendance: [], hostedPrickleIds: [], entries: [], projectTitles: new Map(), badges: [], milestones: [], awards: [], books: [], ...overrides };
+  return { year: 2026, now: NOW, firstJoinedAt: "2024-03-10", attendance: [], hostedPrickleIds: [], entries: [], projectTitles: new Map(), badges: [], milestones: [], awards: [], books: [], programs: [], courses: [], ...overrides };
 }
 
 describe("the streak number is one number, and the same one before and after polish round 3 (PR #2022)", () => {

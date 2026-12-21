@@ -21,6 +21,8 @@ const full: WrappedInput = {
   badges: ["Island Retreat 2026 in the Mountains", "Spring Retreat", "Autumn Retreat", "Winter Retreat Online", "Summer Retreat Online"].map((name, i) => ({ name, icon: "🏝️", category: "retreat", setting: null, firstAwardedAt: `2026-0${i + 1}-10`, lastAwardedAt: `2026-0${i + 1}-10` })),
   milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-03-01" }],
   awards: [{ award_name: "The Extraordinary Excellence in Community Encouragement Award", award_date: "2026-05-01" }],
+  programs: [],
+  courses: [],
   books: ["The Extraordinarily Long Adventures of Ada Example and the Lighthouse Keeper Who Never Slept", "Second Book Example", "Third Book"].map((title, i) => ({ title, publishedDate: `2026-0${i + 2}-01`, coverUrl: `/covers/${i}.jpg` })),
 };
 
@@ -43,7 +45,7 @@ describe("every card is the same height", () => {
 
   it("covers every kind of slide", () => {
     const kinds = new Set<SlideKind>([...slides, ...quiet.slides].map((s) => s.kind));
-    expect([...kinds].sort()).toEqual(["awards", "badges", "finished", "hosting", "intro", "prickles", "published", "quiet", "rhythm", "share", "streak", "tenure", "writing"].sort());
+    expect([...kinds].sort()).toEqual(["awards", "finished", "hosting", "intro", "prickles", "published", "quiet", "retreats", "rhythm", "share", "streak", "tenure", "writing"].sort());
   });
 
   it("gives each slide but the share step one fixed height, never a minimum", () => {

@@ -40,6 +40,9 @@ function repos(overrides: Record<string, unknown> = {}) {
     milestones: { ofMember: vi.fn(async () => [{ kind: "the_end", status: "confirmed", achievedOn: "2026-06-01" }]) },
     awards: { ofMember: vi.fn(async () => [{ award_name: "Pen Prize", award_date: "2026-04-01" }]) },
     books: { publishedBetween: vi.fn(async () => [{ id: "book_AAAAAAAAAAA1", member_id: "m1", title: "Ada's Debut", published_date: "2026-03-05", visibility: "public", cover_url: "/api/media/media_AAAAAAAAAAA1/book_cover_shelf" }, { id: "book_AAAAAAAAAAA2", member_id: "m1", title: "Ada's Draft", published_date: "2026-03-06", visibility: "private", cover_url: "" }]) },
+    programs: { enrollmentsOf: vi.fn(async () => []), names: vi.fn(async () => []) },
+    badges: { types: vi.fn(async () => []), awardsOf: vi.fn(async () => []) },
+    courses: { purchasedBy: vi.fn(async () => []) },
     ...overrides,
   };
   return { built, forMemberWithPrickles, startingBetween };
@@ -141,6 +144,9 @@ describe("membersWithSomethingToShow", () => {
       milestones: { ofMember: vi.fn(async () => []) },
       awards: { ofMember: vi.fn(async () => []) },
       books: { publishedBetween: vi.fn(async () => []) },
+      programs: { enrollmentsOf: vi.fn(async () => []), names: vi.fn(async () => []) },
+      badges: { types: vi.fn(async () => []), awardsOf: vi.fn(async () => []) },
+      courses: { purchasedBy: vi.fn(async () => []) },
     },
   });
 
@@ -195,11 +201,78 @@ describe("membersWithSomethingToShow", () => {
     expect(built.members.byId).toHaveBeenCalledTimes(4);
   });
 
+  it("tells a member whose only news is a program, a bought course or a retreat", async () => {
+    const { built } = emptyYear();
+    built.programs.enrollmentsOf = vi.fn(async (id: string) => (id === "program" ? [{ id: "e", createdAt: "2026-10-05", cohortId: "c", programId: "p", programName: "Memoir Sprint", includesMembership: false, startsAt: "2026-10-05", expiresAt: "2027-04-05" }] : []));
+    built.courses.purchasedBy = vi.fn(async (id: string) => (id === "course" ? [{ courseId: "c1", title: "The Craft Course", startsAt: "2026-05-08T19:18:00Z" }] : []));
+    vi.mocked(badges.getMemberBadges).mockImplementation(async (_r, id) => (id === "retreat" ? ([{ levelName: "Spring Gathering", badgeType: { icon: "🏕️", category: "retreat", event_type: "in_person_retreat", program_id: null }, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }] as never) : []));
+    const found = await membersWithSomethingToShow(built as never, ["program", "course", "retreat", "nothing"], 2026, NOW);
+    expect([...found].sort()).toEqual(["course", "program", "retreat"]);
+  });
+
+  it("does not tell a member whose program began and ended in other years", async () => {
+    const { built } = emptyYear();
+    built.programs.enrollmentsOf = vi.fn(async () => [{ id: "e", createdAt: "2025-01-05", cohortId: "c", programId: "p", programName: "Memoir Sprint", includesMembership: false, startsAt: "2025-01-05", expiresAt: "2025-07-05" }]);
+    vi.mocked(badges.getMemberBadges).mockResolvedValue([]);
+    expect((await membersWithSomethingToShow(built as never, ["m1"], 2026, NOW)).size).toBe(0);
+  });
+
   it("does not count a badge, an award or a finish line from another year", async () => {
     const { built } = emptyYear();
     built.awards.ofMember = vi.fn(async () => [{ award_name: "Old", award_date: "2025-04-01" }]);
     vi.mocked(badges.getMemberBadges).mockResolvedValue([{ levelName: "Steady", badgeType: { icon: "🏅", category: "community" }, firstAwardedAt: "2025-05-01", lastAwardedAt: "2025-05-01" }] as never);
     expect((await membersWithSomethingToShow(built as never, ["m1"], 2026, NOW)).size).toBe(0);
+  });
+});
+
+describe("programs and courses in a member's year", () => {
+  const enrollment = (programId: string, programName: string, startsAt: string, expiresAt: string) => ({ id: `e-${programId}-${startsAt}`, createdAt: startsAt, cohortId: `c-${programId}-${startsAt}`, programId, programName, includesMembership: false, startsAt, expiresAt });
+  const programBadgeType = { id: "bt-prog", icon: "🌱", category: "course", event_type: null, program_id: "prog-1" };
+
+  it("reads a program from the member's enrollments and takes it out of the badges, so it is one chip and not two", async () => {
+    vi.mocked(badges.getMemberBadges).mockResolvedValueOnce([
+      { levelName: "Memoir Sprint", badgeType: programBadgeType, firstAwardedAt: "2026-08-01", lastAwardedAt: "2026-08-01" },
+      { levelName: "Steady", badgeType: { icon: "🏅", category: "community", event_type: null, program_id: null }, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" },
+    ] as never);
+    const { built } = repos({
+      programs: { enrollmentsOf: vi.fn(async () => [enrollment("prog-1", "Memoir Sprint", "2026-02-01", "2026-08-01")]), names: vi.fn(async () => [{ id: "prog-1", name: "Memoir Sprint" }]) },
+      badges: { types: vi.fn(async () => [programBadgeType]), awardsOf: vi.fn(async () => []) },
+    });
+    const result = await loadWrapped(built as never, "m1", 2026, NOW);
+    expect(result?.wrapped.badges?.map((b) => b.name)).toEqual(["Steady"]);
+    expect(result?.wrapped.programs).toEqual([{ kind: "program", name: "Memoir Sprint", icon: "🌱", completed: false, badge: true }]);
+  });
+
+  it("shows a program with no badge type, still running, without a badge", async () => {
+    const { built } = repos({ programs: { enrollmentsOf: vi.fn(async () => [enrollment("prog-2", "Outline Studio", "2026-10-05", "2027-04-05")]), names: vi.fn(async () => []) } });
+    const result = await loadWrapped(built as never, "m1", 2026, NOW);
+    expect(result?.wrapped.programs).toEqual([{ kind: "program", name: "Outline Studio", icon: "🎓", completed: false, badge: false }]);
+  });
+
+  it("calls a program completed only from a row a person recorded, named from the programs list when there is no enrollment", async () => {
+    const { built } = repos({
+      programs: { enrollmentsOf: vi.fn(async () => []), names: vi.fn(async () => [{ id: "prog-1", name: "Memoir Sprint" }]) },
+      badges: { types: vi.fn(async () => [programBadgeType]), awardsOf: vi.fn(async () => [{ badgeTypeId: "bt-prog", occurredAt: "2026-06-01", note: null }, { badgeTypeId: "bt-other", occurredAt: "2026-06-01", note: null }]) },
+    });
+    const result = await loadWrapped(built as never, "m1", 2026, NOW);
+    expect(result?.wrapped.programs).toEqual([{ kind: "program", name: "Memoir Sprint", icon: "🌱", completed: true, badge: true }]);
+  });
+
+  it("takes bought courses from the repository, and not one the member never bought", async () => {
+    const { built } = repos({ courses: { purchasedBy: vi.fn(async () => [{ courseId: "c1", title: "The Craft Course", startsAt: "2026-05-08T19:18:00Z" }]) } });
+    const result = await loadWrapped(built as never, "m1", 2026, NOW);
+    expect(result?.wrapped.programs).toEqual([{ kind: "course", name: "The Craft Course", icon: "📚", completed: false, badge: false }]);
+    expect((built.courses as { purchasedBy: ReturnType<typeof vi.fn> }).purchasedBy).toHaveBeenCalledWith("m1");
+  });
+
+  it("builds the programs of a member from enrollments, badge types and records", async () => {
+    const { programInputs } = await import("@/lib/wrapped-data");
+    expect(programInputs([], [], [], [])).toEqual([]);
+    expect(programInputs([enrollment("p", "A", "2026-01-01", "2026-02-01"), enrollment("p", "A", "2026-03-01", "2026-04-01")], [], [{ id: "t", icon: "x", program_id: "p" }], [])).toEqual([
+      { id: "p", name: "A", icon: "x", hasBadge: true, cohorts: [{ startsAt: "2026-01-01", expiresAt: "2026-02-01" }, { startsAt: "2026-03-01", expiresAt: "2026-04-01" }], recordedAt: [] },
+    ]);
+    // A recorded row for a program nobody can name is dropped rather than shown with a blank name.
+    expect(programInputs([], [], [{ id: "t", icon: "x", program_id: "p" }], [{ badgeTypeId: "t", occurredAt: "2026-01-01" }])).toEqual([]);
   });
 });
 

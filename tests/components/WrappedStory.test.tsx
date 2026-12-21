@@ -16,6 +16,8 @@ const wrapped = computeWrapped({
   entries: [{ project_id: "a", entry_date: "2026-04-06", measure: "words", mode: "delta", amount: 1200 }],
   projectTitles: new Map([["a", "Ada's Novel"]]),
   badges: [],
+  programs: [],
+  courses: [],
   milestones: [],
   awards: [],
   books: [],
@@ -216,6 +218,8 @@ const richYear = computeWrapped({
   entries: [{ project_id: "a", entry_date: "2026-04-06", measure: "words", mode: "delta", amount: 1200 }],
   projectTitles: new Map([["a", "Ada's Novel"]]),
   badges: [{ name: "Early Bird", icon: "🏅", category: "community", setting: null, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }],
+  programs: [],
+  courses: [],
   milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }],
   awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }],
   books: [{ title: "The Ada Chronicles", publishedDate: "2026-03-05" }],
@@ -526,10 +530,10 @@ describe("the retreats slide and the last line of a paragraph", () => {
 
   const badge = (name: string, icon = "🏕️") => ({ name, icon, category: "retreat", setting: null, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" });
   const retreats = (names: string[]) => {
-    const year = computeWrapped({ year: 2026, now: new Date("2026-12-20T15:00:00Z"), firstJoinedAt: "2024-03-10", attendance: [], hostedPrickleIds: [], entries: [], projectTitles: new Map(), badges: names.map((n) => badge(n)), milestones: [], awards: [], books: [] });
+    const year = computeWrapped({ year: 2026, now: new Date("2026-12-20T15:00:00Z"), firstJoinedAt: "2024-03-10", attendance: [], hostedPrickleIds: [], entries: [], projectTitles: new Map(), badges: names.map((n) => badge(n)), programs: [], courses: [], milestones: [], awards: [], books: [] });
     return buildSlides(year, "Ada");
   };
-  const open = (slides: ReturnType<typeof retreats>) => render(<WrappedStory year={2026} slides={slides} available={{}} cards={{}} initialIndex={slides.findIndex((s) => s.kind === "badges")} />);
+  const open = (slides: ReturnType<typeof retreats>) => render(<WrappedStory year={2026} slides={slides} available={{}} cards={{}} initialIndex={slides.findIndex((s) => s.kind === "retreats")} />);
 
   it("draws each badge as the app's badge chip, with its icon and name, and no big number", () => {
     const { container } = open(retreats(["Spring Gathering", "Autumn Gathering", "Winter Gathering"]));
@@ -540,7 +544,7 @@ describe("the retreats slide and the last line of a paragraph", () => {
     expect(chips[0].className).not.toContain("dark:");
     expect(heroOf(container)).toBeNull();
     expect(headline()).toBe("Wherever we gathered, you came");
-    expect(screen.getByText("Retreats · 3 badges")).toBeInTheDocument();
+    expect(screen.getByText("Retreats · 3 retreats")).toBeInTheDocument();
   });
 
   it("counts the badges past six and reads every one out", () => {
@@ -564,7 +568,7 @@ describe("the retreats slide and the last line of a paragraph", () => {
     const { container } = open(slides);
     const text = container.querySelector("p.leading-snug")!.textContent!;
     expect(text.endsWith("it\u00a0proudly!")).toBe(true);
-    expect(text.replace(/ /g, " ")).toBe(slides.find((s) => s.kind === "badges")!.text);
-    expect(screen.getByText(slides.find((s) => s.kind === "badges")!.text)).toBeInTheDocument();
+    expect(text.replace(/ /g, " ")).toBe(slides.find((s) => s.kind === "retreats")!.text);
+    expect(screen.getByText(slides.find((s) => s.kind === "retreats")!.text)).toBeInTheDocument();
   });
 });

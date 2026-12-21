@@ -1,4 +1,4 @@
-import type { WrappedYear } from "@/lib/wrapped";
+import { badgesEarnedCount, type WrappedYear } from "@/lib/wrapped";
 
 /**
  * What a member can put on a shared year-in-review card (docs/product/WRAPPED.md, "Sharing"). Nothing about a member is stored: the
@@ -53,7 +53,8 @@ export function availableShareStats(w: WrappedYear): Partial<Record<ShareField, 
   if (w.streakWeeks) stats.streak = w.streakWeeks;
   if (w.hosted) stats.hosted = w.hosted;
   if (w.writing) stats.words = w.writing.words;
-  if (w.badges) stats.badges = w.badges.length;
+  const badges = badgesEarnedCount(w);
+  if (badges > 0) stats.badges = badges;
   if (w.finished) stats.finished = w.finished.length;
   return stats;
 }

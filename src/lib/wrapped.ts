@@ -49,6 +49,36 @@ export type WrappedBadge = {
 /** A badge as the year holds it: the dates only decided whether it belongs to the year. */
 export type WrappedYearBadge = Pick<WrappedBadge, "name" | "icon" | "category" | "setting">;
 
+/**
+ * One program (not a badge) as the year reads it: its cohorts' start and end dates (a date, YYYY-MM-DD) and the dates a person
+ * recorded the member as having completed it by hand (the `member_badges` rows of the program's badge type, as an instant or a date).
+ * Only those hand-made rows may be called completed: a cohort that ended says the program ran, not that the member finished it.
+ */
+export type WrappedProgramInput = {
+  id: string;
+  name: string;
+  /** The icon of the program's badge type, when it has one. */
+  icon: string | null;
+  /** Whether a badge type is tied to the program, so a cohort that has ended gives the member its badge. */
+  hasBadge: boolean;
+  cohorts: { startsAt: string; expiresAt: string }[];
+  recordedAt: string[];
+};
+
+/** A course the member bought: its title and when their access began (an instant). Never a completion. */
+export type WrappedCourseInput = { title: string; startsAt: string };
+
+/** A program or a course that counts for the year: what the slide names, and whether the member holds its badge. */
+export type WrappedYearProgram = {
+  kind: "program" | "course";
+  name: string;
+  icon: string;
+  /** A person recorded the member as having completed it, in the year. The only case that may say "finished". */
+  completed: boolean;
+  /** The member holds the program's badge (recorded by hand, or an enrolled cohort of the year has ended): what "Badges I earned" counts. */
+  badge: boolean;
+};
+
 export type WrappedMilestone = { kind: MilestoneKind; status: string; achievedOn: string | null };
 
 export type WrappedAward = { award_name: string; award_date: string };
@@ -70,7 +100,12 @@ export interface WrappedInput {
   hostedPrickleIds: readonly string[];
   entries: readonly WrappedEntry[];
   projectTitles: ReadonlyMap<string, string>;
+  /** The member's badges other than a program's (those come in `programs`). */
   badges: readonly WrappedBadge[];
+  /** The programs the member has been in, with their cohorts. */
+  programs: readonly WrappedProgramInput[];
+  /** The courses the member bought (an access that began with a purchase, not one that was granted or held through an offer). */
+  courses: readonly WrappedCourseInput[];
   milestones: readonly WrappedMilestone[];
   awards: readonly WrappedAward[];
   /** The member's own live books, whatever their bookshelf visibility (this is their own page). Titles never leave it: not on the card, not in a link. */
@@ -128,6 +163,8 @@ export interface WrappedYear {
   finished: MilestoneKind[] | null;
   /** Badges first or last awarded in the year, by when they were first awarded. */
   badges: WrappedYearBadge[] | null;
+  /** The programs of the year (joined in it, or ended in it), each once, by when they began. */
+  programs: WrappedYearProgram[] | null;
   awards: string[] | null;
   /** The member's books published in the year, in publication order (same day: as read), with their covers. The member's own page only. */
   books: WrappedYearBook[] | null;
@@ -172,6 +209,42 @@ const inYear = (iso: string, start: Date, end: Date) => {
   const t = Date.parse(iso);
   return t >= start.getTime() && t < end.getTime();
 };
+
+/** An instant from a date (YYYY-MM-DD, taken at noon UTC) or a timestamp. */
+const instantOf = (d: string) => Date.parse(d.length === 10 ? `${d}T12:00:00Z` : d);
+
+/** The icon of a program that has no badge type to take one from (a graduation cap), and of a course (books). */
+export const PROGRAM_ICON = "\u{1F393}";
+export const COURSE_ICON = "\u{1F4DA}";
+
+/**
+ * The programs that count for the year, each once. A program counts when one of the member's cohorts of it started in the year
+ * (they joined) or ended in it (the year it wrapped up, which is also the year its badge is dated), or a person recorded it as
+ * completed in the year. A cohort that began the year before and runs past the year's end counts for neither year it merely spans,
+ * so a program is celebrated in the year of its yes and again in the year it closes, never in between. Only the hand-made record
+ * may say "completed"; the state of the rest comes from the cohorts' dates, never from a name.
+ */
+function computePrograms(input: WrappedInput, start: Date, end: Date): WrappedYearProgram[] {
+  const from = `${input.year}-01-01`;
+  const to = `${input.year}-12-31`;
+  const today = etDate(input.now.toISOString());
+  const inRange = (d: string) => d.slice(0, 10) >= from && d.slice(0, 10) <= to;
+  const found: { at: string; program: WrappedYearProgram }[] = [];
+  for (const p of input.programs) {
+    const counted = p.cohorts.filter((c) => inRange(c.startsAt) || inRange(c.expiresAt));
+    const recorded = p.recordedAt.filter((d) => instantOf(d) >= start.getTime() && instantOf(d) < end.getTime());
+    if (counted.length === 0 && recorded.length === 0) continue;
+    const at = [...counted.map((c) => c.startsAt.slice(0, 10)), ...recorded.map((d) => d.slice(0, 10))].sort()[0];
+    const ended = counted.some((c) => c.expiresAt.slice(0, 10) <= today);
+    found.push({ at, program: { kind: "program", name: p.name, icon: p.icon ?? PROGRAM_ICON, completed: recorded.length > 0, badge: recorded.length > 0 || (p.hasBadge && ended) } });
+  }
+  // A course counts for the year its access began, in Eastern time; it is a yes, never a completion.
+  for (const c of input.courses) {
+    if (instantOf(c.startsAt) >= start.getTime() && instantOf(c.startsAt) < end.getTime()) found.push({ at: etDate(c.startsAt), program: { kind: "course", name: c.title, icon: COURSE_ICON, completed: false, badge: false } });
+  }
+  found.sort((a, b) => a.at.localeCompare(b.at) || a.program.name.localeCompare(b.program.name));
+  return found.map((f) => f.program);
+}
 
 /** The most common value, the earliest in `order` on a tie (so the answer never depends on the data's order). */
 function mostCommon<T>(values: readonly T[], order: readonly T[]): T | null {
@@ -293,7 +366,7 @@ export function computeWrapped(input: WrappedInput): WrappedYear {
   const hosted = input.hostedPrickleIds.filter((id) => attended.has(id)).length;
   const finished = input.milestones.filter((m) => m.status === "confirmed" && m.achievedOn !== null && m.achievedOn.startsWith(`${input.year}-`)).map((m) => m.kind);
   // A badge belongs to the year when it was first or last awarded in it; they stand in the order they were awarded in the year.
-  const awardedAt = (d: string | null) => (d === null ? null : Date.parse(d.length === 10 ? `${d}T12:00:00Z` : d));
+  const awardedAt = (d: string | null) => (d === null ? null : instantOf(d));
   const inYearAt = (b: WrappedBadge) => {
     const times = [awardedAt(b.firstAwardedAt), awardedAt(b.lastAwardedAt)].filter((t): t is number => t !== null && t >= start.getTime() && t < end.getTime());
     return times.length > 0 ? Math.min(...times) : null;
@@ -305,6 +378,7 @@ export function computeWrapped(input: WrappedInput): WrappedYear {
     })
     .sort((a, b) => a.at - b.at)
     .map(({ badge: b }) => ({ name: b.name, icon: b.icon, category: b.category, setting: b.setting }));
+  const programs = computePrograms(input, start, end);
   const awards = input.awards.filter((a) => a.award_date.startsWith(`${input.year}-`)).map((a) => a.award_name);
   const window = publishedWindow(input.year, input.now);
   const books = window
@@ -324,6 +398,7 @@ export function computeWrapped(input: WrappedInput): WrappedYear {
     writing: computeWriting(input),
     finished: finished.length > 0 ? finished : null,
     badges: badges.length > 0 ? badges : null,
+    programs: programs.length > 0 ? programs : null,
     awards: awards.length > 0 ? awards : null,
     books: books.length > 0 ? books : null,
     tenure: computeTenure(input, end),
@@ -332,16 +407,25 @@ export function computeWrapped(input: WrappedInput): WrappedYear {
 
 /** Whether the year has anything to show besides how long they have been a member. */
 export function hasAnythingToShow(w: WrappedYear): boolean {
-  return Boolean(w.prickles || w.hosted || w.writing || w.finished || w.books || w.badges || w.awards);
+  return Boolean(w.prickles || w.hosted || w.writing || w.finished || w.books || w.badges || w.programs || w.awards);
+}
+
+/**
+ * How many badges the member earned in the year: the one definition behind "Badges I earned" on the share step. It counts the distinct
+ * badges of the year (the same list the slides draw, a repeated name once) plus the programs whose badge the member holds. A program
+ * joined and still running has no badge yet, so it is on the slide but not in this count.
+ */
+export function badgesEarnedCount(w: WrappedYear): number {
+  return uniqueBadges(w.badges ?? []).length + (w.programs ?? []).filter((p) => p.badge).length;
 }
 
 
 // --- the slides ---
 
-export type SlideKind = "intro" | "prickles" | "rhythm" | "streak" | "hosting" | "writing" | "finished" | "published" | "badges" | "awards" | "tenure" | "quiet" | "share";
+export type SlideKind = "intro" | "prickles" | "rhythm" | "streak" | "hosting" | "writing" | "finished" | "published" | "retreats" | "badges" | "awards" | "tenure" | "quiet" | "share";
 
 /** A slide's colors (`src/app/(member)/wrapped/wrapped-themes.ts` has the look of each). Each slide kind has a default, so the family stays together. */
-export type SlideTone = "berry" | "gold" | "sage" | "espresso" | "rose" | "cream" | "plum" | "mist" | "gilt" | "latte" | "night";
+export type SlideTone = "berry" | "gold" | "sage" | "espresso" | "rose" | "cream" | "plum" | "mist" | "gilt" | "latte" | "night" | "dusk";
 
 /** A picture for a slide: a file under `public/wrapped/` and what it shows, for people who cannot see it. */
 export interface SlideArt {
@@ -416,6 +500,7 @@ const TONES: Record<SlideKind, SlideTone> = {
   writing: "cream",
   finished: "plum",
   published: "gold",
+  retreats: "dusk",
   badges: "mist",
   awards: "gilt",
   tenure: "latte",
@@ -509,7 +594,7 @@ const countedEyebrow = (label: string, n: number, many: string) => (n > 1 ? `${l
 export const MAX_BADGE_CHIPS = 6;
 
 /** Badges for the retreats slide: up to `MAX_BADGE_CHIPS` as chips, the rest counted. A name over `MAX_NAME_LENGTH` is cut in the chip. */
-export function badgeChips(badges: readonly WrappedYearBadge[]): SlideBadges {
+export function badgeChips(badges: readonly Pick<WrappedYearBadge, "name" | "icon" | "category">[]): SlideBadges {
   const items = badges.slice(0, MAX_BADGE_CHIPS).map((b) => {
     const name = shortenName(b.name);
     return name === b.name ? { name, icon: b.icon, category: b.category } : { name, icon: b.icon, category: b.category, fullName: b.name };
@@ -533,27 +618,108 @@ export function uniqueBadges(badges: readonly WrappedYearBadge[]): WrappedYearBa
 
 /** The category the retreat badges are filed under (`badge_types.category`). */
 const RETREAT_CATEGORY = "retreat";
+/** The chip colors of a program: the course family, so a program looks the way it does everywhere else a badge is drawn. */
+const PROGRAM_CHIP_CATEGORY = "course";
+
+/** The badges of the year split into the retreat ones (a big thing, shown with the programs) and every other category (the general slide). */
+export function splitBadges(badges: readonly WrappedYearBadge[]): { retreats: WrappedYearBadge[]; others: WrappedYearBadge[] } {
+  const unique = uniqueBadges(badges);
+  return { retreats: unique.filter((b) => b.category === RETREAT_CATEGORY), others: unique.filter((b) => b.category !== RETREAT_CATEGORY) };
+}
+
+/** Programs with repeats removed (the same name once, the first one wins), in their order. */
+function uniquePrograms(programs: readonly WrappedYearProgram[]): WrappedYearProgram[] {
+  const names = new Set(uniqueNames(programs.map((p) => p.name)).map(nameKey));
+  return programs.filter((p) => names.delete(nameKey(p.name)));
+}
+
+const capitalFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "the 180 Program" for a program name, shortened if it is very long; a name that already starts with "the" is left alone. */
+const withThe = (name: string) => {
+  const shown = shortenName(name.trim());
+  return /^the\s/i.test(shown) ? shown : `the ${shown}`;
+};
+/** What to call a set of programs and courses: "programs", "courses", or "programs and courses" when both. */
+function kindsLabel(programs: readonly WrappedYearProgram[]): string {
+  const hasProgram = programs.some((p) => p.kind === "program");
+  const hasCourse = programs.some((p) => p.kind === "course");
+  return hasProgram && hasCourse ? "programs and courses" : hasCourse ? "courses" : "programs";
+}
+/** "3 programs", "2 courses" or, when they are both, "5 big things". */
+const kindsCount = (programs: readonly WrappedYearProgram[]) => (kindsLabel(programs) === "programs and courses" ? `${programs.length} big things` : `${programs.length} ${kindsLabel(programs)}`);
+const YES_TAIL = "Every Finisher starts with a yes like that one.";
 
 /**
- * The eyebrow, headline and line of the badges slide. When every badge is a retreat badge the slide is a retreats slide, about
- * gathering (a badge not tied to an event, such as a program, is one of the places they showed up for); a badge of any other
- * category turns it into the general "badges" treatment. How many were in person and how many virtual comes from each event's own
- * type, and a badge with no event type is left out of that sentence, never guessed from its name.
+ * How many of the retreats were in person and how many virtual, from each event's own type (never from a badge's name). Only when
+ * every retreat on the slide has a type does the sentence split them, so its numbers always add up to the chips; otherwise it says how
+ * many retreats there were (nothing for one). Programs are never part of it.
  */
-function badgesCopy(badges: readonly WrappedYearBadge[]): Pick<Slide, "eyebrow" | "headline" | "text"> {
-  const allRetreat = badges.every((b) => b.category === RETREAT_CATEGORY);
-  const inPerson = badges.filter((b) => b.setting === "in_person").length;
-  const virtual = badges.filter((b) => b.setting === "virtual").length;
-  const split = [inPerson > 0 ? plural(inPerson, "in-person retreat", "in-person retreats") : null, virtual > 0 ? plural(virtual, "virtual retreat", "virtual retreats") : null].filter((x): x is string => x !== null);
-  const counted = split.length > 0 ? `${split.join(" and ")}. ` : "";
-  if (allRetreat) {
+function retreatCountSentence(retreats: readonly WrappedYearBadge[]): string {
+  const inPerson = retreats.filter((b) => b.setting === "in_person").length;
+  const virtual = retreats.filter((b) => b.setting === "virtual").length;
+  if (inPerson + virtual === retreats.length && retreats.length > 0) {
+    const split = [inPerson > 0 ? plural(inPerson, "in-person retreat", "in-person retreats") : null, virtual > 0 ? plural(virtual, "virtual retreat", "virtual retreats") : null].filter((x): x is string => x !== null);
+    return `${split.join(" and ")}.`;
+  }
+  return retreats.length > 1 ? `${plural(retreats.length, "retreat", "retreats")}.` : "";
+}
+
+/**
+ * The words about the programs. A program is "finished" only when a person recorded it as completed (`completed`); every other one,
+ * whatever state its cohort is in, is a yes the member said to their writing, which is true of a program just begun and of one that has
+ * ended. Nothing says where the member is in it, and no count of completions.
+ */
+function programWords(programs: readonly WrappedYearProgram[], alsoIn: boolean): { headline: string; text: string } {
+  const doneNames = programs.filter((p) => p.completed).map((p) => withThe(p.name));
+  const joinedNames = programs.filter((p) => !p.completed).map((p) => withThe(p.name));
+  const done = sentenceList(doneNames, MAX_LISTED);
+  const joined = sentenceList(joinedNames, MAX_LISTED);
+  const anyJoined = joinedNames.length > 0;
+  const onlyDone = !anyJoined;
+  if (alsoIn) {
+    const lead = anyJoined && doneNames.length > 0 ? `You also finished ${done} and said yes to ${joined}.` : anyJoined ? `You also said yes to ${joined}.` : `You also finished ${done}.`;
+    return { headline: "You showed up for the big things", text: `${lead} ${anyJoined ? YES_TAIL : "Big things, all of them. Wear them proudly!"}` };
+  }
+  const headline = onlyDone
+    ? doneNames.length === 1 ? `You finished ${done}` : `You finished ${kindsCount(programs.filter((p) => p.completed))}`
+    : programs.length === 1 ? `You said yes to ${joined}` : `You said yes to ${kindsCount(programs)}`;
+  if (onlyDone) return { headline, text: doneNames.length === 1 ? "You followed through on a big promise to your writing. Wear it proudly!" : `${capitalFirst(done)}. You followed through on big promises to your writing. Wear them proudly!` };
+  if (doneNames.length > 0) return { headline, text: `You finished ${done} and said yes to ${joined}. ${YES_TAIL}` };
+  const wish = `You didn't just wish for the book. You signed up for it. ${YES_TAIL}`;
+  return { headline, text: joinedNames.length === 1 ? wish : `${capitalFirst(joined)}. ${wish}` };
+}
+
+/**
+ * The eyebrow, headline and line of the slide for the big things: the retreat badges and the programs, together, because they are
+ * far bigger than earning a badge. Retreats alone are about gathering, programs alone about the yes of signing up, and both about
+ * showing up for the big stuff.
+ */
+function bigThingsCopy(retreats: readonly WrappedYearBadge[], programs: readonly WrappedYearProgram[]): Pick<Slide, "eyebrow" | "headline" | "text"> {
+  if (programs.length === 0) {
+    const n = retreats.length;
+    const counted = retreatCountSentence(retreats);
     return {
-      eyebrow: countedEyebrow("Retreats", badges.length, "badges"),
+      eyebrow: countedEyebrow("Retreats", n, "retreats"),
       headline: "Wherever we gathered, you came",
-      text: `${counted}${badges.length === 1 ? "This is a place or a program you showed up for, and the community is better for having you in it. Wear it proudly!" : "Every one of these is a place or a program you showed up for, and the community is better for having you in it. Wear them proudly!"}`,
+      text: `${counted ? `${counted} ` : ""}${n === 1 ? "You showed up, and the community is better for having you in it. Wear it proudly!" : "You showed up for every one of them, and the community is better for having you in it. Wear them proudly!"}`,
     };
   }
-  return { eyebrow: countedEyebrow("Shiny things", badges.length, "badges"), headline: "Something to be proud of", text: `${counted}${badges.length === 1 ? "You earned this one, and it shows. Well earned!" : "Every one of these was earned by you. Well earned!"}` };
+  if (retreats.length === 0) return { eyebrow: countedEyebrow(capitalFirst(kindsLabel(programs)), programs.length, "in all"), ...programWords(programs, false) };
+  const words = programWords(programs, true);
+  const counted = retreatCountSentence(retreats);
+  return { eyebrow: countedEyebrow(kindsLabel(programs) === "programs and courses" ? "Retreats, programs and courses" : `Retreats and ${kindsLabel(programs)}`, retreats.length + programs.length, "in all"), headline: words.headline, text: `${counted ? `${counted} ` : ""}${words.text}` };
+}
+
+/** The slide of the big things: retreat badges, then programs, as chips (programs in the course colors). Null when there are none. */
+function bigThingsSlide(retreats: readonly WrappedYearBadge[], programs: readonly WrappedYearProgram[]): (Pick<Slide, "eyebrow" | "headline" | "text"> & { badges: SlideBadges }) | null {
+  if (retreats.length + programs.length === 0) return null;
+  const chips = [...retreats, ...programs.map((p) => ({ name: p.name, icon: p.icon, category: PROGRAM_CHIP_CATEGORY }))];
+  return { ...bigThingsCopy(retreats, programs), badges: badgeChips(chips) };
+}
+
+/** The eyebrow, headline and line of the general badges slide: every category but retreats (Big Sister, Founding Hedgie, ...). It never splits retreats. */
+function badgesCopy(badges: readonly WrappedYearBadge[]): Pick<Slide, "eyebrow" | "headline" | "text"> {
+  return { eyebrow: countedEyebrow("Shiny things", badges.length, "badges"), headline: "Something to be proud of", text: badges.length === 1 ? "You earned this one, and it shows. Well earned!" : "Every one of these was earned by you. Well earned!" };
 }
 
 /** The headline and line under the prickle count. The big number already says how many, so the words say what it means; a bigger year gets a bigger cheer. */
@@ -710,8 +876,10 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
           : "You wrote them, you finished them and you put them in readers' hands. Those books were not in the world before you made them, and now they are.",
     });
   }
-  const badges = uniqueBadges(w.badges ?? []);
-  if (badges.length > 0) add({ kind: "badges", badges: badgeChips(badges), ...badgesCopy(badges) });
+  const { retreats, others } = splitBadges(w.badges ?? []);
+  const bigThings = bigThingsSlide(retreats, uniquePrograms(w.programs ?? []));
+  if (bigThings) add({ kind: "retreats", ...bigThings });
+  if (others.length > 0) add({ kind: "badges", badges: badgeChips(others), ...badgesCopy(others) });
   const awards = uniqueNames(w.awards ?? []);
   if (awards.length > 0) {
     add({

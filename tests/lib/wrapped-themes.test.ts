@@ -83,7 +83,7 @@ describe("the Wrapped themes", () => {
   });
 
   it("has a theme for every tone a slide can ask for, and no two share a gradient", () => {
-    expect(tones.sort()).toEqual(["berry", "cream", "espresso", "gilt", "gold", "latte", "mist", "night", "plum", "rose", "sage"]);
+    expect(tones.sort()).toEqual(["berry", "cream", "dusk", "espresso", "gilt", "gold", "latte", "mist", "night", "plum", "rose", "sage"]);
     expect(new Set(tones.map((t) => THEMES[t].bg)).size).toBe(tones.length);
   });
 });

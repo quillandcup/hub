@@ -169,10 +169,10 @@ function Titles({ titles, theme }: { titles: SlideTitles; theme: WrappedTheme })
  */
 function Badges({ badges }: { badges: SlideBadges }) {
   return (
-    <div className="wrapped-pop mt-5" style={delay(120)} data-badges="">
-      <ul className="flex flex-wrap gap-2">
+    <div className="wrapped-pop mt-4" style={delay(120)} data-badges="">
+      <ul className="flex flex-wrap gap-1.5">
         {badges.items.map((item) => (
-          <li key={item.name} className={`${badgeChipClass(item.category, { light: true })} max-w-full`}>
+          <li key={`${item.category}:${item.name}`} className={`${badgeChipClass(item.category, { light: true })} max-w-full`}>
             <span className="text-xl leading-none" aria-hidden="true">
               {item.icon}
             </span>
@@ -190,7 +190,7 @@ function Badges({ badges }: { badges: SlideBadges }) {
         ))}
       </ul>
       {badges.more.length > 0 && (
-        <p className="mt-3 font-display text-2xl font-bold">
+        <p className="mt-2 font-display text-xl font-bold">
           <span aria-hidden="true">and {badges.more.length.toLocaleString("en-US")} more</span>
           <span className="sr-only">and {sentenceList(badges.more, badges.more.length)}</span>
         </p>
@@ -284,7 +284,7 @@ function SlideBody({ slide, theme }: { slide: Slide; theme: WrappedTheme }) {
         <h2 className={`wrapped-rise font-display font-bold leading-tight [text-wrap:balance] ${dense ? "mt-3 text-2xl" : "mt-4 text-3xl"}`} style={delay(260)}>
           {noOrphan(slide.headline)}
         </h2>
-        <p className={`wrapped-rise leading-snug [text-wrap:pretty] ${dense ? "mt-2 text-base" : "mt-3 text-lg"}`} style={delay(400)}>
+        <p className={`wrapped-rise leading-snug [text-wrap:pretty] ${slide.badges ? "mt-2 text-sm" : dense ? "mt-2 text-base" : "mt-3 text-lg"}`} style={delay(400)}>
           {noOrphan(slide.text)}
         </p>
         {slide.chart && <Chart chart={slide.chart} theme={theme} />}
