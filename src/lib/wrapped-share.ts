@@ -141,7 +141,7 @@ const LONG_STREAK_WEEKS = 10;
 const MIN_BRAG_PRICKLES = 10;
 
 /** The hashtag every shared year carries, one for all years so the posts gather in one place. */
-export const SHARE_HASHTAG = "#QuillAndCupWrapped";
+export const SHARE_HASHTAG = "#QuillAndCupYear";
 
 /**
  * The message that goes with a shared card, in the Quill & Cup voice: it brags on the member's behalf (their public books, else their
