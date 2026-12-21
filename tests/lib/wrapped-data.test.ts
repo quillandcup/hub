@@ -39,7 +39,7 @@ function repos(overrides: Record<string, unknown> = {}) {
     },
     milestones: { ofMember: vi.fn(async () => [{ kind: "the_end", status: "confirmed", achievedOn: "2026-06-01" }]) },
     awards: { ofMember: vi.fn(async () => [{ award_name: "Pen Prize", award_date: "2026-04-01" }]) },
-    books: { publishedBetween: vi.fn(async () => [{ id: "book_AAAAAAAAAAA1", member_id: "m1", title: "Ada's Debut", published_date: "2026-03-05", visibility: "public" }, { id: "book_AAAAAAAAAAA2", member_id: "m1", title: "Ada's Draft", published_date: "2026-03-06", visibility: "private" }]) },
+    books: { publishedBetween: vi.fn(async () => [{ id: "book_AAAAAAAAAAA1", member_id: "m1", title: "Ada's Debut", published_date: "2026-03-05", visibility: "public", cover_url: "/api/media/media_AAAAAAAAAAA1/book_cover_shelf" }, { id: "book_AAAAAAAAAAA2", member_id: "m1", title: "Ada's Draft", published_date: "2026-03-06", visibility: "private", cover_url: "" }]) },
     ...overrides,
   };
   return { built, forMemberWithPrickles, startingBetween };
@@ -64,12 +64,29 @@ describe("loadWrapped", () => {
     expect(result?.wrapped.finished).toEqual(["the_end"]);
     expect(result?.wrapped.badges).toEqual([{ name: "Steady", icon: "🏅", category: "community", setting: null }]);
     expect(result?.wrapped.awards).toEqual(["Pen Prize"]);
-    expect(result?.wrapped.books).toEqual(["Ada's Debut", "Ada's Draft"]);
+    // The cover is the address the member's own pages show, whatever the book's visibility; no cover (an empty address) is null, and an unsafe link is dropped.
+    expect(result?.wrapped.books).toEqual([{ title: "Ada's Debut", coverUrl: "/api/media/media_AAAAAAAAAAA1/book_cover_shelf" }, { title: "Ada's Draft", coverUrl: null }]);
     // For the share step: the ids and whether each may be ticked (only a public one), never anything beyond the member's own page.
     expect(result?.shareBooks).toEqual([
       { id: "book_AAAAAAAAAAA1", title: "Ada's Debut", isPublic: true },
       { id: "book_AAAAAAAAAAA2", title: "Ada's Draft", isPublic: false },
     ]);
+  });
+
+  it("carries each book's cover address, a private book's included, and drops one that is not a safe link", async () => {
+    const { built } = repos();
+    built.books.publishedBetween = vi.fn(async () => [
+      { id: "book_AAAAAAAAAAA1", member_id: "m1", title: "Fake One", published_date: "2026-03-05", visibility: "private", cover_url: "/api/media/media_AAAAAAAAAAA1/book_cover_shelf" },
+      { id: "book_AAAAAAAAAAA2", member_id: "m1", title: "Fake Two", published_date: "2026-03-06", visibility: "public", cover_url: "https://example.com/cover.png" },
+      { id: "book_AAAAAAAAAAA3", member_id: "m1", title: "Fake Three", published_date: "2026-03-07", visibility: "public", cover_url: "javascript:alert(1)" },
+    ]) as never;
+    const result = await loadWrapped(built as never, "m1", 2026, NOW);
+    expect(result?.wrapped.books).toEqual([
+      { title: "Fake One", coverUrl: "/api/media/media_AAAAAAAAAAA1/book_cover_shelf" },
+      { title: "Fake Two", coverUrl: "https://example.com/cover.png" },
+      { title: "Fake Three", coverUrl: null },
+    ]);
+    expect(JSON.stringify(result?.shareBooks)).not.toMatch(/cover|media_/);
   });
 
   it("reads only this member's own books, from the first day of the year to today", async () => {

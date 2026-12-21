@@ -72,7 +72,7 @@ export type BookWithLegacyCover = Pick<BookRow, "id" | "member_id" | "title" | "
 export type BookAuthorRow = Pick<BookRow, "id" | "member_id" | "title" | "pen_name">;
 
 /** A live book with its publication day and owner, for the year in review: the member's own page and the batched "has something" check. */
-export type PublishedBook = Pick<BookRow, "id" | "member_id" | "title" | "published_date" | "visibility">;
+export type PublishedBook = Pick<BookRow, "id" | "member_id" | "title" | "published_date" | "visibility" | "cover_url">;
 
 /** Thrown by {@link BookRepository.add} when the book's project already has a live book. */
 export class BookExistsError extends Error {
@@ -296,7 +296,7 @@ export class SupabaseBookRepository implements BookRepository {
 
   async publishedBetween(from: string, to: string, memberId?: string) {
     const rows = await fetchAllRows<Omit<PublishedBook, "visibility"> & { visibility: string }>((a, b) => {
-      let query = this.db.from("member_books").select("id, member_id, title, published_date, visibility").is("deleted_at", null).gte("published_date", from).lte("published_date", to);
+      let query = this.db.from("member_books").select("id, member_id, title, published_date, visibility, cover_url").is("deleted_at", null).gte("published_date", from).lte("published_date", to);
       if (memberId) query = query.eq("member_id", memberId);
       return query.order("published_date").order("id").range(a, b);
     });
@@ -546,7 +546,7 @@ export class InMemoryBookRepository implements BookRepository {
     return this.live()
       .filter((b) => b.published_date >= from && b.published_date <= to && (memberId === undefined || b.member_id === memberId))
       .sort((a, b) => (a.published_date !== b.published_date ? (a.published_date < b.published_date ? -1 : 1) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-      .map(({ id, member_id, title, published_date, visibility }) => ({ id, member_id, title, published_date, visibility }));
+      .map(({ id, member_id, title, published_date, visibility, cover_url }) => ({ id, member_id, title, published_date, visibility, cover_url }));
   }
 
   async search(q: BookSearch) {

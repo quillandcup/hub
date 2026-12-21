@@ -75,26 +75,61 @@ const TITLE_SIZES: Record<SlideTitles["step"], string> = {
 };
 
 /**
+ * A book's cover at book proportions (never stretched: a fixed 2:3 box, the picture covers it), rounded, softly shadowed, with a thin
+ * gold edge. A cover that does not load is taken out of the row, so the title stands alone and no broken-image icon shows.
+ */
+function BookCover({ src, title, large }: { src: string; title: string; large: boolean }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={`Cover of ${title}`}
+      width={large ? 192 : 64}
+      height={large ? 288 : 96}
+      loading="lazy"
+      onError={() => setBroken(true)}
+      data-cover=""
+      className={`aspect-[2/3] h-auto shrink-0 rounded-md border border-gold/70 bg-white/20 object-cover shadow-lg shadow-black/25 ${large ? "w-[46%] max-w-48" : "w-14"}`}
+    />
+  );
+}
+
+/**
  * Names as the hero (the awards, the published books): one per line in the display serif, at most two lines each with an ellipsis, then
  * "and N more". A name that was cut is read out in full to screen readers, as is every name behind "and N more".
  */
 function Titles({ titles, theme }: { titles: SlideTitles; theme: WrappedTheme }) {
-  const fontSize = TITLE_SIZES[titles.step];
+  // A book with its cover shares the row with it, so its title is smaller: one step for either. A lone book is a centred hero: a big cover with its title beneath.
+  const covered = titles.items.some((i) => i.cover);
+  const lone = titles.items.length === 1;
+  const fontSize = TITLE_SIZES[covered ? (Math.max(1, titles.step - 1) as SlideTitles["step"]) : titles.step];
   return (
     <div className="wrapped-pop mt-5" style={delay(120)} data-titles="">
-      <ul className="flex flex-col gap-3">
-        {titles.items.map((item) => (
-          <li key={item.text} className={`line-clamp-2 font-display font-black leading-[1.08] tracking-tight [overflow-wrap:anywhere] ${theme.hero}`} style={{ fontSize }}>
-            {item.fullText ? (
-              <>
-                <span aria-hidden="true">{item.text}</span>
-                <span className="sr-only">{item.fullText}</span>
-              </>
-            ) : (
-              item.text
-            )}
-          </li>
-        ))}
+      <ul className={`flex flex-col ${covered && !lone ? "gap-4" : "gap-3"}`}>
+        {titles.items.map((item) => {
+          const name = (
+            <span className={`min-w-0 flex-1 ${lone && item.cover ? "line-clamp-3 w-full text-center" : "line-clamp-2"} font-display font-black leading-[1.08] tracking-tight [overflow-wrap:anywhere] ${theme.hero}`} style={{ fontSize }}>
+              {item.fullText ? (
+                <>
+                  <span aria-hidden="true">{item.text}</span>
+                  <span className="sr-only">{item.fullText}</span>
+                </>
+              ) : (
+                item.text
+              )}
+            </span>
+          );
+          if (!item.cover) return <li key={item.text} className="flex">{name}</li>;
+          const cover = <BookCover src={item.cover} title={item.fullText ?? item.text} large={lone} />;
+          return (
+            <li key={item.text} className={lone ? "flex flex-col items-center gap-4" : "flex items-center gap-4"} data-book-row="">
+              {cover}
+              {name}
+            </li>
+          );
+        })}
       </ul>
       {titles.more.length > 0 && (
         <p className="mt-3 font-display text-2xl font-bold">

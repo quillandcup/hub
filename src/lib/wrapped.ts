@@ -54,7 +54,10 @@ export type WrappedMilestone = { kind: MilestoneKind; status: string; achievedOn
 export type WrappedAward = { award_name: string; award_date: string };
 
 /** One of the member's own live books, by the day it was published (a date with no zone, YYYY-MM-DD). */
-export type WrappedBook = { title: string; publishedDate: string };
+export type WrappedBook = { title: string; publishedDate: string; coverUrl?: string | null };
+
+/** A book published in the year: its title and the address of its cover (the one the member's own pages show), or null for none. */
+export type WrappedYearBook = { title: string; coverUrl: string | null };
 
 export interface WrappedInput {
   year: number;
@@ -126,8 +129,8 @@ export interface WrappedYear {
   /** Badges first or last awarded in the year, by when they were first awarded. */
   badges: WrappedYearBadge[] | null;
   awards: string[] | null;
-  /** Titles of the member's books published in the year, in publication order (same day: as read). The member's own page only. */
-  books: string[] | null;
+  /** The member's books published in the year, in publication order (same day: as read), with their covers. The member's own page only. */
+  books: WrappedYearBook[] | null;
   tenure: WrappedTenure | null;
 }
 
@@ -308,7 +311,7 @@ export function computeWrapped(input: WrappedInput): WrappedYear {
     ? input.books
         .filter((b) => b.publishedDate >= window.from && b.publishedDate <= window.to)
         .sort((a, b) => (a.publishedDate < b.publishedDate ? -1 : a.publishedDate > b.publishedDate ? 1 : 0))
-        .map((b) => b.title)
+        .map((b) => ({ title: b.title, coverUrl: b.coverUrl ?? null }))
     : [];
   return {
     year: input.year,
@@ -359,7 +362,7 @@ export type SlideChart =
  */
 export interface SlideTitles {
   /** The names shown, one per line (at most `MAX_STACKED`); a very long one is cut here and carries its whole `fullText` for screen readers. */
-  items: { text: string; fullText?: string }[];
+  items: { text: string; fullText?: string; cover?: string | null }[];
   /** The names that did not fit, shown as "and N more" and read out in full to screen readers. */
   more: string[];
   /** How big the type is, 4 (a short name) down to 1 (a very long one), chosen from the longest name shown. */
@@ -471,16 +474,32 @@ export const MAX_TITLE_LENGTH = 90;
  * Names for a title-led slide: de-duplicated by the caller, up to `MAX_STACKED` of them one per line, the rest counted. One shared type
  * step for the list, from the longest shown name (a stack of several is kept a step smaller, so three long names still fit).
  */
-export function titleStack(names: readonly string[]): SlideTitles {
+export function titleStack(names: readonly string[], covers?: readonly (string | null)[]): SlideTitles {
   const shown = names.slice(0, MAX_STACKED);
-  const items = shown.map((full) => {
+  const items = shown.map((full, i) => {
     const text = shortenName(full, MAX_TITLE_LENGTH);
-    return text === full ? { text } : { text, fullText: full };
+    const item: SlideTitles["items"][number] = text === full ? { text } : { text, fullText: full };
+    // Only a slide that carries covers (the published books) has the field; null is a book with none.
+    if (covers) item.cover = covers[i] ?? null;
+    return item;
   });
   const longest = Math.max(...items.map((i) => Array.from(i.text).length));
   const byLength = longest <= 14 ? 4 : longest <= 28 ? 3 : longest <= 48 ? 2 : 1;
   const step = shown.length > 1 ? Math.min(byLength, 3) : byLength;
   return { items, more: names.slice(MAX_STACKED), step: step as SlideTitles["step"] };
+}
+
+/** A name's identity for de-duplication, as `uniqueNames` reads it. */
+const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * The titles of the books (de-duplicated like every name list) and, aligned with them, each one's cover: the first cover any copy of
+ * that title has, or null.
+ */
+export function uniqueBooks(books: readonly WrappedYearBook[]): { titles: string[]; covers: (string | null)[] } {
+  const titles = uniqueNames(books.map((b) => b.title));
+  const covers = titles.map((t) => books.find((b) => nameKey(b.title) === nameKey(t) && b.coverUrl)?.coverUrl ?? null);
+  return { titles, covers };
 }
 
 /** "Published", or "Published · 3 books": the count is a quiet word in the eyebrow, the names are the hero. */
@@ -676,13 +695,13 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
       text: `You ${sentenceList(phrases)}. ${w.finished.includes("the_end") ? "THE END really is the best two words in the English language." : "Finishing is the hard part, and you did it."}`,
     });
   }
-  const books = uniqueNames(w.books ?? []);
+  const { titles: books, covers: bookCovers } = uniqueBooks(w.books ?? []);
   if (books.length > 0) {
     add({
       kind: "published",
       eyebrow: countedEyebrow("Published", books.length, "books"),
       headline: books.length === 1 ? "Your book is out in the world" : "Your books are out in the world",
-      titles: titleStack(books),
+      titles: titleStack(books, bookCovers),
       text:
         books.length === 1
           ? "You wrote it, you finished it and you put it in readers' hands. That book was not in the world before you made it, and now it is."

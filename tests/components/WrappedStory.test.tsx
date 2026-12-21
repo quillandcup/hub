@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import WrappedStory from "@/app/(member)/wrapped/WrappedStory";
 import { buildSlides, computeWrapped } from "@/lib/wrapped";
@@ -460,7 +460,7 @@ describe("title-led slides (awards and published books)", () => {
     expect(screen.getByText(long, { selector: ".sr-only" })).toBeInTheDocument();
     expect(screen.getByText(/\u2026$/)).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector("[title]")).toBeNull();
-    expect(container.querySelector("[data-titles] li")?.className).toContain("line-clamp-2");
+    expect(container.querySelector("[data-titles] li > span")?.className).toContain("line-clamp-2");
   });
 
   it("counts a repeated award once", () => {
@@ -469,11 +469,54 @@ describe("title-led slides (awards and published books)", () => {
   });
 
   it("shows the published books, in order, with a warm line and no number hero", () => {
-    const { container } = open("published", { books: ["Ada's Debut", "The Second Draft"] });
+    const { container } = open("published", { books: [{ title: "Ada's Debut", coverUrl: null }, { title: "The Second Draft", coverUrl: null }] });
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ada's Debut", "The Second Draft"]);
     expect(heroOf(container)).toBeNull();
     expect(headline()).toBe("Your books are out in the world");
     expect(screen.getByText(/Published \u00b7 2 books/)).toBeInTheDocument();
+  });
+});
+
+describe("the published slide's covers", () => {
+  beforeEach(() => stubMotion(true));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const COVER = "/api/media/media_AAAAAAAAAAA1/book_cover_shelf";
+  const open = (books: { title: string; coverUrl: string | null }[]) => {
+    const slides = buildSlides({ ...richYear, books }, "Ada");
+    return render(<WrappedStory year={2026} slides={slides} available={richAvailable} cards={{}} initialIndex={slides.findIndex((s) => s.kind === "published")} />);
+  };
+
+  it("shows a book's cover with its title in the alt text", () => {
+    open([{ title: "Fake Book", coverUrl: COVER }]);
+    const img = screen.getByRole("img", { name: "Cover of Fake Book" });
+    expect(img.getAttribute("src")).toBe(COVER);
+    expect(img.getAttribute("loading")).toBe("lazy");
+    expect(img.hasAttribute("title")).toBe(false);
+  });
+
+  it("shows the title alone when there is no cover", () => {
+    open([{ title: "Fake Book", coverUrl: null }]);
+    expect(screen.queryByRole("img", { name: /Cover of/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Fake Book")).toBeInTheDocument();
+  });
+
+  it("covers each of several books, and only the ones that have one", () => {
+    open([{ title: "Fake One", coverUrl: COVER }, { title: "Fake Two", coverUrl: null }, { title: "Fake Three", coverUrl: COVER }]);
+    expect(screen.getAllByRole("img", { name: /Cover of/ }).map((i) => i.getAttribute("alt"))).toEqual(["Cover of Fake One", "Cover of Fake Three"]);
+  });
+
+  it("names a cut title in full in the alt text", () => {
+    const long = "The Unbelievably Long and Winding Story of How One Hedgehog Learned to Write a Whole Book on Tuesdays and Thursdays";
+    open([{ title: long, coverUrl: COVER }]);
+    expect(screen.getByRole("img", { name: `Cover of ${long}` })).toBeInTheDocument();
+  });
+
+  it("takes a cover that fails to load out of the page, leaving the title", () => {
+    const { container } = open([{ title: "Fake Book", coverUrl: COVER }]);
+    fireEvent.error(screen.getByRole("img", { name: "Cover of Fake Book" }));
+    expect(container.querySelector("[data-cover]")).toBeNull();
+    expect(screen.getByText("Fake Book")).toBeInTheDocument();
   });
 });
 
