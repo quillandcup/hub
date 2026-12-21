@@ -13,3 +13,12 @@
   right: -0.5rem !important;
   max-width: calc(100vw - 3rem) !important;
 }
+
+/* The renderer draws a drop-down's placeholder at 30% opacity (1.9:1 on white), which the page checks rightly reject; Slack's own muted grey reads at 5.9:1. Its rule is scoped by an id, so this one is too. */
+#slack_blocks_to_jsx .text-black-primary\.3 {
+  color: #616061;
+}
+[data-theme="dark"] #slack_blocks_to_jsx .text-black-primary\.3,
+#slack_blocks_to_jsx[data-theme="dark"] .text-black-primary\.3 {
+  color: #ababad;
+}

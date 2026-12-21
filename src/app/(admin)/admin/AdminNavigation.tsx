@@ -87,6 +87,7 @@ function NavLinks({ enabledFeatures, roles, pathname, collapsed, keepLayout, onN
                 <summary
                   className={`text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2 pl-0 pr-3 cursor-pointer select-none list-none flex items-center gap-2 hover:text-slate-700 dark:hover:text-slate-200 ${keepLayout && collapsed ? "pointer-events-none" : ""}`}
                   aria-hidden={(keepLayout && collapsed) || undefined}
+                  tabIndex={keepLayout && collapsed ? -1 : undefined}
                 >
                   <span className="w-8 flex-shrink-0 text-center">
                     <span className="inline-block transition-transform group-open:rotate-90">▸</span>
