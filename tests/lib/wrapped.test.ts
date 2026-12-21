@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, WRAPPED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computeWrapped, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueNames, wrappedYears, yearBounds, type WrappedAttendance, type WrappedInput } from "@/lib/wrapped";
+import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, WRAPPED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computeWrapped, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueBadges, uniqueNames, MAX_BADGE_CHIPS, badgeChips, wrappedYears, yearBounds, type WrappedAttendance, type WrappedInput, type WrappedYearBadge } from "@/lib/wrapped";
 
 // Eastern is UTC-5 in winter and UTC-4 in summer: 2026-01-01T05:00:00Z is the first instant of the Eastern year.
 const NOW = new Date("2026-12-28T15:00:00Z");
@@ -186,14 +186,14 @@ describe("milestones, badges, awards", () => {
     const w = computeWrapped(
       input({
         badges: [
-          { name: "Early Bird", firstAwardedAt: "2026-01-01T05:30:00Z", lastAwardedAt: null },
-          { name: "Last Year", firstAwardedAt: "2026-01-01T04:30:00Z", lastAwardedAt: "2026-01-01T04:30:00Z" },
-          { name: "Leveled Up", firstAwardedAt: "2025-02-01T00:00:00Z", lastAwardedAt: "2026-09-01" },
-          { name: "Undated", firstAwardedAt: null, lastAwardedAt: null },
+          { name: "Early Bird", icon: "🏅", category: "community", setting: null, firstAwardedAt: "2026-01-01T05:30:00Z", lastAwardedAt: null },
+          { name: "Last Year", icon: "🏅", category: "community", setting: null, firstAwardedAt: "2026-01-01T04:30:00Z", lastAwardedAt: "2026-01-01T04:30:00Z" },
+          { name: "Leveled Up", icon: "🏅", category: "community", setting: null, firstAwardedAt: "2025-02-01T00:00:00Z", lastAwardedAt: "2026-09-01" },
+          { name: "Undated", icon: "🏅", category: "community", setting: null, firstAwardedAt: null, lastAwardedAt: null },
         ],
       }),
     );
-    expect(w.badges).toEqual(["Early Bird", "Leveled Up"]);
+    expect(w.badges?.map((b) => b.name)).toEqual(["Early Bird", "Leveled Up"]);
   });
 
   it("lists awards dated in the year", () => {
@@ -238,7 +238,7 @@ describe("published books", () => {
   });
 
   it("puts the book slide after finishing and before the badges, in its own tone", () => {
-    const w = computeWrapped(input({ books: [book("Ada's Debut", "2026-03-05")], badges: [{ name: "Steady", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }], milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }] }));
+    const w = computeWrapped(input({ books: [book("Ada's Debut", "2026-03-05")], badges: [{ name: "Steady", icon: "🏅", category: "community", setting: null, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }], milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }] }));
     const kinds = buildSlides(w, "Ada").map((s) => s.kind);
     expect(kinds.slice(kinds.indexOf("finished"), kinds.indexOf("badges") + 1)).toEqual(["finished", "published", "badges"]);
     expect(buildSlides(w, "Ada").find((s) => s.kind === "published")?.tone).toBe("gold");
@@ -322,7 +322,7 @@ describe("slides", () => {
         hostedPrickleIds: ["p0"],
         entries: [{ project_id: "a", entry_date: "2026-04-06", measure: "words", mode: "delta", amount: 1200 }],
         projectTitles: new Map([["a", "Ada's Novel"]]),
-        badges: [{ name: "Steady", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }],
+        badges: [{ name: "Steady", icon: "🏅", category: "community", setting: null, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }],
         milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }],
         awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }],
         books: [{ title: "Ada's Debut", publishedDate: "2026-03-05" }],
@@ -423,7 +423,7 @@ describe("the streak strip", () => {
     const w = computeWrapped(input({ now: new Date("2026-04-27T15:00:00Z"), attendance: tie }));
     expect(w.streakStrip).toEqual([...Array(9).fill(0), 2, 2, 0, 0, 0, 0, 1, 1, 0]);
     const chart = buildSlides(w, "Ada").find((s) => s.kind === "streak")?.chart;
-    expect(chart?.alt).toBe("Your year in weeks: you joined a prickle in 4 of 18 weeks. Your longest run, 2 weeks in a row, is marked.");
+    expect(chart?.alt).toBe("Your year in weeks: you joined a prickle in 4 of 18 weeks so far. Your longest run, 2 weeks in a row so far, is marked.");
   });
 });
 
@@ -432,7 +432,7 @@ describe("slide looks and copy that follows the numbers", () => {
   const slideFor = (over: Partial<typeof base>, kind: string) => buildSlides({ ...base, ...over }, "Ada").find((s) => s.kind === kind)!;
 
   it("gives every slide a tone, and the family of tones is wide", () => {
-    const slides = buildSlides(computeWrapped(input({ attendance: ["2026-04-06", "2026-04-13", "2026-04-20"].map((d, i) => att(`p${i}`, `${d}T14:00:00Z`)), hostedPrickleIds: ["p0"], entries: [{ project_id: "a", entry_date: "2026-04-06", measure: "words", mode: "delta", amount: 900 }], badges: [{ name: "Steady", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }], milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }], awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }] })), "Ada");
+    const slides = buildSlides(computeWrapped(input({ attendance: ["2026-04-06", "2026-04-13", "2026-04-20"].map((d, i) => att(`p${i}`, `${d}T14:00:00Z`)), hostedPrickleIds: ["p0"], entries: [{ project_id: "a", entry_date: "2026-04-06", measure: "words", mode: "delta", amount: 900 }], badges: [{ name: "Steady", icon: "🏅", category: "community", setting: null, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }], milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }], awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }] })), "Ada");
     expect(slides.every((s) => typeof s.tone === "string")).toBe(true);
     expect(new Set(slides.map((s) => s.tone)).size).toBeGreaterThanOrEqual(8);
   });
@@ -462,7 +462,7 @@ describe("slide looks and copy that follows the numbers", () => {
     expect(text(6).text).toMatch(/habit taking root/);
     expect(text(20).text).toMatch(/season/);
     expect(text(30).text).toMatch(/Hedgehogs hibernate/);
-    expect(text(30)).toMatchObject({ big: "30", unit: "weeks in a row" });
+    expect(text(30)).toMatchObject({ big: "30", unit: "weeks in a row so far" });
     expect(text(30).chart).toBeUndefined();
   });
 
@@ -563,10 +563,8 @@ describe("awards as titles, and badges in a sentence", () => {
     expect(shortenName("x".repeat(MAX_NAME_LENGTH))).toBe("x".repeat(MAX_NAME_LENGTH));
   });
 
-  it("has no awards slide with no awards, and badges stay in a sentence", () => {
+  it("has no awards slide with no awards", () => {
     expect(awardsSlide([])).toBeUndefined();
-    const badges = buildSlides({ ...base, badges: ["Early Bird", "early bird", "Steady"] }, "Ada").find((s) => s.kind === "badges")!;
-    expect(badges).toMatchObject({ big: "2", unit: "badges", text: "Early Bird and Steady. Well earned." });
     expect(sentenceList(names, MAX_LISTED)).toBe("A Prize, B Prize, C Prize, D Prize and 2 more");
   });
 });
@@ -601,7 +599,7 @@ describe("word-count cheers", () => {
 
   it("puts the cheer after the days in the writing slide", () => {
     const slide = buildSlides({ ...computeWrapped(input()), writing: { words: 60_000, days: 3, projects: 1, topProject: null } }, "Ada").find((s) => s.kind === "writing")!;
-    expect(slide.text).toBe("Over 3 days. That is a whole novel's worth.");
+    expect(slide.text).toBe("Over 3 days. All told, that is a whole novel's worth.");
   });
 });
 
@@ -611,5 +609,150 @@ describe("member copy that never undersells", () => {
     expect(`${quiet.headline} ${quiet.text}`).not.toMatch(/\b(small|little|only|just|much)\b/i);
     const intro = buildSlides(computeWrapped(input()), "Ada")[0];
     expect(intro.text).not.toMatch(/small win/i);
+  });
+});
+
+
+describe("the streak while the year is still running", () => {
+  // Every Monday from 5 January to 21 December 2026: 51 weeks in a row, and the year (with its 53 Monday weeks) is not over.
+  const mondays = Array.from({ length: 51 }, (_, i) => new Date(Date.UTC(2026, 0, 5 + i * 7, 15)).toISOString());
+  const rows = mondays.map((t, i) => att(`p${i}`, t));
+  const streak = (now: string, attendance = rows) => buildSlides(computeWrapped(input({ now: new Date(now), attendance })), "Ada").find((s) => s.kind === "streak")!;
+
+  it("says so far, and that the year is not over, while the year runs", () => {
+    const slide = streak("2026-12-23T15:00:00Z");
+    expect(slide).toMatchObject({ big: "51", unit: "weeks in a row so far" });
+    expect(slide.text).toMatch(/And the year is not over yet, so this can still grow\.$/);
+    expect(slide.chart?.caption).toBe("Every week of your year so far. A week counts once you join a prickle in it. The big dots are your longest run.");
+    expect(slide.chart?.alt).toMatch(/weeks so far\. Your longest run, 51 weeks in a row so far, is marked\.$/);
+  });
+
+  it("drops the so far once the year is over, and states the week rule", () => {
+    const slide = streak("2027-01-02T15:00:00Z");
+    expect(slide).toMatchObject({ big: "51", unit: "weeks in a row" });
+    expect(slide.text).not.toMatch(/not over yet|so far/);
+    expect(slide.chart?.caption).toBe("Every week of your year. A week counts once you join a prickle in it. The big dots are your longest run.");
+    expect(slide.chart?.alt).not.toMatch(/so far/);
+  });
+
+  it("is still running at 11:30 pm Eastern on 31 December and over at 12:30 am on 1 January", () => {
+    const last = att("last", "2026-12-31T21:00:00Z");
+    expect(computeWrapped(input({ now: new Date("2027-01-01T04:30:00Z"), attendance: [...rows, last] })).inProgress).toBe(true);
+    expect(computeWrapped(input({ now: new Date("2027-01-01T05:30:00Z"), attendance: [...rows, last] })).inProgress).toBe(false);
+    expect(streak("2027-01-01T04:30:00Z").unit).toBe("weeks in a row so far");
+    expect(streak("2027-01-01T05:30:00Z").unit).toBe("weeks in a row");
+  });
+
+  it("is not in progress before the year starts or in a year long past", () => {
+    expect(computeWrapped(input({ year: 2027, now: new Date("2026-12-31T15:00:00Z") })).inProgress).toBe(false);
+    expect(computeWrapped(input({ year: 2026, now: new Date("2028-06-01T15:00:00Z") })).inProgress).toBe(false);
+  });
+
+  it("counts the partly-in-the-year first and last weeks like any other, and not a prickle from the other year", () => {
+    // 1 January 2026 is a Thursday: its week began on Monday 29 December. A prickle that Thursday and one on Monday 5 January are two weeks in a row.
+    const first = computeWrapped(input({ attendance: [att("a", "2026-01-01T15:00:00Z"), att("b", "2026-01-05T15:00:00Z")] }));
+    expect(first.streakWeeks).toBe(2);
+    expect(first.streakStrip?.slice(0, 2)).toEqual([2, 2]);
+    // The same week's Wednesday, 31 December 2025, is last year's: it neither makes the streak nor shows in the strip.
+    const lastYear = computeWrapped(input({ attendance: [att("a", "2025-12-31T21:00:00Z"), att("b", "2026-01-05T15:00:00Z")] }));
+    expect(lastYear.streakWeeks).toBeNull();
+    // The last week runs from Monday 28 December: a prickle on 31 December counts for 2026, one on 1 January 2027 does not.
+    const end = computeWrapped(input({ now: new Date("2027-01-02T15:00:00Z"), attendance: [att("a", "2026-12-21T15:00:00Z"), att("b", "2026-12-31T21:00:00Z"), att("c", "2027-01-04T15:00:00Z")] }));
+    expect(end.streakWeeks).toBe(2);
+    expect(end.streakStrip?.at(-1)).toBe(2);
+  });
+});
+
+describe("the writing line: the total first, the cheer about the total", () => {
+  const text = (writing: { words: number; days: number; projects: number; topProject: string | null }) =>
+    buildSlides({ ...computeWrapped(input()), writing }, "Ada").find((s) => s.kind === "writing")!.text;
+
+  it("says the days and the projects, then the cheer, then the biggest share", () => {
+    expect(text({ words: 60_000, days: 41, projects: 3, topProject: "Ada's Novel" })).toBe("Over 41 days, across 3 projects. All told, that is a whole novel's worth. Your biggest share went into Ada's Novel.");
+  });
+
+  it("puts the biggest share after the cheer, so the cheer cannot read as about that one project", () => {
+    const line = text({ words: 60_000, days: 41, projects: 3, topProject: "Ada's Novel" });
+    expect(line.indexOf("whole novel")).toBeLessThan(line.indexOf("Ada's Novel"));
+    expect(line).toMatch(/projects\. All told/);
+  });
+
+  it("says all of it went into the one project, then the cheer", () => {
+    expect(text({ words: 60_000, days: 41, projects: 1, topProject: "Ada's Novel" })).toBe("Over 41 days, all of it went into Ada's Novel. All told, that is a whole novel's worth.");
+    expect(text({ words: 500, days: 1, projects: 1, topProject: "Ada's Novel" })).toBe("On 1 day, all of it went into Ada's Novel. Every one of those words was a choice to keep going.");
+  });
+
+  it("leaves the title out when it is not known, for one project and for several", () => {
+    expect(text({ words: 6_000, days: 3, projects: 1, topProject: null })).toBe("Over 3 days. All told, that is a short story's worth of words.");
+    expect(text({ words: 6_000, days: 3, projects: 2, topProject: null })).toBe("Over 3 days, across 2 projects. All told, that is a short story's worth of words.");
+  });
+});
+
+describe("the retreats slide", () => {
+  const badge = (name: string, over: Partial<WrappedYearBadge> = {}): WrappedYearBadge => ({ name, icon: "🏕️", category: "retreat", setting: null, ...over });
+  const slideFor = (badges: WrappedYearBadge[]) => buildSlides({ ...computeWrapped(input()), badges }, "Ada").find((s) => s.kind === "badges")!;
+
+  it("shows the badges themselves, with the count only in the eyebrow", () => {
+    const slide = slideFor([badge("Spring Gathering"), badge("Autumn Gathering"), badge("Winter Gathering")]);
+    expect(slide).toMatchObject({ eyebrow: "Retreats · 3 badges", headline: "Wherever we gathered, you came" });
+    expect(slide.big).toBeUndefined();
+    expect(slide.badges?.items.map((i) => i.name)).toEqual(["Spring Gathering", "Autumn Gathering", "Winter Gathering"]);
+    expect(slide.badges?.items[0]).toMatchObject({ icon: "🏕️", category: "retreat" });
+    expect(slide.badges?.more).toEqual([]);
+  });
+
+  it("has no count for one badge", () => {
+    expect(slideFor([badge("Spring Gathering")]).eyebrow).toBe("Retreats");
+  });
+
+  it("splits in person and virtual from the event's type, never from the name", () => {
+    const text = (badges: WrappedYearBadge[]) => slideFor(badges).text;
+    expect(text([badge("Online Name", { setting: "in_person" }), badge("Another", { setting: "virtual" }), badge("Third", { setting: "virtual" })])).toMatch(/^1 in-person retreat and 2 virtual retreats\. /);
+    expect(text([badge("Virtual Retreat Name", { setting: "in_person" })])).toMatch(/^1 in-person retreat\. /);
+    expect(text([badge("Plain", { setting: "virtual" })])).toMatch(/^1 virtual retreat\. /);
+  });
+
+  it("names no split when no badge has an event type, and still shows a badge not tied to an event", () => {
+    const slide = slideFor([badge("A Program"), badge("A Gathering", { setting: "virtual" })]);
+    expect(slide.badges?.items.map((i) => i.name)).toEqual(["A Program", "A Gathering"]);
+    const none = slideFor([badge("A Program"), badge("Another Program")]);
+    expect(none.text).toMatch(/^Every one of these is a place or a program you showed up for/);
+    expect(slideFor([badge("A Program")]).text).toMatch(/^This is a place or a program you showed up for.* Wear it proudly!$/);
+    expect(none.text).not.toMatch(/in-person|virtual/);
+  });
+
+  it("shows the first six as chips and counts the rest, and cuts a very long name for the page", () => {
+    const names = ["A", "B", "C", "D", "E", "F", "G", "H"].map((n) => `${n} Gathering`);
+    const slide = slideFor(names.map((n) => badge(n)));
+    expect(MAX_BADGE_CHIPS).toBe(6);
+    expect(slide.badges?.items).toHaveLength(6);
+    expect(slide.badges?.more).toEqual(["G Gathering", "H Gathering"]);
+    const long = "The Extraordinarily Long Gathering Name That Goes On And On";
+    expect(badgeChips([badge(long)]).items[0]).toEqual({ name: shortenName(long), icon: "🏕️", category: "retreat", fullName: long });
+  });
+
+  it("counts a badge twice spelled once", () => {
+    expect(uniqueBadges([badge("Spring"), badge(" spring "), badge(""), badge("Autumn")]).map((b) => b.name)).toEqual(["Spring", "Autumn"]);
+    expect(slideFor([badge("Spring"), badge("SPRING")]).eyebrow).toBe("Retreats");
+  });
+
+  it("is the general badges slide when any badge is not a retreat badge, with the split kept", () => {
+    const slide = slideFor([badge("Spring", { setting: "virtual" }), badge("Steady", { category: "milestone", icon: "⭐" })]);
+    expect(slide).toMatchObject({ eyebrow: "Shiny things · 2 badges", headline: "Something to be proud of" });
+    expect(slide.text).toMatch(/^1 virtual retreat\. Every one of these was earned by you/);
+    expect(slideFor([badge("Steady", { category: "milestone" })])).toMatchObject({ eyebrow: "Shiny things", text: "You earned this one, and it shows. Well earned!" });
+  });
+
+  it("keeps the badges in the order they were awarded in the year", () => {
+    const w = computeWrapped(
+      input({
+        badges: [
+          { name: "Late", icon: "x", category: "retreat", setting: null, firstAwardedAt: "2026-09-01", lastAwardedAt: "2026-09-01" },
+          { name: "Early", icon: "x", category: "retreat", setting: null, firstAwardedAt: "2026-02-01T15:00:00Z", lastAwardedAt: "2026-02-01T15:00:00Z" },
+          { name: "Leveled", icon: "x", category: "retreat", setting: null, firstAwardedAt: "2025-02-01", lastAwardedAt: "2026-05-01" },
+        ],
+      }),
+    );
+    expect(w.badges?.map((b) => b.name)).toEqual(["Early", "Leveled", "Late"]);
   });
 });

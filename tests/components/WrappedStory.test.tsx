@@ -34,7 +34,8 @@ afterEach(() => {
 });
 
 const renderStory = (cards: Record<string, string> = signAllCards(2026, available)) => render(<WrappedStory year={2026} slides={slides} available={available} cards={cards} />);
-const headline = () => screen.getByRole("heading", { level: 2 }).textContent;
+// The last two words of a headline are joined by a non-breaking space when drawn (noOrphan); the words are the same.
+const headline = () => screen.getByRole("heading", { level: 2 }).textContent?.replace(/\u00a0/g, " ");
 
 describe("WrappedStory", () => {
   it("starts on the greeting and says where the member is", () => {
@@ -148,7 +149,7 @@ const richYear = computeWrapped({
   hostedPrickleIds: ["p0", "p1"],
   entries: [{ project_id: "a", entry_date: "2026-04-06", measure: "words", mode: "delta", amount: 1200 }],
   projectTitles: new Map([["a", "Ada's Novel"]]),
-  badges: [{ name: "Early Bird", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }],
+  badges: [{ name: "Early Bird", icon: "🏅", category: "community", setting: null, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }],
   milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }],
   awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }],
   books: [{ title: "The Ada Chronicles", publishedDate: "2026-03-05" }],
@@ -243,7 +244,7 @@ describe("the charts", () => {
   it("says the streak strip in words, with a dot for every week and the longest run apart by size", () => {
     const i = richSlides.findIndex((s) => s.kind === "streak");
     render(<WrappedStory year={2026} slides={richSlides} available={richAvailable} cards={{}} initialIndex={i} />);
-    const chart = screen.getByRole("img", { name: /^Your year in weeks: you joined a prickle in 3 of \d+ weeks\. Your longest run, 3 weeks in a row, is marked\.$/ });
+    const chart = screen.getByRole("img", { name: /^Your year in weeks: you joined a prickle in 3 of \d+ weeks so far\. Your longest run, 3 weeks in a row so far, is marked\.$/ });
     const dots = chart.querySelectorAll("span > span");
     expect(dots.length).toBeGreaterThan(40);
     expect(chart.querySelectorAll("span > span.h-full")).toHaveLength(3);
@@ -407,5 +408,54 @@ describe("title-led slides (awards and published books)", () => {
     expect(heroOf(container)).toBeNull();
     expect(headline()).toBe("Your books are out in the world");
     expect(screen.getByText(/Published \u00b7 2 books/)).toBeInTheDocument();
+  });
+});
+
+describe("the retreats slide and the last line of a paragraph", () => {
+  beforeEach(() => stubMotion(true));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const badge = (name: string, icon = "🏕️") => ({ name, icon, category: "retreat", setting: null, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" });
+  const retreats = (names: string[]) => {
+    const year = computeWrapped({ year: 2026, now: new Date("2026-12-20T15:00:00Z"), firstJoinedAt: "2024-03-10", attendance: [], hostedPrickleIds: [], entries: [], projectTitles: new Map(), badges: names.map((n) => badge(n)), milestones: [], awards: [], books: [] });
+    return buildSlides(year, "Ada");
+  };
+  const open = (slides: ReturnType<typeof retreats>) => render(<WrappedStory year={2026} slides={slides} available={{}} cards={{}} initialIndex={slides.findIndex((s) => s.kind === "badges")} />);
+
+  it("draws each badge as the app's badge chip, with its icon and name, and no big number", () => {
+    const { container } = open(retreats(["Spring Gathering", "Autumn Gathering", "Winter Gathering"]));
+    const chips = container.querySelectorAll("[data-badges] li");
+    expect(chips).toHaveLength(3);
+    expect(chips[0].textContent).toBe("🏕️Spring Gathering");
+    expect(chips[0].className).toContain("bg-emerald-50");
+    expect(chips[0].className).not.toContain("dark:");
+    expect(heroOf(container)).toBeNull();
+    expect(headline()).toBe("Wherever we gathered, you came");
+    expect(screen.getByText("Retreats · 3 badges")).toBeInTheDocument();
+  });
+
+  it("counts the badges past six and reads every one out", () => {
+    const names = ["A", "B", "C", "D", "E", "F", "G", "H"].map((n) => `${n} Gathering`);
+    const { container } = open(retreats(names));
+    expect(container.querySelectorAll("[data-badges] li")).toHaveLength(6);
+    expect(screen.getByText("and 2 more")).toBeInTheDocument();
+    expect(container.querySelector("[data-badges] > p .sr-only")?.textContent).toBe("and G Gathering and H Gathering");
+  });
+
+  it("cuts a very long name for the page and keeps the whole name for a screen reader", () => {
+    const long = "The Extraordinarily Long Gathering Name That Goes On And On";
+    const { container } = open(retreats([long]));
+    const chip = container.querySelector("[data-badges] li")!;
+    expect(chip.textContent).toContain("…");
+    expect(chip.querySelector(".sr-only")?.textContent).toBe(long);
+  });
+
+  it("joins the last two words of the paragraph so none is left alone on a line, without changing the words", () => {
+    const slides = retreats(["Spring Gathering"]);
+    const { container } = open(slides);
+    const text = container.querySelector("p.leading-snug")!.textContent!;
+    expect(text.endsWith("it\u00a0proudly!")).toBe(true);
+    expect(text.replace(/ /g, " ")).toBe(slides.find((s) => s.kind === "badges")!.text);
+    expect(screen.getByText(slides.find((s) => s.kind === "badges")!.text)).toBeInTheDocument();
   });
 });

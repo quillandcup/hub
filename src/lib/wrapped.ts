@@ -33,7 +33,21 @@ export type WrappedAttendance = {
 
 export type WrappedEntry = { project_id: string; entry_date: string; measure: string; mode: string; amount: number };
 
-export type WrappedBadge = { name: string; firstAwardedAt: string | null; lastAwardedAt: string | null };
+/** Whether a retreat badge's event was in person or online, from the event's own type (never from the badge's name). Null when it is not an event badge or the type says neither. */
+export type BadgeSetting = "in_person" | "virtual";
+
+/** A badge the member holds: what the app draws for it everywhere (its icon, name and category) and when it was awarded. */
+export type WrappedBadge = {
+  name: string;
+  icon: string;
+  category: string;
+  setting: BadgeSetting | null;
+  firstAwardedAt: string | null;
+  lastAwardedAt: string | null;
+};
+
+/** A badge as the year holds it: the dates only decided whether it belongs to the year. */
+export type WrappedYearBadge = Pick<WrappedBadge, "name" | "icon" | "category" | "setting">;
 
 export type WrappedMilestone = { kind: MilestoneKind; status: string; achievedOn: string | null };
 
@@ -98,16 +112,19 @@ export interface WrappedTenure {
 
 export interface WrappedYear {
   year: number;
+  /** The year is still running (today, Eastern, is inside it), so a count that grows with it is "so far". */
+  inProgress: boolean;
   prickles: WrappedPrickles | null;
   rhythm: WrappedRhythm | null;
-  /** The longest run of weeks in a row with a prickle, within the year. */
+  /** The longest run of weeks in a row with a prickle, within the year. A week (Monday to Sunday, Eastern) counts once it holds a prickle, the year's first and last weeks included even when only part of them falls in the year. */
   streakWeeks: number | null;
   /** Every week of the year so far, Monday first: 0 no prickle, 1 a prickle, 2 a prickle inside the longest run. Null with no streak. */
   streakStrip: StreakCell[] | null;
   hosted: number | null;
   writing: WrappedWriting | null;
   finished: MilestoneKind[] | null;
-  badges: string[] | null;
+  /** Badges first or last awarded in the year, by when they were first awarded. */
+  badges: WrappedYearBadge[] | null;
   awards: string[] | null;
   /** Titles of the member's books published in the year, in publication order (same day: as read). The member's own page only. */
   books: string[] | null;
@@ -272,9 +289,19 @@ export function computeWrapped(input: WrappedInput): WrappedYear {
   const { prickles, rhythm, streakWeeks, streakStrip, attended } = computePrickles(input, start, end);
   const hosted = input.hostedPrickleIds.filter((id) => attended.has(id)).length;
   const finished = input.milestones.filter((m) => m.status === "confirmed" && m.achievedOn !== null && m.achievedOn.startsWith(`${input.year}-`)).map((m) => m.kind);
+  // A badge belongs to the year when it was first or last awarded in it; they stand in the order they were awarded in the year.
+  const awardedAt = (d: string | null) => (d === null ? null : Date.parse(d.length === 10 ? `${d}T12:00:00Z` : d));
+  const inYearAt = (b: WrappedBadge) => {
+    const times = [awardedAt(b.firstAwardedAt), awardedAt(b.lastAwardedAt)].filter((t): t is number => t !== null && t >= start.getTime() && t < end.getTime());
+    return times.length > 0 ? Math.min(...times) : null;
+  };
   const badges = input.badges
-    .filter((b) => [b.firstAwardedAt, b.lastAwardedAt].some((d) => d !== null && inYear(d.length === 10 ? `${d}T12:00:00Z` : d, start, end)))
-    .map((b) => b.name);
+    .flatMap((b) => {
+      const at = inYearAt(b);
+      return at === null ? [] : [{ at, badge: b }];
+    })
+    .sort((a, b) => a.at - b.at)
+    .map(({ badge: b }) => ({ name: b.name, icon: b.icon, category: b.category, setting: b.setting }));
   const awards = input.awards.filter((a) => a.award_date.startsWith(`${input.year}-`)).map((a) => a.award_name);
   const window = publishedWindow(input.year, input.now);
   const books = window
@@ -285,6 +312,7 @@ export function computeWrapped(input: WrappedInput): WrappedYear {
     : [];
   return {
     year: input.year,
+    inProgress: input.now.getTime() >= start.getTime() && input.now.getTime() < end.getTime(),
     prickles,
     rhythm,
     streakWeeks,
@@ -338,6 +366,14 @@ export interface SlideTitles {
   step: 1 | 2 | 3 | 4;
 }
 
+/** A slide whose hero is the badges themselves, drawn the way the app draws a badge everywhere else (`src/components/BadgeChip.tsx`). */
+export interface SlideBadges {
+  /** The badges shown (at most `MAX_BADGE_CHIPS`); a very long name is cut here and carries its whole `fullName` for screen readers. */
+  items: { name: string; icon: string; category: string; fullName?: string }[];
+  /** The names that did not fit, shown as "and N more" and read out in full to screen readers. */
+  more: string[];
+}
+
 export interface Slide {
   kind: SlideKind;
   tone: SlideTone;
@@ -349,10 +385,10 @@ export interface Slide {
   /** What the big figure counts, under it ("weeks in a row"). */
   unit?: string;
   text: string;
-  /** The whole of `text` when a very long name was cut short in it; read out in full to screen readers. */
-  fullText?: string;
   /** Names set big as the slide's hero, instead of `big`. */
   titles?: SlideTitles;
+  /** Badges set as the slide's hero, as chips, instead of `big`. */
+  badges?: SlideBadges;
   chart?: SlideChart;
   art?: SlideArt;
 }
@@ -450,11 +486,55 @@ export function titleStack(names: readonly string[]): SlideTitles {
 /** "Published", or "Published · 3 books": the count is a quiet word in the eyebrow, the names are the hero. */
 const countedEyebrow = (label: string, n: number, many: string) => (n > 1 ? `${label} · ${n} ${many}` : label);
 
-/** A sentence of names ("A, B and C. Closing."), each shortened; `fullText` is set only when something was cut. */
-function namesSentence(names: readonly string[], closing: string): Pick<Slide, "text" | "fullText"> {
-  const text = `${sentenceList(names.map((n) => shortenName(n)), MAX_LISTED)}. ${closing}`;
-  const full = `${sentenceList(names, MAX_LISTED)}. ${closing}`;
-  return full === text ? { text } : { text, fullText: full };
+/** The most badges drawn as chips on the slide; the rest become "and N more". */
+export const MAX_BADGE_CHIPS = 6;
+
+/** Badges for the retreats slide: up to `MAX_BADGE_CHIPS` as chips, the rest counted. A name over `MAX_NAME_LENGTH` is cut in the chip. */
+export function badgeChips(badges: readonly WrappedYearBadge[]): SlideBadges {
+  const items = badges.slice(0, MAX_BADGE_CHIPS).map((b) => {
+    const name = shortenName(b.name);
+    return name === b.name ? { name, icon: b.icon, category: b.category } : { name, icon: b.icon, category: b.category, fullName: b.name };
+  });
+  return { items, more: badges.slice(MAX_BADGE_CHIPS).map((b) => b.name) };
+}
+
+/** Badges with blanks dropped and repeats removed (same name ignoring case and spacing; the first one wins), in their order. */
+export function uniqueBadges(badges: readonly WrappedYearBadge[]): WrappedYearBadge[] {
+  const seen = new Set<string>();
+  const out: WrappedYearBadge[] = [];
+  for (const raw of badges) {
+    const name = raw.name.trim().replace(/\s+/g, " ");
+    const key = name.toLowerCase();
+    if (name === "" || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ ...raw, name });
+  }
+  return out;
+}
+
+/** The category the retreat badges are filed under (`badge_types.category`). */
+const RETREAT_CATEGORY = "retreat";
+
+/**
+ * The eyebrow, headline and line of the badges slide. When every badge is a retreat badge the slide is a retreats slide, about
+ * gathering (a badge not tied to an event, such as a program, is one of the places they showed up for); a badge of any other
+ * category turns it into the general "badges" treatment. How many were in person and how many virtual comes from each event's own
+ * type, and a badge with no event type is left out of that sentence, never guessed from its name.
+ */
+function badgesCopy(badges: readonly WrappedYearBadge[]): Pick<Slide, "eyebrow" | "headline" | "text"> {
+  const allRetreat = badges.every((b) => b.category === RETREAT_CATEGORY);
+  const inPerson = badges.filter((b) => b.setting === "in_person").length;
+  const virtual = badges.filter((b) => b.setting === "virtual").length;
+  const split = [inPerson > 0 ? plural(inPerson, "in-person retreat", "in-person retreats") : null, virtual > 0 ? plural(virtual, "virtual retreat", "virtual retreats") : null].filter((x): x is string => x !== null);
+  const counted = split.length > 0 ? `${split.join(" and ")}. ` : "";
+  if (allRetreat) {
+    return {
+      eyebrow: countedEyebrow("Retreats", badges.length, "badges"),
+      headline: "Wherever we gathered, you came",
+      text: `${counted}${badges.length === 1 ? "This is a place or a program you showed up for, and the community is better for having you in it. Wear it proudly!" : "Every one of these is a place or a program you showed up for, and the community is better for having you in it. Wear them proudly!"}`,
+    };
+  }
+  return { eyebrow: countedEyebrow("Shiny things", badges.length, "badges"), headline: "Something to be proud of", text: `${counted}${badges.length === 1 ? "You earned this one, and it shows. Well earned!" : "Every one of these was earned by you. Well earned!"}` };
 }
 
 /** The headline and line under the prickle count. The big number already says how many, so the words say what it means; a bigger year gets a bigger cheer. */
@@ -476,6 +556,9 @@ function streakCopy(weeks: number): string {
   return "Hedgehogs hibernate; you did not. Half a year or more of showing up, every single week.";
 }
 
+/** What goes under the streak while the year is still running: the number is the run so far, and the weeks still to come may add to it. */
+const STREAK_SO_FAR = "And the year is not over yet, so this can still grow.";
+
 /**
  * What a word count earns, from the highest threshold the count reaches. Each line is true at its size and none undersells a smaller
  * total; the lowest cheers every word. Ordered by threshold (a test checks it).
@@ -483,11 +566,11 @@ function streakCopy(weeks: number): string {
 export const WRITING_CHEERS: readonly { from: number; line: string }[] = [
   { from: 0, line: "Every one of those words was a choice to keep going." },
   { from: 1_000, line: "Those are words that did not exist before you wrote them." },
-  { from: 5_000, line: "That is a short story's worth of words." },
+  { from: 5_000, line: "All told, that is a short story's worth of words." },
   { from: 10_000, line: "Those are real pages." },
-  { from: 25_000, line: "That is novella length, about half a draft." },
-  { from: 50_000, line: "That is a whole novel's worth." },
-  { from: 80_000, line: "That is a long novel's worth of words." },
+  { from: 25_000, line: "All told, that is novella length, about half a draft." },
+  { from: 50_000, line: "All told, that is a whole novel's worth." },
+  { from: 80_000, line: "All told, that is a long novel's worth of words." },
 ];
 
 /** The cheer for a number of words: the line of the highest tier it reaches. */
@@ -497,10 +580,16 @@ export function writingCheer(words: number): string {
   return line;
 }
 
+/**
+ * The line under the word count. The total comes first (the days, and the projects it is spread over) and the cheer is about that
+ * total ("All told, that is a whole novel's worth"), so it can never read as being about one project; the project that got the most
+ * words comes after. With one project the line says all of it went there.
+ */
 function writingCopy(words: number, days: number, projects: number, topProject: string | null): string {
-  const where = projects > 1 ? ` across ${projects} projects` : "";
-  const most = topProject && projects > 1 ? ` Your biggest share went into ${topProject}.` : topProject ? ` Those words went into ${topProject}.` : "";
-  return `${days === 1 ? "On" : "Over"} ${plural(days, "day", "days")}${where}.${most} ${writingCheer(words)}`;
+  const over = `${days === 1 ? "On" : "Over"} ${plural(days, "day", "days")}`;
+  const cheer = writingCheer(words);
+  if (projects > 1) return `${over}, across ${projects} projects. ${cheer}${topProject ? ` Your biggest share went into ${topProject}.` : ""}`;
+  return `${over}${topProject ? `, all of it went into ${topProject}` : ""}. ${cheer}`;
 }
 
 /**
@@ -542,15 +631,15 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
       eyebrow: "Staying steady",
       headline: "Your longest streak",
       big: String(w.streakWeeks),
-      unit: "weeks in a row",
-      text: streakCopy(w.streakWeeks),
+      unit: w.inProgress ? "weeks in a row so far" : "weeks in a row",
+      text: w.inProgress ? `${streakCopy(w.streakWeeks)} ${STREAK_SO_FAR}` : streakCopy(w.streakWeeks),
       chart:
         cells.length > 0
           ? {
               kind: "weeks",
               cells,
-              caption: "Every week of your year. The big dots are your longest run.",
-              alt: `Your year in weeks: you joined a prickle in ${attended} of ${cells.length} weeks. Your longest run, ${w.streakWeeks} weeks in a row, is marked.`,
+              caption: `${w.inProgress ? "Every week of your year so far" : "Every week of your year"}. A week counts once you join a prickle in it. The big dots are your longest run.`,
+              alt: `Your year in weeks: you joined a prickle in ${attended} of ${cells.length} weeks${w.inProgress ? " so far" : ""}. Your longest run, ${w.streakWeeks} weeks in a row${w.inProgress ? " so far" : ""}, is marked.`,
             }
           : undefined,
     });
@@ -600,17 +689,8 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
           : "Every one of these is a book that was not in the world before you made it. THE END really is the best two words in the English language, and you kept going past them.",
     });
   }
-  const badges = uniqueNames(w.badges ?? []);
-  if (badges.length > 0) {
-    add({
-      kind: "badges",
-      eyebrow: "Shiny things",
-      headline: "Something to be proud of",
-      big: String(badges.length),
-      unit: badges.length === 1 ? "badge" : "badges",
-      ...namesSentence(badges, "Well earned."),
-    });
-  }
+  const badges = uniqueBadges(w.badges ?? []);
+  if (badges.length > 0) add({ kind: "badges", badges: badgeChips(badges), ...badgesCopy(badges) });
   const awards = uniqueNames(w.awards ?? []);
   if (awards.length > 0) {
     add({
