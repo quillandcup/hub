@@ -35,7 +35,9 @@ export default async function WrappedPage({ searchParams }: PageProps<"/wrapped"
   const slides = buildSlides(loaded.wrapped, loaded.name);
   // Every card the member could pick is signed here, on the server; the browser only gets the finished tokens, never the secret.
   const available = availableShareStats(loaded.wrapped);
-  const cards = signAllCards(year, available);
+  // Only a book that is public on the Bookshelf may be ticked; its id goes into the signed link (never its title), and the title is
+  // looked up when the card is drawn.
+  const cards = signAllCards(year, available, loaded.shareBooks.filter((b) => b.isPublic).map((b) => b.id));
 
   return (
     <div className="min-h-screen bg-canvas dark:bg-slate-950">
@@ -46,7 +48,7 @@ export default async function WrappedPage({ searchParams }: PageProps<"/wrapped"
         </div>
       </header>
       <main className="container mx-auto px-4 py-4 sm:px-6 sm:py-8">
-        <WrappedStory year={year} slides={slides} available={available} cards={cards} />
+        <WrappedStory year={year} slides={slides} available={available} cards={cards} shareBooks={loaded.shareBooks} />
       </main>
     </div>
   );

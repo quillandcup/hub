@@ -1,12 +1,14 @@
-import { WRAPPED_FIRST_YEAR, type WrappedYear } from "@/lib/wrapped";
+import type { WrappedYear } from "@/lib/wrapped";
 
 /**
- * What a member can put on a shared year-in-review card (docs/product/WRAPPED.md, "Sharing"). The design is that nothing about a
- * member is stored or looked up when a card is shown: the numbers the member ticked travel in the card's own address, as one short
- * signed token (`/wrapped/share?c=...`, `src/lib/wrapped-share-token.ts`), and the public page and picture are drawn from that
- * address alone. So there is nothing to leak by holding a link beyond the numbers the member chose, and only the Hub can issue one.
+ * What a member can put on a shared year-in-review card (docs/product/WRAPPED.md, "Sharing"). Nothing about a member is stored: the
+ * numbers and up to 3 book ids the member ticked travel in the card's own address, as one short signed token
+ * (`/wrapped/share?c=...`, `src/lib/wrapped-share-token.ts`), and only the Hub can issue one. When the link is opened, the public
+ * page and picture are drawn from that token plus a lookup of the titles and covers of the chosen books, and only for books that are
+ * public on the Bookshelf at that moment (`src/lib/wrapped-share-books.ts`). So holding a link shows no more than the numbers the
+ * member chose and the public face of the books they chose.
  *
- * Only whole numbers: no names, no titles, no text.
+ * Whole numbers, and up to 3 book ids (never a title or a cover in the link). No names, no other text.
  */
 export const SHARE_FIELDS = ["prickles", "streak", "hosted", "words", "badges", "finished"] as const;
 export type ShareField = (typeof SHARE_FIELDS)[number];
@@ -26,9 +28,22 @@ export const SHARE_FIELD_LABELS: Record<ShareField, { choice: string; one: strin
 /** The largest number a card will show: anything above is refused, not trimmed. */
 export const MAX_SHARE_NUMBER = 10_000_000;
 
+/** Most books on a card, and most books the member is offered a tick for (every choice of up to 3 of them is signed ahead). */
+export const MAX_SHARE_BOOKS = 3;
+export const MAX_OFFERED_BOOKS = 6;
+
+/** One of the member's own books of the year, for the share step (the member's own page only): a tick is offered only when `isPublic`. */
+export interface ShareBook {
+  id: string;
+  title: string;
+  isPublic: boolean;
+}
+
 export interface ShareCard {
   year: number;
   stats: Partial<Record<ShareField, number>>;
+  /** The `book_` ids the member ticked (up to 3, signed with the numbers). Not titles. */
+  bookIds?: readonly string[];
 }
 
 /** The numbers of a year that could go on a card, for the ones the member has something to show for. */
@@ -59,6 +74,10 @@ export const SHARE_TOKEN_PARAM = "c";
 /** The key of a set of ticked fields in the table of ready-signed cards: the fields in their fixed order, joined by commas. */
 export const shareFieldsKey = (fields: readonly ShareField[]): string => SHARE_FIELDS.filter((f) => fields.includes(f)).join(",");
 
+/** The key of a ticked set of fields and books in the table of ready-signed cards: the fields key, then `|` and the ids when any. */
+export const shareCardKey = (fields: readonly ShareField[], bookIds: readonly string[] = []): string =>
+  bookIds.length > 0 ? `${shareFieldsKey(fields)}|${bookIds.join(",")}` : shareFieldsKey(fields);
+
 /** The numbers as the card prints them, in a fixed order: `{ value: "142", label: "prickles" }`. */
 export function shareLines(card: ShareCard): { value: string; label: string }[] {
   const lines: { value: string; label: string }[] = [];
@@ -71,11 +90,24 @@ export function shareLines(card: ShareCard): { value: string; label: string }[] 
   return lines;
 }
 
-/** The words that go with the link when a card is shared. */
-export function shareText(card: ShareCard): string {
-  const parts = shareLines(card).map((l) => `${l.value} ${l.label}`);
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
-  return `My ${card.year} at Quill & Cup: ${list}.`;
+const joinList = (parts: readonly string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : (parts[0] ?? ""));
+
+/** A title as plain words for a line of text: whitespace made single, a very long one cut with an ellipsis. */
+export function clipTitle(title: string, max = 60): string {
+  const one = title.replace(/\s+/g, " ").trim();
+  return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one;
+}
+
+/**
+ * The words that go with the link when a card is shared. `titles` are the public book titles the card shows (looked up when it is
+ * drawn, `src/lib/wrapped-share-books.ts`); with none the text is the numbers alone, as before. Plain text, never markup.
+ */
+export function shareText(card: ShareCard, titles: readonly string[] = []): string {
+  const numbers = joinList(shareLines(card).map((l) => `${l.value} ${l.label}`));
+  const books = titles.length > 0 ? `${titles.length === 1 ? "My book" : "My books"}: ${joinList(titles.map((t) => clipTitle(t)))}.` : "";
+  const head = `My ${card.year} at Quill & Cup`;
+  if (numbers && books) return `${head}: ${numbers}. ${books}`;
+  return numbers ? `${head}: ${numbers}.` : books ? `${head}. ${books}` : `${head}.`;
 }
 
 /** Where a card lives, on this site: the public page, and the picture drawn from the same token. No token is the generic card. */

@@ -2,6 +2,7 @@ import { getAttendedPrickleCount, getMemberBadges } from "@/lib/badges";
 import type { Repos } from "@/lib/data/repos";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { chunk } from "@/lib/supabase/paginate";
+import type { ShareBook } from "@/lib/wrapped-share";
 import { computeWrapped, hasAnythingToShow, publishedWindow, yearBounds, type BadgeSetting, type WrappedYear } from "@/lib/wrapped";
 
 type WrappedRepos = Pick<Repos, "attendance" | "awards" | "badges" | "books" | "members" | "mentorship" | "milestones" | "prickles" | "programs" | "writing">;
@@ -23,7 +24,7 @@ export function greetingName(member: { name: string; displayName: string | null 
  * Reads what one member's year is made of, through the repositories (every read pages past 1000 rows), and works it out. Used for the
  * signed-in member's own year only: the caller passes the effective member id, so an admin's sudo shows that member's page.
  */
-export async function loadWrapped(repos: WrappedRepos, memberId: string, year: number, now: Date): Promise<{ wrapped: WrappedYear; name: string } | null> {
+export async function loadWrapped(repos: WrappedRepos, memberId: string, year: number, now: Date): Promise<{ wrapped: WrappedYear; name: string; shareBooks: ShareBook[] } | null> {
   const member = await repos.members.byId(memberId);
   if (!member) return null;
   const { start, end } = yearBounds(year);
@@ -64,7 +65,10 @@ export async function loadWrapped(repos: WrappedRepos, memberId: string, year: n
     awards: awards.map((a) => ({ award_name: a.award_name, award_date: a.award_date })),
     books: books.map((b) => ({ title: b.title, publishedDate: b.published_date })),
   });
-  return { wrapped, name: greetingName(member) };
+  // The books of the year (already in its window, oldest first), for the share step: only a public one may be ticked, and its title
+  // is never put in the link (`src/lib/wrapped-share-books.ts`).
+  const shareBooks = books.map((b) => ({ id: b.id, title: b.title, isPublic: b.visibility === "public" }));
+  return { wrapped, name: greetingName(member), shareBooks };
 }
 
 const SOMETHING_BATCH = 10;

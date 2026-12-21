@@ -4,7 +4,7 @@ import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent } fro
 import { badgeChipClass } from "@/components/BadgeChip";
 import ShareButtons from "@/components/ShareButtons";
 import { noOrphan } from "@/lib/no-orphan";
-import { DEFAULT_SHARE_FIELDS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareFieldsKey, shareImagePath, sharePagePath, shareText, type ShareField } from "@/lib/wrapped-share";
+import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_BOOKS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareCardKey, shareImagePath, sharePagePath, shareText, type ShareBook, type ShareField } from "@/lib/wrapped-share";
 import { sentenceList, type Slide, type SlideBadges, type SlideChart, type SlideTitles } from "@/lib/wrapped";
 import { THEMES, type WrappedTheme } from "./wrapped-themes";
 
@@ -253,6 +253,7 @@ export default function WrappedStory({
   slides,
   available,
   cards,
+  shareBooks = [],
   initialIndex = 0,
 }: {
   year: number;
@@ -260,11 +261,17 @@ export default function WrappedStory({
   available: Partial<Record<ShareField, number>>;
   /** The Hub-signed token of each card the member could pick, by `shareFieldsKey`. Empty when links cannot be signed here. */
   cards: Record<string, string>;
+  /** The member's own books of the year; a tick is offered only for a public one (the first few: `MAX_OFFERED_BOOKS`), and a note says how many are not. */
+  shareBooks?: readonly ShareBook[];
   /** The slide to open on; the first unless a test or a link says otherwise. */
   initialIndex?: number;
 }) {
   const [index, setIndex] = useState(() => Math.min(Math.max(0, initialIndex), Math.max(0, slides.length - 1)));
   const [chosen, setChosen] = useState<ShareField[]>(() => DEFAULT_SHARE_FIELDS.filter((f) => available[f] !== undefined));
+  // Books are opt in: none is ticked until the member does.
+  const [chosenBooks, setChosenBooks] = useState<string[]>([]);
+  const offeredBooks = shareBooks.filter((b) => b.isPublic).slice(0, MAX_OFFERED_BOOKS);
+  const notPublic = shareBooks.filter((b) => !b.isPublic).length;
   const slide = slides[index];
   const theme = THEMES[slide.tone];
   const last = slides.length - 1;
@@ -281,9 +288,13 @@ export default function WrappedStory({
     e.preventDefault();
   }
 
-  const card = chosenCard(year, available, chosen);
-  const hasCard = Object.keys(card.stats).length > 0;
-  const token = cards[shareFieldsKey(Object.keys(card.stats) as ShareField[])];
+  // The ticked books, in the order they are offered (the order the links were signed in).
+  const pickedBooks = offeredBooks.filter((b) => chosenBooks.includes(b.id));
+  const numbersCard = chosenCard(year, available, chosen);
+  const card = pickedBooks.length > 0 ? { ...numbersCard, bookIds: pickedBooks.map((b) => b.id) } : numbersCard;
+  const hasCard = Object.keys(card.stats).length > 0 || pickedBooks.length > 0;
+  const token = cards[shareCardKey(Object.keys(card.stats) as ShareField[], card.bookIds)];
+  const titles = pickedBooks.map((b) => b.title);
   const canShare = Object.keys(cards).length > 0;
 
   return (
@@ -343,17 +354,40 @@ export default function WrappedStory({
                     ))}
                   </div>
                 </fieldset>
+                {(offeredBooks.length > 0 || notPublic > 0) && (
+                  <fieldset className="mt-3">
+                    <legend className="text-sm font-semibold">Books you published (up to {MAX_SHARE_BOOKS}, with their covers)</legend>
+                    <div className="mt-2 flex flex-col gap-2">
+                      {offeredBooks.map((book) => {
+                        const ticked = chosenBooks.includes(book.id);
+                        return (
+                          <label key={book.id} className="flex min-h-9 items-center gap-3 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={ticked}
+                              disabled={!ticked && chosenBooks.length >= MAX_SHARE_BOOKS}
+                              onChange={(e) => setChosenBooks((cur) => (e.target.checked ? [...cur, book.id] : cur.filter((id) => id !== book.id)))}
+                              className="h-5 w-5 rounded border-slate-400 text-plum-600 focus:ring-plum-600 disabled:opacity-40"
+                            />
+                            <span>{book.title}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {notPublic > 0 && <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">Books you have not made public on the Bookshelf are not listed.</p>}
+                  </fieldset>
+                )}
                 {!canShare ? (
                   <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">Sharing a card is not available right now. Your year is still here for you.</p>
                 ) : hasCard && token ? (
                   <>
-                    {/* The card is the real picture that gets shared, drawn from the ticked numbers only. */}
+                    {/* The card is the real picture that gets shared, drawn from the ticked numbers and books only. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={shareImagePath(token)} alt={`Your card: ${shareText(card)}`} width={1200} height={630} className="mt-4 w-full rounded-lg border border-slate-200 dark:border-slate-700" />
+                    <img src={shareImagePath(token)} alt={`Your card: ${shareText(card, titles)}`} width={1200} height={630} className="mt-4 w-full rounded-lg border border-slate-200 dark:border-slate-700" />
                     <ShareButtons
                       className="mt-4"
                       url={sharePagePath(token)}
-                      text={shareText(card)}
+                      text={shareText(card, titles)}
                       title={`My ${year} at Quill & Cup`}
                       image={{ src: shareImagePath(token), fileName: `my-${year}-at-quill-and-cup.png` }}
                     />

@@ -201,11 +201,43 @@ export function defineBookContract(name: string, setup: () => BookContractContex
       const titles = async (memberId?: string) => (await ctx.repo().publishedBetween("2026-01-01", "2026-12-31", memberId)).filter((b) => b.title.startsWith(tag));
       const mine = await titles(m1.id);
       expect(mine.map((b) => b.published_date)).toEqual(["2026-01-01", "2026-12-31"]);
-      expect(mine[0]).toEqual({ member_id: m1.id, title: t("First"), published_date: "2026-01-01" });
+      expect(mine[0]).toEqual({ id: first, member_id: m1.id, title: t("First"), published_date: "2026-01-01", visibility: "public" });
+      expect(mine[1].visibility).toBe("private");
       expect(mine[1].title).toBe(t("Last"));
       expect((await titles()).map((b) => b.member_id).sort()).toEqual([m1.id, m1.id, m2.id].sort());
       expect(await titles(m2.id)).toHaveLength(1);
       expect([first, last, early, late, gone, other]).toHaveLength(6);
+    });
+
+    it("gives the card only the id, title and cover image of the asked-for books that are live and at the globe, and nothing for the rest", async () => {
+      const [m1] = await ctx.members();
+      const pubTitle = ctx.unique("Cardpublic");
+      const pub = await ctx.repo().add(book(m1.id, pubTitle));
+      const community = await ctx.repo().add(book(m1.id, ctx.unique("Card community"), { visibility: "community" }));
+      const priv = await ctx.repo().add(book(m1.id, ctx.unique("Card private"), { visibility: "private" }));
+      const gone = await ctx.repo().add(book(m1.id, ctx.unique("Card deleted")));
+      await ctx.repo().remove(gone);
+      const unasked = await ctx.repo().add(book(m1.id, ctx.unique("Card unasked")));
+
+      const found = await ctx.repo().publicCardBooks([pub, community, priv, gone, "book_AAAAAAAAAAA9", "not an id", pub]);
+      expect(found.map((b) => b.id)).toEqual([pub]);
+      expect(Object.keys(found[0]).sort()).toEqual(["cover_asset_id", "id", "title"]);
+      expect(found[0].title).toBe(pubTitle);
+      expect(found.some((b) => b.id === unasked)).toBe(false);
+      expect(await ctx.repo().publicCardBooks([])).toEqual([]);
+      expect(await ctx.repo().publicCardBooks(["not an id", "x,y"])).toEqual([]);
+      // A book at the globe that is made private later is no longer given.
+      await ctx.repo().update(pub, { visibility: "private" });
+      expect(await ctx.repo().publicCardBooks([pub])).toEqual([]);
+    });
+
+    it("looks at no more than ten asked-for ids", async () => {
+      const [m1] = await ctx.members();
+      const ids: string[] = [];
+      for (let i = 0; i < 11; i++) ids.push(await ctx.repo().add(book(m1.id, ctx.unique(`Many${i}`))));
+      const found = await ctx.repo().publicCardBooks(ids);
+      expect(found).toHaveLength(10);
+      expect(found.some((b) => b.id === ids[10])).toBe(false);
     });
 
     it("searches live books for every word in the title or description, any case, newest first", async () => {

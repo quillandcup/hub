@@ -15,17 +15,17 @@ afterEach(() => vi.unstubAllEnvs());
 const change = (token: string, at: number) => token.slice(0, at) + (token[at] === "A" ? "B" : "A") + token.slice(at + 1);
 
 describe("a signed share token", () => {
-  it("round trips the card, and is short: 20 characters for two numbers", () => {
+  it("round trips the card, and is short: 22 characters for two numbers", () => {
     const token = signShareCard(card)!;
     expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
-    expect(token).toHaveLength(20);
+    expect(token).toHaveLength(22);
     expect(verifyShareToken(token, NOW)).toEqual(card);
   });
 
   it("stays well under 60 characters with every number at its largest", () => {
     const full: ShareCard = { year: 2026, stats: Object.fromEntries(SHARE_FIELDS.map((f) => [f, MAX_SHARE_NUMBER])) };
     const token = signShareCard(full)!;
-    expect(token.length).toBeLessThanOrEqual(48);
+    expect(token.length).toBeLessThanOrEqual(50);
     expect(verifyShareToken(token, NOW)).toEqual(full);
   });
 
