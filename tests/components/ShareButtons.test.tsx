@@ -131,14 +131,14 @@ describe("ShareButtons", () => {
     const touch = (matches: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: matches && query === "(hover: none)", addEventListener: () => {}, removeEventListener: () => {} }));
     touch(false);
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
-    expect(screen.queryByText(/copies the rest for you/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/copy the rest for you/)).not.toBeInTheDocument();
     cleanup();
     touch(true);
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
-    expect(screen.getByText(/copies the rest for you\. Press and hold in your post to paste it/)).toBeInTheDocument();
+    expect(screen.getByText(/copy the rest for you\. Tap in your post and choose Paste/)).toBeInTheDocument();
     cleanup();
     render(<ShareButtons url="/s/abc" text="Hello" networks={["threads"]} />);
-    expect(screen.queryByText(/copies the rest for you/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/copy the rest for you/)).not.toBeInTheDocument();
   });
 
   it("copies the text for Facebook and LinkedIn, which take only a link, and says to paste it", async () => {
@@ -173,13 +173,29 @@ describe("ShareButtons", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  it("gives Threads and Bluesky the plain text and the others the text with its emoji", () => {
+  it("gives Threads the plain text and the others, Bluesky included, the text with its emoji", () => {
     render(<ShareButtons url="/s/abc" text={"Hello \u{1F389}"} plainText="Hello" />);
     const text = (name: RegExp) => new URL(screen.getByRole("link", { name }).getAttribute("href")!).searchParams.get("text");
     expect(text(/share on threads/i)).toContain("Hello ");
     expect(text(/share on threads/i)).not.toContain("\u{1F389}");
-    expect(text(/share on bluesky/i)).not.toContain("\u{1F389}");
+    expect(text(/share on bluesky/i)).toContain("\u{1F389}");
     expect(text(/share on x/i)).toBe("Hello \u{1F389}");
+  });
+
+  it("gives LinkedIn its post box with the words in it and copies the picture, so it shows large, when there is a picture", async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    setNavigator({ clipboard: { writeText: vi.fn(), write } });
+    vi.stubGlobal("ClipboardItem", class { constructor(public items: unknown) {} });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    const link = screen.getByRole("link", { name: /share on linkedin/i });
+    const href = new URL(link.getAttribute("href")!);
+    expect(href.pathname).toBe("/feed/");
+    expect(href.searchParams.get("shareActive")).toBe("true");
+    expect(href.searchParams.get("text")).toBe(`Hello ${window.location.origin}/s/abc`);
+    await userEvent.click(link);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture copied. Click in your LinkedIn post"));
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it("copies the picture for X, which takes no picture, and says to paste it", async () => {

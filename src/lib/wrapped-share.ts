@@ -136,22 +136,32 @@ export function shareTitle(card: ShareCard): string {
   return card.name ? `${card.name}'s ${card.year} at Quill & Cup` : `My ${card.year} at Quill & Cup`;
 }
 
+/** A streak this long (in weeks) is the brag; a shorter one gives way to the prickles joined when there are enough of them. */
+const LONG_STREAK_WEEKS = 10;
+const MIN_BRAG_PRICKLES = 10;
+
 /** The hashtag every shared year carries, one for all years so the posts gather in one place. */
 export const SHARE_HASHTAG = "#QuillAndCupWrapped";
 
 /**
- * The message that goes with a shared card, in the Quill & Cup voice: it brags on the member's behalf (their public books, and the
- * streak when they ticked it; the other numbers are in the picture), then invites their friends. Quill & Cup is not the hero, so it is
+ * The message that goes with a shared card, in the Quill & Cup voice: it brags on the member's behalf (their public books, else their
+ * streak or prickles, whichever ticked number is the more impressive; the rest of the numbers are in the picture), then invites their friends. Quill & Cup is not the hero, so it is
  * named only by the hashtag. `plain` leaves the emoji out, for the networks whose share address garbles it (Threads showed
- * replacement characters; Bluesky is untried).
+ * replacement characters).
  */
 export function shareMessageText(card: ShareCard, titles: readonly string[] = [], plain = false): string {
   const named = joinList(titles.map((t) => clipTitle(t)));
   const brags: string[] = [];
   if (titles.length === 1) brags.push(`my book, ${named}, is out in the world`);
   else if (titles.length > 1) brags.push(`my books, ${named}, are out in the world`);
-  const streak = card.stats.streak;
-  if (streak !== undefined && streak >= 2) brags.push(`I showed up for my writing ${streak} weeks in a row this year`);
+  // A book is the proudest thing, and carries the post alone. Without one, the numbers speak: the streak when it is a long one,
+  // else the prickles joined, whichever the member has ticked and the more impressive.
+  if (brags.length === 0) {
+    const { streak, prickles } = card.stats;
+    if (streak !== undefined && streak >= LONG_STREAK_WEEKS) brags.push(`I showed up for my writing ${streak} weeks in a row this year`);
+    else if (prickles !== undefined && prickles >= MIN_BRAG_PRICKLES) brags.push(`I showed up to write with my people ${prickles.toLocaleString("en-US")} times this year`);
+    else if (streak !== undefined && streak >= 2) brags.push(`I showed up for my writing ${streak} weeks in a row this year`);
+  }
   const lead = brags.length > 0 ? joinList(brags) : `I spent ${card.year} writing alongside people who cheer for each other`;
   const sentence = `${lead.charAt(0).toUpperCase()}${lead.slice(1)}!`;
   return `${sentence}${plain ? "" : " \u{1F389}"} Been meaning to write? Come write with us. ${SHARE_HASHTAG}`;

@@ -38,6 +38,15 @@ export function shareIntentUrl(network: ShareNetwork, { url, text }: { url: stri
   }
 }
 
+/**
+ * LinkedIn's own post box with the text already in it. Not a documented address (the documented one, `share-offsite`, takes only a
+ * link), but the one LinkedIn's own share buttons have long used; used only when a picture goes along, because a link in the box
+ * would be shown as a small thumbnail where a pasted picture shows large.
+ */
+export function linkedinComposeUrl(text: string): string {
+  return `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(text.trim())}`;
+}
+
 /** A path ("/wrapped") becomes a full address on the given origin; an absolute address is kept. Only http and https are shared. */
 export function absoluteShareUrl(url: string, origin: string): string | null {
   try {

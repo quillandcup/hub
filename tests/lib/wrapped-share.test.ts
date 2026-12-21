@@ -129,18 +129,20 @@ describe("the member's name", () => {
 
 describe("the message that goes with a card", () => {
   const card = { year: 2026, stats: { prickles: 274, streak: 51 } };
-  it("brags on the member's book and streak, invites their friends, and leaves the other numbers to the picture", () => {
-    expect(shareMessageText(card, ["Safe in Sound"])).toBe(
-      "My book, Safe in Sound, is out in the world and I showed up for my writing 51 weeks in a row this year! \u{1F389} Been meaning to write? Come write with us. #QuillAndCupWrapped",
-    );
-    const text = shareMessageText(card, ["Safe in Sound"]);
-    expect(text).not.toMatch(/274|https?:/);
+  it("brags on the book, and leaves the streak out when there is one", () => {
+    expect(shareMessageText(card, ["Safe in Sound"])).toBe("My book, Safe in Sound, is out in the world! \u{1F389} Been meaning to write? Come write with us. #QuillAndCupWrapped");
+    expect(shareMessageText(card, ["Safe in Sound"])).not.toMatch(/274|51|https?:/);
   });
   it("names several books", () => {
     expect(shareMessageText({ year: 2026, stats: {} }, ["One", "Two", "Three"])).toContain("My books, One, Two and Three, are out in the world!");
   });
-  it("brags on the streak alone when there is no book, and only when the member ticked it and it is more than one week", () => {
-    expect(shareMessageText(card)).toBe("I showed up for my writing 51 weeks in a row this year! \u{1F389} Been meaning to write? Come write with us. #QuillAndCupWrapped");
+  it("without a book, brags on the more impressive ticked number: a long streak, else the prickles, else a short streak", () => {
+    expect(shareMessageText(card)).toContain("I showed up for my writing 51 weeks in a row this year!");
+    expect(shareMessageText({ year: 2026, stats: { prickles: 1200, streak: 4 } })).toContain("I showed up to write with my people 1,200 times this year!");
+    expect(shareMessageText({ year: 2026, stats: { prickles: 3, streak: 4 } })).toContain("4 weeks in a row");
+    expect(shareMessageText({ year: 2026, stats: { prickles: 100 } })).toContain("100 times this year");
+  });
+  it("is a plain cheer when there is nothing to brag on", () => {
     expect(shareMessageText({ year: 2026, stats: { prickles: 3 } })).toContain("I spent 2026 writing alongside people who cheer for each other!");
     expect(shareMessageText({ year: 2026, stats: { streak: 1 } })).toContain("I spent 2026 writing");
   });
