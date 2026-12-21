@@ -1,3 +1,4 @@
+import { defaultOptionValues } from "./entry-types";
 import { GALLERY_ENTRIES, galleryEntry } from "./registry";
 
 export type GalleryTheme = "light" | "dark";
@@ -11,28 +12,41 @@ export interface GalleryViewState {
   /** Null until someone picks one: the viewer then follows the colour scheme the staff area is in. */
   theme: GalleryTheme | null;
   device: GalleryDevice;
+  /** The entry's extra controls (`GalleryEntry.options`) by their id: the choice made, else what the device starts on. */
+  options: Record<string, string>;
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** The viewer's starting state from the address, so a link opens the same entry, persona, step, colour scheme and device; anything unknown falls back to the first. */
+/** The viewer's starting state from the address, so a link opens the same entry, persona, step, colour scheme, device and options; anything unknown falls back to the first (an option to what the device starts on). */
 export function initialViewState(params: Record<string, string | string[] | undefined>): GalleryViewState {
   const entry = galleryEntry(one(params.entry)) ?? GALLERY_ENTRIES[0];
   const persona = entry?.personas.find((p) => p.id === one(params.persona)) ?? entry?.personas[0];
   const step = Number(one(params.step));
   const theme = one(params.theme);
-  const device = one(params.device);
+  const rawDevice = one(params.device);
+  const device: GalleryDevice = rawDevice === "tablet" || rawDevice === "phone" ? rawDevice : "desktop";
+  const options = defaultOptionValues(entry?.options, device);
+  for (const option of entry?.options ?? []) {
+    const chosen = option.choices.find((c) => c.id === one(params[option.id]));
+    if (chosen) options[option.id] = chosen.id;
+  }
   return {
     entry: entry?.id ?? "",
     persona: persona?.id ?? "",
     step: persona && Number.isInteger(step) && step >= 0 && step < persona.steps.length ? String(step) : "0",
     theme: theme === "light" || theme === "dark" ? theme : null,
-    device: device === "tablet" || device === "phone" ? device : "desktop",
+    device,
+    options,
   };
 }
 
-/** The address of the chrome-less page the frame shows: the component alone, with the persona, step and colour scheme in the query. */
-export function frameUrl(state: { entry: string; persona: string; step: string; theme: GalleryTheme }): string {
-  const query = new URLSearchParams({ persona: state.persona, step: state.step, theme: state.theme });
+/**
+ * The address of the chrome-less page the frame shows: the component alone, with the persona, step, colour scheme, device and the
+ * entry's options in the query. The device is there for a frame that draws itself differently on a phone (Slack's phone app); the
+ * frame's width is the iframe's own.
+ */
+export function frameUrl(state: { entry: string; persona: string; step: string; theme: GalleryTheme; device?: GalleryDevice; options?: Record<string, string> }): string {
+  const query = new URLSearchParams({ persona: state.persona, step: state.step, theme: state.theme, ...(state.device ? { device: state.device } : {}), ...state.options });
   return `/admin/gallery/frame/${state.entry}?${query}`;
 }

@@ -4,9 +4,9 @@ import { SLACK_BOT_NAME } from "@/lib/config";
 
 const APP_NAME = appConfig.appName;
 import { NOTIFICATION_FIXTURES } from "@/content/gallery/notifications";
-import { GALLERY_CHANNEL_VIEWS } from "@/lib/gallery/notification-channels";
+import { GALLERY_CHANNEL_VIEWS, pushPlatform } from "@/lib/gallery/notification-channels";
 import { emailView, inAppView, pushView, slackBotLogo, slackView } from "@/lib/gallery/notification-views";
-import type { GalleryTheme } from "@/lib/gallery/view-state";
+import type { GalleryDevice, GalleryTheme } from "@/lib/gallery/view-state";
 import type { NotificationKindId } from "@/lib/notifications/registry";
 import FrameInert from "../FrameInert";
 import InAppFrame from "./InAppFrame";
@@ -17,7 +17,23 @@ import SlackFrame from "./SlackFrame";
  * own code (`src/lib/gallery/notification-views.ts`). Nothing here reads the database or the clock. The group's label is "<step> of
  * <steps>", as the Wrapped story's is, so the page checks can tell which view they are on.
  */
-export default async function NotificationFrame({ kind, variant, step, theme }: { kind: NotificationKindId; variant: string | undefined; step: number; theme: GalleryTheme }) {
+export default async function NotificationFrame({
+  kind,
+  variant,
+  step,
+  theme,
+  device,
+  platform,
+}: {
+  kind: NotificationKindId;
+  variant: string | undefined;
+  step: number;
+  theme: GalleryTheme;
+  /** Slack is drawn as its phone app on a phone and as a window otherwise; email and In the Hub fill the frame's width up to their own size. */
+  device: GalleryDevice;
+  /** Where a push is shown (`GALLERY_PUSH_PLATFORMS`); the first when missing or unknown. */
+  platform: string | undefined;
+}) {
   const fixture = NOTIFICATION_FIXTURES.find((f) => f.kind === kind);
   const chosen = fixture?.variants.find((v) => v.id === variant) ?? fixture?.variants[0];
   if (!fixture || !chosen) notFound();
@@ -42,15 +58,15 @@ export default async function NotificationFrame({ kind, variant, step, theme }: 
         <iframe srcDoc={email.html} title="Email" className="block h-[70vh] min-h-[32rem] w-full border-0" />
       </div>
     );
-  } else if (view.id === "slack" || view.id === "slack-phone") {
-    body = <SlackFrame blocks={slackView(message).blocks} name={SLACK_BOT_NAME} logo={slackBotLogo()} sentAt={fixture.sentAt} theme={theme} phone={view.id === "slack-phone"} />;
+  } else if (view.id === "slack") {
+    body = <SlackFrame blocks={slackView(message).blocks} name={SLACK_BOT_NAME} logo={slackBotLogo()} sentAt={fixture.sentAt} theme={theme} phone={device === "phone"} />;
   } else if (view.id === "in-app") {
     const { notification, now } = inAppView(kind, message, fixture.sentAt);
     body = <InAppFrame notification={notification} now={now.toISOString()} />;
   } else {
     const push = pushView(kind, message, fixture.sentAt);
-    const device = view.id === "push-computer" ? "computer" : view.id === "push-android" ? "Android phone" : "iPhone, with the Hub added to the Home Screen";
-    const computer = view.id === "push-computer";
+    const chosenPlatform = pushPlatform(platform);
+    const computer = chosenPlatform.id === "computer";
     const dark = theme === "dark";
     body = (
       <div
@@ -69,7 +85,7 @@ export default async function NotificationFrame({ kind, variant, step, theme }: 
             <div className="mt-0.5 text-sm opacity-90 [overflow-wrap:anywhere]">{push.body}</div>
           </div>
         </div>
-        <p className="absolute inset-x-0 bottom-3 text-center text-xs text-white/70">Browser push on {device}</p>
+        <p className="absolute inset-x-0 bottom-3 text-center text-xs text-white/70">Browser push on {chosenPlatform.description}</p>
       </div>
     );
   }

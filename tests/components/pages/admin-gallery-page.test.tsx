@@ -17,7 +17,8 @@ import GalleryFramePage from "@/app/(admin-bare)/admin/gallery/frame/[entry]/pag
 import GalleryPage from "@/app/(admin)/admin/gallery/page";
 import { WRAPPED_FIXTURES } from "@/content/gallery/wrapped";
 import { GALLERY_ENTRIES, filterGalleryEntries, galleryEntry } from "@/lib/gallery/registry";
-import { initialViewState } from "@/lib/gallery/view-state";
+import { initialViewState, frameUrl } from "@/lib/gallery/view-state";
+import { carryOptions, carryStep, optionShownOn, optionValuesForDevice } from "@/lib/gallery/entry-types";
 
 const frame = (entry: string, query: Record<string, string | undefined> = {}) => GalleryFramePage({ params: Promise.resolve({ entry }), searchParams: Promise.resolve(query) });
 
@@ -102,10 +103,50 @@ describe("the registry and the address", () => {
 
   it("reads the starting state from the query and ignores what it does not know", () => {
     expect(initialViewState({})).toMatchObject({ entry: "wrapped", persona: WRAPPED_FIXTURES[0].id, step: "0", theme: null, device: "desktop" });
-    expect(initialViewState({ persona: "one-book", step: "2", theme: "dark", device: "tablet" })).toEqual({ entry: "wrapped", persona: "one-book", step: "2", theme: "dark", device: "tablet" });
+    expect(initialViewState({ persona: "one-book", step: "2", theme: "dark", device: "tablet" })).toEqual({ entry: "wrapped", persona: "one-book", step: "2", theme: "dark", device: "tablet", options: {} });
     expect(initialViewState({ entry: ["wrapped", "x"], persona: ["quiet-year"] })).toMatchObject({ persona: "quiet-year" });
     expect(initialViewState({ entry: "nope", persona: "nope", step: "99", theme: "pink", device: "watch" })).toMatchObject({ entry: "wrapped", persona: WRAPPED_FIXTURES[0].id, step: "0", theme: null, device: "desktop" });
     expect(initialViewState({ step: "-1" }).step).toBe("0");
     expect(initialViewState({ step: "1.5" }).step).toBe("0");
+  });
+
+  it("reads an entry's options from the query, and starts a platform on what the device gives", () => {
+    const entry = "notification-prickle-checkin";
+    expect(initialViewState({ entry, device: "phone" }).options).toEqual({ platform: "iphone" });
+    expect(initialViewState({ entry }).options).toEqual({ platform: "computer" });
+    expect(initialViewState({ entry, device: "tablet" }).options).toEqual({ platform: "iphone" });
+    expect(initialViewState({ entry, device: "phone", platform: "android" }).options).toEqual({ platform: "android" });
+    expect(initialViewState({ entry, device: "phone", platform: "nokia" }).options).toEqual({ platform: "iphone" });
+  });
+
+  it("puts the device and the options in the frame address", () => {
+    const url = new URL(frameUrl({ entry: "e", persona: "p", step: "2", theme: "dark", device: "phone", options: { platform: "android" } }), "http://x");
+    expect(url.pathname).toBe("/admin/gallery/frame/e");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ persona: "p", step: "2", theme: "dark", device: "phone", platform: "android" });
+    expect(frameUrl({ entry: "e", persona: "p", step: "0", theme: "light" })).toBe("/admin/gallery/frame/e?persona=p&step=0&theme=light");
+  });
+});
+
+describe("carrying controls to another entry", () => {
+  const options = [{ id: "platform", label: "Platform", choices: [{ id: "iphone", label: "iPhone" }, { id: "computer", label: "Computer" }], defaultByDevice: { phone: "iphone", desktop: "computer" } }];
+
+  it("finds the step by its label, and starts over when the label is not there", () => {
+    expect(carryStep("Push", ["Email", "Push"])).toBe("1");
+    expect(carryStep("Slack", ["Email", "Push"])).toBe("0");
+    expect(carryStep(undefined, ["Email"])).toBe("0");
+  });
+
+  it("keeps a choice the entry offers and falls back to the device's for one it does not", () => {
+    expect(carryOptions({ platform: "iphone" }, options, "desktop")).toEqual({ platform: "iphone" });
+    expect(carryOptions({ platform: "android" }, options, "desktop")).toEqual({ platform: "computer" });
+    expect(carryOptions({ platform: "iphone" }, undefined, "desktop")).toEqual({});
+  });
+
+  it("changes only the options that follow the device when the device changes", () => {
+    expect(optionValuesForDevice(options, { platform: "computer" }, "phone")).toEqual({ platform: "iphone" });
+    expect(optionValuesForDevice(options, { platform: "iphone" }, "tablet")).toEqual({ platform: "iphone" });
+    expect(optionShownOn({ ...options[0], shownOnSteps: ["Push"] }, "Push")).toBe(true);
+    expect(optionShownOn({ ...options[0], shownOnSteps: ["Push"] }, "Email")).toBe(false);
+    expect(optionShownOn(options[0], undefined)).toBe(true);
   });
 });

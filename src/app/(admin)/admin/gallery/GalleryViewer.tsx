@@ -5,7 +5,7 @@ import { useTheme } from "next-themes";
 import Icon from "@/components/Icon";
 import { PillFilter } from "@/components/PillFilter";
 import Tooltip from "@/components/Tooltip";
-import { filterGalleryEntries, type GalleryEntry } from "@/lib/gallery/entry-types";
+import { carryOptions, carryStep, filterGalleryEntries, optionShownOn, optionValuesForDevice, type GalleryEntry } from "@/lib/gallery/entry-types";
 import { frameUrl, type GalleryTheme, type GalleryViewState } from "@/lib/gallery/view-state";
 import {
   NAV_DEFAULT,
@@ -119,13 +119,18 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
   useEffect(() => {
     if (!entry || !persona) return;
     const url = new URL(window.location.href);
-    url.search = new URLSearchParams({ entry: entry.id, persona: persona.id, step: state.step, device: state.device, ...(state.theme ? { theme: state.theme } : {}) }).toString();
+    url.search = new URLSearchParams({ entry: entry.id, persona: persona.id, step: state.step, device: state.device, ...state.options, ...(state.theme ? { theme: state.theme } : {}) }).toString();
     window.history.replaceState(null, "", url);
-  }, [entry, persona, state.step, state.device, state.theme]);
+  }, [entry, persona, state.step, state.device, state.theme, state.options]);
 
   if (!entry || !persona) return <p className="p-6 text-sm text-slate-700 dark:text-slate-300">Nothing is in the gallery yet.</p>;
 
-  const pick = (e: GalleryEntry) => setState((s) => ({ ...s, entry: e.id, persona: e.personas[0]?.id ?? "", step: "0" }));
+  // Choosing another entry keeps what the controls share (the step by its label, the device, the colour scheme, the options the new entry also has); the persona is the entry's own, so it starts on the first.
+  const currentStepLabel = persona.steps[Number(state.step)];
+  const pick = (e: GalleryEntry) =>
+    setState((s) => ({ ...s, entry: e.id, persona: e.personas[0]?.id ?? "", step: carryStep(currentStepLabel, e.personas[0]?.steps ?? []), options: carryOptions(s.options, e.options, s.device) }));
+  const pickPersona = (id: string) => setState((s) => ({ ...s, persona: id, step: carryStep(currentStepLabel, entry.personas.find((p) => p.id === id)?.steps ?? []) }));
+  const pickDevice = (id: GalleryViewState["device"]) => setState((s) => ({ ...s, device: id, options: optionValuesForDevice(entry.options, s.options, id) }));
   const toggle = (section: string) =>
     setClosed((cur) => {
       const next = new Set(cur);
@@ -164,6 +169,9 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
   };
 
   const device = state.device;
+  // The entry's own controls that apply to the step on screen; only their values go to the frame.
+  const shownControls = (entry.options ?? []).filter((o) => optionShownOn(o, currentStepLabel));
+  const shownOptions = Object.fromEntries(shownControls.map((o) => [o.id, state.options[o.id]]));
   const model = device === "desktop" ? null : (MODELS_BY_CLASS[device].find((m) => m.name === modelName[device]) ?? MODELS_BY_CLASS[device][0]);
   const size = model ? modelSize(model) : null;
   const scale = size ? previewScale(zoom, pane, size) : 1;
@@ -188,7 +196,7 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
         </h2>
         <label className={LABEL}>
           {entry.personaLabel ?? "Persona"}
-          <select value={persona.id} onChange={(e) => setState((s) => ({ ...s, persona: e.target.value, step: "0" }))} className={FIELD}>
+          <select value={persona.id} onChange={(e) => pickPersona(e.target.value)} className={FIELD}>
             {entry.personas.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.label}
@@ -208,8 +216,20 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
             </select>
           </label>
         )}
+        {shownControls.map((o) => (
+          <label key={o.id} className={LABEL}>
+            {o.label}
+            <select value={state.options[o.id]} onChange={(e) => setState((s) => ({ ...s, options: { ...s.options, [o.id]: e.target.value } }))} className={FIELD}>
+              {o.choices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
         <PillFilter ariaLabel="Colour scheme" variant="segmented" size="sm" options={THEME_OPTIONS} value={theme ?? "light"} onChange={(id) => setState((s) => ({ ...s, theme: id }))} />
-        <PillFilter ariaLabel="Device" variant="segmented" size="sm" options={DEVICE_OPTIONS} value={device} onChange={(id) => setState((s) => ({ ...s, device: id }))} />
+        <PillFilter ariaLabel="Device" variant="segmented" size="sm" options={DEVICE_OPTIONS} value={device} onChange={pickDevice} />
         {device !== "desktop" && model && (
           <>
             <label className={LABEL}>
@@ -317,7 +337,7 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
                     <iframe
                       key={`${entry.id}-${persona.id}`}
                       title={`${entry.title}: ${persona.label}`}
-                      src={frameUrl({ entry: entry.id, persona: persona.id, step: state.step, theme })}
+                      src={frameUrl({ entry: entry.id, persona: persona.id, step: state.step, theme, device, options: shownOptions })}
                       data-scale={scale}
                       style={{ width: size.width, height: size.height, transform: `scale(${scale})`, transformOrigin: "0 0" }}
                       className="block max-w-none rounded-lg border border-slate-300 bg-white dark:border-slate-600"
@@ -328,7 +348,7 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
                 <iframe
                   key={`${entry.id}-${persona.id}`}
                   title={`${entry.title}: ${persona.label}`}
-                  src={frameUrl({ entry: entry.id, persona: persona.id, step: state.step, theme })}
+                  src={frameUrl({ entry: entry.id, persona: persona.id, step: state.step, theme, device, options: shownOptions })}
                   className="block h-full w-full border-0 bg-white"
                 />
               ))}
