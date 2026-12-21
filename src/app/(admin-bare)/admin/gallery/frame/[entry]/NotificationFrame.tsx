@@ -24,6 +24,7 @@ export default async function NotificationFrame({
   theme,
   device,
   platform,
+  nonce,
 }: {
   kind: NotificationKindId;
   variant: string | undefined;
@@ -33,6 +34,8 @@ export default async function NotificationFrame({
   device: GalleryDevice;
   /** Where a push is shown (`GALLERY_PUSH_PLATFORMS`); the first when missing or unknown. */
   platform: string | undefined;
+  /** The request's style nonce (`NONCE_HEADER`): the email's own `<style>` carries it, as the page's policy allows nothing else. */
+  nonce?: string;
 }) {
   const fixture = NOTIFICATION_FIXTURES.find((f) => f.kind === kind);
   const chosen = fixture?.variants.find((v) => v.id === variant) ?? fixture?.variants[0];
@@ -43,7 +46,7 @@ export default async function NotificationFrame({
 
   let body;
   if (view.id === "email") {
-    const email = await emailView(kind, message);
+    const email = await emailView(kind, message, nonce);
     body = (
       <div className="w-[720px] max-w-full overflow-hidden rounded-[10px] border border-slate-300 bg-white text-slate-800">
         <div className="border-b border-slate-200 bg-slate-50 px-[22px] py-4">

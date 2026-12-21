@@ -10,6 +10,9 @@ import type { ReactElement } from "react";
 
 const requirePermission = vi.fn<(permission: string) => Promise<unknown>>();
 vi.mock("@/lib/admin-auth", () => ({ requirePermission: (p: string) => requirePermission(p) }));
+// The request's style nonce, which the proxy sets (src/lib/csp.ts `NONCE_HEADER`).
+let nonceHeader: string | null = "test-nonce";
+vi.mock("next/headers", () => ({ headers: async () => new Headers(nonceHeader ? { "x-nonce": nonceHeader } : {}) }));
 vi.mock("next/navigation", () => import("@/tests/helpers/server-page").then((m) => m.nextNavigationModule));
 vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: "light" }) }));
 
@@ -76,6 +79,26 @@ describe("the frame page", () => {
   it("is refused without the permission", async () => {
     requirePermission.mockRejectedValue(new Error("NEXT_REDIRECT"));
     await expect(frame("wrapped")).rejects.toThrow("NEXT_REDIRECT");
+  });
+
+  // The notification frame is an async component, which the test renderer cannot draw; the nonce it is handed is what the page owes it.
+  const frameNonce = async () => {
+    const page = (await frame("notification-prickle-checkin", { step: "0" })) as ReactElement<{ children: ReactElement<{ nonce?: string }>[] }>;
+    return page.props.children[1].props.nonce;
+  };
+
+  it("hands the request's nonce to the notification frame, for the email's own style (the page's policy blocks any other)", async () => {
+    nonceHeader = "test-nonce";
+    expect(await frameNonce()).toBe("test-nonce");
+  });
+
+  it("hands over no nonce when the request has none", async () => {
+    nonceHeader = null;
+    try {
+      expect(await frameNonce()).toBeUndefined();
+    } finally {
+      nonceHeader = "test-nonce";
+    }
   });
 
   it("has a renderer for every entry in the registry (adding an entry needs both)", async () => {

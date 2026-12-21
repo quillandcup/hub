@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import WrappedView from "@/app/(member)/wrapped/WrappedView";
 import { WRAPPED_FIXTURES } from "@/content/gallery/wrapped";
 import { requirePermission } from "@/lib/admin-auth";
+import { NONCE_HEADER } from "@/lib/csp";
 import { galleryEntry } from "@/lib/gallery/registry";
 import { PUSH_PLATFORM_PARAM } from "@/lib/gallery/notification-channels";
 import { notificationKindOfEntry } from "@/lib/gallery/notification-entries";
@@ -30,13 +32,14 @@ export default async function GalleryFramePage({ params, searchParams }: { param
   await requirePermission("gallery.read");
   const { entry } = await params;
   const query = await searchParams;
+  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
   const theme = query.theme === "dark" ? "dark" : "light";
   const step = Number(query.step) || 0;
   const kind = galleryEntry(entry) ? notificationKindOfEntry(entry) : undefined;
   // A notification entry is the kind's message in one channel (async, since the email is rendered here); the others are one component each.
   const render = galleryEntry(entry) && !kind ? RENDERERS[entry] : undefined;
   const device = query.device === "phone" || query.device === "tablet" ? query.device : "desktop";
-  const node = kind ? <NotificationFrame kind={kind} variant={query.persona} step={step} theme={theme} device={device} platform={query[PUSH_PLATFORM_PARAM]} /> : render?.(query.persona, step);
+  const node = kind ? <NotificationFrame kind={kind} variant={query.persona} step={step} theme={theme} device={device} platform={query[PUSH_PLATFORM_PARAM]} nonce={nonce} /> : render?.(query.persona, step);
   if (!node) notFound();
   return (
     <>
