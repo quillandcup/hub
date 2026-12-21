@@ -130,7 +130,7 @@ describe("the member's name", () => {
 describe("the message that goes with a card", () => {
   const card = { year: 2026, stats: { prickles: 274, streak: 51 } };
   it("brags on the book, and leaves the streak out when there is one", () => {
-    expect(shareMessageText(card, ["Safe in Sound"])).toBe("My book, Safe in Sound, is out in the world! \u{1F389} Been meaning to write? Come write with us. #QuillAndCupYear");
+    expect(shareMessageText(card, ["Safe in Sound"])).toBe("My book, Safe in Sound, is out in the world! \u{1F389} Been meaning to write? Come write with us. #QuillAndCupPenned");
     expect(shareMessageText(card, ["Safe in Sound"])).not.toMatch(/274|51|https?:/);
   });
   it("names several books", () => {
@@ -149,7 +149,7 @@ describe("the message that goes with a card", () => {
   it("is plain characters, no emoji, for the networks that garble it (Threads showed replacement characters)", () => {
     const plain = shareMessageText(card, [], true);
     expect(plain).toMatch(/^[\x20-\x7e]+$/);
-    expect(plain).toBe("I showed up for my writing 51 weeks in a row this year! Been meaning to write? Come write with us. #QuillAndCupYear");
+    expect(plain).toBe("I showed up for my writing 51 weeks in a row this year! Been meaning to write? Come write with us. #QuillAndCupPenned");
   });
   it("asks for the square picture with or without a token", () => {
     expect(shareSquareImagePath("abc")).toBe("/api/penned/card?c=abc&shape=square");
