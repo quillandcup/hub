@@ -92,6 +92,7 @@ export function defineBadgeContract(name: string, setup: () => BadgeContractCont
       expect(listed.map((t) => t.id)).toEqual([a.id, z.id, w.id]);
       expect(listed[0].event_slug).toBe(event.slug);
       expect(listed[1].event_slug).toBeNull();
+      expect(listed[1].event_type).toBeNull();
     });
 
     it("tells which badge types an admin can award by hand, which events are linked, and which badge an event has", async () => {

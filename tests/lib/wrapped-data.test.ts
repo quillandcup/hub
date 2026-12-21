@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/badges", () => ({
   getAttendedPrickleCount: vi.fn(async () => 3),
-  getMemberBadges: vi.fn(async () => [{ levelName: "Steady", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }]),
+  getMemberBadges: vi.fn(async () => [{ levelName: "Steady", badgeType: { icon: "🏅", category: "community", event_type: null }, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }]),
 }));
 
 const { greetingName, loadWrapped, membersWithSomethingToShow } = await import("@/lib/wrapped-data");
@@ -62,7 +62,7 @@ describe("loadWrapped", () => {
     expect(result?.wrapped.hosted).toBe(1);
     expect(result?.wrapped.writing).toMatchObject({ words: 800, topProject: "Ada's Novel" });
     expect(result?.wrapped.finished).toEqual(["the_end"]);
-    expect(result?.wrapped.badges).toEqual(["Steady"]);
+    expect(result?.wrapped.badges).toEqual([{ name: "Steady", icon: "🏅", category: "community", setting: null }]);
     expect(result?.wrapped.awards).toEqual(["Pen Prize"]);
     expect(result?.wrapped.books).toEqual(["Ada's Debut"]);
   });
@@ -167,7 +167,7 @@ describe("membersWithSomethingToShow", () => {
     const { built } = emptyYear();
     built.awards.ofMember = vi.fn(async (id: string) => (id === "award" ? [{ award_name: "Pen Prize", award_date: "2026-04-01" }] : []));
     built.milestones.ofMember = vi.fn(async (id: string) => (id === "finish" ? [{ kind: "the_end", status: "confirmed", achievedOn: "2026-06-01" }] : []));
-    vi.mocked(badges.getMemberBadges).mockImplementation(async (_r, id) => (id === "badge" ? ([{ levelName: "Steady", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }] as never) : []));
+    vi.mocked(badges.getMemberBadges).mockImplementation(async (_r, id) => (id === "badge" ? ([{ levelName: "Steady", badgeType: { icon: "🏅", category: "community" }, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }] as never) : []));
     const found = await membersWithSomethingToShow(built as never, ["award", "finish", "badge", "nothing"], 2026, NOW);
     expect([...found].sort()).toEqual(["award", "badge", "finish"]);
     expect(built.members.byId).toHaveBeenCalledTimes(4);
@@ -176,7 +176,25 @@ describe("membersWithSomethingToShow", () => {
   it("does not count a badge, an award or a finish line from another year", async () => {
     const { built } = emptyYear();
     built.awards.ofMember = vi.fn(async () => [{ award_name: "Old", award_date: "2025-04-01" }]);
-    vi.mocked(badges.getMemberBadges).mockResolvedValue([{ levelName: "Steady", firstAwardedAt: "2025-05-01", lastAwardedAt: "2025-05-01" }] as never);
+    vi.mocked(badges.getMemberBadges).mockResolvedValue([{ levelName: "Steady", badgeType: { icon: "🏅", category: "community" }, firstAwardedAt: "2025-05-01", lastAwardedAt: "2025-05-01" }] as never);
     expect((await membersWithSomethingToShow(built as never, ["m1"], 2026, NOW)).size).toBe(0);
+  });
+});
+
+describe("badgeSetting", () => {
+  it("is in person or virtual from the event's own type, and nothing for any other", async () => {
+    const { badgeSetting } = await import("@/lib/wrapped-data");
+    expect(badgeSetting("in_person_retreat")).toBe("in_person");
+    expect(badgeSetting("virtual_retreat")).toBe("virtual");
+    expect(badgeSetting("workshop")).toBeNull();
+    expect(badgeSetting(null)).toBeNull();
+    expect(badgeSetting(undefined)).toBeNull();
+  });
+
+  it("reaches the year's badges with the badge's icon, category and setting", async () => {
+    vi.mocked(badges.getMemberBadges).mockResolvedValueOnce([{ levelName: "Spring Gathering", badgeType: { icon: "🏕️", category: "retreat", event_type: "virtual_retreat" }, firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }] as never);
+    const { built } = repos();
+    const result = await loadWrapped(built as never, "m1", 2026, NOW);
+    expect(result?.wrapped.badges).toEqual([{ name: "Spring Gathering", icon: "🏕️", category: "retreat", setting: "virtual" }]);
   });
 });
