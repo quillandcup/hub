@@ -86,12 +86,12 @@ function BookCover({ src, title, large }: { src: string; title: string; large: b
     <img
       src={src}
       alt={`Cover of ${title}`}
-      width={large ? 144 : 64}
-      height={large ? 216 : 96}
+      width={large ? 192 : 64}
+      height={large ? 288 : 96}
       loading="lazy"
       onError={() => setBroken(true)}
       data-cover=""
-      className={`aspect-[2/3] h-auto shrink-0 rounded-md border border-gold/70 bg-white/20 object-cover shadow-lg shadow-black/25 ${large ? "w-[34%] max-w-36" : "w-14"}`}
+      className={`aspect-[2/3] h-auto shrink-0 rounded-md border border-gold/70 bg-white/20 object-cover shadow-lg shadow-black/25 ${large ? "w-[46%] max-w-48" : "w-14"}`}
     />
   );
 }
@@ -101,16 +101,16 @@ function BookCover({ src, title, large }: { src: string; title: string; large: b
  * "and N more". A name that was cut is read out in full to screen readers, as is every name behind "and N more".
  */
 function Titles({ titles, theme }: { titles: SlideTitles; theme: WrappedTheme }) {
-  // A book with its cover shares the row with it, so its title is smaller: two steps for a lone book (the cover is big), one for a stack.
+  // A book with its cover shares the row with it, so its title is smaller: one step for either. A lone book is a centred hero: a big cover with its title beneath.
   const covered = titles.items.some((i) => i.cover);
   const lone = titles.items.length === 1;
-  const fontSize = TITLE_SIZES[covered ? (Math.max(1, titles.step - (lone ? 2 : 1)) as SlideTitles["step"]) : titles.step];
+  const fontSize = TITLE_SIZES[covered ? (Math.max(1, titles.step - 1) as SlideTitles["step"]) : titles.step];
   return (
     <div className="wrapped-pop mt-5" style={delay(120)} data-titles="">
       <ul className={`flex flex-col ${covered && !lone ? "gap-4" : "gap-3"}`}>
         {titles.items.map((item) => {
           const name = (
-            <span className={`min-w-0 flex-1 ${lone && item.cover ? "line-clamp-3" : "line-clamp-2"} font-display font-black leading-[1.08] tracking-tight [overflow-wrap:anywhere] ${theme.hero}`} style={{ fontSize }}>
+            <span className={`min-w-0 flex-1 ${lone && item.cover ? "line-clamp-3 w-full text-center" : "line-clamp-2"} font-display font-black leading-[1.08] tracking-tight [overflow-wrap:anywhere] ${theme.hero}`} style={{ fontSize }}>
               {item.fullText ? (
                 <>
                   <span aria-hidden="true">{item.text}</span>
@@ -124,18 +124,9 @@ function Titles({ titles, theme }: { titles: SlideTitles; theme: WrappedTheme })
           if (!item.cover) return <li key={item.text} className="flex">{name}</li>;
           const cover = <BookCover src={item.cover} title={item.fullText ?? item.text} large={lone} />;
           return (
-            <li key={item.text} className="flex items-center gap-4" data-book-row="">
-              {lone ? (
-                <>
-                  {name}
-                  {cover}
-                </>
-              ) : (
-                <>
-                  {cover}
-                  {name}
-                </>
-              )}
+            <li key={item.text} className={lone ? "flex flex-col items-center gap-4" : "flex items-center gap-4"} data-book-row="">
+              {cover}
+              {name}
             </li>
           );
         })}
