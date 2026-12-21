@@ -138,6 +138,13 @@ test("a control inside a closed disclosure is not covered, because it is not the
   expect(kinds(await pageFindings(p))).not.toContain("edge:control-covered");
 });
 
+test("a link that wraps onto two lines is not covered by the text beside it, though the middle of its box is on that text", async ({ page: p }) => {
+  // The link's box spans both lines, so its middle sits on the words of the first line that come before it.
+  const wrapped = '<p style="width:200px;font:16px/20px sans-serif">Optional answers save to your <a href="#x">check-in for this prickle</a>, which only you can see.</p>';
+  await p.setContent(page(wrapped));
+  expect(kinds(await pageFindings(p))).not.toContain("edge:control-covered");
+});
+
 // A wide grid in a card, inside a scroller: the shape of the week calendar.
 const GRID = '<div style="display:grid;grid-template-columns:repeat(7,280px);width:1960px;height:60px;background:#ddd"><div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div></div>';
 

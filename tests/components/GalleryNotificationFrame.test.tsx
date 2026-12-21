@@ -14,7 +14,7 @@ import NotificationFrame from "@/app/(admin-bare)/admin/gallery/frame/[entry]/No
 import FrameInert from "@/app/(admin-bare)/admin/gallery/frame/FrameInert";
 import { NOTIFICATION_FIXTURES } from "@/content/gallery/notifications";
 import { GALLERY_CHANNEL_VIEWS, GALLERY_PUSH_PLATFORMS } from "@/lib/gallery/notification-channels";
-import { IN_APP_AGE_MS, emailView, inAppView, pushView, slackBotLogo, slackView } from "@/lib/gallery/notification-views";
+import { IN_APP_AGE_MS, emailView, inAppView, pushView, slackBotLogo, slackView, withStyleNonce } from "@/lib/gallery/notification-views";
 import { SLACK_BOT_NAME } from "@/lib/config";
 import { NOTIFICATION_KINDS } from "@/lib/notifications/registry";
 import { formatRelativeTime } from "@/lib/formatters";
@@ -33,6 +33,12 @@ describe("the notification frame", () => {
     expect(html).toContain("Check in");
     // The per-kind unsubscribe link every real email carries.
     expect(html).toContain("Unsubscribe from");
+  });
+
+  it("carries the page's nonce on the email's own style, so the page's policy lets the iframe keep it", async () => {
+    const withNonce = (await NotificationFrame({ kind: "prickle_checkin", variant: undefined, step: 0, theme: "light", device: "desktop", platform: undefined, nonce: "n0nce" })) as ReactElement;
+    render(withNonce);
+    expect((screen.getByTitle("Email") as HTMLIFrameElement).getAttribute("srcdoc")).toContain('<style nonce="n0nce"');
   });
 
   it("draws Slack once the page is in the browser, from the blocks the Slack channel posts, on a desktop and on a phone", async () => {
@@ -142,6 +148,15 @@ describe("one message on each channel", () => {
     expect(email.subject).toBe(message.text);
     expect(email.from).toContain("<");
     expect(email.html).toContain("Unsubscribe from");
+  });
+
+  it("puts a nonce on every style element of the email, and leaves one that has its own", async () => {
+    const email = await emailView("prickle_checkin", message, "abc");
+    expect(email.html).toContain('<style nonce="abc"');
+    expect(email.html).not.toMatch(/<style>/);
+    expect(withStyleNonce('<style>a{}</style><style type="text/css">b{}</style><style nonce="mine">c{}</style>', "abc")).toBe(
+      '<style nonce="abc">a{}</style><style nonce="abc" type="text/css">b{}</style><style nonce="mine">c{}</style>',
+    );
   });
 
   it("builds Slack blocks with the footer link, and the bot's logo from its name and colour", () => {

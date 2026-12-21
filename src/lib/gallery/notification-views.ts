@@ -17,10 +17,19 @@ import { notificationKind, type NotificationKindId } from "@/lib/notifications/r
 export const IN_APP_AGE_MS = 5 * 60_000;
 
 /** The email as the sender builds it, with the per-kind unsubscribe link every real email carries. */
-export async function emailView(kind: NotificationKindId, message: OutboundMessage): Promise<{ subject: string; from: string; html: string }> {
+export async function emailView(kind: NotificationKindId, message: OutboundMessage, nonce?: string): Promise<{ subject: string; from: string; html: string }> {
   const unsubscribe = { label: `Unsubscribe from “${notificationKind(kind).label}” emails`, url: unsubscribePageUrl("sample-token") };
   const { subject, html } = await renderNotificationEmail(kind, { ...message, footerLinks: [...(message.footerLinks ?? []), unsubscribe] });
-  return { subject, from: EMAIL_FROM, html };
+  return { subject, from: EMAIL_FROM, html: nonce ? withStyleNonce(html, nonce) : html };
+}
+
+/**
+ * The email's `<style>` elements with the page's nonce. The email is shown in an iframe's `srcdoc`, which holds the page's policy
+ * (src/lib/csp.ts: `style-src` takes nonced `<style>` tags only), so without it the browser blocks the email's own rule and logs a
+ * violation. Only for the gallery's preview; a real email goes out as it is rendered.
+ */
+export function withStyleNonce(html: string, nonce: string): string {
+  return html.replace(/<style(?![^>]*\snonce=)/g, `<style nonce="${nonce}"`);
 }
 
 /** The Slack blocks of the message, as the Slack channel posts them. */

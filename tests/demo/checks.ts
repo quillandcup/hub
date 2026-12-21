@@ -303,7 +303,10 @@ export async function measureBoxes(edgeMargin: number): Promise<BoxFinding[]> {
       const before = el.getBoundingClientRect();
       if (before.width < 4 || before.height < 4) continue;
       el.scrollIntoView({ block: "center", inline: "nearest" });
-      const r = el.getBoundingClientRect();
+      // A link that wraps onto several lines is one box around all of them, and the middle of that box can sit on the text beside it.
+      // Ask about a point on the link itself: the middle of its first line.
+      const lines = el.getClientRects();
+      const r = lines.length > 1 && getComputedStyle(el).display === "inline" ? lines[0] : el.getBoundingClientRect();
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
       if (cx < 0 || cy < 0 || cx > vw || cy > vh) continue; // hidden by a clipping container, not by an overlay
