@@ -564,7 +564,7 @@ function pricklesCopy(count: number, days: number): Pick<Slide, "headline" | "te
   if (count < 10) return { unit, headline: "You pulled up a chair", text: `${on}, you sat down with the community and wrote. Every prickle was time you gave your writing, and these ones are yours.` };
   if (count < 50) return { unit, headline: "Showing up is most of the work", text: `${on}, you sat down with the community and wrote. You did the hard part, prickle after prickle.` };
   if (count < 100) return { unit, headline: "You are a regular", text: `${on}, there you were. Your chair at the table is basically yours now.` };
-  return { unit, headline: "The table was lucky to have you!", text: `${on}, you showed up and wrote. That is a lot of coffee, and a lot of words in the world because of it.` };
+  return { unit, headline: "The table was lucky to have you!", text: `${on}, you showed up and wrote. That is a lot of coffee, and a lot of words in the world because of you.` };
 }
 
 /** What a streak of this many weeks means, without repeating the number the slide already shows big. */
@@ -705,7 +705,7 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
       text:
         books.length === 1
           ? "You wrote it, you finished it and you put it in readers' hands. That book was not in the world before you made it, and now it is."
-          : "Every one of these is a book that was not in the world before you made it. THE END really is the best two words in the English language, and you kept going past them.",
+          : "You wrote them, you finished them and you put them in readers' hands. Those books were not in the world before you made them, and now they are.",
     });
   }
   const badges = uniqueBadges(w.badges ?? []);

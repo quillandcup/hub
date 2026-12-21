@@ -259,7 +259,7 @@ describe("published books", () => {
     expect(slide.titles?.items.map((i) => i.text)).toEqual(["One", "Two", "Three"]);
     expect(slide.titles?.more).toEqual(["Four", "Five"]);
     expect(MAX_STACKED).toBe(3);
-    expect(slide.text).toContain("THE END really is the best two words in the English language");
+    expect(slide.text).toBe("You wrote them, you finished them and you put them in readers' hands. Those books were not in the world before you made them, and now they are.");
   });
 
   it("counts a title once however it is spelled, and never undersells", () => {
@@ -478,6 +478,12 @@ describe("slide looks and copy that follows the numbers", () => {
     expect(headlines[0].text).toMatch(/One prickle/);
     expect(headlines[1].text).toContain("On 4 different days");
     expect(slideFor({ prickles: { count: 3, days: 1 } }, "prickles").text).toContain("On 1 day,");
+  });
+
+  it("credits the writer, not the coffee, in the biggest cheer", () => {
+    const text = slideFor({ prickles: { count: 150, days: 120 } }, "prickles").text;
+    expect(text).toMatch(/a lot of words in the world because of you\.$/);
+    expect(text).not.toMatch(/because of it/);
   });
 
   it("matches the streak's line to its length", () => {
