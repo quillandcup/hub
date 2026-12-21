@@ -1,5 +1,6 @@
 import { GALLERY_ENTRIES } from "@/lib/gallery/registry";
-import { frameUrl } from "@/lib/gallery/view-state";
+import { optionShownOn } from "@/lib/gallery/entry-types";
+import { frameUrl, type GalleryDevice } from "@/lib/gallery/view-state";
 import { checkPage, expect, test } from "../fixtures";
 
 /**
@@ -29,9 +30,18 @@ for (const entry of GALLERY_ENTRIES) {
       await checkPage(page, testInfo, `viewer-${entry.id}-${persona.id}`);
 
       for (const [step, label] of persona.steps.entries()) {
-        await page.goto(frameUrl({ entry: entry.id, persona: persona.id, step: String(step), theme }));
-        await expect(page.getByRole("group", { name: `${step + 1} of ${persona.steps.length}` })).toBeVisible();
-        await checkPage(page, testInfo, `frame-${entry.id}-${persona.id}-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`);
+        // Every combination the controls make: each choice of the entry's options that shows on this step (push on each platform), and, for an entry that has controls, the device (Slack is a window on a desktop and the phone app on a phone).
+        const shown = (entry.options ?? []).filter((o) => optionShownOn(o, label));
+        const combos = shown.reduce<Record<string, string>[]>((acc, o) => acc.flatMap((c) => o.choices.map((choice) => ({ ...c, [o.id]: choice.id }))), [{}]);
+        const devices: GalleryDevice[] = entry.options ? ["desktop", "phone"] : ["desktop"];
+        for (const device of devices) {
+          for (const options of combos) {
+            await page.goto(frameUrl({ entry: entry.id, persona: persona.id, step: String(step), theme, device, options }));
+            await expect(page.getByRole("group", { name: `${step + 1} of ${persona.steps.length}` })).toBeVisible();
+            const where = [device, ...Object.values(options)].join("-");
+            await checkPage(page, testInfo, `frame-${entry.id}-${persona.id}-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${where}`);
+          }
+        }
       }
     });
   }

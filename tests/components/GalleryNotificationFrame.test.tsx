@@ -13,15 +13,15 @@ vi.mock("next/navigation", () => import("@/tests/helpers/server-page").then((m) 
 import NotificationFrame from "@/app/(admin-bare)/admin/gallery/frame/[entry]/NotificationFrame";
 import FrameInert from "@/app/(admin-bare)/admin/gallery/frame/FrameInert";
 import { NOTIFICATION_FIXTURES } from "@/content/gallery/notifications";
-import { GALLERY_CHANNEL_VIEWS } from "@/lib/gallery/notification-channels";
+import { GALLERY_CHANNEL_VIEWS, GALLERY_PUSH_PLATFORMS } from "@/lib/gallery/notification-channels";
 import { IN_APP_AGE_MS, emailView, inAppView, pushView, slackBotLogo, slackView } from "@/lib/gallery/notification-views";
 import { SLACK_BOT_NAME } from "@/lib/config";
 import { NOTIFICATION_KINDS } from "@/lib/notifications/registry";
 import { formatRelativeTime } from "@/lib/formatters";
 
 const fixture = (kind: string) => NOTIFICATION_FIXTURES.find((f) => f.kind === kind)!;
-const frame = async (kind: string, step: number, variant?: string, theme: "light" | "dark" = "light") =>
-  (await NotificationFrame({ kind: kind as never, variant, step, theme })) as ReactElement;
+const frame = async (kind: string, step: number, variant?: string, theme: "light" | "dark" = "light", device: "desktop" | "tablet" | "phone" = "desktop", platform?: string) =>
+  (await NotificationFrame({ kind: kind as never, variant, step, theme, device, platform })) as ReactElement;
 
 describe("the notification frame", () => {
   it("draws the email with its subject, sender and the real template in the body", async () => {
@@ -41,17 +41,33 @@ describe("the notification frame", () => {
     expect(await screen.findByText("Join the prickle on Zoom")).toBeInTheDocument();
     expect(screen.getByText("Direct message")).toBeInTheDocument();
     unmount();
-    render(await frame("chat_dm", 2, undefined, "dark"));
+    render(await frame("chat_dm", 1, undefined, "dark", "phone"));
     expect(await screen.findByText(/sent you a direct message/)).toBeInTheDocument();
     expect(screen.getByText(`Message ${SLACK_BOT_NAME}`)).toBeInTheDocument();
   });
 
+  it("draws Slack as a window on a desktop or tablet and as the phone app on a phone, whatever the platform", async () => {
+    for (const device of ["desktop", "tablet"] as const) {
+      const { unmount } = render(await frame("chat_dm", 1, undefined, "light", device, "iphone"));
+      expect(await screen.findByText("Direct message")).toBeInTheDocument();
+      unmount();
+    }
+    render(await frame("chat_dm", 1, undefined, "light", "phone", "computer"));
+    expect(await screen.findByText(`Message ${SLACK_BOT_NAME}`)).toBeInTheDocument();
+    expect(screen.queryByText("Direct message")).not.toBeInTheDocument();
+  });
+
+  it("starts push on the first platform when none or an unknown one is named", async () => {
+    render(await frame("chat_dm", 2, undefined, "light", "desktop", "nokia"));
+    expect(screen.getByText(/Browser push on iPhone/)).toBeInTheDocument();
+  });
+
   it.each([
-    [3, "computer"],
-    [4, "Android phone"],
-    [5, "iPhone"],
-  ])("draws browser push at step %i on a %s, with the title and text the push channel builds", async (step, device) => {
-    render(await frame("chat_dm", step as number));
+    ["computer", "computer"],
+    ["android", "Android phone"],
+    ["iphone", "iPhone"],
+  ])("draws browser push on the %s platform (%s), with the title and text the push channel builds, whatever the device", async (platform, device) => {
+    render(await frame("chat_dm", 2, undefined, "light", "desktop", platform));
     expect(screen.getByText("New message from Cleo")).toBeInTheDocument();
     expect(screen.getByText("Cleo sent you a direct message.")).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`Browser push on ${device}`))).toBeInTheDocument();
@@ -59,7 +75,7 @@ describe("the notification frame", () => {
   });
 
   it("draws the bell with the app's own panel and a banner for a time-sensitive message, counting from the pinned time", async () => {
-    render(await frame("prickle_checkin", 6, undefined, "dark"));
+    render(await frame("prickle_checkin", 3, undefined, "dark"));
     expect(screen.getByRole("region", { name: "The banner under the header" })).toBeInTheDocument();
     const bell = screen.getByRole("region", { name: "The bell" });
     expect(within(bell).getByText("5m ago")).toBeInTheDocument();
@@ -67,15 +83,15 @@ describe("the notification frame", () => {
   });
 
   it("draws no banner for a message that is not time-sensitive", async () => {
-    render(await frame("chat_dm", 6));
+    render(await frame("chat_dm", 3));
     expect(screen.queryByRole("region", { name: "The banner under the header" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "The bell" })).toBeInTheDocument();
   });
 
   it("opens the chosen version of a kind, the first for an unknown one, and the first channel for a bad step", async () => {
-    render(await frame("big_sister_match", 3, "big-sister"));
+    render(await frame("big_sister_match", 2, "big-sister"));
     expect(screen.getByText(/You're a Big Sister/)).toBeInTheDocument();
-    render(await frame("big_sister_match", 3, "nobody"));
+    render(await frame("big_sister_match", 2, "nobody"));
     expect(screen.getAllByText(/Meet your Big Sister/).length).toBeGreaterThan(0);
     render(await frame("prickle_nudge", 99));
     expect(screen.getAllByRole("group", { name: `1 of ${GALLERY_CHANNEL_VIEWS.length}` }).length).toBeGreaterThan(0);
@@ -85,10 +101,14 @@ describe("the notification frame", () => {
     for (const kind of NOTIFICATION_KINDS) {
       for (const variant of fixture(kind.id).variants) {
         for (let step = 0; step < GALLERY_CHANNEL_VIEWS.length; step++) {
-          const node = await frame(kind.id, step, variant.id);
-          const { unmount } = render(node);
-          expect(screen.getByRole("group", { name: `${step + 1} of ${GALLERY_CHANNEL_VIEWS.length}` }), `${kind.id}/${variant.id}/${step}`).toBeInTheDocument();
-          unmount();
+          // Every channel at every device and, for push, every platform.
+          for (const device of ["desktop", "tablet", "phone"] as const) {
+            for (const platform of GALLERY_PUSH_PLATFORMS) {
+              const { unmount } = render(await frame(kind.id, step, variant.id, "light", device, platform.id));
+              expect(screen.getByRole("group", { name: `${step + 1} of ${GALLERY_CHANNEL_VIEWS.length}` }), `${kind.id}/${variant.id}/${step}/${device}/${platform.id}`).toBeInTheDocument();
+              unmount();
+            }
+          }
         }
       }
     }

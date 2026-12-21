@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 
 describe("GalleryViewer", () => {
-  const open = (over: Partial<GalleryViewState> = {}) => render(<GalleryViewer entries={ENTRIES} initial={{ entry: "wrapped", persona: "big", step: "0", theme: null, device: "desktop", ...over }} />);
+  const open = (over: Partial<GalleryViewState> = {}) => render(<GalleryViewer entries={ENTRIES} initial={{ entry: "wrapped", persona: "big", step: "0", theme: null, device: "desktop", options: {}, ...over }} />);
 
   it("starts on the first entry and persona, in a frame that holds the component alone", () => {
     open();
@@ -35,13 +35,13 @@ describe("GalleryViewer", () => {
     expect(screen.getByText("About Big year")).toBeInTheDocument();
     expect(screen.getByText(/not today\. The data is invented/)).toHaveTextContent("2026-12-28");
     expect(new URL(frame().src).pathname).toBe("/admin/gallery/frame/wrapped");
-    expect(Object.fromEntries(frameQuery())).toEqual({ persona: "big", step: "0", theme: "light" });
+    expect(Object.fromEntries(frameQuery())).toEqual({ persona: "big", step: "0", theme: "light", device: "desktop" });
     expect(screen.getByText("The share step is a placeholder.")).toBeInTheDocument();
   });
 
   it("opens the entry, persona, step and theme named in the address", () => {
     open({ persona: "quiet", theme: "dark" });
-    expect(Object.fromEntries(frameQuery())).toEqual({ persona: "quiet", step: "0", theme: "dark" });
+    expect(Object.fromEntries(frameQuery())).toEqual({ persona: "quiet", step: "0", theme: "dark", device: "desktop" });
   });
 
   it("filters the tree by the search words, with the matching folder open, and says so when nothing matches", async () => {
@@ -125,7 +125,80 @@ describe("GalleryViewer", () => {
   });
 
   it("says there is nothing to show when the gallery is empty", () => {
-    render(<GalleryViewer entries={[]} initial={{ entry: "", persona: "", step: "0", theme: null, device: "desktop" }} />);
+    render(<GalleryViewer entries={[]} initial={{ entry: "", persona: "", step: "0", theme: null, device: "desktop", options: {} }} />);
     expect(screen.getByText("Nothing is in the gallery yet.")).toBeInTheDocument();
+  });
+});
+
+describe("controls that stay when another entry is chosen", () => {
+  const platform = { id: "platform", label: "Platform", choices: [{ id: "iphone", label: "iPhone" }, { id: "android", label: "Android" }, { id: "computer", label: "Computer" }], shownOnSteps: ["Push"], defaultByDevice: { phone: "iphone", desktop: "computer" } };
+  const channels = ["Email", "Slack", "Push"];
+  const MESSAGES: GalleryEntry[] = [
+    { id: "msg-a", section: "Notifications", title: "Message A", keywords: [], personaLabel: "Version", stepLabel: "Channel", options: [platform], personas: [persona("a1", "A one", channels), persona("a2", "A two", channels)] },
+    { id: "msg-b", section: "Notifications", title: "Message B", keywords: [], personaLabel: "Version", stepLabel: "Channel", options: [platform], personas: [persona("b1", "B one", channels)] },
+    { id: "msg-email-only", section: "Notifications", title: "Email only", keywords: [], personaLabel: "Version", stepLabel: "Channel", personas: [persona("e1", "E one", ["Email", "Slack"])] },
+    { id: "msg-no-slack", section: "Notifications", title: "No Slack", keywords: [], personaLabel: "Version", stepLabel: "Channel", options: [platform], personas: [persona("n1", "N one", ["Email", "Push"])] },
+  ];
+  const openMessages = (over: Partial<GalleryViewState> = {}) =>
+    render(<GalleryViewer entries={MESSAGES} initial={{ entry: "msg-a", persona: "a1", step: "0", theme: null, device: "desktop", options: { platform: "computer" }, ...over }} />);
+  const click = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+
+  it("shows the entry's Platform control only on the step it names, and sends it to the frame only there", async () => {
+    openMessages();
+    expect(screen.queryByLabelText("Platform")).not.toBeInTheDocument();
+    expect(frameQuery().has("platform")).toBe(false);
+    await userEvent.selectOptions(screen.getByLabelText("Channel"), "2");
+    expect(screen.getByLabelText("Platform")).toHaveValue("computer");
+    expect(frameQuery().get("platform")).toBe("computer");
+    await userEvent.selectOptions(screen.getByLabelText("Platform"), "android");
+    expect(frameQuery().get("platform")).toBe("android");
+    expect(window.location.search).toContain("platform=android");
+  });
+
+  it("follows the device pill for the platform, and lets the person change it afterwards", async () => {
+    openMessages({ step: "2" });
+    await userEvent.click(within(screen.getByRole("group", { name: "Device" })).getByRole("button", { name: "Phone" }));
+    expect(screen.getByLabelText("Platform")).toHaveValue("iphone");
+    expect(frameQuery().get("device")).toBe("phone");
+    await userEvent.selectOptions(screen.getByLabelText("Platform"), "android");
+    expect(screen.getByLabelText("Platform")).toHaveValue("android");
+    // A tablet is not mapped, so the person's choice stays.
+    await userEvent.click(within(screen.getByRole("group", { name: "Device" })).getByRole("button", { name: "Tablet" }));
+    expect(screen.getByLabelText("Platform")).toHaveValue("android");
+  });
+
+  it("keeps the channel, platform, device and colour scheme when another entry is chosen", async () => {
+    openMessages({ step: "2", device: "phone", theme: "dark", options: { platform: "android" } });
+    await click("Message B");
+    expect(screen.getByLabelText("Channel")).toHaveDisplayValue("Push");
+    expect(screen.getByLabelText("Platform")).toHaveValue("android");
+    expect(Object.fromEntries(frameQuery())).toMatchObject({ persona: "b1", step: "2", theme: "dark", device: "phone", platform: "android" });
+    expect(window.location.search).toContain("entry=msg-b");
+  });
+
+  it("keeps the channel when the version changes", async () => {
+    openMessages({ step: "1" });
+    await userEvent.selectOptions(screen.getByLabelText("Version"), "a2");
+    expect(frameQuery().get("step")).toBe("1");
+  });
+
+  it("falls back to the first channel when the new entry does not offer it, and drops a platform it does not have", async () => {
+    openMessages({ step: "2", options: { platform: "android" } });
+    await click("Email only");
+    expect(screen.getByLabelText("Channel")).toHaveDisplayValue("Email");
+    expect(frameQuery().get("step")).toBe("0");
+    expect(screen.queryByLabelText("Platform")).not.toBeInTheDocument();
+    expect(frameQuery().has("platform")).toBe(false);
+    // Back on an entry with a platform it starts on what the device gives (a desktop is a computer), not the earlier pick.
+    await click("Message A");
+    await userEvent.selectOptions(screen.getByLabelText("Channel"), "2");
+    expect(screen.getByLabelText("Platform")).toHaveValue("computer");
+  });
+
+  it("finds a channel the next entry offers at another position", async () => {
+    openMessages({ step: "2" });
+    await click("No Slack");
+    expect(screen.getByLabelText("Channel")).toHaveDisplayValue("Push");
+    expect(frameQuery().get("step")).toBe("1");
   });
 });

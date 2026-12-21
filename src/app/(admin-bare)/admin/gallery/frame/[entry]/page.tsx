@@ -5,6 +5,7 @@ import WrappedView from "@/app/(member)/wrapped/WrappedView";
 import { WRAPPED_FIXTURES } from "@/content/gallery/wrapped";
 import { requirePermission } from "@/lib/admin-auth";
 import { galleryEntry } from "@/lib/gallery/registry";
+import { PUSH_PLATFORM_PARAM } from "@/lib/gallery/notification-channels";
 import { notificationKindOfEntry } from "@/lib/gallery/notification-entries";
 import FrameTheme from "../FrameTheme";
 import NotificationFrame from "./NotificationFrame";
@@ -34,7 +35,8 @@ export default async function GalleryFramePage({ params, searchParams }: { param
   const kind = galleryEntry(entry) ? notificationKindOfEntry(entry) : undefined;
   // A notification entry is the kind's message in one channel (async, since the email is rendered here); the others are one component each.
   const render = galleryEntry(entry) && !kind ? RENDERERS[entry] : undefined;
-  const node = kind ? <NotificationFrame kind={kind} variant={query.persona} step={step} theme={theme} /> : render?.(query.persona, step);
+  const device = query.device === "phone" || query.device === "tablet" ? query.device : "desktop";
+  const node = kind ? <NotificationFrame kind={kind} variant={query.persona} step={step} theme={theme} device={device} platform={query[PUSH_PLATFORM_PARAM]} /> : render?.(query.persona, step);
   if (!node) notFound();
   return (
     <>
