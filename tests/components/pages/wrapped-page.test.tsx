@@ -33,6 +33,8 @@ const wrappedYear = (year = 2026) =>
     entries: [],
     projectTitles: new Map(),
     badges: [],
+    programs: [],
+    courses: [],
     milestones: [],
     awards: [],
     books: [],

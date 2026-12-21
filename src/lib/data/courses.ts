@@ -216,6 +216,11 @@ export interface CourseRepository {
   deleteCourse(courseId: string): Promise<void>;
   /** Copies the length of the video of this Mux asset onto the Hub-owned lessons that use it (whole seconds). */
   syncLessonDurations(assetId: string): Promise<void>;
+  /**
+   * The courses a member bought, oldest first: their access rows that come from a purchase (`origin = 'purchase'`), never one granted
+   * by staff or held through an offer, with the course title and when the access began. A member in a course twice has one row.
+   */
+  purchasedBy(memberId: string): Promise<{ courseId: string; title: string; startsAt: string }[]>;
 }
 
 const IMAGE_COLUMNS = {
@@ -606,6 +611,14 @@ export class SupabaseCourseRepository implements CourseRepository {
     if (!video || video.duration_seconds === null) return;
     const { error } = await this.db.from("course_lessons").update({ duration_seconds: Math.round(video.duration_seconds) }).eq("video_id", video.id).eq("source", "hub");
     if (error) throw writeError(error);
+  }
+
+  async purchasedBy(memberId: string) {
+    const rows = must(await this.db.from("course_access").select("course_id, starts_at, course:courses(title)").eq("member_id", memberId).eq("origin", "purchase").order("starts_at").order("course_id"));
+    return (rows ?? []).flatMap((r) => {
+      const course = Array.isArray(r.course) ? r.course[0] : r.course;
+      return course ? [{ courseId: r.course_id, title: course.title, startsAt: r.starts_at }] : [];
+    });
   }
 }
 
@@ -1308,5 +1321,15 @@ export class InMemoryCourseRepository implements CourseRepository {
     const video = this.data.videos.find((v) => v.mux_asset_id === assetId);
     if (!video || video.duration_seconds === null) return;
     for (const lesson of this.data.courseLessons.filter((l) => l.video_id === video.id && l.source === "hub")) lesson.duration_seconds = Math.round(video.duration_seconds);
+  }
+
+  async purchasedBy(memberId: string) {
+    return this.data.courseAccess
+      .filter((a) => a.member_id === memberId && a.origin === "purchase")
+      .flatMap((a) => {
+        const course = this.data.courses.find((c) => c.id === a.course_id);
+        return course ? [{ courseId: a.course_id, title: course.title, startsAt: a.starts_at }] : [];
+      })
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.courseId.localeCompare(b.courseId));
   }
 }
