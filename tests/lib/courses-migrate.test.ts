@@ -977,7 +977,7 @@ describe("quiz responses steps (R1, R2)", () => {
 
   it("the capture does a dry run, asks, then applies; the import does a dry run, asks, then the real call", async () => {
     const h = harness({
-      routes: baseRoutes({ "/api/process/quiz-responses": (n: number) => RESP_ROUTE(n === 1 ? 5 : 5) }),
+      routes: baseRoutes({ "/api/process/quiz-responses": () => RESP_ROUTE(5) }),
       content: [...bDone, ok(RESP_DRY()), ok(RESP_APPLIED())],
       confirms: [true, true],
     });
