@@ -187,14 +187,4 @@ export async function runResponsesCapture(opts: {
   return summary;
 }
 
-/** The closing lines: counts only. */
-export function formatResponsesTotals(apply: boolean, s: ResponsesSummary): string {
-  const failedFiles = Object.entries(s.files.failed)
-    .map(([reason, n]) => `${n} ${reason}`)
-    .join(", ");
-  return (
-    `${apply ? "Written" : "Dry run, nothing written"}: ${s.quizzes} quizzes (${s.quizzesFailed} could not be read), ${s.listed} submissions listed, ${s.read} read from ${s.responders} responders ` +
-    `(${s.unreadable} unreadable, ${s.removedResponders} skipped because the member was removed on request, ${s.openFailed} could not be opened, ${s.notOpened} listed but never opened); rows ${s.rows.created} new, ${s.rows.updated} changed, ${s.rows.unchanged} unchanged; ${s.answers} answers; ` +
-    `files ${s.files.copied} ${apply ? "copied" : "would copy"}, ${s.files.alreadyCopied} already copied${failedFiles ? `, could not copy: ${failedFiles}` : ""}.`
-  );
-}
+export { formatResponsesTotals } from "./capture-totals";

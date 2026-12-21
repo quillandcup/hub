@@ -1,5 +1,6 @@
 import type { CommentsSummary } from "@/lib/kajabi/comments-run";
 import type { ProgressSummary } from "@/lib/kajabi/progress-run";
+import type { ResponsesSummary } from "@/lib/kajabi/quiz-responses-run";
 
 /**
  * The totals each Kajabi capture prints when it ends. `scripts/kajabi-course-content.ts` prints these and
@@ -58,5 +59,17 @@ export function formatCommentsTotals(apply: boolean, summary: CommentsSummary): 
     (summary.warnings.length === 0
       ? " (none)"
       : ` (${summary.lessonsEmptyList} comments list empty or with a total but nothing read, ${summary.lessonsPendingControls} with a Show More or replies control still on the page, ${summary.lessonsWithFrames} with a frame that could hold comments, ${summary.removalsHeld} stored comments not marked removed because the read was not shown to be complete, ${summary.lessonsMismatched} total mismatches, ${summary.lessonsCapped} cut off, ${summary.lessonsFailed} failed). Compare the lessons and comment counts above with Kajabi, and open the lessons named in the WARNING lines above`)
+  );
+}
+
+/** The quiz responses capture's totals line: counts only, never an email, a name, an answer or a file name. */
+export function formatResponsesTotals(apply: boolean, s: ResponsesSummary): string {
+  const failedFiles = Object.entries(s.files.failed)
+    .map(([reason, n]) => `${n} ${reason}`)
+    .join(", ");
+  return (
+    `${apply ? "Written" : "Dry run, nothing written"}: ${s.quizzes} quizzes (${s.quizzesFailed} could not be read), ${s.listed} submissions listed, ${s.read} read from ${s.responders} responders ` +
+    `(${s.unreadable} unreadable, ${s.removedResponders} skipped because the member was removed on request, ${s.openFailed} could not be opened, ${s.notOpened} listed but never opened); rows ${s.rows.created} new, ${s.rows.updated} changed, ${s.rows.unchanged} unchanged; ${s.answers} answers; ` +
+    `files ${s.files.copied} ${apply ? "copied" : "would copy"}, ${s.files.alreadyCopied} already copied${failedFiles ? `, could not copy: ${failedFiles}` : ""}.`
   );
 }

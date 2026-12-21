@@ -13,6 +13,7 @@ describe("parseMigrateArgs", () => {
       launchOn: undefined,
       skipDrafts: false,
       skipProgress: false,
+      skipResponses: false,
       skipComments: false,
       skipGrantDates: false,
     });
@@ -20,7 +21,7 @@ describe("parseMigrateArgs", () => {
 
   it("reads every option, with = or a space", () => {
     expect(
-      parseMigrateArgs(["--course=9", "--env", ".env.prod", "--base-url", "https://hub.example.com/", "--yes", "--access-duration=1 year", "--launch-on", "2026-12-01", "--skip-drafts", "--skip-progress", "--skip-comments", "--skip-grant-dates"])
+      parseMigrateArgs(["--course=9", "--env", ".env.prod", "--base-url", "https://hub.example.com/", "--yes", "--access-duration=1 year", "--launch-on", "2026-12-01", "--skip-drafts", "--skip-progress", "--skip-responses", "--skip-comments", "--skip-grant-dates"])
     ).toEqual({
       ok: true,
       courseId: "9",
@@ -31,6 +32,7 @@ describe("parseMigrateArgs", () => {
       launchOn: "2026-12-01",
       skipDrafts: true,
       skipProgress: true,
+      skipResponses: true,
       skipComments: true,
       skipGrantDates: true,
     });
