@@ -38,7 +38,18 @@ export interface WrappedReadyResult {
   channelFailures: Partial<Record<ChannelId, number>>;
   /** Members reached on at least one channel but not all of those they get it on. They stay claimed, so a rerun does not retry them. */
   partiallyDelivered: number;
+  /**
+   * Who missed a channel, so an admin knows right after the run whom to follow up with (the route is admin-only). `notification_log`
+   * cannot say: it records the claim taken before the send, with no channel and no outcome. Member ids and channels only, at most
+   * `MAX_LISTED_FAILURES`. Not in the Sentry message, which carries counts alone.
+   */
+  failures: { memberId: string; channels: ChannelId[] }[];
+  /** True when more members failed than `failures` lists. */
+  failuresTruncated: boolean;
 }
+
+/** The most members the result names; `channelFailures` always counts all of them. */
+export const MAX_LISTED_FAILURES = 200;
 
 export interface WrappedReadyOptions {
   year: number;
@@ -57,7 +68,7 @@ export interface WrappedReadyOptions {
  * Members this isn't live for are logged, with the message, and nothing else is written, so switching it on starts from a clean slate.
  */
 export async function sendWrappedReady(repos: NotifyRepos, { year, canOpen, withSomething, liveFor }: WrappedReadyOptions): Promise<WrappedReadyResult> {
-  const result: WrappedReadyResult = { sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0 };
+  const result: WrappedReadyResult = { sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false };
   const everyone = (await repos.members.list({ status: "active" })).map((m) => m.id);
   const canOpenIds = [...(await canOpen(everyone))];
   if (canOpenIds.length === 0) return result;
@@ -89,6 +100,10 @@ export async function sendWrappedReady(repos: NotifyRepos, { year, canOpen, with
     const delivered = await notifier.send(memberId, message);
     const failed = wanted.filter((channel) => !delivered.includes(channel));
     for (const channel of failed) result.channelFailures[channel] = (result.channelFailures[channel] ?? 0) + 1;
+    if (failed.length > 0) {
+      if (result.failures.length < MAX_LISTED_FAILURES) result.failures.push({ memberId, channels: failed });
+      else result.failuresTruncated = true;
+    }
     if (delivered.length > 0) {
       result.sent++;
       if (failed.length > 0) {
