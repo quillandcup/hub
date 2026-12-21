@@ -259,7 +259,7 @@ describe("published books", () => {
     expect(slide.titles?.items.map((i) => i.text)).toEqual(["One", "Two", "Three"]);
     expect(slide.titles?.more).toEqual(["Four", "Five"]);
     expect(MAX_STACKED).toBe(3);
-    expect(slide.text).toContain("THE END really is the best two words in the English language");
+    expect(slide.text).toBe("You wrote them, you finished them and you put them in readers' hands. Those books were not in the world before you made them, and now they are.");
   });
 
   it("counts a title once however it is spelled, and never undersells", () => {

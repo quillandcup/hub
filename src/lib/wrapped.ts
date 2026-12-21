@@ -686,7 +686,7 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
       text:
         books.length === 1
           ? "You wrote it, you finished it and you put it in readers' hands. That book was not in the world before you made it, and now it is."
-          : "Every one of these is a book that was not in the world before you made it. THE END really is the best two words in the English language, and you kept going past them.",
+          : "You wrote them, you finished them and you put them in readers' hands. Those books were not in the world before you made them, and now they are.",
     });
   }
   const badges = uniqueBadges(w.badges ?? []);
