@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableShareStats, chosenCard, clipTitle, shareCardKey, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/wrapped-share";
+import { DEFAULT_SHARE_FIELDS, SHARE_FIELDS, availableShareStats, chosenCard, clipTitle, shareCardKey, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/wrapped-share";
 import { badgesEarnedCount, type WrappedYear } from "@/lib/wrapped";
 
 const year = (overrides: Partial<WrappedYear> = {}): WrappedYear => ({
@@ -43,6 +43,14 @@ describe("availableShareStats", () => {
     const program = (badge: boolean) => ({ kind: "program" as const, name: "A Program", icon: "x", completed: false, badge });
     expect(availableShareStats(year({ badges: null, programs: [program(true)] })).badges).toBe(1);
     expect(availableShareStats(year({ badges: null, programs: [program(false)] })).badges).toBeUndefined();
+  });
+});
+
+describe("what starts ticked", () => {
+  it("shows the year off: everything but the words the member logged, which stay their own to opt in", () => {
+    expect([...DEFAULT_SHARE_FIELDS].sort()).toEqual(["badges", "finished", "hosted", "prickles", "streak"]);
+    expect(DEFAULT_SHARE_FIELDS).not.toContain("words");
+    for (const field of DEFAULT_SHARE_FIELDS) expect(SHARE_FIELDS).toContain(field);
   });
 });
 

@@ -326,9 +326,9 @@ export default function WrappedStory({
 }) {
   const [index, setIndex] = useState(() => Math.min(Math.max(0, initialIndex), Math.max(0, slides.length - 1)));
   const [chosen, setChosen] = useState<ShareField[]>(() => DEFAULT_SHARE_FIELDS.filter((f) => available[f] !== undefined));
-  // Books are opt in: none is ticked until the member does.
-  const [chosenBooks, setChosenBooks] = useState<string[]>([]);
   const offeredBooks = shareBooks.filter((b) => b.isPublic).slice(0, MAX_OFFERED_BOOKS);
+  // Published books are what a member is here for, and they are public already: the first few start ticked, and the member can untick.
+  const [chosenBooks, setChosenBooks] = useState<string[]>(() => offeredBooks.slice(0, MAX_SHARE_BOOKS).map((b) => b.id));
   const notPublic = shareBooks.filter((b) => !b.isPublic).length;
   const slide = slides[index];
   const theme = THEMES[slide.tone];

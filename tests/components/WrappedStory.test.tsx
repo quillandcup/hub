@@ -153,18 +153,18 @@ describe("WrappedStory", () => {
       }
       const tokenFor = (ids: string[], stats = { prickles: 3, streak: 3 }) => signShareCard({ year: 2026, stats, bookIds: ids })!;
 
-      it("offers a tick for each public book, none ticked at first, and a note about the others without naming them", async () => {
+      it("offers a tick for each public book, the first three ticked at first, and a note about the others without naming them", async () => {
         await openBooks();
-        for (const title of ["First Fake", "Second Fake", "Third Fake", "Fourth Fake"]) expect(screen.getByRole("checkbox", { name: title })).not.toBeChecked();
+        for (const title of ["First Fake", "Second Fake", "Third Fake"]) expect(screen.getByRole("checkbox", { name: title })).toBeChecked();
+        expect(screen.getByRole("checkbox", { name: "Fourth Fake" })).not.toBeChecked();
         expect(screen.queryByText(/Hidden Fake/)).not.toBeInTheDocument();
         expect(screen.getByText("Books you have not made public on the Bookshelf are not listed.")).toBeInTheDocument();
-        expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([])}`);
+        expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([A, B, C])}`);
       });
 
       it("puts the ticked books on the card, in the order offered, with the titles in the text but only ids in the address", async () => {
         await openBooks();
-        await userEvent.click(screen.getByRole("checkbox", { name: "Third Fake" }));
-        await userEvent.click(screen.getByRole("checkbox", { name: "First Fake" }));
+        await userEvent.click(screen.getByRole("checkbox", { name: "Second Fake" }));
         const card = screen.getByRole("img", { name: /Your card/ });
         expect(card.getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([A, C])}`);
         expect(card.getAttribute("src")).not.toMatch(/Fake/);
@@ -175,19 +175,31 @@ describe("WrappedStory", () => {
 
       it("stops at three books", async () => {
         await openBooks();
-        for (const title of ["First Fake", "Second Fake", "Third Fake"]) await userEvent.click(screen.getByRole("checkbox", { name: title }));
         expect(screen.getByRole("checkbox", { name: "Fourth Fake" })).toBeDisabled();
         await userEvent.click(screen.getByRole("checkbox", { name: "Second Fake" }));
         expect(screen.getByRole("checkbox", { name: "Fourth Fake" })).toBeEnabled();
+        await userEvent.click(screen.getByRole("checkbox", { name: "Fourth Fake" }));
+        expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([A, C, D])}`);
       });
 
       it("can share books alone, with no number ticked", async () => {
         await openBooks();
         await userEvent.click(screen.getByRole("checkbox", { name: /Prickles I joined/ }));
         await userEvent.click(screen.getByRole("checkbox", { name: /My longest streak/ }));
-        expect(screen.queryByRole("img", { name: /Your card/ })).not.toBeInTheDocument();
-        await userEvent.click(screen.getByRole("checkbox", { name: "Second Fake" }));
+        expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([A, B, C], {} as never)}`);
+        await userEvent.click(screen.getByRole("checkbox", { name: "First Fake" }));
+        await userEvent.click(screen.getByRole("checkbox", { name: "Third Fake" }));
         expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([B], {} as never)}`);
+        await userEvent.click(screen.getByRole("checkbox", { name: "Second Fake" }));
+        expect(screen.queryByRole("img", { name: /Your card/ })).not.toBeInTheDocument();
+      });
+
+      it("starts with the first three public books ticked and never a private one", async () => {
+        await openBooks([{ id: "book_EEEEEEEEEEE5", title: "Hidden Fake", isPublic: false }, ...books.slice(0, 2)]);
+        expect(screen.getByRole("checkbox", { name: "First Fake" })).toBeChecked();
+        expect(screen.getByRole("checkbox", { name: "Second Fake" })).toBeChecked();
+        expect(screen.queryByText("Hidden Fake")).not.toBeInTheDocument();
+        expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([A, B])}`);
       });
 
       it("shows no books section for a member with no books of the year, and only the note when none is public", async () => {
