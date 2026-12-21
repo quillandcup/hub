@@ -16,6 +16,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("ShareButtons", () => {
@@ -129,6 +130,29 @@ describe("ShareButtons", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Text copied. Paste it into your Facebook post."));
     await userEvent.click(screen.getByRole("link", { name: /share on linkedin/i }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Paste it into your LinkedIn post."));
+  });
+
+  it("opens Facebook, LinkedIn and X in a small window beside the Hub on a wide screen, so what was copied stays in view", async () => {
+    const popup = {} as Window;
+    const open = vi.spyOn(window, "open").mockReturnValue(popup);
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    await userEvent.click(screen.getByRole("link", { name: /share on facebook/i }));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining("facebook.com/sharer"), "share", expect.stringContaining("popup"));
+    expect(popup.opener).toBeNull();
+    // Bluesky and Threads carry everything in the link, so they open as a link.
+    await userEvent.click(screen.getByRole("link", { name: /share on threads/i }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to the link when the window is blocked, and on a narrow screen", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    await userEvent.click(screen.getByRole("link", { name: /share on facebook/i }));
+    expect(open).toHaveBeenCalledTimes(1);
+    open.mockClear();
+    vi.stubGlobal("innerWidth", 400);
+    await userEvent.click(screen.getByRole("link", { name: /share on linkedin/i }));
+    expect(open).not.toHaveBeenCalled();
   });
 
   it("copies the picture for X, which takes no picture, and says to paste it", async () => {

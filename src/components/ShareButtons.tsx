@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type MouseEvent } from "react";
 import Icon from "@/components/Icon";
 import Tooltip from "@/components/Tooltip";
 import { SocialMark } from "@/components/landing/social-marks";
@@ -130,7 +130,16 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
   }
 
   /** Facebook and LinkedIn take no text, X no picture: the button's own tab opens as usual, and what it can't carry goes on the clipboard. */
-  async function carry(network: ShareNetwork) {
+  async function carry(network: ShareNetwork, event: MouseEvent<HTMLAnchorElement>, href: string | undefined) {
+    // A small window beside the Hub, not a new tab that hides it: the member keeps seeing what was copied while they paste it.
+    // Without a window (a phone, a blocked pop-up) the link opens as usual.
+    if ((network === "facebook" || network === "linkedin" || (network === "x" && image)) && href && window.innerWidth >= 768) {
+      const popup = window.open(href, "share", "popup,width=640,height=720");
+      if (popup) {
+        popup.opener = null;
+        event.preventDefault();
+      }
+    }
     if (network === "facebook" || network === "linkedin") {
       const copied = await copyText(text.trim());
       setStatus(copied ? `Text copied. Paste it into your ${SHARE_NETWORK_LABELS[network]} post.` : null);
@@ -183,7 +192,7 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
                   rel="noopener noreferrer"
                   aria-label={`Share on ${label} (opens in a new tab)`}
                   aria-disabled={!full}
-                  onClick={() => void carry(network)}
+                  onClick={(event) => void carry(network, event, full ? shareIntentUrl(network, { url: full, text }) : undefined)}
                   className={BUTTON}
                 >
                   <SocialMark network={network} look="dark" className="h-5 w-5 dark:invert" />
@@ -193,7 +202,11 @@ export default function ShareButtons({ url, text, title, image, instagramImage, 
           );
         })}
       </ul>
-      <p role="status" className="mt-2 min-h-5 text-sm text-slate-700 dark:text-slate-300">
+      {/* Always in the page so it is announced; given a box only when there is something to say, so it can't be missed under the buttons. */}
+      <p
+        role="status"
+        className={status ? "mt-3 rounded-lg border border-plum-300 bg-plum-50 px-3 py-2 text-sm font-semibold text-plum-900 dark:border-plum-700 dark:bg-plum-950 dark:text-plum-100" : "mt-2 min-h-5 text-sm"}
+      >
         {status}
       </p>
     </div>

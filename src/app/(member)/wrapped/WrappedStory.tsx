@@ -419,7 +419,7 @@ export default function WrappedStory({
                     <legend className="text-sm font-semibold">
                       <span className="inline-flex items-center gap-2">
                         <span>Books you published (up to {MAX_SHARE_BOOKS}, with their covers)</span>
-                        <InfoTip label="Missing a book?" interactive>
+                        <InfoTip label="Missing a book?" interactive align="right">
                           Only books that are public on the Hedgie Bookshelf can go on your card, so a book that is missing is set to private or members only. Open{" "}
                           <Link href="/projects/books" className="underline">
                             My Books
