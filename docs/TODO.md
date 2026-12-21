@@ -2345,9 +2345,9 @@ A public page can hold anything a member types (a bio), and a visitor has no way
 ### Writer profiles: handle squatting and impersonation _(Needs Scheduling)_
 Anyone with an account can claim any handle that is not reserved, and a given-up handle is held for 90 days. **Why deferred:** needs the owner's policy: who may take a name close to a real writer's or to the community's, and whether staff can reclaim one. **Where to start:** `writerProfiles` in `config/app.ts` (`reservedHandles`, `handleReservationDays`) and `set_writer_handle` in `supabase/migrations/20270828000000_writer_profiles.sql`; staff reclaiming a handle would be a second service-role path that also writes an Activity Log entry.
 
-### Wrapped: put award names in the share post _(Idea)_
+### Wrapped: put award names in the share post _(Needs Scheduling)_
 
-The post names the member's public books but not their awards, though an award name is as proud a thing to share. The card carries only numbers and public book ids, so an award would be a new signed field (its text signed into the token like the name) and a decision on whether an award name the member typed may be published. Start with `shareMessageText` in `src/lib/wrapped-share.ts` and the token layout in `src/lib/wrapped-share-token.ts`.
+The post names the member's public books but not their awards, and calling out accomplishments is the point of sharing (authors rarely brag on themselves, and an award is someone else saying it out loud), so this matters: the same brag-forward line should be able to say "and my novel won the Fake Prize". The card carries only numbers and public book ids, so an award would be a new signed field (its text signed into the token like the name) and a decision on whether an award name the member typed may be published. Start with `shareMessageText` in `src/lib/wrapped-share.ts` and the token layout in `src/lib/wrapped-share-token.ts`.
 
 ### Wrapped: check the share buttons on Bluesky, and the link previews on X and LinkedIn _(Needs Scheduling)_
 
