@@ -1,6 +1,6 @@
 # Reproducible Demo and Help Docs
 
-> **Status:** living. **Last reviewed:** 2026-12-01. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 One mechanism, two outputs: a fictional demo community seeded into a local stack, and Playwright scenes that drive the app and capture screenshots and clips.
 
@@ -20,6 +20,7 @@ Status: the harness, two scenes, the `/help` route and the first article ("How t
 - [Decisions to make](#decisions-to-make)
 - [Scenes are also browser tests](#scenes-are-also-browser-tests)
 - [Page checks (every scene, every size, light and dark)](#page-checks-every-scene-every-size-light-and-dark)
+- [The Demo gallery](#the-demo-gallery)
 - [Overview videos](#overview-videos)
 - [Integration mockups](#integration-mockups)
 - [Decisions](#decisions)
@@ -148,6 +149,17 @@ A scene can also assert behaviour, not just look: `calendar-views` scrolls each 
 **Add a page.** Open it with `page.goto` in a scene that imports `test` from `tests/demo/fixtures` (a new `tests/demo/scenes/<name>.spec.ts`, signed in with `signInAs`); the page is checked with no further code, and a `shot()` after it adds a picture. A page that is only reachable by a click is checked by a `shot()` or `checkPage()` at that point. Don't turn the checks off for a page of the app (`checks: false` is for a mockup of someone else's screen, like a Slack message).
 
 **Check-only scenes.** Every screen that only a changelog scene opened was never visited by the nightly (those are `@changelog`, which the nightly skips). `tests/demo/scenes/new-screens.spec.ts` opens them with no screenshots and no tag, so the nightly runs it at every combination: My Writing with works at several milestone levels and a title-only work under Other works (and the title-only form open), a project's Milestones section and the answer form open, Settings, Profile (photo row, who-sees controls, the writer profile block with the flag on), My Books with the control on each book and its hint open, the public Bookshelf (`/bookshelf`) as a visitor, and a writer profile (`/w/<handle>`) as a visitor. It uses the invented writer of `tests/demo/milestone-demo.ts` (`setupManyWorks`), and puts her rows, name and the `writer_profiles` flag back in `afterAll` (`restoreWriter`), so no other scene sees them. `asVisitor()` (`tests/demo/fixtures.ts`) is `signInAs` for a person who is not signed in: it pins the theme and hides the development furniture, which the page checks would otherwise report as low contrast. The public Bookshelf reads its books through a one-minute cache that survives a server restart, so after a re-seed the first visit can still show the old covers (a 404 per cover in the console check): wait a minute, or clear `.next-demo/cache`. A fresh CI job has no such cache. A new screen that only a changelog scene opens should get a `checkPage` here (or in its own spec without `@changelog`), not only a screenshot.
+
+## The Demo gallery
+
+`/admin/gallery` (permission `gallery.read`: admin and assistant, no other role) lets staff look at what members see, in each state, colour scheme and device size, without running anything. It is one more consumer of the demo system, not a second tool, and it starts with the **component layer** for Wrapped; the full-system layer (the scenes' own captures) is still to come (`docs/TODO.md`, "Demo gallery").
+
+- **What it shows.** The real component (`WrappedStory`, inside the member page's own shell `WrappedView`) given committed props, in a real iframe of the chosen size (the phone and tablet models of `src/app/(admin)/admin/pages/[slug]/devices.ts`, or desktop), so the card's container units and `100svh` behave as on a device. The iframe loads `/admin/gallery/frame/<entry>?persona=&step=&theme=`, a chrome-less page under `src/app/(admin-bare)/` with the same guard. Controls: persona, which slide to start on, light or dark (the frame sets its own `dark` class, never the shared theme setting), device and model. The tree on the left is built from `GALLERY_ENTRIES` in `src/lib/gallery/registry.ts` and searched by title, folder, keywords and persona names; the address holds the choice, so a link opens the same view.
+- **Where the data comes from.** Personas are raw rows, the shapes of `WrappedInput`, in `src/lib/gallery/wrapped-personas.ts` (invented people and books only), all pinned to one `now`. `pnpm gallery:fixtures` runs them through the real `computeWrapped`, `buildSlides` and `availableShareStats` and writes `src/content/gallery/wrapped/<persona>.ts`: JSON-shaped TypeScript, typed with `satisfies` against the story's props, so a changed prop shape fails `pnpm typecheck`. They are `.ts` rather than `.json` because a JSON import is typed with `string` where the props want a union such as `SlideKind`, which would defeat that check.
+- **The contract.** `tests/lib/gallery-wrapped-fixtures.test.ts` takes each persona through the same calls and fails when a committed file differs from the output. So a change to a slide's wording or a threshold fails there until `pnpm gallery:fixtures` is run and the diff is reviewed: the gallery cannot keep showing a screen the app no longer draws. This is a unit-level check on the raw rows. A seeded-stack check would extend it to the loaded data (`loadWrapped`), which the fixtures' rows do not exercise.
+- **The share step.** A share card is a picture the Hub signs and draws for a real member, and the gallery holds no signing secret, so `cards` is empty and the step shows its "not available" state. Nothing in code stands in for the secret.
+- **Page checks.** `tests/demo/scenes/gallery.spec.ts` has no tag, so the nightly runs it at every size and colour scheme: for each persona the viewer page, and the frame page on its own at every slide (so a phone project checks the phone layout), with motion reduced so each slide is checked at rest.
+- **Add an entry.** One object in `GALLERY_ENTRIES`, one renderer in `src/app/(admin-bare)/admin/gallery/frame/[entry]/page.tsx` (a test fails on an entry without one), and its fixtures and contract test the way Wrapped has them.
 
 ## Overview videos
 

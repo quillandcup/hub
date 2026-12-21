@@ -9,8 +9,7 @@ import { buildSlides, wrappedYears } from "@/lib/wrapped";
 import { loadWrapped } from "@/lib/wrapped-data";
 import { availableShareStats } from "@/lib/wrapped-share";
 import { signAllCards } from "@/lib/wrapped-share-token";
-import WrappedStory from "./WrappedStory";
-import WrappedYearSwitcher from "./WrappedYearSwitcher";
+import WrappedView from "./WrappedView";
 
 /** The year in a `/wrapped/<year>` address: four digits and a year the Hub has (`wrappedYears`), else null. */
 export function parseWrappedYear(segment: string, now: Date): number | null {
@@ -44,18 +43,5 @@ export default async function WrappedPage({ yearSegment }: { yearSegment: string
   // looked up when the card is drawn.
   const cards = signAllCards(year, available, loaded.shareBooks.filter((b) => b.isPublic).map((b) => b.id));
 
-  return (
-    <div className="min-h-screen bg-canvas dark:bg-slate-950">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="container mx-auto px-6 py-4">
-          <h1 className="text-2xl font-bold">Your {year} in review</h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Only you can see this page. Nothing is shared unless you choose it on the last slide.</p>
-          <WrappedYearSwitcher years={wrappedYears(now)} current={year} />
-        </div>
-      </header>
-      <main className="container mx-auto px-4 py-4 sm:px-6 sm:py-8">
-        <WrappedStory year={year} slides={slides} available={available} cards={cards} shareBooks={loaded.shareBooks} />
-      </main>
-    </div>
-  );
+  return <WrappedView years={wrappedYears(now)} year={year} slides={slides} available={available} cards={cards} shareBooks={loaded.shareBooks} />;
 }
