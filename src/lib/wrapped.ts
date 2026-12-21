@@ -618,7 +618,7 @@ export function buildSlides(w: WrappedYear, name: string): Slide[] {
       eyebrow: countedEyebrow("Recognition", awards.length, "awards"),
       headline: "Your work got noticed",
       titles: titleStack(awards),
-      text: "Well deserved.",
+      text: awards.length === 1 ? "Somebody saw what you made and said so out loud. Take a bow, you earned it!" : "That is a whole shelf of proof that your writing lands. Take a bow, you earned every one!",
     });
   }
   if (w.tenure && (w.tenure.joinedThisYear || w.tenure.months >= 1)) {
