@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
+import { ORG_TIMEZONE } from "@/lib/config";
 import { loadDemoEnv } from "./env";
+import { YEAR_PROGRESS_PREFIX, yearProgressEntries } from "./year-progress";
 import { persona } from "./personas";
 import { LIVE_MEETING_UUID, seedLiveRoom } from "./live-seed";
 
@@ -146,4 +148,23 @@ export async function setLessonVideo(lessonSourceKey: string, playback: { playba
   const change = playback ? { status: "ready", mux_playback_id: playback.playbackId, duration_seconds: playback.seconds } : VIDEO_PREPARING;
   const { error: updateError } = await db.from("videos").update(change).eq("id", lesson.video_id);
   if (updateError) throw new Error(`lesson video: ${updateError.message}`);
+}
+
+/**
+ * Gives the persona's project (by its seed `external_id`) a year of progress, four entries a month for the months before
+ * today, so its Stats chart has bars in every month. Replaces what an earlier call added, so a run is repeatable.
+ */
+export async function giveProjectYearProgress(personaKey: string, projectExternalId: string) {
+  const db = admin();
+  const memberId = await memberIdFor(personaKey);
+  const { data: project, error } = await db.from("writing_projects").select("id").eq("member_id", memberId).eq("external_id", projectExternalId).single();
+  if (error || !project) throw new Error(`No project ${projectExternalId} for ${personaKey}: run \`pnpm demo:seed\` (${error?.message})`);
+  const { error: wipe } = await db.from("writing_progress_entries").delete().eq("project_id", project.id).like("external_id", `${YEAR_PROGRESS_PREFIX}%`);
+  if (wipe) throw new Error(`clear year progress: ${wipe.message}`);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: ORG_TIMEZONE }).format(new Date());
+  const rows = yearProgressEntries(Number(today.slice(0, 4)), today).map((e) => ({
+    member_id: memberId, project_id: project.id, entry_date: e.entry_date, measure: "words", mode: "delta", amount: e.amount, tags: [] as string[], external_id: e.external_id,
+  }));
+  const { error: insertError } = await db.from("writing_progress_entries").insert(rows);
+  if (insertError) throw new Error(`year progress: ${insertError.message}`);
 }

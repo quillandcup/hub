@@ -76,6 +76,10 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "product",
     category: "new",
     title: "See your time in prickles",
+    image: {
+      src: "/changelog/your-time-in-prickles/01-time-in-prickles.webp",
+      alt: "The Your time in prickles card with bars per month and the Group by, Which prickles and Date range menus.",
+    },
     summary: "My Prickles now shows how much time you have spent in prickles, as bars per day, week or month, for this year or all time.",
     body: [
       "Open **My Prickles**, then **Attendance History**. **Your time in prickles** is at the top.",
@@ -83,6 +87,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "- **Which prickles.** All of them, or only writing prickles.",
       "- **This year or all time.** Choose a date range.",
       "It counts from when you joined a prickle to when you left, on the day you joined. It is separate from the time you log by hand on a project.",
+      "![The Your time in prickles card with bars per month and the Group by, Which prickles and Date range menus.](/changelog/your-time-in-prickles/01-time-in-prickles.webp)",
     ].join("\n\n"),
   },
   {
@@ -91,12 +96,17 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "staff",
     category: "new",
     title: "Time in Prickles on Community Stats",
+    image: {
+      src: "/changelog/community-stats-time-in-prickles/01-time-in-prickles.webp",
+      alt: "The Time in Prickles card on Community Stats with bars per month and the Group by and Which prickles menus.",
+    },
     summary: "Community Stats has a new bar chart of the time members spent in prickles, per day, week or month, for the date range you pick.",
     body: [
       "Open **Admin → Community Stats**. The **Time in Prickles** card is at the top, and follows the date range above it.",
       "- **Group by.** Per day, per week or per month. Periods with no prickles show as zero, so quiet stretches are visible.",
       "- **Which prickles.** All prickles, or only writing prickles (the ones whose type is set to Writing under Prickle types).",
       "Time is counted from when each member joined to when they left, on the day they joined (Eastern time).",
+      "![The Time in Prickles card on Community Stats with bars per month and the Group by and Which prickles menus.](/changelog/community-stats-time-in-prickles/01-time-in-prickles.webp)",
     ].join("\n\n"),
   },
   {
@@ -131,11 +141,16 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "product",
     category: "improved",
     title: "See your year in a project's stats",
+    image: {
+      src: "/changelog/project-stats-by-month-and-year/01-project-stats.webp",
+      alt: "A project's Stats chart showing words added per month for this year, with the Chart type and Date range menus.",
+    },
     summary: "A project's Stats chart can now show bars for what you added each day, week or month, and look at just this year, with empty stretches shown as zero.",
     body: [
       "On a project's page, the **Stats** chart has two new menus.",
       "- **Chart type.** Keep the running total, or switch to bars for what you added per day, per week or per month.",
       "- **Date range.** Choose **All time** or **This year**. With months and this year, you get all twelve bars, and months with nothing logged show as zero.",
+      "![A project's Stats chart showing words added per month for this year, with the Chart type and Date range menus.](/changelog/project-stats-by-month-and-year/01-project-stats.webp)",
     ].join("\n\n"),
   },
   {

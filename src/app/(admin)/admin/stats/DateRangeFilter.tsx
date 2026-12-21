@@ -54,6 +54,7 @@ export default function DateRangeFilter({ from, to }: { from: string; to: string
           <label className="text-sm text-slate-600 dark:text-slate-400">From</label>
           <input
             type="date"
+            aria-label="From date"
             value={from}
             min={MIN_DATE}
             max={to}
@@ -65,6 +66,7 @@ export default function DateRangeFilter({ from, to }: { from: string; to: string
           <label className="text-sm text-slate-600 dark:text-slate-400">To</label>
           <input
             type="date"
+            aria-label="To date"
             value={to}
             min={from}
             max={today}
