@@ -21,8 +21,9 @@ const AUTHOR_LIST_LIMIT = 100;
  * it again never duplicates. The import owns what Kajabi said (author, text, time, thread position, whether it was removed
  * there) and nothing else: a staff hide, a report, a handled mark or a staff delete is never undone. It:
  *  - writes each comment as the Hub member its author is (see `matchAuthors`): the capture has only the name Kajabi shows, so
- *    the name must be exactly one Kajabi contact's name (or several contacts of one member), never fuzzy. A name that matches no
- *    member, or more than one, is not guessed: its comments are skipped and listed in the summary, so nothing is silently
+ *    the name must be exactly one Kajabi contact's name (or several contacts of one member), or else exactly an active name alias
+ *    (`member_name_aliases`, reviewed by staff) of one member, never fuzzy. A name that matches no member, or more than one, or
+ *    whose contact and alias point at different members, is not guessed: its comments are skipped and listed in the summary, so nothing is silently
  *    dropped. A member who is one of the course's instructors (`course_instructors`, set by staff in the course settings) is shown
  *    with the Instructor badge; staff who are not are ordinary authors. A course with no instructors gets no badge at all, and its
  *    summary says so (`instructors: 0`);
@@ -52,7 +53,7 @@ export interface CourseCommentsImport {
   /** Comments whose Kajabi lesson has no Hub lesson (removed in Kajabi, or not synced yet): not imported. */
   unmatchedLessonComments: number;
   /** Different author names among the comments that could be imported, by how they matched. */
-  authors: { matched: number; instructors: number; unmatched: number; ambiguous: number };
+  authors: { matched: number; byContactName: number; byAlias: number; instructors: number; unmatched: number; ambiguous: number };
   /** How many instructors the course has. With none, no comment shows the Instructor badge until staff add one (the badges follow when they do). */
   instructors: number;
   /** Comments skipped because their author's name matches no member, or more than one. Listed below, never guessed. */
@@ -153,34 +154,42 @@ function displayName(raw: string | null | undefined): string {
   return /\S+@\S+\.\S+/.test(name) ? "(an email address)" : name;
 }
 
-export type AuthorMatch = { status: "matched"; memberId: string } | { status: "unmatched" } | { status: "ambiguous"; members: number };
+/** How a settled name was matched: by a Kajabi contact's name, or (when no contact settles it) by a reviewed name alias. */
+export type AuthorMatchSource = "contact" | "alias";
 
-/** What the match reads: Kajabi contacts (name and email), the members by email, and the email aliases. Loaded once per run. */
+export type AuthorMatch = { status: "matched"; memberId: string; via: AuthorMatchSource } | { status: "unmatched" } | { status: "ambiguous"; members: number };
+
+/** What the match reads: Kajabi contacts (name and email), the members by email, the email aliases and the active name aliases. Loaded once per run. */
 interface AuthorDirectory {
   contacts: { name: string | null; email: string }[];
+  nameAliases: { alias: string; member_id: string }[];
   memberIdsByEmail: Map<string, string[]>;
   aliasMap: ReturnType<typeof buildAliasMap>;
 }
 
 async function loadDirectory(repos: CommentsImportRepos): Promise<AuthorDirectory> {
-  const [contacts, identities, aliases] = await Promise.all([
+  const [contacts, identities, aliases, nameAliases] = await Promise.all([
     repos.billing.kajabiContacts(),
     repos.members.identities(),
     repos.aliases.emailAliases({ activeOnly: true }),
+    repos.aliases.nameAliases({ activeOnly: true }),
   ]);
   const memberIdsByEmail = new Map<string, string[]>();
   for (const m of identities) {
     const key = m.email.trim().toLowerCase();
     memberIdsByEmail.set(key, [...(memberIdsByEmail.get(key) ?? []), m.id]);
   }
-  return { contacts, memberIdsByEmail, aliasMap: buildAliasMap(aliases) };
+  return { contacts, nameAliases, memberIdsByEmail, aliasMap: buildAliasMap(aliases) };
 }
 
 /**
  * Which Hub member each author name is, by the one thing the capture has: the name Kajabi showed. A name is looked up among
  * the Kajabi contacts with exactly that name (`authorNameKey`), each contact's email is resolved to a member (their own email
  * or an active alias, as the progress import does), and the name is settled only when that gives exactly one member: several
- * contacts of one person are fine, several people are `ambiguous`, none is `unmatched`. Never fuzzy, never a guess.
+ * contacts of one person are fine, several people are `ambiguous`, none is `unmatched`. When no contact settles the name, it
+ * is looked up the same way (`authorNameKey`) among the active name aliases (`member_name_aliases`, a person-reviewed "this name
+ * is that member"), and settled when exactly one member owns it. If the contact match and the aliases name different members,
+ * or an alias is shared by several members, the name is `ambiguous`. Never fuzzy, never a guess.
  */
 export function matchAuthors(keys: Set<string>, directory: AuthorDirectory): Map<string, AuthorMatch> {
   const membersOfName = new Map<string, Set<string>>();
@@ -192,10 +201,23 @@ export function matchAuthors(keys: Set<string>, directory: AuthorDirectory): Map
     for (const id of ids) set.add(id);
     membersOfName.set(key, set);
   }
+  const membersOfAlias = new Map<string, Set<string>>();
+  for (const a of directory.nameAliases) {
+    const key = authorNameKey(a.alias);
+    if (!key || !keys.has(key)) continue;
+    const set = membersOfAlias.get(key) ?? new Set<string>();
+    set.add(a.member_id);
+    membersOfAlias.set(key, set);
+  }
   const out = new Map<string, AuthorMatch>();
   for (const key of keys) {
-    const members = [...(membersOfName.get(key) ?? [])];
-    out.set(key, members.length === 1 ? { status: "matched", memberId: members[0] } : members.length === 0 ? { status: "unmatched" } : { status: "ambiguous", members: members.length });
+    const byContact = membersOfName.get(key) ?? new Set<string>();
+    const byAlias = membersOfAlias.get(key) ?? new Set<string>();
+    // A contact's name settles the author only if no alias of that name points elsewhere; an alias settles it only when no contact did.
+    const all = [...new Set([...byContact, ...byAlias])];
+    if (byContact.size > 0 ? all.length > 1 : byAlias.size > 1) out.set(key, { status: "ambiguous", members: all.length });
+    else if (all.length === 0) out.set(key, { status: "unmatched" });
+    else out.set(key, { status: "matched", memberId: all[0], via: byContact.size > 0 ? "contact" : "alias" });
   }
   return out;
 }
@@ -242,7 +264,7 @@ export async function importKajabiLessonComments(
       lessonsInCourse: 0,
       lessonsWithComments: 0,
       unmatchedLessonComments: 0,
-      authors: { matched: 0, instructors: 0, unmatched: 0, ambiguous: 0 },
+      authors: { matched: 0, byContactName: 0, byAlias: 0, instructors: 0, unmatched: 0, ambiguous: 0 },
       instructors: 0,
       unmatchedAuthorComments: 0,
       ambiguousAuthorComments: 0,
@@ -390,11 +412,13 @@ function settleAuthors(candidates: Candidate[], matches: Map<string, AuthorMatch
   const unmatched = new Map<string, UnsettledAuthor>();
   const ambiguous = new Map<string, UnsettledAuthor>();
   const matchedKeys = new Set<string>();
+  const aliasKeys = new Set<string>();
   const instructorKeys = new Set<string>();
   for (const c of candidates) {
     const match: AuthorMatch = c.authorKey ? (matches.get(c.authorKey) ?? { status: "unmatched" }) : { status: "unmatched" };
     if (match.status === "matched") {
       matchedKeys.add(c.authorKey);
+      if (match.via === "alias") aliasKeys.add(c.authorKey);
       const isInstructorReply = instructors.has(match.memberId);
       if (isInstructorReply) instructorKeys.add(c.authorKey);
       settled.push({ ...c, memberId: match.memberId, isInstructorReply, parentKey: null });
@@ -409,7 +433,7 @@ function settleAuthors(candidates: Candidate[], matches: Map<string, AuthorMatch
     else summary.unmatchedAuthorComments++;
   }
   const ranked = (m: Map<string, UnsettledAuthor>) => [...m.values()].sort((a, b) => b.comments - a.comments || a.name.localeCompare(b.name)).slice(0, AUTHOR_LIST_LIMIT);
-  summary.authors = { matched: matchedKeys.size, instructors: instructorKeys.size, unmatched: unmatched.size, ambiguous: ambiguous.size };
+  summary.authors = { matched: matchedKeys.size, byContactName: matchedKeys.size - aliasKeys.size, byAlias: aliasKeys.size, instructors: instructorKeys.size, unmatched: unmatched.size, ambiguous: ambiguous.size };
   summary.unmatchedAuthors = ranked(unmatched);
   summary.ambiguousAuthors = ranked(ambiguous);
   return settled;
