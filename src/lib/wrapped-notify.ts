@@ -1,5 +1,6 @@
 import { APP_URL } from "@/lib/config";
-import type { OutboundMessage } from "@/lib/channels";
+import * as Sentry from "@sentry/nextjs";
+import type { ChannelId, OutboundMessage } from "@/lib/channels";
 import type { Repos } from "@/lib/data/repos";
 import { createNotifier } from "@/lib/notifications/notify";
 import { chunk } from "@/lib/supabase/paginate";
@@ -30,6 +31,13 @@ export interface WrappedReadyResult {
   alreadySent: number;
   /** Members whose year has nothing to show beyond the quiet slide: not told, nothing logged or recorded. They can still open the page. */
   nothingToShow: number;
+  /**
+   * How many members a channel did not deliver to, by channel (a member with Slack and email who got only Slack counts once under
+   * email). The shared notifier only logs a failed channel, so this is where a run shows an email provider's daily cap running out.
+   */
+  channelFailures: Partial<Record<ChannelId, number>>;
+  /** Members reached on at least one channel but not all of those they get it on. They stay claimed, so a rerun does not retry them. */
+  partiallyDelivered: number;
 }
 
 export interface WrappedReadyOptions {
@@ -49,7 +57,7 @@ export interface WrappedReadyOptions {
  * Members this isn't live for are logged, with the message, and nothing else is written, so switching it on starts from a clean slate.
  */
 export async function sendWrappedReady(repos: NotifyRepos, { year, canOpen, withSomething, liveFor }: WrappedReadyOptions): Promise<WrappedReadyResult> {
-  const result: WrappedReadyResult = { sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0 };
+  const result: WrappedReadyResult = { sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0 };
   const everyone = (await repos.members.list({ status: "active" })).map((m) => m.id);
   const canOpenIds = [...(await canOpen(everyone))];
   if (canOpenIds.length === 0) return result;
@@ -77,12 +85,30 @@ export async function sendWrappedReady(repos: NotifyRepos, { year, canOpen, with
     // Opted out everywhere, or no address: no claim, so turning a channel on later still sends it.
     if (!notifier.canReach(memberId)) return;
     if (!(await repos.notificationLog.claim({ memberId }, WRAPPED_READY_KIND, dedupKey, new Date()))) return;
+    const wanted = notifier.channelsFor(memberId);
     const delivered = await notifier.send(memberId, message);
-    if (delivered.length > 0) result.sent++;
+    const failed = wanted.filter((channel) => !delivered.includes(channel));
+    for (const channel of failed) result.channelFailures[channel] = (result.channelFailures[channel] ?? 0) + 1;
+    if (delivered.length > 0) {
+      result.sent++;
+      if (failed.length > 0) {
+        result.partiallyDelivered++;
+        // The member id and channels only: never the message or an address.
+        console.error("[wrapped-ready] partial", JSON.stringify({ memberId, delivered, failed, year }));
+      }
+    }
     // Only a message that went nowhere can retry; a partial success stays claimed (as for every notification).
     else await repos.notificationLog.release({ memberId }, WRAPPED_READY_KIND, dedupKey);
   };
 
   for (const batch of chunk(memberIds, BATCH)) await Promise.all(batch.map(sendTo));
+  // One message per run, so a bad day (the email provider's daily cap) alerts without flooding: counts only, no member ids or addresses.
+  if (Object.keys(result.channelFailures).length > 0) {
+    Sentry.captureMessage("Wrapped ready: some channels did not deliver", {
+      level: "error",
+      tags: { notification_kind: WRAPPED_READY_KIND },
+      extra: { year, channelFailures: result.channelFailures, partiallyDelivered: result.partiallyDelivered, sent: result.sent },
+    });
+  }
   return result;
 }
