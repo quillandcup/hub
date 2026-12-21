@@ -6,3 +6,10 @@
   padding-bottom: 0.25rem;
   line-height: 1.3;
 }
+
+/* The list opens to the left of its box: it is 322px wide, and opening to the right ran off the edge of a phone frame. */
+.slack_blocks_to_jsx #static_select_popup {
+  left: auto !important;
+  right: -0.5rem !important;
+  max-width: calc(100vw - 3rem) !important;
+}
