@@ -201,7 +201,7 @@ export function defineBookContract(name: string, setup: () => BookContractContex
       const titles = async (memberId?: string) => (await ctx.repo().publishedBetween("2026-01-01", "2026-12-31", memberId)).filter((b) => b.title.startsWith(tag));
       const mine = await titles(m1.id);
       expect(mine.map((b) => b.published_date)).toEqual(["2026-01-01", "2026-12-31"]);
-      expect(mine[0]).toEqual({ id: first, member_id: m1.id, title: t("First"), published_date: "2026-01-01", visibility: "public" });
+      expect(mine[0]).toEqual({ id: first, member_id: m1.id, title: t("First"), published_date: "2026-01-01", visibility: "public", cover_url: "https://example.com/cover.png" });
       expect(mine[1].visibility).toBe("private");
       expect(mine[1].title).toBe(t("Last"));
       expect((await titles()).map((b) => b.member_id).sort()).toEqual([m1.id, m1.id, m2.id].sort());

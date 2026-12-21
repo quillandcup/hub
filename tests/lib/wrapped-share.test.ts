@@ -17,7 +17,7 @@ const year = (overrides: Partial<WrappedYear> = {}): WrappedYear => ({
     { name: "Host", icon: "🏅", category: "community", setting: null },
   ],
   awards: null,
-  books: ["Ada's Debut Novel"],
+  books: [{ title: "Ada's Debut Novel", coverUrl: null }],
   tenure: null,
   ...overrides,
 });

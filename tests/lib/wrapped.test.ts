@@ -207,19 +207,19 @@ describe("published books", () => {
 
   it("lists the member's books published in the year, oldest first, by the date alone", () => {
     const w = computeWrapped(input({ books: [book("Second", "2026-09-01"), book("Last Day", "2026-12-28"), book("First", "2026-01-01"), book("Last Year", "2025-12-31"), book("Next Year", "2027-01-01")] }));
-    expect(w.books).toEqual(["First", "Second", "Last Day"]);
+    expect(w.books).toEqual(["First", "Second", "Last Day"].map((title) => ({ title, coverUrl: null })));
   });
 
   it("keeps the order of books on the same day, and leaves the section out with none in the year", () => {
-    expect(computeWrapped(input({ books: [book("B", "2026-05-01"), book("A", "2026-05-01")] })).books).toEqual(["B", "A"]);
+    expect(computeWrapped(input({ books: [book("B", "2026-05-01"), book("A", "2026-05-01")] })).books?.map((b) => b.title)).toEqual(["B", "A"]);
     expect(computeWrapped(input({ books: [book("Old", "2025-05-01")] })).books).toBeNull();
     expect(computeWrapped(input()).books).toBeNull();
   });
 
   it("does not count a book dated after today in a year still running, but counts the whole of a finished year", () => {
     const books = [book("Out", "2026-06-01"), book("Soon", "2026-11-01")];
-    expect(computeWrapped(input({ now: new Date("2026-07-01T12:00:00Z"), books })).books).toEqual(["Out"]);
-    expect(computeWrapped(input({ now: new Date("2027-02-01T12:00:00Z"), books })).books).toEqual(["Out", "Soon"]);
+    expect(computeWrapped(input({ now: new Date("2026-07-01T12:00:00Z"), books })).books?.map((b) => b.title)).toEqual(["Out"]);
+    expect(computeWrapped(input({ now: new Date("2027-02-01T12:00:00Z"), books })).books?.map((b) => b.title)).toEqual(["Out", "Soon"]);
   });
 
   it("uses the Eastern day for today, on both sides of midnight at the new year", () => {
@@ -264,9 +264,33 @@ describe("published books", () => {
 
   it("counts a title once however it is spelled, and never undersells", () => {
     const slide = buildSlides(computeWrapped(input({ books: [book("Ada's Debut", "2026-03-05"), book("  ada's  debut ", "2026-04-05")] })), "Ada").find((s) => s.kind === "published")!;
-    expect(slide.titles?.items).toEqual([{ text: "Ada's Debut" }]);
+    expect(slide.titles?.items).toEqual([{ text: "Ada's Debut", cover: null }]);
     expect(slide.eyebrow).toBe("Published");
     expect(`${slide.headline} ${slide.text}`).not.toMatch(/\b(small|little|only|just)\b/i);
+  });
+
+  it("keeps each title's cover aligned with it after de-duplication, and null for a book with none", () => {
+    const withCover = (title: string, publishedDate: string, coverUrl: string | null) => ({ title, publishedDate, coverUrl });
+    const slide = buildSlides(
+      computeWrapped(input({ books: [withCover("Fake One", "2026-01-01", null), withCover("Fake Two", "2026-02-01", "/api/media/media_AAAAAAAAAAA2/book_cover_shelf"), withCover(" fake  one ", "2026-03-01", "/api/media/media_AAAAAAAAAAA1/book_cover_shelf"), withCover("Fake Three", "2026-04-01", null)] })),
+      "Ada",
+    ).find((s) => s.kind === "published")!;
+    expect(slide.titles?.items).toEqual([
+      { text: "Fake One", cover: "/api/media/media_AAAAAAAAAAA1/book_cover_shelf" },
+      { text: "Fake Two", cover: "/api/media/media_AAAAAAAAAAA2/book_cover_shelf" },
+      { text: "Fake Three", cover: null },
+    ]);
+  });
+
+  it("carries covers only for the three shown books when there are more", () => {
+    const books = ["A", "B", "C", "D", "E"].map((n, i) => ({ title: `Fake ${n}`, publishedDate: `2026-0${i + 1}-01`, coverUrl: `/api/media/media_AAAAAAAAAAA${i + 1}/book_cover_shelf` }));
+    const slide = buildSlides(computeWrapped(input({ books })), "Ada").find((s) => s.kind === "published")!;
+    expect(slide.titles?.items.map((i) => i.cover)).toEqual([1, 2, 3].map((n) => `/api/media/media_AAAAAAAAAAA${n}/book_cover_shelf`));
+    expect(slide.titles?.more).toEqual(["Fake D", "Fake E"]);
+  });
+
+  it("gives awards no cover field", () => {
+    expect(titleStack(["Pen Prize"]).items).toEqual([{ text: "Pen Prize" }]);
   });
 
   it("cuts a very long title for the page and keeps all of it for screen readers", () => {
