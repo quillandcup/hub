@@ -1,6 +1,6 @@
 # Integration Links
 
-> **Status:** living. **Last reviewed:** 2026-12-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Dashboard links and quick facts for every external service the Hub integrates with, such as Zoom, Slack, Kajabi, Vercel and Supabase. These dashboards are hard to find — bookmark this file.
 

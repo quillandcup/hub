@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
-import WrappedView from "@/app/(member)/wrapped/WrappedView";
-import { WRAPPED_FIXTURES } from "@/content/gallery/wrapped";
+import PennedView from "@/app/(member)/penned/PennedView";
+import { PENNED_FIXTURES } from "@/content/gallery/penned";
 import { requirePermission } from "@/lib/admin-auth";
 import { galleryEntry } from "@/lib/gallery/registry";
 import { PUSH_PLATFORM_PARAM } from "@/lib/gallery/notification-channels";
@@ -17,11 +17,11 @@ export const metadata: Metadata = { title: "Demo gallery frame", robots: { index
  * here reads the database or the clock, so the frame looks the same whenever it is opened. `step` is the index of the step to start on.
  */
 const RENDERERS: Record<string, (persona: string | undefined, step: number) => ReactNode | null> = {
-  wrapped: (persona, step) => {
-    const fixture = WRAPPED_FIXTURES.find((f) => f.id === persona) ?? WRAPPED_FIXTURES[0];
+  penned: (persona, step) => {
+    const fixture = PENNED_FIXTURES.find((f) => f.id === persona) ?? PENNED_FIXTURES[0];
     if (!fixture) return null;
     // `cards` is empty on purpose: share links are signed with a secret the gallery does not hold, so the share step shows its "not available" state.
-    return <WrappedView years={[fixture.props.year]} {...fixture.props} cards={{}} initialIndex={step} />;
+    return <PennedView years={[fixture.props.year]} {...fixture.props} cards={{}} initialIndex={step} />;
   },
 };
 

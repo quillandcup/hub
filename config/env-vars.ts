@@ -414,10 +414,11 @@ export const ENV_VARS: readonly EnvVarSpec[] = [
     ],
   },
   {
+    // Keeps the old name for now: renaming it needs a new Vercel env var the owner adds first (docs/TODO.md, "Penned: rename the stored names (flag keys, notification kind, share secret)").
     name: "WRAPPED_SHARE_SECRET",
     group: "Admin & Cron",
     description:
-      "Signing secret for the year-in-review share links (src/lib/wrapped-share-token.ts): only a link signed with it shows a member's numbers on the public card. Without it no link is signed and every card is the generic one. It may be a comma separated list of up to 16 keys (hex or base64url, no commas or spaces inside a key): the last entry signs new links, and a link is checked only with the key its index in the list names. To rotate, append a new key and keep the old ones (their links keep working); if a key leaks, blank its slot (key0,,key2) and append a new one (links signed with the leaked key then show the generic card). Never reorder or remove an entry from the middle, and never paste the list anywhere (docs/architecture/SHARING.md, 'Rotating the key').",
+      "Signing secret for the year-in-review share links (src/lib/penned-share-token.ts): only a link signed with it shows a member's numbers on the public card. Without it no link is signed and every card is the generic one. It may be a comma separated list of up to 16 keys (hex or base64url, no commas or spaces inside a key): the last entry signs new links, and a link is checked only with the key its index in the list names. To rotate, append a new key and keep the old ones (their links keep working); if a key leaks, blank its slot (key0,,key2) and append a new one (links signed with the leaked key then show the generic card). Never reorder or remove an entry from the middle, and never paste the list anywhere (docs/architecture/SHARING.md, 'Rotating the key').",
     type: "secret",
     destinations: vercelAllEnvs,
   },

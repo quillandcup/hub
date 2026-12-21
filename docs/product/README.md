@@ -19,9 +19,9 @@ How each feature works and why.
 - [Media library](MEDIA_LIBRARY.md): The media library is one place for the images the Hub shows, uploaded once, picked anywhere and resized as needed
 - [Member Merge](MEMBER_MERGE.md): Merging combines two member records into one, transferring all associated data to the primary (kept) member and permanently deleting the secondary (duplicate)
 - [Member Reminders](MEMBER_REMINDERS.md): The Hub nudges members on its own to introduce themselves on Slack and to put a prickle on their calendar, from one hourly job
+- [Your year in review (Penned)](PENNED.md): A personal look back at a member's year, stepped through like a story at `/penned/<year>`, with a card they can choose to share
 - [Prospecting: finding ideal Hedgies on Instagram](PROSPECTING.md): Prospecting finds and ranks Instagram writers who would suit Quill & Cup, so daily outreach starts from a list
 - [Slack-Bridged Chat: Design](SLACK_BRIDGED_CHAT.md): Hub chat mirrors our Slack channels, so a message typed in either place shows in both, and the Hub keeps the permanent archive
-- [Your year in review (Wrapped)](WRAPPED.md): A personal look back at a member's year, stepped through like a story at `/wrapped/<year>`, with a card they can choose to share
 - [Writer profiles](WRITER_PROFILES.md): A member can opt in to a page of their own on the open web, at an address they choose: `/w/<handle>`
 - [Writer titles](WRITER_TITLES.md): The words we use for members and their milestones, in the Hub, on public pages, in emails and in the changelog
 

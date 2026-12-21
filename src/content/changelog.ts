@@ -69,7 +69,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     title: "Demo gallery: see what members see, in every state",
     summary: "Open Admin, Demo gallery to look at the Your year in review story for five invented members, and every notification the Hub sends, in light or dark, on a phone, a tablet or a desktop, without running anything.",
     body: [
-      "Open **Admin → Demo gallery**. The tree on the left lists what can be looked at (**Wrapped → Your year in review**, and one entry for every kind of notification under **Notifications**) and the search box narrows it.",
+      "Open **Admin → Demo gallery**. The tree on the left lists what can be looked at (**Penned → Your year in review**, and one entry for every kind of notification under **Notifications**) and the search box narrows it.",
       "- **Persona.** Choose a member: a big year, a single prickle, a quiet year, one book, or five awards with one very long name. Each is invented, so you can see the in-between states that are hard to find on a real account.",
       "- **Start on.** Jump to any slide of the story.",
       "- **Notifications.** Pick a kind (a prickle check-in, a direct message, a Big Sister introduction), then the version and the **Channel**: the email, the Slack message on a computer or a phone, the browser push on a computer, an Android phone or an iPhone, and how it looks in the Hub's own bell and banner. They are drawn by the same code that sends them, from invented people.",
@@ -118,17 +118,17 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     ].join("\n\n"),
   },
   {
-    slug: "wrapped-building-blocks",
+    slug: "penned-building-blocks",
     date: "2026-12-20",
     audience: "engineering",
     category: "new",
     title: "The year in review: the building blocks, behind a flag",
     summary: "A member's year is computed from the repositories, stepped through as slides, and shared as a card made only of the numbers they tick. It is off for everyone.",
     body:
-      "The year in review (`/wrapped/<year>`) is built and switched off. `computeWrapped` (`src/lib/wrapped.ts`) turns one member's reads into a year in the Eastern calendar, with a section left out when it has nothing to say; `buildSlides` turns that into the story; `loadWrapped` reads it through the repositories. A new slide is one field, one slide and one test; its look is a tone from `wrapped-themes.ts`, its picture an optional `art` slot (`WRAPPED_ART`). Every card but the share step has one fixed height (`CARD_HEIGHT` in `WrappedStory.tsx`), so a slide's content is sized to fit it and nothing scrolls inside; a guard test fails on a card that could grow.\n\n" +
+      "The year in review (`/penned/<year>`) is built and switched off. `computePenned` (`src/lib/penned.ts`) turns one member's reads into a year in the Eastern calendar, with a section left out when it has nothing to say; `buildSlides` turns that into the story; `loadPenned` reads it through the repositories. A new slide is one field, one slide and one test; its look is a tone from `penned-themes.ts`, its picture an optional `art` slot (`PENNED_ART`). Every card but the share step has one fixed height (`CARD_HEIGHT` in `PennedStory.tsx`), so a slide's content is sized to fit it and nothing scrolls inside; a guard test fails on a card that could grow.\n\n" +
       "- **Rule for anything shared:** the share address carries what the member ticked, in one short token signed with `WRAPPED_SHARE_SECRET` (a list of keys that can be rotated, `docs/architecture/SHARING.md`): whole numbers and up to 3 ids of their public books, never a title, so only the Hub can issue a card and any other address shows a generic one. The public page and the `next/og` picture look the titles and covers up when they are drawn, only for books that are public on the Bookshelf then, so a book made private disappears from cards already shared. It uses `ShareButtons`.\n" +
       "- **Rollout:** two flags, one for the page and one for who gets the one-time `wrapped_ready` notification (Slack, in-app and email), sent only to members with something in their year. The sender starts in dry run and runs only when an admin opens its route.\n\n" +
-      "Slides, sharing design and rollout: `docs/product/WRAPPED.md`.",
+      "Slides, sharing design and rollout: `docs/product/PENNED.md`.",
   },
   {
     slug: "share-buttons-component",

@@ -112,14 +112,16 @@ export const FEATURE_PREVIEWS: FeaturePreview[] = [
     name: 'Writer profiles on the web',
     description: 'Lets a member have a page of their own on the open web (/w/<handle>), shown to anyone without signing in and listed by search engines. This is decided for the page\'s owner, not for the visitor: for a member it covers (everyone when switched on globally, otherwise members in a linked segment or with their own preview) Settings → Profile shows the page\'s section and they can switch it on. For everyone else the section is hidden, the page and its preview answer as if there were none, and the sitemap leaves it out. Turning this off never deletes or changes a page\'s settings: the page just stops being served, and comes back when the flag is on again',
   },
+  // The key is stored in production (feature_flags rows, audit log), so it keeps the old name for now; the label and description say Penned.
+  // Renaming it is a migration: docs/TODO.md, "Penned: rename the stored names (flag keys, notification kind, share secret)".
   {
     key: 'wrapped',
-    name: 'Your year in review',
-    description: 'A personal look back at the year (prickles, streaks, writing, badges and time in the community), stepped through like a story at /wrapped, with a card the member can choose to share. Only the member sees it; the card shows just the numbers they tick before sharing. Decided for each member, so a preview shows exactly what that member would see',
+    name: 'Penned, your year in review',
+    description: 'A personal look back at the year (prickles, streaks, writing, badges and time in the community), stepped through like a story at /penned, with a card the member can choose to share. Only the member sees it; the card shows just the numbers they tick before sharing. Decided for each member, so a preview shows exactly what that member would see',
   },
   {
-    key: 'wrapped_notifications',
+    key: 'wrapped_notifications', // Stored name, see the comment on 'wrapped' above.
     name: 'Send the "your year is ready" message',
-    description: 'Sends the one-time message that a member\'s year in review is ready, on the channels they chose in Settings → Notifications, for the members this covers (everyone when switched on globally, otherwise only members in a linked segment or with their own preview). For everyone else the job only logs who it would have told and what it would have said. Nothing is sent until an admin runs /api/internal/wrapped-ready',
+    description: 'Sends the one-time message that a member\'s year in review is ready, on the channels they chose in Settings → Notifications, for the members this covers (everyone when switched on globally, otherwise only members in a linked segment or with their own preview). For everyone else the job only logs who it would have told and what it would have said. Nothing is sent until an admin runs /api/internal/penned-ready',
   },
 ];

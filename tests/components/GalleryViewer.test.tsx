@@ -14,7 +14,7 @@ import GalleryViewer from "@/app/(admin)/admin/gallery/GalleryViewer";
 
 const persona = (id: string, label: string, steps: string[] = []) => ({ id, label, description: `About ${label}`, now: "2026-12-28T15:00:00.000Z", steps });
 const ENTRIES: GalleryEntry[] = [
-  { id: "wrapped", section: "Wrapped", title: "Your year in review", keywords: ["story"], note: "The share step is a placeholder.", personas: [persona("big", "Big year", ["1. Intro", "2. Prickles"]), persona("quiet", "Quiet year", ["1. Intro"])] },
+  { id: "penned", section: "Penned", title: "Your year in review", keywords: ["story"], note: "The share step is a placeholder.", personas: [persona("big", "Big year", ["1. Intro", "2. Prickles"]), persona("quiet", "Quiet year", ["1. Intro"])] },
   { id: "digest", section: "Notifications", title: "Weekly digest", keywords: ["email"], personas: [persona("full", "Full week")] },
 ];
 
@@ -27,14 +27,14 @@ beforeEach(() => {
 });
 
 describe("GalleryViewer", () => {
-  const open = (over: Partial<GalleryViewState> = {}) => render(<GalleryViewer entries={ENTRIES} initial={{ entry: "wrapped", persona: "big", step: "0", theme: null, device: "desktop", options: {}, ...over }} />);
+  const open = (over: Partial<GalleryViewState> = {}) => render(<GalleryViewer entries={ENTRIES} initial={{ entry: "penned", persona: "big", step: "0", theme: null, device: "desktop", options: {}, ...over }} />);
 
   it("starts on the first entry and persona, in a frame that holds the component alone", () => {
     open();
     expect(screen.getByRole("heading", { name: "Your year in review" })).toBeInTheDocument();
     expect(screen.getByText("About Big year")).toBeInTheDocument();
     expect(screen.getByText(/not today\. The data is invented/)).toHaveTextContent("2026-12-28");
-    expect(new URL(frame().src).pathname).toBe("/admin/gallery/frame/wrapped");
+    expect(new URL(frame().src).pathname).toBe("/admin/gallery/frame/penned");
     expect(Object.fromEntries(frameQuery())).toEqual({ persona: "big", step: "0", theme: "light", device: "desktop" });
     expect(screen.getByText("The share step is a placeholder.")).toBeInTheDocument();
   });

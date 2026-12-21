@@ -195,9 +195,9 @@ export async function updateSession(request: NextRequest, requestHeaders: Record
   // /p/<slug> is a published landing page (docs/product/LANDING_PAGES.md): the route itself 404s anything that isn't published.
   // /w/<handle> is a writer profile (docs/product/WRITER_PROFILES.md), and /w/sitemap/<n>.xml lists them: the route itself 404s a page
   // that is off or missing, and shows only the fields the member chose.
-  // /wrapped/share is a year-in-review card a member chose to share, and /api/wrapped/card its picture: both are drawn from the
+  // /penned/share is a year-in-review card a member chose to share, and /api/penned/card its picture: both are drawn from the
   // signed numbers and book ids in the address, plus the titles and covers of those books that are public on the Bookshelf when
-  // the link is opened (docs/product/WRAPPED.md, "Sharing"). The member's own /wrapped/<year> stays behind the sign-in.
+  // the link is opened (docs/product/PENNED.md, "Sharing"). The member's own /penned/<year> stays behind the sign-in.
   // /sitemap.xml lists the public pages that are not one per member (src/app/sitemap.ts).
   // /bookshelf is the Hedgie Bookshelf: members get the member page, and a signed-out visitor is rewritten below to the public page
   // (src/lib/public-bookshelf.ts), which shows only books at the globe.
@@ -211,7 +211,7 @@ export async function updateSession(request: NextRequest, requestHeaders: Record
     pathname === '/security' ||
     pathname.startsWith('/p/') ||
     pathname.startsWith('/w/') ||
-    pathname === '/wrapped/share' ||
+    pathname === '/penned/share' ||
     pathname === '/robots.txt' ||
     pathname === '/sitemap.xml' ||
     pathname.startsWith('/auth/') ||

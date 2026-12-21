@@ -15,7 +15,7 @@ import SlackFrame from "./SlackFrame";
 /**
  * A notification kind as one channel shows it (`GALLERY_CHANNEL_VIEWS[step]`), drawn from the kind's committed message by the channel's
  * own code (`src/lib/gallery/notification-views.ts`). Nothing here reads the database or the clock. The group's label is "<step> of
- * <steps>", as the Wrapped story's is, so the page checks can tell which view they are on.
+ * <steps>", as the Penned story's is, so the page checks can tell which view they are on.
  */
 export default async function NotificationFrame({
   kind,
