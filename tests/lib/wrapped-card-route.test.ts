@@ -48,6 +48,12 @@ describe("GET /api/wrapped/card", () => {
     expect(res.headers.get("cache-control")).toBe("public, max-age=86400, s-maxage=86400");
   });
 
+  it("still fits and stays small with every number ticked, one number, or none at all", async () => {
+    const all = signShareCard({ year: 2026, stats: { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 5, finished: 2 } })!;
+    const one = signShareCard({ year: 2026, stats: { prickles: 1 } })!;
+    for (const query of [`?c=${all}`, `?c=${one}`, ""]) await expectShareablePicture(await get(query));
+  });
+
   it("draws different pictures for different numbers, so the numbers are really on it", async () => {
     const a = await readPng(await get(`?c=${token()}`));
     const other = signShareCard({ year: 2026, stats: { prickles: 3 } })!;
