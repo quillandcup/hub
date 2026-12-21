@@ -13,8 +13,12 @@ import { badgesEarnedCount, type WrappedYear } from "@/lib/wrapped";
 export const SHARE_FIELDS = ["prickles", "streak", "hosted", "words", "badges", "finished"] as const;
 export type ShareField = (typeof SHARE_FIELDS)[number];
 
-/** What is ticked before the member changes anything. Words and the rest are opt in. */
-export const DEFAULT_SHARE_FIELDS: readonly ShareField[] = ["prickles", "streak"];
+/**
+ * What is ticked before the member changes anything: everything they have, so the card shows the year off, except the words they
+ * logged, which is their own writing progress and the most personal number (it stays an opt in). The ticks only decide what the
+ * preview shows: nothing leaves the Hub until the member presses a share button.
+ */
+export const DEFAULT_SHARE_FIELDS: readonly ShareField[] = ["prickles", "streak", "hosted", "badges", "finished"];
 
 export const SHARE_FIELD_LABELS: Record<ShareField, { choice: string; one: string; many: string }> = {
   prickles: { choice: "Prickles I joined", one: "prickle", many: "prickles" },
