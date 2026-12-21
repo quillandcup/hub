@@ -47,10 +47,9 @@ describe("availableShareStats", () => {
 });
 
 describe("what starts ticked", () => {
-  it("shows the year off: everything but the words the member logged, which stay their own to opt in", () => {
-    expect([...DEFAULT_SHARE_FIELDS].sort()).toEqual(["badges", "finished", "hosted", "prickles", "streak"]);
-    expect(DEFAULT_SHARE_FIELDS).not.toContain("words");
-    for (const field of DEFAULT_SHARE_FIELDS) expect(SHARE_FIELDS).toContain(field);
+  it("shows the year off: every number starts ticked, the words logged included, and the member can untick any", () => {
+    expect([...DEFAULT_SHARE_FIELDS].sort()).toEqual([...SHARE_FIELDS].sort());
+    expect(DEFAULT_SHARE_FIELDS).toContain("words");
   });
 });
 

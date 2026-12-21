@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { badgeChipClass } from "@/components/BadgeChip";
+import { InfoTip } from "@/components/InfoTip";
 import ShareButtons from "@/components/ShareButtons";
 import { noOrphan } from "@/lib/no-orphan";
 import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_BOOKS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareCardKey, shareImagePath, sharePagePath, shareText, type ShareBook, type ShareField } from "@/lib/wrapped-share";
@@ -414,7 +416,18 @@ export default function WrappedStory({
                 </fieldset>
                 {(offeredBooks.length > 0 || notPublic > 0) && (
                   <fieldset className="mt-3">
-                    <legend className="text-sm font-semibold">Books you published (up to {MAX_SHARE_BOOKS}, with their covers)</legend>
+                    <legend className="text-sm font-semibold">
+                      <span className="inline-flex items-center gap-2">
+                        <span>Books you published (up to {MAX_SHARE_BOOKS}, with their covers)</span>
+                        <InfoTip label="Missing a book?" interactive>
+                          Only books that are public on the Hedgie Bookshelf can go on your card, so a book that is missing is set to private or members only. Open{" "}
+                          <Link href="/projects/books" className="underline">
+                            My Books
+                          </Link>
+                          , change its visibility to public (the globe), then come back here.
+                        </InfoTip>
+                      </span>
+                    </legend>
                     <div className="mt-2 flex flex-col gap-2">
                       {offeredBooks.map((book) => {
                         const ticked = chosenBooks.includes(book.id);

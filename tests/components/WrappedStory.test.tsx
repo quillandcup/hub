@@ -90,21 +90,22 @@ describe("WrappedStory", () => {
       await userEvent.keyboard("{End}");
     }
 
-    it("ticks only prickles and streak at first: words and the rest are opt in", async () => {
+    it("ticks every number the member has at first, the words they logged included, so the card shows the year off", async () => {
       await openShare();
       expect(screen.getByRole("checkbox", { name: /Prickles I joined/ })).toBeChecked();
-      expect(screen.getByRole("checkbox", { name: /Words I logged/ })).not.toBeChecked();
+      expect(screen.getByRole("checkbox", { name: /Words I logged/ })).toBeChecked();
       const card = screen.getByRole("img", { name: /Your card/ });
-      expect(card.getAttribute("src")).toBe(`/api/wrapped/card?c=${cardsWith({ prickles: 3, streak: 3 })}`);
-      expect(card.getAttribute("alt")).not.toMatch(/words/);
+      expect(card.getAttribute("src")).toBe(`/api/wrapped/card?c=${cardsWith({ prickles: 3, streak: 3, words: 1200 })}`);
+      expect(card.getAttribute("alt")).toMatch(/words/);
     });
 
-    it("puts a number on the card only when the member ticks it, and takes it off when they untick", async () => {
+    it("takes a number off the card when the member unticks it, and puts it back when they tick it again", async () => {
       await openShare();
       await userEvent.click(screen.getByRole("checkbox", { name: /Words I logged/ }));
-      expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${cardsWith({ prickles: 3, streak: 3, words: 1200 })}`);
-      await userEvent.click(screen.getByRole("checkbox", { name: /Words I logged/ }));
       expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${cardsWith({ prickles: 3, streak: 3 })}`);
+      expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("alt")).not.toMatch(/words/);
+      await userEvent.click(screen.getByRole("checkbox", { name: /Words I logged/ }));
+      expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${cardsWith({ prickles: 3, streak: 3, words: 1200 })}`);
     });
 
     it("offers sharing only with something ticked, and never names a project or the member", async () => {
@@ -112,6 +113,7 @@ describe("WrappedStory", () => {
       expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
       await userEvent.click(screen.getByRole("checkbox", { name: /Prickles I joined/ }));
       await userEvent.click(screen.getByRole("checkbox", { name: /My longest streak/ }));
+      await userEvent.click(screen.getByRole("checkbox", { name: /Words I logged/ }));
       expect(screen.queryByRole("img", { name: /Your card/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
       expect(screen.getByText(/Nothing is shared until you use a share button/)).toBeInTheDocument();
@@ -151,7 +153,7 @@ describe("WrappedStory", () => {
         screen.getByRole("region", { name: "Your 2026 in review" }).focus();
         await userEvent.keyboard("{End}");
       }
-      const tokenFor = (ids: string[], stats = { prickles: 3, streak: 3 }) => signShareCard({ year: 2026, stats, bookIds: ids })!;
+      const tokenFor = (ids: string[], stats = { prickles: 3, streak: 3, words: 1200 }) => signShareCard({ year: 2026, stats, bookIds: ids })!;
 
       it("offers a tick for each public book, the first three ticked at first, and a note about the others without naming them", async () => {
         await openBooks();
@@ -186,6 +188,7 @@ describe("WrappedStory", () => {
         await openBooks();
         await userEvent.click(screen.getByRole("checkbox", { name: /Prickles I joined/ }));
         await userEvent.click(screen.getByRole("checkbox", { name: /My longest streak/ }));
+        await userEvent.click(screen.getByRole("checkbox", { name: /Words I logged/ }));
         expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([A, B, C], {} as never)}`);
         await userEvent.click(screen.getByRole("checkbox", { name: "First Fake" }));
         await userEvent.click(screen.getByRole("checkbox", { name: "Third Fake" }));
@@ -202,6 +205,15 @@ describe("WrappedStory", () => {
         expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/wrapped/card?c=${tokenFor([A, B])}`);
       });
 
+      it("tells a member who is missing a book how to get it on the card: make it public on the Bookshelf, with a link to My Books", async () => {
+        await openBooks();
+        expect(screen.getByRole("button", { name: "Missing a book?" })).toBeInTheDocument();
+        const link = screen.getByRole("link", { name: "My Books" });
+        expect(link.getAttribute("href")).toBe("/projects/books");
+        expect(link.closest("[id]")?.textContent).toMatch(/public on the Hedgie Bookshelf/);
+        expect(link.closest("[id]")?.textContent).toMatch(/change its visibility to public/);
+      });
+
       it("shows no books section for a member with no books of the year, and only the note when none is public", async () => {
         await openBooks([]);
         expect(screen.queryByText(/Books you published/)).not.toBeInTheDocument();
@@ -215,7 +227,7 @@ describe("WrappedStory", () => {
     it("copies a link that carries just the ticked numbers", async () => {
       await openShare();
       await userEvent.click(screen.getByRole("button", { name: "Copy link" }));
-      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/wrapped/share?c=${cardsWith({ prickles: 3, streak: 3 })}`);
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/wrapped/share?c=${cardsWith({ prickles: 3, streak: 3, words: 1200 })}`);
     });
   });
 });
