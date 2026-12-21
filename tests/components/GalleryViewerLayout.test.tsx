@@ -207,3 +207,22 @@ describe("the preview scale", () => {
     expect(Number(frame().dataset.scale)).toBeLessThan(before);
   });
 });
+
+describe("an entry that names its own controls", () => {
+  it("calls the persona list and the steps what the entry says, and keeps the defaults for one that does not", () => {
+    const message: GalleryEntry = {
+      id: "notification-x",
+      section: "Notifications",
+      title: "A message",
+      keywords: [],
+      personaLabel: "Version",
+      stepLabel: "Channel",
+      personas: [{ id: "v1", label: "First", description: "About it", now: "2026-12-28T15:00:00.000Z", steps: ["Email", "Slack"] }],
+    };
+    render(<GalleryViewer entries={[message]} initial={{ entry: "notification-x", persona: "v1", step: "0", theme: null, device: "desktop" }} />);
+    expect(screen.getByLabelText("Version")).toBeInTheDocument();
+    expect(screen.getByLabelText("Channel")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Persona")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Start on")).not.toBeInTheDocument();
+  });
+});

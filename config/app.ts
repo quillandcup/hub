@@ -99,6 +99,9 @@ export const appConfig = {
   slack: {
     workspaceUrl: "https://quillandcup.slack.com",
     introChannel: "start-here",
+    /** The bot's name and avatar colour as members see them in Slack; the Demo gallery draws them (config/slack-app-manifest.yml is where Slack gets them: a test keeps the two equal). */
+    botName: "Billie Bot (Hedgie Hub)",
+    botColor: "#4A154B",
     /** Production operations alerts for failed notification DMs and ambiguous member matches. */
     alertsChannelId: "C0CA91G8LGH", // #hub-alerts
     /** The same channel by name, for the Checkly Slack app (config/checkly/__checks__/alert-channels.ts), which takes names. */

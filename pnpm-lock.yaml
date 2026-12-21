@@ -329,6 +329,9 @@ importers:
       sharp:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@26.6.12)
+      slack-blocks-to-jsx:
+        specifier: ^1.6.3
+        version: 1.6.3(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)
       stripe:
         specifier: ^22.6.2
         version: 22.6.2(@types/node@26.6.12)
@@ -426,9 +429,6 @@ importers:
       postcss:
         specifier: ^8.5.35
         version: 8.5.35
-      slack-blocks-to-jsx:
-        specifier: ^1.6.3
-        version: 1.6.3(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)
       squawk-cli:
         specifier: ^2.75.0
         version: 2.75.0
