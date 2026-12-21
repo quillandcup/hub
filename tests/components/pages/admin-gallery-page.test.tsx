@@ -90,7 +90,9 @@ describe("the registry and the address", () => {
     expect(galleryEntry("wrapped")?.title).toBe("Your year in review");
     expect(galleryEntry("nope")).toBeUndefined();
     expect(filterGalleryEntries(GALLERY_ENTRIES, "")).toHaveLength(GALLERY_ENTRIES.length);
-    for (const word of ["year in review", "wrapped", "share card", "five awards", "WRAPPED STORY"]) expect(filterGalleryEntries(GALLERY_ENTRIES, word).map((e) => e.id), word).toEqual(["wrapped"]);
+    // "Your year in review" is also the name of the notification about it, so these words find both.
+    for (const word of ["year in review", "wrapped"]) expect(filterGalleryEntries(GALLERY_ENTRIES, word).map((e) => e.id), word).toEqual(["wrapped", "notification-wrapped-ready"]);
+    for (const word of ["share card", "five awards", "WRAPPED STORY"]) expect(filterGalleryEntries(GALLERY_ENTRIES, word).map((e) => e.id), word).toEqual(["wrapped"]);
     expect(filterGalleryEntries(GALLERY_ENTRIES, "wrapped nonsense")).toEqual([]);
   });
 

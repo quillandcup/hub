@@ -115,6 +115,10 @@ export const SLACK_WORKSPACE_URL = appConfig.slack.workspaceUrl.replace(/\/+$/, 
 /** Name of the Slack channel new members introduce themselves in. */
 export const SLACK_INTRO_CHANNEL = appConfig.slack.introChannel;
 
+/** The Slack bot as members see it (config/app.ts `slack.botName`, `slack.botColor`). */
+export const SLACK_BOT_NAME = appConfig.slack.botName;
+export const SLACK_BOT_COLOR = appConfig.slack.botColor;
+
 /** Channel for production operations alerts posted by Billie Bot. */
 export const SLACK_ALERTS_CHANNEL_ID = appConfig.slack.alertsChannelId;
 

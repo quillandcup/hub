@@ -155,9 +155,8 @@ export function formatPrickleTitle(prickle: {
  * Format a relative time
  * Example: "2 hours ago", "in 3 days"
  */
-export function formatRelativeTime(date: Date | string, timeZone: string = ORG_TIMEZONE): string {
+export function formatRelativeTime(date: Date | string, timeZone: string = ORG_TIMEZONE, now: Date = new Date()): string {
   const d = typeof date === 'string' ? new Date(date) : date;
-  const now = new Date();
   const diffMs = d.getTime() - now.getTime();
   const diffMins = Math.floor(Math.abs(diffMs) / (1000 * 60));
   const diffHours = Math.floor(diffMins / 60);

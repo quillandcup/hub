@@ -5,7 +5,7 @@ import { useTheme } from "next-themes";
 import Icon from "@/components/Icon";
 import { PillFilter } from "@/components/PillFilter";
 import Tooltip from "@/components/Tooltip";
-import { filterGalleryEntries, type GalleryEntry } from "@/lib/gallery/registry";
+import { filterGalleryEntries, type GalleryEntry } from "@/lib/gallery/entry-types";
 import { frameUrl, type GalleryTheme, type GalleryViewState } from "@/lib/gallery/view-state";
 import {
   NAV_DEFAULT,
@@ -187,7 +187,7 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
           {entry.title}
         </h2>
         <label className={LABEL}>
-          Persona
+          {entry.personaLabel ?? "Persona"}
           <select value={persona.id} onChange={(e) => setState((s) => ({ ...s, persona: e.target.value, step: "0" }))} className={FIELD}>
             {entry.personas.map((p) => (
               <option key={p.id} value={p.id}>
@@ -198,7 +198,7 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
         </label>
         {persona.steps.length > 0 && (
           <label className={LABEL}>
-            Start on
+            {entry.stepLabel ?? "Start on"}
             <select value={state.step} onChange={(e) => setState((s) => ({ ...s, step: e.target.value }))} className={FIELD}>
               {persona.steps.map((label, i) => (
                 <option key={label} value={String(i)}>
