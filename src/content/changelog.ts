@@ -62,6 +62,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "your-time-in-prickles",
+    date: "2026-12-20",
+    audience: "product",
+    category: "new",
+    title: "See your time in prickles",
+    summary: "My Prickles now shows how much time you have spent in prickles, as bars per day, week or month, for this year or all time.",
+    body: [
+      "Open **My Prickles**, then **Attendance History**. **Your time in prickles** is at the top.",
+      "- **Group by.** Per day, per week or per month. Months with no prickles show as zero.",
+      "- **Which prickles.** All of them, or only writing prickles.",
+      "- **This year or all time.** Choose a date range.",
+      "It counts from when you joined a prickle to when you left, on the day you joined. It is separate from the time you log by hand on a project.",
+    ].join("\n\n"),
+  },
+  {
     slug: "community-stats-time-in-prickles",
     date: "2026-12-20",
     audience: "staff",
