@@ -2,6 +2,7 @@
  * src/proxy.ts → src/lib/supabase/middleware.ts: a signed-out visitor, such as a network fetching a link preview, can open a shared
  * year-in-review card and its picture, and still not the member's own page (docs/architecture/SHARING.md, "Checking a card").
  */
+import { existsSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -49,7 +50,19 @@ describe("signed-out visits and shared year-in-review cards", () => {
 
   it("still sends a signed-out visitor from the member's own year in review to sign in", async () => {
     expect(await redirectedTo("/wrapped")).toBe("/login");
-    expect(await redirectedTo("/wrapped?year=2026")).toBe("/login");
+    expect(await redirectedTo("/wrapped/2026")).toBe("/login");
+  });
+
+  it("keeps the static share page apart from the year pages: share is public, a year is not", async () => {
+    expect(await redirectedTo("/wrapped/share")).toBeNull();
+    expect(await redirectedTo("/wrapped/2026")).toBe("/login");
+    expect(await redirectedTo("/wrapped/2027")).toBe("/login");
+  });
+
+  it("has the share page as its own static folder next to the [year] segment, which Next.js matches first", () => {
+    expect(existsSync("src/app/wrapped/share/page.tsx")).toBe(true);
+    expect(existsSync("src/app/(member)/wrapped/[year]/page.tsx")).toBe(true);
+    expect(existsSync("src/app/(member)/wrapped/share")).toBe(false);
   });
 
   it("does not open anything else under the shared page's name", async () => {

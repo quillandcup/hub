@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
+import { redirect } from "next/navigation";
+import { render, screen, within } from "@testing-library/react";
 import { MEMBER_IDENTITY, MEMBER_USER, expectRedirect, renderServerPage, resetServerPageMocks, signInAs } from "@/tests/helpers/server-page";
 
 vi.mock("next/navigation", () => import("@/tests/helpers/server-page").then((m) => m.nextNavigationModule));
@@ -17,11 +19,19 @@ vi.mock("@/lib/features.server", () => ({
 const loadWrapped = vi.fn();
 vi.mock("@/lib/wrapped-data", () => ({ loadWrapped: (...args: unknown[]) => loadWrapped(...args) }));
 
-import WrappedPage from "@/app/(member)/wrapped/page";
+import WrappedIndexPage from "@/app/(member)/wrapped/page";
+import WrappedYearPage, { generateMetadata } from "@/app/(member)/wrapped/[year]/page";
+import WrappedYearSwitcher from "@/app/(member)/wrapped/WrappedYearSwitcher";
 import { computeWrapped } from "@/lib/wrapped";
 import { verifyShareToken } from "@/lib/wrapped-share-token";
 
-const props = (year?: string) => ({ searchParams: Promise.resolve(year ? { year } : {}) }) as never;
+const props = (year = "2026") => ({ params: Promise.resolve({ year }) }) as never;
+
+/** The route page is thin: it returns the shared server component, which this runs so the tests see what it renders or throws. */
+const WrappedPage = async (p: never) => {
+  const element = (await WrappedYearPage(p)) as ReactElement<{ yearSegment: string }>;
+  return (element.type as (props: { yearSegment: string }) => Promise<ReactNode>)(element.props);
+};
 
 const wrappedYear = (year = 2026) =>
   computeWrapped({
@@ -50,6 +60,17 @@ beforeEach(() => {
 });
 
 describe("/wrapped", () => {
+  it("redirects to the default year's page, with no year in the query", () => {
+    const redirectsTo = (now: string) => {
+      vi.setSystemTime(new Date(now));
+      expect(() => WrappedIndexPage()).toThrow();
+      return vi.mocked(redirect).mock.lastCall?.[0];
+    };
+    expect(redirectsTo("2026-12-20T15:00:00Z")).toBe("/wrapped/2026");
+    expect(redirectsTo("2027-03-01T15:00:00Z")).toBe("/wrapped/2026");
+    expect(redirectsTo("2027-09-01T15:00:00Z")).toBe("/wrapped/2027");
+  });
+
   it("shows the member their own year, as a story that starts with a greeting", async () => {
     await renderServerPage(WrappedPage, props());
     expect(screen.getByRole("heading", { name: "Your 2026 in review" })).toBeInTheDocument();
@@ -75,11 +96,40 @@ describe("/wrapped", () => {
     await expectRedirect(WrappedPage, props(), "/admin");
   });
 
-  it("opens the year in the address when the Hub has it, and the default when it does not", async () => {
+  it("opens the year in the address when the Hub has it", async () => {
     await renderServerPage(WrappedPage, props("2026"));
     expect(loadWrapped).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 2026, expect.any(Date));
-    await renderServerPage(WrappedPage, props("1999"));
-    expect(loadWrapped).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 2026, expect.any(Date));
+  });
+
+  it.each(["1999", "abc", "2027", "02026", "2026x", "20 6"])("is a 404 for the address /wrapped/%s, and reads nothing", async (segment) => {
+    await expect(WrappedPage(props(segment))).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    expect(loadWrapped).not.toHaveBeenCalled();
+  });
+
+  it("titles the page with the year in the address and asks search engines to skip it", async () => {
+    expect(await generateMetadata(props("2026"))).toEqual({ title: "Your 2026 in review", robots: { index: false } });
+  });
+
+  it("does not offer a year switcher while only one year exists", async () => {
+    await renderServerPage(WrappedPage, props());
+    expect(screen.queryByRole("navigation", { name: "Choose a year" })).not.toBeInTheDocument();
+  });
+
+  it("offers the years as links once there are several, the open one marked", async () => {
+    vi.setSystemTime(new Date("2028-12-20T15:00:00Z"));
+    await renderServerPage(WrappedPage, props("2027"));
+    const links = within(screen.getByRole("navigation", { name: "Choose a year" })).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/wrapped/2026", "/wrapped/2027", "/wrapped/2028"]);
+    expect(links.filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent)).toEqual(["2027"]);
+  });
+
+  it("the switcher renders nothing for one year, and a link per year for three", () => {
+    const { container, rerender } = render(<WrappedYearSwitcher years={[2026]} current={2026} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<WrappedYearSwitcher years={[2026, 2027, 2028]} current={2028} />);
+    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(screen.getByRole("link", { name: "2028" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "2026" })).not.toHaveAttribute("aria-current");
   });
 
   describe("the signed cards", () => {

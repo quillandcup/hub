@@ -53,7 +53,7 @@ describe("the message", () => {
   it("says the year is ready, links to that year, and does not promise anything it cannot keep", () => {
     const m = wrappedReadyMessage(2026);
     expect(m.title).toBe("Your 2026 at Quill & Cup is ready");
-    expect(m.url).toBe(`${APP_URL}/wrapped?year=2026`);
+    expect(m.url).toBe(`${APP_URL}/wrapped/2026`);
     expect(m.text).toMatch(/just for you/);
     expect(m.text).not.toMatch(/\bAI\b/i);
   });
@@ -97,7 +97,7 @@ describe("sendWrappedReady", () => {
     const result = await sendWrappedReady(repos, { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: async () => new Set(["m2"]) });
     expect(result).toEqual({ sent: 1, dryRun: 1, alreadySent: 0, nothingToShow: 0 });
     expect(dataset.notificationLog.map((r) => r.recipient)).toEqual(["m2"]);
-    expect(log.mock.calls.some((c) => String(c[0]).includes("DRY RUN") && String(c[1]).includes('"memberId":"m1"') && String(c[1]).includes("/wrapped?year=2026"))).toBe(true);
+    expect(log.mock.calls.some((c) => String(c[0]).includes("DRY RUN") && String(c[1]).includes('"memberId":"m1"') && String(c[1]).includes("/wrapped/2026"))).toBe(true);
   });
 
   it("skips a member who opted out everywhere, without claiming, so turning it on later still sends", async () => {
@@ -181,8 +181,8 @@ describe("email by default", () => {
     const message = wrappedReadyMessage(2026);
     const { html, text } = await renderNotificationEmail(WRAPPED_READY_KIND, { text: message.text, url: message.url, title: message.title });
     expect(html).toContain("See your year");
-    expect(html).toContain(`${APP_URL}/wrapped?year=2026`);
-    expect(text).toContain(`${APP_URL}/wrapped?year=2026`);
+    expect(html).toContain(`${APP_URL}/wrapped/2026`);
+    expect(text).toContain(`${APP_URL}/wrapped/2026`);
   });
 
   it("sends the email to a member who never chose, and not to one who turned it off", async () => {
