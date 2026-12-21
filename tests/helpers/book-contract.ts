@@ -211,7 +211,8 @@ export function defineBookContract(name: string, setup: () => BookContractContex
 
     it("gives the card only the id, title and cover image of the asked-for books that are live and at the globe, and nothing for the rest", async () => {
       const [m1] = await ctx.members();
-      const pub = await ctx.repo().add(book(m1.id, ctx.unique("Card public")));
+      const pubTitle = ctx.unique("Cardpublic");
+      const pub = await ctx.repo().add(book(m1.id, pubTitle));
       const community = await ctx.repo().add(book(m1.id, ctx.unique("Card community"), { visibility: "community" }));
       const priv = await ctx.repo().add(book(m1.id, ctx.unique("Card private"), { visibility: "private" }));
       const gone = await ctx.repo().add(book(m1.id, ctx.unique("Card deleted")));
@@ -221,7 +222,7 @@ export function defineBookContract(name: string, setup: () => BookContractContex
       const found = await ctx.repo().publicCardBooks([pub, community, priv, gone, "book_AAAAAAAAAAA9", "not an id", pub]);
       expect(found.map((b) => b.id)).toEqual([pub]);
       expect(Object.keys(found[0]).sort()).toEqual(["cover_asset_id", "id", "title"]);
-      expect(found[0].title).toContain("Card public");
+      expect(found[0].title).toBe(pubTitle);
       expect(found.some((b) => b.id === unasked)).toBe(false);
       expect(await ctx.repo().publicCardBooks([])).toEqual([]);
       expect(await ctx.repo().publicCardBooks(["not an id", "x,y"])).toEqual([]);

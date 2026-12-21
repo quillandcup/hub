@@ -1,13 +1,14 @@
-import { WRAPPED_FIRST_YEAR, type WrappedYear } from "@/lib/wrapped";
+import type { WrappedYear } from "@/lib/wrapped";
 
 /**
- * What a member can put on a shared year-in-review card (docs/product/WRAPPED.md, "Sharing"). The design is that nothing about a
- * member is stored or looked up when a card is shown: the numbers the member ticked travel in the card's own address, as one short
- * signed token (`/wrapped/share?c=...`, `src/lib/wrapped-share-token.ts`), and the public page and picture are drawn from that
- * address alone. So there is nothing to leak by holding a link beyond the numbers the member chose, and only the Hub can issue one.
+ * What a member can put on a shared year-in-review card (docs/product/WRAPPED.md, "Sharing"). Nothing about a member is stored: the
+ * numbers and up to 3 book ids the member ticked travel in the card's own address, as one short signed token
+ * (`/wrapped/share?c=...`, `src/lib/wrapped-share-token.ts`), and only the Hub can issue one. When the link is opened, the public
+ * page and picture are drawn from that token plus a lookup of the titles and covers of the chosen books, and only for books that are
+ * public on the Bookshelf at that moment (`src/lib/wrapped-share-books.ts`). So holding a link shows no more than the numbers the
+ * member chose and the public face of the books they chose.
  *
- * Only whole numbers, and up to 3 book ids the member ticked (never a title: the titles of the ones that are public on the Bookshelf
- * are looked up when the card is drawn, `src/lib/wrapped-share-books.ts`). No names, no other text.
+ * Whole numbers, and up to 3 book ids (never a title or a cover in the link). No names, no other text.
  */
 export const SHARE_FIELDS = ["prickles", "streak", "hosted", "words", "badges", "finished"] as const;
 export type ShareField = (typeof SHARE_FIELDS)[number];

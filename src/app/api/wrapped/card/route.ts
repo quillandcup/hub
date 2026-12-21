@@ -12,8 +12,8 @@ const BOOKS_CACHE = "public, max-age=3600, s-maxage=3600";
 
 /**
  * The picture of a shared year-in-review card (docs/product/WRAPPED.md, "Sharing"), for anyone who holds the address: no sign-in.
- * It is drawn from the signed token in the address (`verifyShareToken`), so it can show only numbers the Hub issued, which are only
- * what the member ticked, and the books they ticked: the token holds book ids, and the titles and covers are looked up now, only for
+ * It is drawn from the signed token in the address (`verifyShareToken`), so it can show only numbers and book ids the Hub issued, which
+ * are only what the member ticked: the token holds book ids, and when the picture is asked for the titles and covers are looked up, only for
  * books that are public on the Bookshelf (`shareBooks`). A book that is not public, or a lookup that fails, leaves the book out; a
  * cover that cannot be loaded leaves the title alone. A missing, old or tampered token is the generic card, never an error: a link
  * pasted somewhere still gets a picture. Next's built-in font and no emoji, so nothing is fetched while drawing. Numbers alone may be
