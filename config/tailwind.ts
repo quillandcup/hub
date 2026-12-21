@@ -43,6 +43,13 @@ const mist = {
   950: "#172627",
 };
 
+/**
+ * Two more from the mascot art, for the Wrapped slides and anything else that wants them: `rose` is the dusty rose of her blazer and
+ * bow, `sage` the green of the plants on her desk. They sit next to plum, mist, cream, gold and the browns.
+ */
+const rose = { 100: "#fbeaec", 200: "#f3cdd3", 300: "#e6a7b3", 400: "#d58a99", 500: "#c4707f", 600: "#a85468", 700: "#8a4256", 900: "#4e2330" };
+const sage = { 50: "#f2f6ef", 100: "#e1ebdb", 200: "#c6d9bc", 300: "#a6c29a", 500: "#6f9363", 700: "#41633b", 800: "#33502f", 900: "#263b23", 950: "#16240f" };
+
 export default {
   content: [
     "./pages/**/*.{js,ts,jsx,tsx,mdx}",
@@ -57,6 +64,8 @@ export default {
         background: "var(--background)",
         foreground: "var(--foreground)",
         plum,
+        rose,
+        sage,
         // Semantic colours for the landing pages (values per mode in src/app/globals.css): change one there and every page follows.
         page: "rgb(var(--lp-page) / <alpha-value>)",
         card: "rgb(var(--lp-card) / <alpha-value>)",

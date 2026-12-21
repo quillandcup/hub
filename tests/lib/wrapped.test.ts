@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSlides, computeWrapped, hasAnythingToShow, hourLabel, sentenceList, wrappedYears, yearBounds, type WrappedAttendance, type WrappedInput } from "@/lib/wrapped";
+import { WRAPPED_ART, buildSlides, computeWrapped, hasAnythingToShow, hourLabel, sentenceList, wrappedYears, yearBounds, type WrappedAttendance, type WrappedInput } from "@/lib/wrapped";
 
 // Eastern is UTC-5 in winter and UTC-4 in summer: 2026-01-01T05:00:00Z is the first instant of the Eastern year.
 const NOW = new Date("2026-12-28T15:00:00Z");
@@ -88,7 +88,7 @@ describe("favorite day and hour", () => {
         attendance: [att("a", "2026-04-06T14:02:00Z", "2026-04-06T14:00:00Z"), att("b", "2026-04-13T14:01:00Z", "2026-04-13T14:00:00Z"), att("c", "2026-04-20T14:00:00Z", "2026-04-20T14:00:00Z"), att("d", "2026-04-14T18:00:00Z", "2026-04-14T18:00:00Z")],
       }),
     );
-    expect(w.rhythm).toEqual({ weekday: "Monday", hour: 10 });
+    expect(w.rhythm).toMatchObject({ weekday: "Monday", hour: 10 });
   });
 
   it("uses Eastern across the daylight saving change (the same 10 am before and after)", () => {
@@ -101,7 +101,7 @@ describe("favorite day and hour", () => {
         ],
       }),
     );
-    expect(w.rhythm).toEqual({ weekday: "Monday", hour: 10 });
+    expect(w.rhythm).toMatchObject({ weekday: "Monday", hour: 10 });
   });
 
   it("breaks a tie the same way whatever order the rows come in", () => {
@@ -234,7 +234,7 @@ describe("slides", () => {
   it("tells the whole story for a busy year, from a greeting to the share step", () => {
     const slides = buildSlides(full(), "Ada");
     expect(slides.map((s) => s.kind)).toEqual(["intro", "prickles", "rhythm", "streak", "hosting", "writing", "finished", "badges", "awards", "tenure", "share"]);
-    expect(slides[0].headline).toBe("Your 2026, Ada");
+    expect(slides[0]).toMatchObject({ headline: "Ada, look what you did", big: "2026", tone: "berry" });
     expect(slides.find((s) => s.kind === "prickles")?.big).toBe("3");
     expect(slides.find((s) => s.kind === "rhythm")?.text).toContain("10 AM Eastern");
     expect(slides.find((s) => s.kind === "writing")?.text).toContain("Ada's Novel");
@@ -248,7 +248,7 @@ describe("slides", () => {
 
   it("speaks in the singular for one", () => {
     const slides = buildSlides(computeWrapped(input({ attendance: [att("a", "2026-04-06T14:00:00Z")] })), "Ada");
-    expect(slides.find((s) => s.kind === "prickles")?.headline).toBe("You joined 1 prickle");
+    expect(slides.find((s) => s.kind === "prickles")?.headline).toBe("You showed up");
   });
 
   it("gives a member with nothing a warm single slide instead of a share step", () => {
@@ -268,13 +268,13 @@ describe("slides", () => {
     const slides = buildSlides(computeWrapped(input({ year: 2026, now: new Date("2026-12-28T15:00:00Z"), firstJoinedAt: "2026-07-01", attendance: [att("a", "2026-08-06T14:00:00Z")] })), "Ada");
     expect(slides.find((s) => s.kind === "tenure")?.headline).toBe("You joined us this year");
     const older = buildSlides(computeWrapped(input({ firstJoinedAt: "2025-09-01", attendance: [att("a", "2026-08-06T14:00:00Z")] })), "Ada");
-    expect(older.find((s) => s.kind === "tenure")?.headline).toBe("1 year with us");
+    expect(older.find((s) => s.kind === "tenure")).toMatchObject({ headline: "Thank you for staying", big: "1", unit: "year" });
   });
 
   it("has a headline for a single award and finish line", () => {
     const w = computeWrapped(input({ awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }], milestones: [{ kind: "publish_ready", status: "confirmed", achievedOn: "2026-05-01" }] }));
     const slides = buildSlides(w, "Ada");
-    expect(slides.find((s) => s.kind === "awards")?.headline).toBe("An award for your work");
+    expect(slides.find((s) => s.kind === "awards")?.headline).toBe("Your work got noticed");
     expect(slides.find((s) => s.kind === "finished")?.headline).toBe("You finished something");
   });
 });
@@ -289,5 +289,102 @@ describe("helpers", () => {
     expect(sentenceList(["a", "b"])).toBe("a and b");
     expect(sentenceList(["a", "b", "c"])).toBe("a, b and c");
     expect(sentenceList(["a", "b", "c", "d", "e", "f"], 3)).toBe("a, b, c and 3 more");
+  });
+});
+
+describe("the rhythm chart", () => {
+  it("counts distinct prickles by Eastern weekday, Sunday first, and says them in words", () => {
+    const rows = [att("a", "2026-04-06T14:00:00Z"), att("b", "2026-04-13T14:00:00Z"), att("c", "2026-04-20T14:00:00Z"), att("d", "2026-04-14T18:00:00Z"), att("d", "2026-04-14T18:05:00Z")];
+    const w = computeWrapped(input({ attendance: rows }));
+    expect(w.rhythm?.weekdayCounts).toEqual([0, 3, 1, 0, 0, 0, 0]);
+    const chart = buildSlides(w, "Ada").find((s) => s.kind === "rhythm")?.chart;
+    if (chart?.kind !== "weekdays") throw new Error("expected the weekday chart");
+    expect(chart.days.map((d) => d.label)).toEqual(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
+    expect(chart.days.filter((d) => d.favorite).map((d) => d.label)).toEqual(["Mon"]);
+    expect(chart.alt).toBe("Prickles by day of the week: Sunday 0, Monday 3, Tuesday 1, Wednesday 0, Thursday 0, Friday 0, Saturday 0. Your favorite is Monday.");
+  });
+});
+
+describe("the streak strip", () => {
+  const rows = ["2026-03-02", "2026-03-09", "2026-03-16", "2026-04-13", "2026-04-20"].map((d, i) => att(`p${i}`, `${d}T15:00:00Z`));
+
+  it("marks every week of the year so far, with the longest run apart", () => {
+    // Weeks start on Monday; the first is the one holding 1 January (Monday 29 December), the last the one holding today (27 April).
+    const w = computeWrapped(input({ now: new Date("2026-04-27T15:00:00Z"), attendance: rows }));
+    expect(w.streakStrip).toEqual([...Array(9).fill(0), 2, 2, 2, 0, 0, 0, 1, 1, 0]);
+    expect(w.streakStrip?.filter((c) => c === 2).length).toBe(w.streakWeeks);
+  });
+
+  it("runs to the end of a year that is over, and has none without a streak", () => {
+    expect(computeWrapped(input({ attendance: rows })).streakStrip).toHaveLength(53);
+    expect(computeWrapped(input({ attendance: [att("a", "2026-03-02T15:00:00Z")] })).streakStrip).toBeNull();
+  });
+
+  it("takes the earliest run when two are as long, and puts the whole chart in words", () => {
+    const tie = ["2026-03-02", "2026-03-09", "2026-04-13", "2026-04-20"].map((d, i) => att(`p${i}`, `${d}T15:00:00Z`));
+    const w = computeWrapped(input({ now: new Date("2026-04-27T15:00:00Z"), attendance: tie }));
+    expect(w.streakStrip).toEqual([...Array(9).fill(0), 2, 2, 0, 0, 0, 0, 1, 1, 0]);
+    const chart = buildSlides(w, "Ada").find((s) => s.kind === "streak")?.chart;
+    expect(chart?.alt).toBe("Your year in weeks: you joined a prickle in 4 of 18 weeks. Your longest run, 2 weeks in a row, is marked.");
+  });
+});
+
+describe("slide looks and copy that follows the numbers", () => {
+  const base = computeWrapped(input({ attendance: [att("a", "2026-04-06T14:00:00Z")] }));
+  const slideFor = (over: Partial<typeof base>, kind: string) => buildSlides({ ...base, ...over }, "Ada").find((s) => s.kind === kind)!;
+
+  it("gives every slide a tone, and the family of tones is wide", () => {
+    const slides = buildSlides(computeWrapped(input({ attendance: ["2026-04-06", "2026-04-13", "2026-04-20"].map((d, i) => att(`p${i}`, `${d}T14:00:00Z`)), hostedPrickleIds: ["p0"], entries: [{ project_id: "a", entry_date: "2026-04-06", measure: "words", mode: "delta", amount: 900 }], badges: [{ name: "Steady", firstAwardedAt: "2026-05-01", lastAwardedAt: "2026-05-01" }], milestones: [{ kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" }], awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }] })), "Ada");
+    expect(slides.every((s) => typeof s.tone === "string")).toBe(true);
+    expect(new Set(slides.map((s) => s.tone)).size).toBeGreaterThanOrEqual(8);
+  });
+
+  it("puts the mascot on the greeting, the thank-you, the tenure and the quiet year, and nowhere that has no art", () => {
+    expect(Object.keys(WRAPPED_ART).sort()).toEqual(["intro", "quiet", "share", "tenure"]);
+    const slides = buildSlides(base, "Ada");
+    expect(slides.find((s) => s.kind === "intro")?.art).toMatchObject({ src: "/wrapped/hedgie-face.jpg", frame: "arch" });
+    expect(slides.find((s) => s.kind === "prickles")?.art).toBeUndefined();
+    expect(slides.every((s) => !s.art || s.art.alt.length > 10)).toBe(true);
+    expect(buildSlides(computeWrapped(input({ firstJoinedAt: null })), "Ada").find((s) => s.kind === "quiet")?.art?.frame).toBe("arch");
+  });
+
+  it("cheers a little louder as the prickles grow, and never repeats the big number in the headline", () => {
+    const headlines = [1, 5, 20, 60, 150].map((count) => slideFor({ prickles: { count, days: count === 1 ? 1 : 4 } }, "prickles"));
+    expect(headlines.map((s) => s.headline)).toEqual(["You showed up", "You pulled up a chair", "Showing up is most of the work", "You are a regular", "The table was lucky to have you!"]);
+    expect(headlines[4].big).toBe("150");
+    expect(headlines.map((s) => s.unit)).toEqual(["prickle joined", ...Array(4).fill("prickles joined")]);
+    expect(headlines[0].text).toMatch(/One prickle/);
+    expect(headlines[1].text).toContain("On 4 different days");
+    expect(slideFor({ prickles: { count: 3, days: 1 } }, "prickles").text).toContain("On 1 day,");
+  });
+
+  it("matches the streak's line to its length", () => {
+    const text = (streakWeeks: number) => slideFor({ streakWeeks, streakStrip: null }, "streak");
+    expect(text(2).text).toMatch(/Every streak starts exactly like this/);
+    expect(text(6).text).toMatch(/habit taking root/);
+    expect(text(20).text).toMatch(/season/);
+    expect(text(30).text).toMatch(/Hedgehogs hibernate/);
+    expect(text(30)).toMatchObject({ big: "30", unit: "weeks in a row" });
+    expect(text(30).chart).toBeUndefined();
+  });
+
+  it("cheers words by the page, and thanks hosts who did it often", () => {
+    const writing = (words: number) => slideFor({ writing: { words, days: 3, projects: 1, topProject: null } }, "writing");
+    expect(writing(500).text).toBe("Over 3 days.");
+    expect(slideFor({ writing: { words: 5, days: 1, projects: 1, topProject: null } }, "writing").text).toBe("On 1 day.");
+    expect(writing(12_000).text).toMatch(/real pages/);
+    expect(writing(60_000).text).toMatch(/whole novel/);
+    expect(writing(60_000).big).toBe("60,000");
+    expect(slideFor({ hosted: 2 }, "hosting")).toMatchObject({ unit: "prickles hosted" });
+    expect(slideFor({ hosted: 1 }, "hosting")).toMatchObject({ unit: "prickle hosted" });
+    expect(slideFor({ hosted: 12 }, "hosting").text).toMatch(/keep this place going/);
+  });
+
+  it("says THE END only when it was THE END, and counts the finish lines", () => {
+    expect(slideFor({ finished: ["the_end"] }, "finished").text).toMatch(/best two words in the English language/);
+    const publish = slideFor({ finished: ["publish_ready"] }, "finished");
+    expect(publish.text).toMatch(/Finishing is the hard part/);
+    expect(publish.text).not.toMatch(/two words/);
+    expect(slideFor({ finished: ["the_end", "publish_ready"] }, "finished")).toMatchObject({ headline: "Look at you, finishing things", big: "2", unit: "finish lines" });
   });
 });

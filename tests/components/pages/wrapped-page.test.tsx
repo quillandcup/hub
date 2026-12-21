@@ -50,7 +50,7 @@ describe("/wrapped", () => {
   it("shows the member their own year, as a story that starts with a greeting", async () => {
     await renderServerPage(WrappedPage, props());
     expect(screen.getByRole("heading", { name: "Your 2026 in review" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Your 2026, Fern" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Fern, look what you did" })).toBeInTheDocument();
     expect(loadWrapped).toHaveBeenCalledWith(expect.anything(), MEMBER_IDENTITY.memberId, 2026, expect.any(Date));
   });
 

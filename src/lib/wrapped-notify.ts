@@ -14,8 +14,8 @@ type NotifyRepos = Repos;
 /** "Your year is ready", one per member per year. Links to the year's own page, which is for the member alone. */
 export function wrappedReadyMessage(year: number): OutboundMessage {
   return {
-    title: `Your ${year} in review is ready`,
-    text: `Your ${year} at Quill & Cup is ready to look through at your own pace: the prickles you joined, what you wrote and more. It is just for you, and you choose whether to share any of it.`,
+    title: `Your ${year} at Quill & Cup is ready`,
+    text: `Grab a coffee: your ${year} is ready to look through, at your own pace. The prickles you joined and whatever else your year holds. It is just for you, and you choose whether to share any of it.`,
     url: `${APP_URL}/wrapped?year=${year}`,
     linkLabel: "See your year",
   };
