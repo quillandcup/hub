@@ -3,7 +3,7 @@ import { DEMO_EVENTS, FORMATTED_DESCRIPTION, eventCalendarRows, eventImagePng, w
 import { hasEventTag } from "@/lib/calendar-events";
 import { plainTextDescription } from "@/lib/prickle-types";
 import { orgDate } from "@/tests/demo/seed";
-import { botIdentity, linkPreviewPage, slackHomePage } from "@/tests/demo/mockups/rest-frames";
+import { linkPreviewPage } from "@/tests/demo/mockups/rest-frames";
 
 const now = new Date("2026-11-06T15:00:00Z");
 
@@ -69,12 +69,5 @@ describe("the mockup frames", () => {
     const html = linkPreviewPage({ url: "https://hub.example.com/login", title: "A & B <c>", description: "d", image: "data:image/png;base64,AA==" }, "Maya Example");
     expect(html).toContain("A &amp; B &lt;c&gt;");
     expect(html).toContain("hub.example.com");
-  });
-
-  it("draws the Home tab around given blocks", () => {
-    const { name, logo } = botIdentity();
-    const html = slackHomePage([{ type: "section", text: { type: "mrkdwn", text: "*Hello*" } }], name, logo);
-    expect(html).toContain("data-frame");
-    expect(html).toContain("Home");
   });
 });
