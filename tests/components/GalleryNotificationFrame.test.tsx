@@ -57,6 +57,15 @@ describe("the notification frame", () => {
     expect(screen.queryByText("Direct message")).not.toBeInTheDocument();
   });
 
+  it("draws the Slack window in the dark theme with its own border, and leaves room under the message for an open list", async () => {
+    const { container } = render(await frame("chat_dm", 1, undefined, "dark", "desktop", "computer"));
+    expect(await screen.findByText("Direct message")).toBeInTheDocument();
+    const window = container.querySelector("div.w-\\[720px\\]");
+    expect(window?.className).toContain("border-[#383b40]");
+    expect(window?.className).not.toContain("overflow-hidden");
+    expect(container.querySelector("div.min-h-\\[26rem\\]")).not.toBeNull();
+  });
+
   it("starts push on the first platform when none or an unknown one is named", async () => {
     render(await frame("chat_dm", 2, undefined, "light", "desktop", "nokia"));
     expect(screen.getByText(/Browser push on iPhone/)).toBeInTheDocument();
