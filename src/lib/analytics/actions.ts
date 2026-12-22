@@ -238,6 +238,10 @@ export const OUTCOME_ACTIONS = [
   "sponsored_access_changed",
   "sponsored_access_ended",
   "sponsored_access_deleted",
+  // Staff email broadcasts
+  "broadcast_saved",
+  "broadcast_test_sent",
+  "broadcast_sent",
 ] as const;
 
 export type OutcomeAction = (typeof OUTCOME_ACTIONS)[number];

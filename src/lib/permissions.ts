@@ -77,7 +77,7 @@ export const PERMISSIONS = {
   "pages.delete": "Delete landing pages",
   "outreach.manage": "Outreach to leads and prospects",
   "offers.manage": "Kajabi offer mapping",
-  "email.send": "Send email to members or leads (no surface yet; reserved)",
+  "email.send": "Write marketing email broadcasts, test-send them to yourself and send them to former members (Admin → Email)",
   "email.schedule": "Schedule email (no surface yet; reserved)",
   "announcements.manage": "Manage announcements (no surface yet; reserved)",
 
@@ -118,7 +118,6 @@ export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
  */
 export const RESERVED_PERMISSIONS: readonly Permission[] = [
   "changelog.edit",
-  "email.send",
   "email.schedule",
   "announcements.manage",
   "analytics.cohorts.read",

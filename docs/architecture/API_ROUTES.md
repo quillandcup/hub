@@ -56,12 +56,13 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 
 <!-- START api-routes generated: run `pnpm docs:api-routes` to update, don't edit by hand -->
 
-181 routes.
+182 routes.
 
 | Path | Methods | Who may call it |
 |---|---|---|
 | `/api/admin/aliases/[id]` | DELETE | `admin` |
 | `/api/admin/apply-aliases` | POST | `admin` |
+| `/api/admin/email/images` | POST | `admin` |
 | `/api/admin/events` | GET, POST | `admin` |
 | `/api/admin/events/[id]` | GET, PATCH, DELETE | `admin` |
 | `/api/admin/events/[id]/attendees` | POST | `admin` |

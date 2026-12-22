@@ -163,6 +163,9 @@ export const CSP_HEALTH = appConfig.cspHealth;
 /** The `From` of notification emails: `Name <address>`. */
 export const EMAIL_FROM = `${appConfig.email.fromName} <${appConfig.email.fromAddress}>`;
 
+/** Limits for marketing email broadcasts (config/app.ts `broadcast`). */
+export const BROADCAST = appConfig.broadcast;
+
 /**
  * Canonical (production) base URL, no trailing slash, the same in every environment: links in
  * Slack messages and iCal event UIDs, which must stay stable or calendar subscribers see

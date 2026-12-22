@@ -38,6 +38,7 @@ const ADMIN_PAGE_PERMISSIONS: ReadonlyArray<readonly [RegExp, Permission]> = [
   [/^\/admin\/data\/import(\/|$)/, "data.pipeline.run"],
   [/^\/admin\/data\/prickle-types(\/|$)/, "prickles.manage"],
   [/^\/admin\/data\/(aliases|slack-channels)(\/|$)/, "data.hygiene.manage"],
+  [/^\/admin\/email(\/|$)/, "email.send"],
   [/^\/admin\/events(\/|$)/, "events.manage"],
   [/^\/admin\/feedback(\/|$)/, "system.feedback.manage"],
   [/^\/admin\/(finishers|hedgieversaries|work-queue)(\/|$)/, "community.manage"],

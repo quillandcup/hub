@@ -105,6 +105,16 @@ export const NOTIFICATION_KINDS = [
     defaultChannels: ["slack", "in_app", "email"],
     feature: "penned",
   },
+  {
+    // Marketing email (docs/product/EMAIL_BROADCASTS.md): staff-written broadcasts to former members, later the newsletter. Email only, and
+    // on by default: a member who never chose is reachable, one who turned it off (settings or the unsubscribe link) is never sent one.
+    // Slack and the in-app inbox are not offered for it (no sender writes to them).
+    id: "marketing",
+    category: "News about the Hub",
+    label: "News and offers from Quill & Cup",
+    description: "Occasional emails from the Quill & Cup team about what's happening and what's coming, such as an invitation to come back. They are never about your writing.",
+    defaultChannels: ["email"],
+  },
   // Hub chat. Off for everyone until they turn on "Hub chat is my main place" (Settings -> Notifications), which writes
   // their choices for these three kinds: a bridged conversation is a real Slack one, and Slack already tells them.
   {
