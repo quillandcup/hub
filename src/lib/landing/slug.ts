@@ -18,8 +18,6 @@ export const RESERVED_TOP_LEVEL_ADDRESSES: readonly string[] = [
   "dashboard", "events", "help", "hosting", "icon", "lesson-preview", "login", "manifest", "members", "mfa", "my-prickles", "no-access",
   "notifications", "opengraph-image", "p", "penned", "prickle-picker", "prickles", "privacy", "projects", "providers", "public-bookshelf", "robots",
   "search", "security", "settings", "sitemap", "streaks", "unsubscribe", "verify-email", "w", "wheel-of-wonder", "writer-profile",
-  // Old addresses that redirect (next.config.ts): "wrapped" is the former name of "penned" and stays taken so no landing page can shadow the redirect.
-  "wrapped",
   // Folders of public/, and what the proxy and the platform answer.
   "favicon", "monitoring", "sw",
 ];
