@@ -71,12 +71,13 @@ function imagesOf(value: unknown): ShareImage[] {
 const has = (o: object | null | undefined, key: string) => !!o && Object.prototype.hasOwnProperty.call(o, key);
 
 /** The head of a page with this metadata, merged over the site's (`siteShareMetadata`, the layout's title and the root picture). */
-export function resolvePageHead(page: Metadata): ResolvedHead {
-  const site = siteShareMetadata() as Loose;
+export function resolvePageHead(page: Metadata, { inheritSite = true }: { inheritSite?: boolean } = {}): ResolvedHead {
+  // `inheritSite: false` is for a page of another site (what the chat's link cards read): nothing of the Hub's layout applies to it.
+  const site = (inheritSite ? siteShareMetadata() : {}) as Loose;
   const own = page as Loose;
-  const siteImage = [{ url: SITE_SHARE_IMAGE.path, width: SITE_SHARE_IMAGE.width, height: SITE_SHARE_IMAGE.height }];
+  const siteImage = !inheritSite ? undefined : [{ url: SITE_SHARE_IMAGE.path, width: SITE_SHARE_IMAGE.width, height: SITE_SHARE_IMAGE.height }];
 
-  const title = titleOf(has(own, "title") ? own.title : DEFAULT_TITLE, has(own, "title") ? TITLE_TEMPLATE : null) ?? DEFAULT_TITLE;
+  const title = titleOf(has(own, "title") ? own.title : inheritSite ? DEFAULT_TITLE : null, has(own, "title") && inheritSite ? TITLE_TEMPLATE : null) ?? (inheritSite ? DEFAULT_TITLE : "");
   const description = text(has(own, "description") ? own.description : site.description);
 
   // The root's own picture goes on the root's openGraph; a page that sets openGraph replaces all of it.
@@ -160,14 +161,23 @@ export interface ShareView {
   image: ShareImage | null;
 }
 
+/**
+ * The Hub's reader takes only https pictures. Its own address is https where it runs (production, previews); a local or demo stack serves
+ * http, which would drop every picture the gallery names, so the reading sees the app's own address as https.
+ */
+function secureOwnOrigin(html: string): string {
+  const own = new URL(APP_URL);
+  return own.protocol === "http:" ? html.split(own.origin).join(`https://${own.host}`) : html;
+}
+
 /** The view of a page's metadata for a link to `pageUrl`. */
-export function shareView(page: Metadata, pageUrl: string): ShareView {
-  const head = resolvePageHead(page);
+export function shareView(page: Metadata, pageUrl: string, options: { inheritSite?: boolean } = {}): ShareView {
+  const head = resolvePageHead(page, options);
   return {
     pageUrl,
     host: new URL(pageUrl).host,
     head,
-    read: parsePagePreview(headHtml(head), pageUrl),
+    read: parsePagePreview(secureOwnOrigin(headHtml(head)), pageUrl),
     image: head.og.images[0] ?? head.twitter.images[0] ?? null,
   };
 }

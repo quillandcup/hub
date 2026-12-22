@@ -10,16 +10,18 @@ import { galleryEntry } from "@/lib/gallery/registry";
 import { pushStyleFor } from "@/app/(admin)/admin/pages/[slug]/devices";
 import { authEmailOfEntry } from "@/lib/gallery/auth-emails";
 import { IN_APP_SURFACE_PARAM, MODEL_PARAM } from "@/lib/gallery/notification-channels";
+import { linkPreviewDef } from "@/lib/gallery/link-preview-samples";
 import { notificationKindOfEntry } from "@/lib/gallery/notification-entries";
 import FrameTheme from "../FrameTheme";
 import AuthEmailFrame from "./AuthEmailFrame";
+import LinkPreviewFrame from "./LinkPreviewFrame";
 import NotificationFrame from "./NotificationFrame";
 
 export const metadata: Metadata = { title: "Demo gallery frame", robots: { index: false } };
 
 /**
- * One renderer per gallery entry (the Notifications entries share `NotificationFrame`, one per kind, and the Supabase Auth emails
- * `AuthEmailFrame`, one per template) (`src/lib/gallery/registry.ts`): the real component, given a persona's committed props. Nothing
+ * One renderer per gallery entry (the Notifications entries share `NotificationFrame`, one per kind, the Supabase Auth emails
+ * `AuthEmailFrame`, one per template, and the Link previews entries `LinkPreviewFrame`) (`src/lib/gallery/registry.ts`): the real component, given a persona's committed props. Nothing
  * here reads the database or the clock, so the frame looks the same whenever it is opened. `step` is the index of the step to start on.
  */
 const RENDERERS: Record<string, (persona: string | undefined, step: number) => ReactNode | null> = {
@@ -42,13 +44,16 @@ export default async function GalleryFramePage({ params, searchParams }: { param
   const kind = galleryEntry(entry) ? notificationKindOfEntry(entry) : undefined;
   // A notification entry is the kind's message in one channel (async, since the email is rendered here); the others are one component each.
   const authEmail = galleryEntry(entry) ? authEmailOfEntry(entry) : undefined;
-  const render = galleryEntry(entry) && !kind && !authEmail ? RENDERERS[entry] : undefined;
+  const linkPreview = galleryEntry(entry) ? linkPreviewDef(entry) : undefined;
+  const render = galleryEntry(entry) && !kind && !authEmail && !linkPreview ? RENDERERS[entry] : undefined;
   const device = query.device === "phone" || query.device === "tablet" ? query.device : "desktop";
   const pushStyle = pushStyleFor(device, query[MODEL_PARAM]);
   const node = kind ? (
     <NotificationFrame kind={kind} variant={query.persona} step={step} theme={theme} device={device} pushStyle={pushStyle} surface={query[IN_APP_SURFACE_PARAM]} nonce={nonce} />
   ) : authEmail ? (
     <AuthEmailFrame id={authEmail.id} nonce={nonce} />
+  ) : linkPreview ? (
+    <LinkPreviewFrame entry={entry} persona={query.persona} step={step} theme={theme} device={device} />
   ) : (
     render?.(query.persona, step)
   );
