@@ -5,7 +5,7 @@ import { useTheme } from "next-themes";
 import Icon from "@/components/Icon";
 import { PillFilter } from "@/components/PillFilter";
 import Tooltip from "@/components/Tooltip";
-import { carryOptions, carryStep, filterGalleryEntries, optionShownOn, optionValuesForDevice, type GalleryEntry } from "@/lib/gallery/entry-types";
+import { carryOptions, carryStep, filterGalleryEntries, optionShownOn, type GalleryEntry } from "@/lib/gallery/entry-types";
 import { frameUrl, type GalleryTheme, type GalleryViewState } from "@/lib/gallery/view-state";
 import {
   NAV_DEFAULT,
@@ -93,7 +93,12 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
   const [state, setState] = useState(initial);
   const [query, setQuery] = useState("");
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const [modelName, setModelName] = useState<Record<"tablet" | "phone", string>>({ tablet: MODELS_BY_CLASS.tablet[0].name, phone: MODELS_BY_CLASS.phone[0].name });
+  const [modelName, setModelName] = useState<Record<"tablet" | "phone", string>>({
+    tablet: MODELS_BY_CLASS.tablet[0].name,
+    phone: MODELS_BY_CLASS.phone[0].name,
+    // A model named in the address belongs to the device it was saved with.
+    ...(initial.device !== "desktop" && initial.model ? { [initial.device]: initial.model } : {}),
+  });
   const [navWidth, setNavWidth] = useState(NAV_DEFAULT);
   const [navOpen, setNavOpen] = useState(true);
   const [zoom, setZoom] = useState<ZoomMode>("fit");
@@ -119,18 +124,27 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
   useEffect(() => {
     if (!entry || !persona) return;
     const url = new URL(window.location.href);
-    url.search = new URLSearchParams({ entry: entry.id, persona: persona.id, step: state.step, device: state.device, ...state.options, ...(state.theme ? { theme: state.theme } : {}) }).toString();
+    const chosenModel = state.device === "desktop" ? undefined : modelName[state.device];
+    url.search = new URLSearchParams({
+      entry: entry.id,
+      persona: persona.id,
+      step: state.step,
+      device: state.device,
+      ...(chosenModel ? { model: chosenModel } : {}),
+      ...state.options,
+      ...(state.theme ? { theme: state.theme } : {}),
+    }).toString();
     window.history.replaceState(null, "", url);
-  }, [entry, persona, state.step, state.device, state.theme, state.options]);
+  }, [entry, persona, state.step, state.device, state.theme, state.options, modelName]);
 
   if (!entry || !persona) return <p className="p-6 text-sm text-slate-700 dark:text-slate-300">Nothing is in the gallery yet.</p>;
 
   // Choosing another entry keeps what the controls share (the step by its label, the device, the colour scheme, the options the new entry also has); the persona is the entry's own, so it starts on the first.
   const currentStepLabel = persona.steps[Number(state.step)];
   const pick = (e: GalleryEntry) =>
-    setState((s) => ({ ...s, entry: e.id, persona: e.personas[0]?.id ?? "", step: carryStep(currentStepLabel, e.personas[0]?.steps ?? []), options: carryOptions(s.options, e.options, s.device) }));
+    setState((s) => ({ ...s, entry: e.id, persona: e.personas[0]?.id ?? "", step: carryStep(currentStepLabel, e.personas[0]?.steps ?? []), options: carryOptions(s.options, e.options) }));
   const pickPersona = (id: string) => setState((s) => ({ ...s, persona: id, step: carryStep(currentStepLabel, entry.personas.find((p) => p.id === id)?.steps ?? []) }));
-  const pickDevice = (id: GalleryViewState["device"]) => setState((s) => ({ ...s, device: id, options: optionValuesForDevice(entry.options, s.options, id) }));
+  const pickDevice = (id: GalleryViewState["device"]) => setState((s) => ({ ...s, device: id }));
   const toggle = (section: string) =>
     setClosed((cur) => {
       const next = new Set(cur);
@@ -337,7 +351,7 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
                     <iframe
                       key={`${entry.id}-${persona.id}`}
                       title={`${entry.title}: ${persona.label}`}
-                      src={frameUrl({ entry: entry.id, persona: persona.id, step: state.step, theme, device, options: shownOptions })}
+                      src={frameUrl({ entry: entry.id, persona: persona.id, step: state.step, theme, device, model: model?.name, options: shownOptions })}
                       data-scale={scale}
                       style={{ width: size.width, height: size.height, transform: `scale(${scale})`, transformOrigin: "0 0" }}
                       className="block max-w-none rounded-lg border border-slate-300 bg-white dark:border-slate-600"
@@ -348,7 +362,7 @@ export default function GalleryViewer({ entries, initial }: { entries: readonly 
                 <iframe
                   key={`${entry.id}-${persona.id}`}
                   title={`${entry.title}: ${persona.label}`}
-                  src={frameUrl({ entry: entry.id, persona: persona.id, step: state.step, theme, device, options: shownOptions })}
+                  src={frameUrl({ entry: entry.id, persona: persona.id, step: state.step, theme, device, model: model?.name, options: shownOptions })}
                   className="block h-full w-full border-0 bg-white"
                 />
               ))}

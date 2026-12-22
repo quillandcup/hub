@@ -51,6 +51,8 @@ const nextConfig: NextConfig = {
     SKEW_PROTECTION_MAX_AGE_SECONDS: String(readSkewMaxAgeSeconds()),
   },
   outputFileTracingRoot: path.join(__dirname),
+  // The Demo gallery's frame reads the Supabase Auth email templates at run time (src/lib/gallery/auth-email-view.ts); nothing imports them, so the build would not ship them.
+  outputFileTracingIncludes: { "/admin/gallery/frame/\\[entry\\]": ["./supabase/templates/*.html"] },
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   typescript: {
     ignoreBuildErrors: isPreview,

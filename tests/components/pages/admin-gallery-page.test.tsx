@@ -21,7 +21,7 @@ import GalleryPage from "@/app/(admin)/admin/gallery/page";
 import { PENNED_FIXTURES } from "@/content/gallery/penned";
 import { GALLERY_ENTRIES, filterGalleryEntries, galleryEntry } from "@/lib/gallery/registry";
 import { initialViewState, frameUrl } from "@/lib/gallery/view-state";
-import { carryOptions, carryStep, optionShownOn, optionValuesForDevice } from "@/lib/gallery/entry-types";
+import { carryOptions, carryStep, optionShownOn } from "@/lib/gallery/entry-types";
 
 const frame = (entry: string, query: Record<string, string | undefined> = {}) => GalleryFramePage({ params: Promise.resolve({ entry }), searchParams: Promise.resolve(query) });
 
@@ -101,6 +101,22 @@ describe("the frame page", () => {
     }
   });
 
+  const frameProps = async (entry: string, query: Record<string, string>) => ((await frame(entry, query)) as ReactElement<{ children: ReactElement<Record<string, unknown>>[] }>).props.children[1].props;
+
+  it("gives a notification frame the push look of the device and model, and the surface chosen", async () => {
+    expect(await frameProps("notification-prickle-checkin", { device: "phone", model: "Google Pixel 9", surface: "banner" })).toMatchObject({ pushStyle: "android", surface: "banner", device: "phone" });
+    expect(await frameProps("notification-prickle-checkin", { device: "tablet", model: "iPad Air 11-inch" })).toMatchObject({ pushStyle: "ios" });
+    expect(await frameProps("notification-prickle-checkin", { device: "tablet", model: "Surface Pro" })).toMatchObject({ pushStyle: "computer" });
+    expect(await frameProps("notification-prickle-checkin", { device: "phone" })).toMatchObject({ pushStyle: "ios" });
+    // A model only counts on the device it belongs to, and a desktop is a computer whatever model came along.
+    expect(await frameProps("notification-prickle-checkin", { model: "Google Pixel 9" })).toMatchObject({ pushStyle: "computer", device: "desktop" });
+  });
+
+  it("draws a Supabase Auth email entry with its own frame, and hands it the request's nonce", async () => {
+    nonceHeader = "test-nonce";
+    expect(await frameProps("auth-email-magic-link", {})).toMatchObject({ id: "magic_link", nonce: "test-nonce" });
+  });
+
   it("has a renderer for every entry in the registry (adding an entry needs both)", async () => {
     for (const entry of GALLERY_ENTRIES) {
       const node = await frame(entry.id, { persona: entry.personas[0].id });
@@ -133,25 +149,34 @@ describe("the registry and the address", () => {
     expect(initialViewState({ step: "1.5" }).step).toBe("0");
   });
 
-  it("reads an entry's options from the query, and starts a platform on what the device gives", () => {
+  it("reads an entry's options from the query, and starts one on its first choice", () => {
     const entry = "notification-prickle-checkin";
-    expect(initialViewState({ entry, device: "phone" }).options).toEqual({ platform: "iphone" });
-    expect(initialViewState({ entry }).options).toEqual({ platform: "computer" });
-    expect(initialViewState({ entry, device: "tablet" }).options).toEqual({ platform: "iphone" });
-    expect(initialViewState({ entry, device: "phone", platform: "android" }).options).toEqual({ platform: "android" });
-    expect(initialViewState({ entry, device: "phone", platform: "nokia" }).options).toEqual({ platform: "iphone" });
+    expect(initialViewState({ entry }).options).toEqual({ surface: "bell" });
+    expect(initialViewState({ entry, surface: "center" }).options).toEqual({ surface: "center" });
+    expect(initialViewState({ entry, surface: "nowhere" }).options).toEqual({ surface: "bell" });
+    // The device does not decide an option: the pill and the model picker are the only device controls.
+    expect(initialViewState({ entry, device: "phone" }).options).toEqual({ surface: "bell" });
   });
 
-  it("puts the device and the options in the frame address", () => {
-    const url = new URL(frameUrl({ entry: "e", persona: "p", step: "2", theme: "dark", device: "phone", options: { platform: "android" } }), "http://x");
+  it("reads the model from the query only for a phone or tablet, and only one of that class's list", () => {
+    expect(initialViewState({ device: "phone", model: "Google Pixel 9" }).model).toBe("Google Pixel 9");
+    expect(initialViewState({ device: "tablet", model: "Surface Pro" }).model).toBe("Surface Pro");
+    expect(initialViewState({ device: "phone", model: "Surface Pro" }).model).toBeUndefined();
+    expect(initialViewState({ device: "phone", model: "Nokia 3310" }).model).toBeUndefined();
+    expect(initialViewState({ device: "desktop", model: "Google Pixel 9" }).model).toBeUndefined();
+    expect(initialViewState({ device: "phone" })).not.toHaveProperty("model");
+  });
+
+  it("puts the device, the model and the options in the frame address", () => {
+    const url = new URL(frameUrl({ entry: "e", persona: "p", step: "2", theme: "dark", device: "phone", model: "Google Pixel 9", options: { surface: "banner" } }), "http://x");
     expect(url.pathname).toBe("/admin/gallery/frame/e");
-    expect(Object.fromEntries(url.searchParams)).toEqual({ persona: "p", step: "2", theme: "dark", device: "phone", platform: "android" });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ persona: "p", step: "2", theme: "dark", device: "phone", model: "Google Pixel 9", surface: "banner" });
     expect(frameUrl({ entry: "e", persona: "p", step: "0", theme: "light" })).toBe("/admin/gallery/frame/e?persona=p&step=0&theme=light");
   });
 });
 
 describe("carrying controls to another entry", () => {
-  const options = [{ id: "platform", label: "Platform", choices: [{ id: "iphone", label: "iPhone" }, { id: "computer", label: "Computer" }], defaultByDevice: { phone: "iphone", desktop: "computer" } }];
+  const options = [{ id: "surface", label: "Surface", choices: [{ id: "bell", label: "Bell" }, { id: "banner", label: "Banner" }] }];
 
   it("finds the step by its label, and starts over when the label is not there", () => {
     expect(carryStep("Push", ["Email", "Push"])).toBe("1");
@@ -159,17 +184,15 @@ describe("carrying controls to another entry", () => {
     expect(carryStep(undefined, ["Email"])).toBe("0");
   });
 
-  it("keeps a choice the entry offers and falls back to the device's for one it does not", () => {
-    expect(carryOptions({ platform: "iphone" }, options, "desktop")).toEqual({ platform: "iphone" });
-    expect(carryOptions({ platform: "android" }, options, "desktop")).toEqual({ platform: "computer" });
-    expect(carryOptions({ platform: "iphone" }, undefined, "desktop")).toEqual({});
+  it("keeps a choice the entry offers and falls back to the first for one it does not", () => {
+    expect(carryOptions({ surface: "banner" }, options)).toEqual({ surface: "banner" });
+    expect(carryOptions({ surface: "center" }, options)).toEqual({ surface: "bell" });
+    expect(carryOptions({ surface: "banner" }, undefined)).toEqual({});
   });
 
-  it("changes only the options that follow the device when the device changes", () => {
-    expect(optionValuesForDevice(options, { platform: "computer" }, "phone")).toEqual({ platform: "iphone" });
-    expect(optionValuesForDevice(options, { platform: "iphone" }, "tablet")).toEqual({ platform: "iphone" });
-    expect(optionShownOn({ ...options[0], shownOnSteps: ["Push"] }, "Push")).toBe(true);
-    expect(optionShownOn({ ...options[0], shownOnSteps: ["Push"] }, "Email")).toBe(false);
+  it("shows an option on the steps it names, and on every step when it names none", () => {
+    expect(optionShownOn({ ...options[0], shownOnSteps: ["In the Hub"] }, "In the Hub")).toBe(true);
+    expect(optionShownOn({ ...options[0], shownOnSteps: ["In the Hub"] }, "Email")).toBe(false);
     expect(optionShownOn(options[0], undefined)).toBe(true);
   });
 });
