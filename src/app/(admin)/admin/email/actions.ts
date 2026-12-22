@@ -7,6 +7,7 @@ import type { Json } from "@/lib/data/database.types";
 import type { BroadcastInput } from "@/lib/data/broadcasts";
 import { createRepos } from "@/lib/data/repos";
 import { renderBroadcastEmail, runBroadcast, sendTestBroadcast, TEST_MEMBER_ID, type Audience } from "@/lib/email-broadcasts";
+import { ORG_TIMEZONE } from "@/lib/config";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 
 /**
@@ -115,22 +116,31 @@ export type AudienceSummary = {
   capRemaining: number;
   /** What a real run would send now. */
   batchSize: number;
+  /** When the Kajabi contacts the consent comes from were last imported (the newest import, in Eastern time), or null if never. Old means the consent below may be out of date. */
+  consentAsOf: string | null;
 };
+
+const asOf = (iso: string | null) =>
+  iso ? new Intl.DateTimeFormat("en-US", { timeZone: ORG_TIMEZONE, dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : null;
 
 /** The dry run: who would get it and who is left out and why, as counts only. Sends and claims nothing. */
 export async function getBroadcastAudience(id: string | null, limit?: number): Promise<AudienceSummary | Failure> {
   const auth = await requireActionPermission("email.send");
   if (!auth.ok) return { error: auth.error };
   try {
-    const result = await runBroadcast(createRepos(createServiceRoleClient()), { id: id ?? "unsaved", subject: "", html: "", text: "" }, { mode: "dry-run", limit });
-    return summarize(result);
+    const repos = createRepos(createServiceRoleClient());
+    const [result, importedAt] = await Promise.all([
+      runBroadcast(repos, { id: id ?? "unsaved", subject: "", html: "", text: "" }, { mode: "dry-run", limit }),
+      repos.billing.lastKajabiContactImportAt(),
+    ]);
+    return { ...summarize(result), consentAsOf: asOf(importedAt) };
   } catch (error) {
     console.error("[broadcast] Audience failed", error);
     return { error: "Could not work out who would get this. Try again." };
   }
 }
 
-const summarize = (result: Awaited<ReturnType<typeof runBroadcast>>): AudienceSummary => ({
+const summarize = (result: Awaited<ReturnType<typeof runBroadcast>>): Omit<AudienceSummary, "consentAsOf"> => ({
   total: result.audience.total,
   eligible: result.audience.eligible.length,
   excluded: result.audience.excluded,

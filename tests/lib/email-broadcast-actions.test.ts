@@ -139,7 +139,13 @@ describe("the audience", () => {
     const summary = await getBroadcastAudience(null);
     expect(summary).toMatchObject({ total: 4, eligible: 3, batchSize: 3, capRemaining: BROADCAST.dailySendCap, excluded: { kajabi_unsubscribed: 1 } });
     expect(JSON.stringify(summary)).not.toContain("example.com");
+    expect(summary).toMatchObject({ consentAsOf: null });
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("says when the Kajabi contacts were last imported, in Eastern time, so staff can tell stale consent", async () => {
+    dataset.kajabiContacts.push({ kajabi_contact_id: "k1", email: "k1@example.com", name: "K", imported_at: "2026-12-28T04:15:00Z" } as never);
+    expect(await getBroadcastAudience(null)).toMatchObject({ consentAsOf: "Dec 27, 2026, 11:15 PM" });
   });
 
   it("applies the per-run limit", async () => {

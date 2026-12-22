@@ -37,6 +37,7 @@ const AUDIENCE: AudienceSummary = {
   sentLast24h: 17,
   capRemaining: 83,
   batchSize: 83,
+  consentAsOf: "Dec 27, 2026, 11:15 PM",
 };
 
 const setup = (broadcast: Parameters<typeof BroadcastCompose>[0]["broadcast"] = null) =>
@@ -123,6 +124,8 @@ describe("the compose screen", () => {
     expect(text).toContain("Left out: Turned off news and offers in the Hub4");
     expect(text).toContain("Left out: Already sent this email80");
     expect(text).toContain("Sent in the last 24 hours17");
+    expect(text).toContain("Kajabi contacts last imported" + "Dec 27, 2026, 11:15 PM");
+    expect(text).toContain("run the Kajabi import before sending");
     expect(actions.sendBroadcast).not.toHaveBeenCalled();
   });
 

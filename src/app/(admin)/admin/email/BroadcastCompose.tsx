@@ -180,6 +180,8 @@ export default function BroadcastCompose({ broadcast, starterHtml, dailyCap }: P
           Check who would get it
         </button>
         {audience && (
+          <>
+          <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Who is subscribed comes from Kajabi as of that import: if it is old, run the Kajabi import before sending.</p>
           <dl className="mt-3 space-y-1 text-sm">
             <div className="flex justify-between gap-4">
               <dt>Former members with an address</dt>
@@ -196,6 +198,10 @@ export default function BroadcastCompose({ broadcast, starterHtml, dailyCap }: P
               </div>
             ))}
             <div className="flex justify-between gap-4 pt-2">
+              <dt>Kajabi contacts last imported</dt>
+              <dd>{audience.consentAsOf ?? "never"}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
               <dt>Sent in the last 24 hours</dt>
               <dd>{audience.sentLast24h}</dd>
             </div>
@@ -204,6 +210,7 @@ export default function BroadcastCompose({ broadcast, starterHtml, dailyCap }: P
               <dd>{audience.batchSize}</dd>
             </div>
           </dl>
+          </>
         )}
         <label className="mt-4 block text-sm font-medium">
           Send at most (optional)

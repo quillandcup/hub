@@ -24,6 +24,8 @@ A broadcast is one marketing email that staff write and send to a group of membe
 | Bounced or marked as spam | a Resend `email.complained`, or an `email.bounced` that is not "Transient", for that address (`bronze.resend_events`, `suppressedAddresses`) |
 | Already sent this email | a `notification_log` claim for this broadcast |
 
+Kajabi consent is only as fresh as the last Kajabi contact import, so the audience panel shows when `bronze.kajabi_contacts` was last imported (`billing.lastKajabiContactImportAt`, Eastern time). If it is old, run the Kajabi import and the members processing before sending (step 5 of the checklist).
+
 The `marketing` kind (`src/lib/notifications/registry.ts`) is email only and on by default. Because it is a registered kind, the signed per-kind unsubscribe link (`src/lib/email-unsubscribe.ts`, the public `/unsubscribe` page, the RFC 8058 one-click endpoint and the `List-Unsubscribe` header) and the member's settings row work for it with no new code. A former member who cannot sign in can still unsubscribe: the token link needs no sign-in.
 
 ## How a send stays safe
@@ -55,7 +57,7 @@ Mail apps draw email differently, so a send to 183 people is not the first time 
 2. Open the test in **Gmail** (web and phone), **Apple Mail** and **Outlook** (desktop for Windows, and the web or phone app), each in **light and dark mode**. Look at: the images (with pictures blocked, the description shows), the button (the colour, the size, that it opens the right page), the columns if used (they stack on a phone), the heading and text sizes, the footer with the unsubscribe link and the address.
 3. Open the **plain-text** version too (most apps have "show original" or "view as plain text"): the text reads, the button's address is there, the unsubscribe link is there.
 4. Click the unsubscribe link in the test: the page opens (a test link unsubscribes nobody).
-5. Check **Check who would get it**: the counts make sense (the "Kajabi consent not known yet" count should be zero or small once the consent sync has run).
+5. Check **Check who would get it**: the counts make sense (the "Kajabi consent not known yet" count should be zero or small once the consent sync has run) and "Kajabi contacts last imported" is recent.
 6. Send a first small batch with "Send at most" (for example 10), look at Resend's dashboard for bounces and complaints, then send the rest.
 
 ### Blocks checked in real mail apps
