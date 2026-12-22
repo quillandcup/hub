@@ -82,10 +82,9 @@ SELECT ok(
   AND (SELECT value = '"23514"'::jsonb FROM result WHERE label = 'blank_subject'),
   'an admin saves and sends; a blank subject is refused');
 SELECT is((SELECT value FROM result WHERE label = 'admin_deletes'), '"42501"'::jsonb, 'nobody deletes: there is no delete grant');
-SELECT ok(
-  (SELECT value = '1'::jsonb FROM result WHERE label = 'specialist_sees')
-  AND (SELECT value = '1'::jsonb FROM result WHERE label = 'specialist_edits')
-  AND (SELECT value = '1'::jsonb FROM result WHERE label = 'assistant_sees'),
+SELECT is(
+  (SELECT jsonb_agg(value ORDER BY label) FROM result WHERE label IN ('specialist_sees', 'specialist_edits', 'assistant_sees')),
+  '[1, 1, 1]'::jsonb,
   'the conversion specialist and the assistant read, and the specialist edits');
 SELECT ok(
   (SELECT value = '0'::jsonb FROM result WHERE label = 'manager_sees')
@@ -103,10 +102,13 @@ SELECT ok(
 SELECT ok(
   NOT EXISTS (SELECT 1 FROM public.audit_log WHERE entity_type = 'email_broadcast' AND changes::text LIKE '%Secret%'),
   'what staff wrote is never in the log');
-SELECT ok(
-  (SELECT (changes -> 'sent_count' ->> 'new') = '5' FROM public.audit_log
-    WHERE entity_type = 'email_broadcast' AND entity_id = 'bcast_AAAAAAAAAb01' ORDER BY id DESC LIMIT 1),
-  'the send run is in the entry with how many went out');
+-- The admin's insert and send run are one transaction here, so the send folds into the insert's entry; the specialist's edit is its own.
+SELECT is(
+  (SELECT changes -> 'sent_count' ->> 'new' FROM public.audit_log
+    WHERE entity_type = 'email_broadcast' AND entity_id = 'bcast_AAAAAAAAAb01' AND changed_by = '00000000-0000-4000-a000-0000000be0a3'
+    ORDER BY id DESC LIMIT 1),
+  '5',
+  'the send run is in the admin''s entry with how many went out');
 SELECT ok(
   has_table_privilege('authenticated', 'public.email_broadcasts', 'SELECT')
   AND has_table_privilege('authenticated', 'public.email_broadcasts', 'UPDATE')
