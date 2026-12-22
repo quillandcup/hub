@@ -7,6 +7,7 @@ import { getServiceRepos } from "@/lib/data/server";
 import { withLiveData } from "@/lib/landing/live-server";
 import { pageOverrides, resolveFaviconAssetId } from "@/lib/landing/style";
 import { isValidSlug } from "@/lib/landing/slug";
+import { landingPageMetadata } from "@/lib/link-previews/landing";
 import { mediaSrc } from "@/lib/media/url";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -23,18 +24,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const page = await load(slug);
   if (!page) return { title: "Not found", robots: { index: false } };
-  const title = page.seoTitle || page.title;
   // The favicon: this page's own, or the site's published one. None means the app's icon stays.
   const favicon = resolveFaviconAssetId((await getServiceRepos().landingSiteTemplate.published())?.favicon.assetId, pageOverrides(page.data).favicon);
-  const image = page.socialImageAssetId ? [{ url: `${APP_URL}${mediaSrc(page.socialImageAssetId, "event_hero")}` }] : undefined;
-  return {
-    title,
-    description: page.seoDescription ?? undefined,
-    ...(favicon ? { icons: { icon: mediaSrc(favicon, "thumb") } } : {}),
-    alternates: { canonical: `${APP_URL}/p/${page.slug}` },
-    openGraph: { title, description: page.seoDescription ?? undefined, type: "website", url: `${APP_URL}/p/${page.slug}`, images: image },
-    twitter: { card: image ? "summary_large_image" : "summary", title, description: page.seoDescription ?? undefined, images: image?.map((i) => i.url) },
-  };
+  return landingPageMetadata(page, {
+    imageUrl: page.socialImageAssetId ? `${APP_URL}${mediaSrc(page.socialImageAssetId, "event_hero")}` : null,
+    faviconSrc: favicon ? mediaSrc(favicon, "thumb") : null,
+  });
 }
 
 export default async function PublicLandingPage({ params }: Params) {
