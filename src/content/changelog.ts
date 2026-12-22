@@ -62,6 +62,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "link-preview-builders",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "improved",
+    title: "What a shared Hub link looks like now comes from one function per page type",
+    summary: "The Open Graph and Twitter tags of the shared year card, the course and lesson previews, landing pages and the public Bookshelf are built by small pure functions the pages call, so anything that needs to show them can call the same code.",
+    body: [
+      "Each page type that sets its own link-preview tags (title, description, picture, card size) now gets them from a function in `src/lib/link-previews/` (data in, `Metadata` out), which its `generateMetadata` calls. The root layout's defaults are `siteShareMetadata()`. Nothing about the tags changed.",
+      "- **Rule:** a page that sets `openGraph` or a share picture builds it in a function there, not inline, so the Demo gallery can draw the same card. Next replaces `openGraph` as a whole, so a page that sets it without `images` has no picture (the public Bookshelf is one).",
+      "- **Hook:** `resolvePageHead` and `headHtml` (`src/lib/link-previews/resolve.ts`) turn any page's `Metadata` into the head Next writes, following Next's own merge; `shareView` adds how the Hub's chat reads it.",
+    ].join("\n\n"),
+  },
+  {
     slug: "kajabi-marketing-consent",
     date: "2026-12-22",
     audience: "engineering",

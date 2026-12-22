@@ -23,6 +23,7 @@ import { eventsNeedConsent as eventsNeedConsentFor } from "@/lib/analytics/conse
 import { DEFAULT_TITLE, TITLE_TEMPLATE } from "@/lib/page-title";
 import appConfig from "@/config/app";
 import { APP_URL } from "@/lib/config";
+import { siteShareMetadata } from "@/lib/link-previews/site";
 
 // Brand display serif for headings and the wordmark (tailwind `font-display`).
 const displayFont = Playfair_Display({
@@ -40,12 +41,8 @@ export const metadata: Metadata = {
     default: DEFAULT_TITLE,
     template: TITLE_TEMPLATE,
   },
-  description:
-    "The Quill & Cup member hub: find prickles and events, track your writing streaks and projects, and connect with fellow writers.",
-  // No og:site_name: its "&" is escaped to "&amp;", which Slack's iPhone app shows literally.
-  // Slack falls back to the domain.
-  openGraph: { type: "website" },
-  twitter: { card: "summary_large_image" },
+  // The description, Open Graph type and Twitter card every page shares unless it sets its own (the Demo gallery starts from the same object).
+  ...siteShareMetadata(),
   icons: {
     icon: '/icon.png',
     apple: '/billiebot.png',

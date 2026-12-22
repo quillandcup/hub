@@ -4,13 +4,8 @@ import LandingRender from "@/components/landing/LandingRender";
 import { getCurrentUser } from "@/lib/auth";
 import { getServiceRepos } from "@/lib/data/server";
 import { withLiveData } from "@/lib/landing/live-server";
-import {
-  BOOKSHELF_PATH,
-  PUBLIC_BOOKSHELF_DESCRIPTION,
-  PUBLIC_BOOKSHELF_TITLE,
-  publicBookshelfDocument,
-  publicBookshelfUrl,
-} from "@/lib/public-bookshelf";
+import { publicBookshelfMetadata } from "@/lib/link-previews/bookshelf";
+import { BOOKSHELF_PATH, publicBookshelfDocument } from "@/lib/public-bookshelf";
 
 /**
  * The public Hedgie Bookshelf, for anyone: no sign-in, no member data (docs/product/WRITER_PROFILES.md, "The public Hedgie Bookshelf").
@@ -20,14 +15,7 @@ import {
  * name) and the link to get it. A signed-in member is sent to the member Bookshelf instead, which also shows the house level and
  * their own books. Nothing here sends anything to an analytics provider beyond the site-wide consent rules.
  */
-export const metadata: Metadata = {
-  title: PUBLIC_BOOKSHELF_TITLE,
-  description: PUBLIC_BOOKSHELF_DESCRIPTION,
-  alternates: { canonical: publicBookshelfUrl() },
-  openGraph: { title: PUBLIC_BOOKSHELF_TITLE, description: PUBLIC_BOOKSHELF_DESCRIPTION, type: "website", url: publicBookshelfUrl() },
-  twitter: { card: "summary", title: PUBLIC_BOOKSHELF_TITLE, description: PUBLIC_BOOKSHELF_DESCRIPTION },
-  robots: { index: true, follow: true },
-};
+export const metadata: Metadata = publicBookshelfMetadata();
 
 export default async function PublicBookshelfPage() {
   if (await getCurrentUser()) redirect(BOOKSHELF_PATH);

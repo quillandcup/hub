@@ -4,13 +4,12 @@ import { APP_URL, SITE_URL } from "@/lib/config";
 import { SHARE_TOKEN_PARAM, shareImagePath, sharePagePath, shareText, shareTitle, type ShareCard } from "@/lib/penned-share";
 import { shareTitles } from "@/lib/penned-share-books";
 import { verifyShareToken } from "@/lib/penned-share-token";
+import { PENNED_GENERIC_TEXT, PENNED_GENERIC_TITLE, pennedShareMetadata } from "@/lib/link-previews/penned";
 
 type Props = PageProps<"/penned/share">;
 
-const GENERIC_TITLE = "Quill & Cup Penned: a year of writing";
-const GENERIC_TEXT = "Writing together, one prickle at a time.";
-/** What the link preview and the page say under the title: the numbers are in the picture, so the words only point to the community. */
-const FIND_OUT = "Find out about Quill & Cup";
+const GENERIC_TITLE = PENNED_GENERIC_TITLE;
+const GENERIC_TEXT = PENNED_GENERIC_TEXT;
 
 /**
  * The card a token describes, with the titles of its books that are public right now. A failed lookup is no titles, never an error
@@ -44,18 +43,7 @@ async function cardOf(searchParams: Props["searchParams"]): Promise<Shown> {
  */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const { card, token, titles } = await cardOf(searchParams);
-  const title = card ? shareTitle(card) : GENERIC_TITLE;
-  const description = card ? FIND_OUT : GENERIC_TEXT;
-  // The picture's description is for people who can't see it, so it does say what is on it.
-  const alt = card ? shareText(card, titles) : GENERIC_TEXT;
-  const image = { url: `${APP_URL}${shareImagePath(token)}`, width: 1200, height: 630, alt };
-  return {
-    title,
-    description,
-    robots: { index: false, follow: false },
-    openGraph: { type: "website", siteName: "Quill & Cup", url: `${APP_URL}${sharePagePath(token)}`, title, description, images: [image] },
-    twitter: { card: "summary_large_image", title, description, images: [{ url: image.url, alt }] },
-  };
+  return pennedShareMetadata({ card, titles, pageUrl: `${APP_URL}${sharePagePath(token)}`, imageUrl: `${APP_URL}${shareImagePath(token)}` });
 }
 
 export default async function SharedPennedPage({ searchParams }: Props) {
