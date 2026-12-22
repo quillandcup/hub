@@ -62,6 +62,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "kajabi-marketing-consent",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "new",
+    title: "The Hub now holds each member's marketing-email consent from Kajabi",
+    summary: "Kajabi is the only record of who unsubscribed from marketing email, so the nightly sync now carries that flag onto every member for anything that sends one.",
+    body: [
+      "Each members processing run reads the contact's `subscribed` flag from the raw Kajabi contact (kept whole in Bronze by the nightly sync) and stores it on the member as `kajabi_subscribed`, with `kajabi_subscribed_synced_at` for how fresh it is. `members.marketingConsent()` reads it.",
+      "- **Rule:** only `true` is consent. `null` means unknown (no Kajabi contact, or no flag) and must be treated like `false`; two Kajabi contacts merged into one member are `false` if either is. Anything that sends marketing email filters on it.",
+      "- **Hook:** `src/lib/kajabi/consent.ts`, used by the members processing route. Kajabi gives no unsubscribe date on the contact, so none is stored.",
+      "Design and the layer it lives in: `docs/architecture/MEDALLION_ARCHITECTURE.md`, \"Marketing consent\".",
+    ].join("\n\n"),
+  },
+  {
     slug: "demo-gallery",
     date: "2026-12-21",
     audience: "staff",
