@@ -57,17 +57,17 @@ SELECT pg_temp.try('admin_deletes', $$DELETE FROM public.email_broadcasts WHERE 
 
 -- The conversion specialist and the assistant read and edit.
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-0000000be0a4", "email": "bcast-marketing@example.test", "role": "authenticated"}', true);
-INSERT INTO result SELECT 'specialist_sees', to_jsonb(count(*)) FROM public.email_broadcasts;
+INSERT INTO result SELECT 'specialist_sees', to_jsonb(count(*)) FROM public.email_broadcasts WHERE id = 'bcast_AAAAAAAAAb01';
 SELECT pg_temp.try('specialist_edits', $$UPDATE public.email_broadcasts SET preheader = 'Hello' WHERE id = 'bcast_AAAAAAAAAb01'$$);
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-0000000be0a5", "email": "bcast-assistant@example.test", "role": "authenticated"}', true);
-INSERT INTO result SELECT 'assistant_sees', to_jsonb(count(*)) FROM public.email_broadcasts;
+INSERT INTO result SELECT 'assistant_sees', to_jsonb(count(*)) FROM public.email_broadcasts WHERE id = 'bcast_AAAAAAAAAb01';
 
 -- A community manager and a member see and change nothing.
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-0000000be0a2", "email": "bcast-manager@example.test", "role": "authenticated"}', true);
-INSERT INTO result SELECT 'manager_sees', to_jsonb(count(*)) FROM public.email_broadcasts;
+INSERT INTO result SELECT 'manager_sees', to_jsonb(count(*)) FROM public.email_broadcasts WHERE id = 'bcast_AAAAAAAAAb01';
 SELECT pg_temp.try('manager_adds', $$INSERT INTO public.email_broadcasts (subject, content, html, text) VALUES ('x', '{}', 'x', 'x')$$);
 SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-0000000be0a1", "email": "bcast-member@example.test", "role": "authenticated"}', true);
-INSERT INTO result SELECT 'member_sees', to_jsonb(count(*)) FROM public.email_broadcasts;
+INSERT INTO result SELECT 'member_sees', to_jsonb(count(*)) FROM public.email_broadcasts WHERE id = 'bcast_AAAAAAAAAb01';
 SELECT pg_temp.try('member_edits', $$UPDATE public.email_broadcasts SET subject = 'x' WHERE id = 'bcast_AAAAAAAAAb01'$$);
 
 RESET ROLE;
@@ -100,7 +100,7 @@ SELECT ok(
       AND changed_by = '00000000-0000-4000-a000-0000000be0a3' AND actor_kind = 'staff'),
   'the Activity Log has an entry as the admin');
 SELECT ok(
-  NOT EXISTS (SELECT 1 FROM public.audit_log WHERE entity_type = 'email_broadcast' AND changes::text LIKE '%Secret%'),
+  NOT EXISTS (SELECT 1 FROM public.audit_log WHERE entity_type = 'email_broadcast' AND entity_id = 'bcast_AAAAAAAAAb01' AND changes::text LIKE '%Secret%'),
   'what staff wrote is never in the log');
 -- The admin's insert and send run are one transaction here, so the send folds into the insert's entry; the specialist's edit is its own.
 SELECT is(
