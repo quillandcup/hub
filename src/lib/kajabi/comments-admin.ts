@@ -25,7 +25,7 @@ export interface RawAdminComment {
   isReply: boolean;
   /** Kajabi's contact id of the author; null when the comment has no contact link. */
   contactId: string | null;
-  /** The author link's text; empty when there is none. */
+  /** The author link's text; when there is no contact link (an admin account wrote it), the header's plain-text name span; empty when there is neither. */
   authorName: string;
   lessonId: string | null;
   courseId: string | null;
@@ -65,6 +65,9 @@ export function extractAdminListInPage(): RawAdminListPage {
     };
     const contactLinks = Array.from(li.querySelectorAll('a[href^="/admin/contacts/"]'));
     const nameLink = contactLinks.find((a) => (a.textContent ?? "").trim() !== "");
+    // A comment by an admin account (the course's instructor) has no contact link: its name is plain text, the first
+    // `span.t-sage-body-small-semi` of the header `div.t-sage-body-small`.
+    const nameSpan = nameLink ? null : li.querySelector("div.t-sage-body-small span.t-sage-body-small-semi");
     const paragraphs = Array.from(li.querySelectorAll("div.sage-type > p")).map((p) => {
       const parts: string[] = [];
       const walk = (node: Node): void => {
@@ -83,7 +86,7 @@ export function extractAdminListInPage(): RawAdminListPage {
         id: m[1],
         isReply: li.classList.contains("reply-comment"),
         contactId: hrefOf("/admin/contacts/", /^\/admin\/contacts\/(\d+)/),
-        authorName: nameLink ? (nameLink.textContent ?? "") : "",
+        authorName: nameLink ? (nameLink.textContent ?? "") : nameSpan ? (nameSpan.textContent ?? "") : "",
         lessonId: hrefOf("/admin/posts/", /^\/admin\/posts\/(\d+)\/edit/),
         courseId: hrefOf("/admin/products/", /^\/admin\/products\/(\d+)/),
         datetime: time ? time.getAttribute("datetime") : null,
@@ -221,11 +224,12 @@ export function toAdminRows(
   courseId: string,
   parents: ReadonlyMap<string, string | null>,
   timeZone: string,
-): { rows: AdminLessonComment[]; otherCourse: number; noLesson: number; noContact: number; blank: number } {
+): { rows: AdminLessonComment[]; otherCourse: number; noLesson: number; noContact: number; noContactNamed: number; blank: number } {
   const rows: AdminLessonComment[] = [];
   let otherCourse = 0;
   let noLesson = 0;
   let noContact = 0;
+  let noContactNamed = 0;
   let blank = 0;
   for (const c of raw) {
     if (c.courseId !== courseId) {
@@ -242,7 +246,10 @@ export function toAdminRows(
       blank++;
       continue;
     }
-    if (!c.contactId) noContact++;
+    if (!c.contactId) {
+      noContact++;
+      if (authorName !== "") noContactNamed++;
+    }
     rows.push({
       lessonId: c.lessonId,
       contactId: c.contactId,
@@ -253,5 +260,5 @@ export function toAdminRows(
       body,
     });
   }
-  return { rows, otherCourse, noLesson, noContact, blank };
+  return { rows, otherCourse, noLesson, noContact, noContactNamed, blank };
 }

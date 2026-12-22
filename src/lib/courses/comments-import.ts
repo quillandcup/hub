@@ -53,15 +53,19 @@ export interface CourseCommentsImport {
   /** Comments whose Kajabi lesson has no Hub lesson (removed in Kajabi, or not synced yet): not imported. */
   unmatchedLessonComments: number;
   /** Different author names among the comments that could be imported, by how they matched. */
-  authors: { matched: number; byContactId: number; byContactName: number; byAlias: number; instructors: number; unmatched: number; ambiguous: number };
+  authors: { matched: number; byContactId: number; byContactName: number; byAlias: number; byStaffName: number; instructors: number; unmatched: number; ambiguous: number };
   /** How many instructors the course has. With none, no comment shows the Instructor badge until staff add one (the badges follow when they do). */
   instructors: number;
   /** Comments skipped because their author's name matches no member, or more than one. Listed below, never guessed. */
   unmatchedAuthorComments: number;
   ambiguousAuthorComments: number;
+  /** Comments with no contact id but a name (an admin account wrote them) whose name is not exactly one staff member's: left out, never guessed. */
+  adminNoStaffComments: number;
   /** The names behind those counts, most comments first (at most 100 each). */
   unmatchedAuthors: UnsettledAuthor[];
   ambiguousAuthors: UnsettledAuthor[];
+  /** The names behind `adminNoStaffComments` (`members` is set when two or more staff members have the name). */
+  adminNoStaffAuthors: UnsettledAuthor[];
   /** Replies among the comments to import. */
   replies: number;
   /** Replies whose comment is not imported (not in Bronze, or its author unsettled): written as top-level comments. */
@@ -155,7 +159,7 @@ function displayName(raw: string | null | undefined): string {
 }
 
 /** How a settled name was matched: by a Kajabi contact's name, or (when no contact settles it) by a reviewed name alias. */
-export type AuthorMatchSource = "contactId" | "contact" | "alias";
+export type AuthorMatchSource = "contactId" | "contact" | "alias" | "staff";
 
 export type AuthorMatch = { status: "matched"; memberId: string; via: AuthorMatchSource } | { status: "unmatched" } | { status: "ambiguous"; members: number };
 
@@ -165,6 +169,8 @@ interface AuthorDirectory {
   nameAliases: { alias: string; member_id: string }[];
   memberIdsByEmail: Map<string, string[]>;
   aliasMap: ReturnType<typeof buildAliasMap>;
+  /** Every member's name, to find the staff among them by name. */
+  identities: { id: string; name: string | null; displayName?: string | null }[];
   /** Hub members by Kajabi contact id (the contact's email, resolved the way the progress import does). */
   membersByContactId: Map<string, Set<string>>;
 }
@@ -187,7 +193,7 @@ async function loadDirectory(repos: CommentsImportRepos): Promise<AuthorDirector
     const ids = memberIdsByEmail.get(resolveEmail(contact.email, aliasMap)) ?? [];
     if (ids.length > 0) membersByContactId.set(contact.kajabi_contact_id, new Set(ids));
   }
-  return { contacts, nameAliases, memberIdsByEmail, aliasMap, membersByContactId };
+  return { contacts, nameAliases, memberIdsByEmail, aliasMap, identities, membersByContactId };
 }
 
 /**
@@ -246,6 +252,36 @@ export function matchContactIds(contactIds: Set<string>, directory: AuthorDirect
   return out;
 }
 
+/**
+ * Which staff member each name is, for the comments an ADMIN ACCOUNT wrote (Kajabi shows the author's name as plain text, with no
+ * contact id, because an admin user is not a contact). Staff here is what the Instructor badge uses: the course's instructors
+ * (`course_instructors`). The name must be exactly one of those members' names (`authorNameKey`, nothing fuzzier); two staff members
+ * with the name make it `ambiguous`, none makes it `unmatched`. A member who is not staff is never matched this way, whatever
+ * their name.
+ */
+export function matchStaffNames(keys: Set<string>, staff: readonly { id: string; name: string | null; displayName?: string | null }[]): Map<string, AuthorMatch> {
+  const membersOfName = new Map<string, Set<string>>();
+  for (const m of staff) {
+    for (const key of new Set([authorNameKey(m.name), authorNameKey(m.displayName)])) {
+      if (!key || !keys.has(key)) continue;
+      const set = membersOfName.get(key) ?? new Set<string>();
+      set.add(m.id);
+      membersOfName.set(key, set);
+    }
+  }
+  const out = new Map<string, AuthorMatch>();
+  for (const key of keys) {
+    const ids = [...(membersOfName.get(key) ?? [])];
+    if (ids.length === 0) out.set(key, { status: "unmatched" });
+    else if (ids.length > 1) out.set(key, { status: "ambiguous", members: ids.length });
+    else out.set(key, { status: "matched", memberId: ids[0], via: "staff" });
+  }
+  return out;
+}
+
+/** A comment of the admin list capture with a name and no contact id: an admin account (not a contact) wrote it. */
+const isAdminAuthor = (c: Candidate): boolean => c.bronze.captured_from === "admin_list" && !c.contactId && c.authorKey !== "";
+
 const sourceKeyOf = (lessonKajabiId: string, commentKey: string) => `${lessonKajabiId}/${commentKey}`;
 
 /** A Bronze comment that can be imported as far as its lesson and text go, before its author is settled. */
@@ -290,12 +326,14 @@ export async function importKajabiLessonComments(
       lessonsInCourse: 0,
       lessonsWithComments: 0,
       unmatchedLessonComments: 0,
-      authors: { matched: 0, byContactId: 0, byContactName: 0, byAlias: 0, instructors: 0, unmatched: 0, ambiguous: 0 },
+      authors: { matched: 0, byContactId: 0, byContactName: 0, byAlias: 0, byStaffName: 0, instructors: 0, unmatched: 0, ambiguous: 0 },
       instructors: 0,
       unmatchedAuthorComments: 0,
       ambiguousAuthorComments: 0,
+      adminNoStaffComments: 0,
       unmatchedAuthors: [],
       ambiguousAuthors: [],
+      adminNoStaffAuthors: [],
       replies: 0,
       orphanReplies: 0,
       skipped: 0,
@@ -332,7 +370,13 @@ export async function importKajabiLessonComments(
     // A contact id settles the author when it names exactly one member; otherwise the name rule decides, as it always did.
     const contactMatches = matchContactIds(new Set(candidates.flatMap((c) => (c.contactId ? [c.contactId] : []))), dir);
     const matches = matchAuthors(new Set(candidates.map((c) => c.authorKey).filter(Boolean)), dir);
-    const wanted = settleAuthors(candidates, matches, contactMatches, instructors, summary);
+    // Admin-account authors: no contact id but a name. Only these are looked up among the course's staff (its instructors).
+    const staffNames = new Set(candidates.filter(isAdminAuthor).map((c) => c.authorKey));
+    const staffMatches = matchStaffNames(
+      staffNames,
+      dir.identities.filter((m) => instructors.has(m.id)),
+    );
+    const wanted = settleAuthors(candidates, matches, contactMatches, staffMatches, instructors, summary);
     linkReplies(bronze, wanted, summary);
 
     const idOf = new Map<string, string>([...existing.values()].map((e) => [e.sourceKey, e.id]));
@@ -441,12 +485,15 @@ function settleAuthors(
   candidates: Candidate[],
   matches: Map<string, AuthorMatch>,
   contactMatches: Map<string, AuthorMatch>,
+  staffMatches: Map<string, AuthorMatch>,
   instructors: Set<string>,
   summary: CourseCommentsImport,
 ): Wanted[] {
   const settled: Wanted[] = [];
   const unmatched = new Map<string, UnsettledAuthor>();
   const ambiguous = new Map<string, UnsettledAuthor>();
+  const adminNoStaff = new Map<string, UnsettledAuthor>();
+  const staffKeys = new Set<string>();
   const matchedKeys = new Set<string>();
   const contactIdKeys = new Set<string>();
   const aliasKeys = new Set<string>();
@@ -455,13 +502,26 @@ function settleAuthors(
     // The contact id first: when it names exactly one member that is the author. A contact id that settles nothing falls back to the name rule.
     const byContact = c.contactId ? contactMatches.get(c.contactId) : undefined;
     const byContactId = byContact?.status === "matched" || byContact?.status === "ambiguous" ? byContact : null;
-    const match: AuthorMatch = byContactId ?? (c.authorKey ? (matches.get(c.authorKey) ?? { status: "unmatched" }) : { status: "unmatched" });
+    let match: AuthorMatch = byContactId ?? (c.authorKey ? (matches.get(c.authorKey) ?? { status: "unmatched" }) : { status: "unmatched" });
+    // No contact id and a name: an admin account wrote it. When no contact or alias settled the name, it is exactly one staff member's name or it is left out.
+    if (isAdminAuthor(c) && match.status === "unmatched") {
+      const byStaff = staffMatches.get(c.authorKey) ?? { status: "unmatched" as const };
+      if (byStaff.status === "matched") match = byStaff;
+      else {
+        const entry = adminNoStaff.get(c.authorKey) ?? { name: c.authorName, comments: 0, ...(byStaff.status === "ambiguous" ? { members: byStaff.members } : {}) };
+        entry.comments++;
+        adminNoStaff.set(c.authorKey, entry);
+        summary.adminNoStaffComments++;
+        continue;
+      }
+    }
     // What identifies the author in the counts: the contact when it settled them, else the name.
     const identity = match.status === "matched" && match.via === "contactId" ? `contact:${c.contactId}` : c.authorKey;
     if (match.status === "matched") {
       matchedKeys.add(identity);
       if (match.via === "contactId") contactIdKeys.add(identity);
       if (match.via === "alias") aliasKeys.add(identity);
+      if (match.via === "staff") staffKeys.add(identity);
       const isInstructorReply = instructors.has(match.memberId);
       if (isInstructorReply) instructorKeys.add(identity);
       settled.push({ ...c, memberId: match.memberId, isInstructorReply, parentKey: null });
@@ -476,9 +536,10 @@ function settleAuthors(
     else summary.unmatchedAuthorComments++;
   }
   const ranked = (m: Map<string, UnsettledAuthor>) => [...m.values()].sort((a, b) => b.comments - a.comments || a.name.localeCompare(b.name)).slice(0, AUTHOR_LIST_LIMIT);
-  summary.authors = { matched: matchedKeys.size, byContactId: contactIdKeys.size, byContactName: matchedKeys.size - aliasKeys.size - contactIdKeys.size, byAlias: aliasKeys.size, instructors: instructorKeys.size, unmatched: unmatched.size, ambiguous: ambiguous.size };
+  summary.authors = { matched: matchedKeys.size, byContactId: contactIdKeys.size, byContactName: matchedKeys.size - aliasKeys.size - contactIdKeys.size - staffKeys.size, byAlias: aliasKeys.size, byStaffName: staffKeys.size, instructors: instructorKeys.size, unmatched: unmatched.size, ambiguous: ambiguous.size };
   summary.unmatchedAuthors = ranked(unmatched);
   summary.ambiguousAuthors = ranked(ambiguous);
+  summary.adminNoStaffAuthors = ranked(adminNoStaff);
   return settled;
 }
 

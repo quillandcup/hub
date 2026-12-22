@@ -69,6 +69,8 @@ export interface CommentsImportCounts {
   /** Comments left out because their author's name matches no member, or more than one (the names are listed in the dry run). */
   unmatchedAuthorComments: number;
   ambiguousAuthorComments: number;
+  /** Comments an admin account wrote (no contact id) whose name is not exactly one staff member's: left out. */
+  adminNoStaffComments: number;
 }
 
 /** Counts from the grant-dates capture's lines: contacts read, the ones it could not read a day for, and what the Hub would write or wrote. */
@@ -672,10 +674,11 @@ const stepCommentsImport: MigrateStep = {
         unmatchedLessonComments: dry.unmatchedLessonComments ?? 0,
         unmatchedAuthorComments: dry.unmatchedAuthorComments ?? 0,
         ambiguousAuthorComments: dry.ambiguousAuthorComments ?? 0,
+        adminNoStaffComments: dry.adminNoStaffComments ?? 0,
       };
       ctx.io.log(
         `Dry run: ${counts.inserted} comments would be added and ${counts.updated} updated, ${counts.unchanged} already the same; ` +
-          `${dry.replies ?? 0} replies (${dry.orphanReplies ?? 0} without their comment), ${dry.authors?.matched ?? 0} authors matched to members (${dry.authors?.byContactId ?? 0} matched by Kajabi contact, ${dry.authors?.byContactName ?? 0} matched by name (their exact Kajabi contact name), ${dry.authors?.byAlias ?? 0} by a reviewed name alias;${dry.authors?.instructors ?? 0} of them instructors of this course, shown with the Instructor badge), ` +
+          `${dry.replies ?? 0} replies (${dry.orphanReplies ?? 0} without their comment), ${dry.authors?.matched ?? 0} authors matched to members (${dry.authors?.byContactId ?? 0} matched by Kajabi contact, ${dry.authors?.byContactName ?? 0} matched by name (their exact Kajabi contact name), ${dry.authors?.byAlias ?? 0} by a reviewed name alias, ${dry.authors?.byStaffName ?? 0} by staff name (an admin account's comments, matched to the one instructor with exactly that name); ${dry.authors?.instructors ?? 0} of them instructors of this course, shown with the Instructor badge), ` +
           `${counts.unmatchedLessonComments} comments on lessons the Hub doesn't have, ${dry.skipped ?? 0} skipped. Nobody is notified and nobody follows a lesson because of this.`
       );
       // Read-only completeness note: how many of the course's lessons have captured comments, so a capture that clearly missed lessons stands out.
@@ -691,6 +694,7 @@ const stepCommentsImport: MigrateStep = {
       for (const [label, list, total] of [
         ["No member has this name", dry.unmatchedAuthors, counts.unmatchedAuthorComments],
         ["More than one member could be this name", dry.ambiguousAuthors, counts.ambiguousAuthorComments],
+        ["Admin account, no staff member by that name (a course instructor with exactly this name)", dry.adminNoStaffAuthors, counts.adminNoStaffComments],
       ] as const) {
         if (!total) continue;
         ctx.io.log(`${label}, so ${total} comments are left out:`);
@@ -994,7 +998,7 @@ export function formatSummary(result: MigrateResult): string[] {
   if (s.commentsImport) {
     const c = s.commentsImport;
     lines.push(
-      `Comments in the Hub: ${c.written} written${c.applied ? "" : " (nothing written)"}, ${c.dryRun.unchanged} already the same, ${c.dryRun.unmatchedLessonComments} on lessons the Hub doesn't have, ${c.dryRun.unmatchedAuthorComments + c.dryRun.ambiguousAuthorComments} left out because their author's name matched no member or several. ` +
+      `Comments in the Hub: ${c.written} written${c.applied ? "" : " (nothing written)"}, ${c.dryRun.unchanged} already the same, ${c.dryRun.unmatchedLessonComments} on lessons the Hub doesn't have, ${c.dryRun.unmatchedAuthorComments + c.dryRun.ambiguousAuthorComments + c.dryRun.adminNoStaffComments} left out because their author's name matched no member or several, or an admin account's name matched no staff member. ` +
         "Keyed on Kajabi's ids, so a re-run adds nothing twice; nobody is notified."
     );
   }
