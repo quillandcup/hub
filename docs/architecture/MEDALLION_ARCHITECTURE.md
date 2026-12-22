@@ -189,8 +189,8 @@ member outright. Former members stay in the table with `status` updated to
 **Marketing consent.** Kajabi is the only record of who unsubscribed from marketing email.
 The nightly Kajabi sync keeps each contact whole in `bronze.kajabi_contacts.data`, including
 `attributes.subscribed`, and every members processing run projects it onto
-`members.kajabi_subscribed` (`true`, `false`, or `null` = unknown: no Kajabi contact, or no flag) and
-`kajabi_subscribed_synced_at` (when the contact was imported). Only `true` is consent; a send must exclude
+`members.kajabi_subscribed` (`true`, `false`, or `null` = unknown: no Kajabi contact, or no flag). Freshness is the
+newest `bronze.kajabi_contacts.imported_at`, not a column on members. Only `true` is consent; a send must exclude
 everything else. Two Kajabi contacts merged into one member are `false` if either is (`src/lib/kajabi/consent.ts`).
 Read it with `members.marketingConsent()`. Kajabi gives no unsubscribe date on the contact, so none is stored.
 

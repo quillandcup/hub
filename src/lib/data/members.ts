@@ -58,7 +58,7 @@ export type AdminMember = {
 };
 
 /** A member's marketing-email consent as Kajabi last reported it. Only `subscribed === true` is consent; null is unknown. */
-export type MemberMarketingConsent = { id: string; email: string; status: string; subscribed: boolean | null; syncedAt: string | null };
+export type MemberMarketingConsent = { id: string; email: string; status: string; subscribed: boolean | null };
 
 /** Which members a search matches; all given conditions must hold. Results are ordered by name. */
 export type MemberSearch = {
@@ -313,12 +313,12 @@ export class SupabaseMemberRepository implements MemberRepository {
   }
 
   async marketingConsent({ status }: { status?: string } = {}): Promise<MemberMarketingConsent[]> {
-    const rows = await fetchAllRows<{ id: string; email: string; status: string; kajabi_subscribed: boolean | null; kajabi_subscribed_synced_at: string | null }>((from, to) => {
-      let query = this.db.from("members").select("id, email, status, kajabi_subscribed, kajabi_subscribed_synced_at");
+    const rows = await fetchAllRows<{ id: string; email: string; status: string; kajabi_subscribed: boolean | null }>((from, to) => {
+      let query = this.db.from("members").select("id, email, status, kajabi_subscribed");
       if (status !== undefined) query = query.eq("status", status);
       return query.order("id").range(from, to);
     });
-    return rows.map((r) => ({ id: r.id, email: r.email, status: r.status, subscribed: r.kajabi_subscribed, syncedAt: r.kajabi_subscribed_synced_at }));
+    return rows.map((r) => ({ id: r.id, email: r.email, status: r.status, subscribed: r.kajabi_subscribed }));
   }
 
   async withKajabiTag(tag: string, statuses: string[]): Promise<TaggedMember[]> {
@@ -724,7 +724,7 @@ export class InMemoryMemberRepository implements MemberRepository {
     return this.data.members
       .filter((m) => status === undefined || (m.status ?? "active") === status)
       .sort((a, b) => a.id.localeCompare(b.id))
-      .map((m) => ({ id: m.id, email: m.email ?? "", status: m.status ?? "active", subscribed: m.kajabiSubscribed ?? null, syncedAt: m.kajabiSubscribedSyncedAt ?? null }));
+      .map((m) => ({ id: m.id, email: m.email ?? "", status: m.status ?? "active", subscribed: m.kajabiSubscribed ?? null }));
   }
 
   async withKajabiTag(tag: string, statuses: string[]) {
