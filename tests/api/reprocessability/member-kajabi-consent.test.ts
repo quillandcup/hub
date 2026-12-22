@@ -26,20 +26,18 @@ describe('Member Kajabi marketing consent', () => {
   }
 
   async function consent(n: string) {
-    const { data } = await supabase.from('members').select('kajabi_subscribed, kajabi_subscribed_synced_at').eq('email', email(n)).single()
+    const { data } = await supabase.from('members').select('kajabi_subscribed').eq('email', email(n)).single()
     return data!
   }
 
   beforeAll(async () => {
     await cleanUp()
     await seedReferenceData()
-    const importedAt = '2026-12-22T03:00:00Z'
     const contact = (n: string, attributes: Record<string, unknown>) => ({
       kajabi_contact_id: `${prefix}-${n}`,
       email: email(n),
       name: `Consent ${n}`,
       created_at_kajabi: '2023-01-01T00:00:00Z',
-      imported_at: importedAt,
       data: { id: `${prefix}-${n}`, attributes },
     })
     await supabase.schema('bronze').from('kajabi_contacts').insert([
@@ -57,7 +55,6 @@ describe('Member Kajabi marketing consent', () => {
     expect((await consent('no')).kajabi_subscribed).toBe(false)
     const missing = await consent('missing')
     expect(missing.kajabi_subscribed).toBeNull()
-    expect(missing.kajabi_subscribed_synced_at).toBeNull()
   })
 
   it('reads consent through the repository, unknown as null', async () => {
@@ -66,13 +63,8 @@ describe('Member Kajabi marketing consent', () => {
     expect(by[email('yes')].subscribed).toBe(true)
     expect(by[email('no')].subscribed).toBe(false)
     expect(by[email('missing')].subscribed).toBeNull()
-    expect(by[email('missing')].syncedAt).toBeNull()
     const active = await createRepos(supabase).members.marketingConsent({ status: 'no-such-status' })
     expect(active).toEqual([])
-  })
-
-  it('records when the contact was imported', async () => {
-    expect(new Date((await consent('yes')).kajabi_subscribed_synced_at!).toISOString()).toBe('2026-12-22T03:00:00.000Z')
   })
 
   it('follows Bronze on reprocessing (an unsubscribe is picked up) and is idempotent', async () => {

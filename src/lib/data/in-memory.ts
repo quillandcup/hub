@@ -84,7 +84,6 @@ export type MemberSeed = {
   kajabiTags?: string[];
   /** Kajabi's marketing opt-in for the contact; null/absent = unknown. */
   kajabiSubscribed?: boolean | null;
-  kajabiSubscribedSyncedAt?: string | null;
   joinedAt?: string;
   firstJoinedAt?: string | null;
   mostRecentJoinedAt?: string | null;
