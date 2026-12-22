@@ -54,7 +54,7 @@ export class SupabaseNotificationLogRepository implements NotificationLogReposit
       .select("id");
     if (error) {
       // 23505: already claimed. Anything else is worth a log line; the caller treats both as "don't send".
-      if (error.code !== "23505") console.error(`Claiming ${kind} "${dedupKey}" for ${recipientOf(to)} failed:`, error.message);
+      if (error.code !== "23505") console.error("Claiming a notification_log row failed", { kind, dedupKey, recipient: recipientOf(to), message: error.message });
       return false;
     }
     return (data?.length ?? 0) > 0;
