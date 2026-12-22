@@ -6,7 +6,7 @@ import { Message } from "slack-blocks-to-jsx";
 import type { KnownBlock } from "@slack/web-api";
 
 /**
- * Two more frames for the changelog screenshots (the notification frames are in frames.tsx): the Slack Home tab the
+ * Two more frames for the changelog screenshots (the notification frames are the Demo gallery's own, which the notification scene screenshots): the Slack Home tab the
  * sign-in button lives on, drawn from the real `buildSlackSignInBlocks()` blocks, and the card Slack draws under a
  * shared link, drawn from the page's real Open Graph tags. Like the others, they show the content faithfully and the
  * surroundings plausibly; they are not pixel-identical to Slack.
@@ -18,7 +18,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const page = (css: string, body: string) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Slack</title><style>*{box-sizing:border-box}body{margin:0;padding:24px;font-family:${FONT};background:#e9ecf1}${css}</style></head><body>${body}</body></html>`;
 
-/** The bot's name and avatar as the Slack app manifest declares them (the frames in frames.tsx do the same). */
+/** The bot's name and avatar as the Slack app manifest declares them (the gallery's Slack frame does the same). */
 export function botIdentity(): { name: string; logo: string } {
   const manifest = readFileSync("config/slack-app-manifest.yml", "utf8");
   const name = (manifest.match(/^\s*display_name:\s*(.+)$/m)?.[1] ?? "Bot").trim();

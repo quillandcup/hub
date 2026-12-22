@@ -26,6 +26,14 @@ const frame = async (kind: string, step: number, variant?: string, theme: "light
   (await NotificationFrame({ kind: kind as never, variant, step, theme, device, pushStyle, surface })) as ReactElement;
 
 describe("the notification frame", () => {
+  it("marks the frame the demo scenes screenshot, apart from the page's label", async () => {
+    render(await frame("prickle_checkin", 1));
+    const marked = document.querySelector("[data-frame]")!;
+    expect(marked).toBeInTheDocument();
+    expect(marked).not.toHaveTextContent("Slack"); // the channel label above the frame is outside it
+    expect(await within(marked as HTMLElement).findByText("Direct message")).toBeInTheDocument();
+  });
+
   it("draws the email with its subject, sender and the real template in the body", async () => {
     render(await frame("prickle_checkin", 0));
     const checkin = fixture("prickle_checkin").variants[0].message;
