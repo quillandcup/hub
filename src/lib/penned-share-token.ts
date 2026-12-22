@@ -5,7 +5,7 @@ import { PENNED_FIRST_YEAR } from "@/lib/penned";
 
 /**
  * The signed token in a shared year-in-review address (`/penned/share?c=<token>`, docs/architecture/SHARING.md, "Signed links").
- * Server only: it reads `WRAPPED_SHARE_SECRET`, which never reaches the browser (the member's page signs every card they could pick
+ * Server only: it reads `PENNED_SHARE_SECRET`, which never reaches the browser (the member's page signs every card they could pick
  * on the server, and passes the finished tokens down).
  *
  * Layout, before base64url: one byte with the format version in its high four bits and the key index in its low four, one byte for
@@ -23,13 +23,13 @@ import { PENNED_FIRST_YEAR } from "@/lib/penned";
  * the rest. It is what the shared page and the link preview call the card ("Ada Example's 2026 at Quill & Cup"); a name that
  * `cleanShareName` would change is refused, so there is one spelling of it too.
  *
- * Keys: `WRAPPED_SHARE_SECRET` is a comma separated list, and a key's position is its key index (0 to 15). New links are signed with
+ * Keys: `PENNED_SHARE_SECRET` is a comma separated list, and a key's position is its key index (0 to 15). New links are signed with
  * the last entry; a link is verified with only the key its index names. An empty entry is a retired key, and a link that names it
  * is the generic card. A single value is a list of one. Anything that does not make a usable list (empty, more than 16 entries, an
  * entry with characters outside `KEY_CHARS`) fails closed: nothing is signed or accepted, and nothing throws.
  */
-// Part of every signed link, so it keeps the old name: changing it would invalidate links already shared (docs/TODO.md, "Penned: rename the stored names (flag keys, notification kind, share secret)").
-const LABEL = "wrapped-share-card-v1";
+// Part of every signed link: changing it invalidates links signed with the old label ("wrapped-share-card-v1"). Fine here: the feature had not launched, only test links existed when it was renamed (docs/product/PENNED.md).
+const LABEL = "penned-share-card-v1";
 const FORMAT_VERSION = 1;
 const TAG_BYTES = 10;
 const YEAR_BASE = 2000;
@@ -79,11 +79,11 @@ function bookIdOf(bytes: Buffer): string | null {
 }
 
 /**
- * The keys by index, from `WRAPPED_SHARE_SECRET`: entries split at commas and trimmed, an empty or unusable one is "" (retired).
+ * The keys by index, from `PENNED_SHARE_SECRET`: entries split at commas and trimmed, an empty or unusable one is "" (retired).
  * Null when there is no usable list at all, so the caller fails closed.
  */
 function keys(): string[] | null {
-  const raw = process.env.WRAPPED_SHARE_SECRET;
+  const raw = process.env.PENNED_SHARE_SECRET;
   if (!raw || !raw.trim()) return null;
   const list = raw.split(",").map((entry) => entry.trim());
   if (list.length > MAX_SHARE_KEYS) return null;

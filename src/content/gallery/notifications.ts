@@ -1955,7 +1955,7 @@ export const NOTIFICATION_FIXTURES = [
     ]
   },
   {
-    "kind": "wrapped_ready",
+    "kind": "penned_ready",
     "sentAt": "2026-12-28T15:00:00.000Z",
     "variants": [
       {

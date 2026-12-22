@@ -6,8 +6,7 @@ import { createNotifier } from "@/lib/notifications/notify";
 import { chunk } from "@/lib/supabase/paginate";
 
 /** The notification kind (src/lib/notifications/registry.ts); the `notification_log` kind is the same id. */
-// The stored kind name (notification_log, preferences, usage events) keeps the old word until the migration in docs/TODO.md, "Penned: rename the stored names (flag keys, notification kind, share secret)".
-export const PENNED_READY_KIND = "wrapped_ready" as const;
+export const PENNED_READY_KIND = "penned_ready" as const;
 
 const BATCH = 10;
 
@@ -54,11 +53,11 @@ export const MAX_LISTED_FAILURES = 200;
 
 export interface PennedReadyOptions {
   year: number;
-  /** Which of these members can open the page (the `wrapped` flag): the others get nothing, since the link would not work. */
+  /** Which of these members can open the page (the `penned` flag): the others get nothing, since the link would not work. */
   canOpen: (memberIds: string[]) => Promise<Set<string>>;
   /** Which of these members have something in their year (`hasAnythingToShow`): the rest are skipped, since "your year is ready" would only lead to the quiet slide. */
   withSomething: (memberIds: string[]) => Promise<Set<string>>;
-  /** Which of these members get it for real (the `wrapped_notifications` flag); the rest are logged only. */
+  /** Which of these members get it for real (the `penned_notifications` flag); the rest are logged only. */
   liveFor: (memberIds: string[]) => Promise<Set<string>>;
 }
 

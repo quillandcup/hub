@@ -19,7 +19,7 @@ export function parsePennedYear(segment: string, now: Date): number | null {
 }
 
 /**
- * Your year in review (docs/product/PENNED.md): the effective member's own year, behind the `wrapped` flag (a member without it, or
+ * Your year in review (docs/product/PENNED.md): the effective member's own year, behind the `penned` flag (a member without it, or
  * a sudo of one, gets a 404, as if the page did not exist). It reads only that member's rows, and nothing on it is shared: the card
  * on the last slide is drawn from the numbers the member ticks. A year the Hub does not have is a 404 too.
  */
@@ -28,7 +28,7 @@ export default async function PennedPage({ yearSegment }: { yearSegment: string 
   if (!user) redirect("/login");
   const identity = await getEffectiveIdentity(user);
   if (!identity) redirect("/admin");
-  if (!(await effectiveMemberHasFeature("wrapped", identity, await getUserFeaturePreviews(user.id)))) notFound();
+  if (!(await effectiveMemberHasFeature("penned", identity, await getUserFeaturePreviews(user.id)))) notFound();
 
   const now = new Date(clock.now());
   const year = parsePennedYear(yearSegment, now);

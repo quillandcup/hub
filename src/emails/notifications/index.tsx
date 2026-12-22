@@ -35,7 +35,7 @@ const TEMPLATES = {
   prickle_nudge: PrickleNudgeEmail,
   big_sister_match: BigSisterMatchEmail,
   changelog_digest: ChangelogDigestEmail,
-  wrapped_ready: PennedReadyEmail,
+  penned_ready: PennedReadyEmail,
   chat_dm: ChatDmEmail,
   chat_mention: ChatMentionEmail,
   chat_channel_message: ChatChannelMessageEmail,

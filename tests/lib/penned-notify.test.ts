@@ -62,7 +62,7 @@ describe("the message", () => {
   });
 
   it("is a registered kind that only members with the page see in settings", () => {
-    expect(NOTIFICATION_KINDS.find((k) => k.id === PENNED_READY_KIND)).toMatchObject({ feature: "wrapped", defaultChannels: ["slack", "in_app", "email"] });
+    expect(NOTIFICATION_KINDS.find((k) => k.id === PENNED_READY_KIND)).toMatchObject({ feature: "penned", defaultChannels: ["slack", "in_app", "email"] });
   });
 });
 
@@ -71,8 +71,8 @@ describe("sendPennedReady", () => {
     const opts = { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: everyone };
     expect(await sendPennedReady(repos, opts)).toEqual({ sent: 2, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
     expect(dataset.notificationLog.map((r) => [r.recipient, r.kind, r.dedupKey])).toEqual([
-      ["m1", "wrapped_ready", "2026"],
-      ["m2", "wrapped_ready", "2026"],
+      ["m1", "penned_ready", "2026"],
+      ["m2", "penned_ready", "2026"],
     ]);
     expect(sendSlackDM).toHaveBeenCalledTimes(2);
     expect(await sendPennedReady(repos, opts)).toEqual({ sent: 0, dryRun: 0, alreadySent: 2, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
@@ -107,8 +107,8 @@ describe("sendPennedReady", () => {
     setup({
       members: [member("m1")],
       notificationPreferences: [
-        { memberId: "m1", kind: "wrapped_ready", channel: "slack", enabled: false },
-        { memberId: "m1", kind: "wrapped_ready", channel: "in_app", enabled: false },
+        { memberId: "m1", kind: "penned_ready", channel: "slack", enabled: false },
+        { memberId: "m1", kind: "penned_ready", channel: "in_app", enabled: false },
       ],
     });
     expect(await sendPennedReady(repos, { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: everyone })).toEqual({ sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
@@ -118,7 +118,7 @@ describe("sendPennedReady", () => {
   it("gives the claim back when the message reached no channel, so the next run tries again", async () => {
     sendSlackDM.mockRejectedValueOnce(new Error("slack down"));
     vi.spyOn(console, "error").mockImplementation(() => {});
-    setup({ members: [member("m1")], notificationPreferences: [{ memberId: "m1", kind: "wrapped_ready", channel: "in_app", enabled: false }] });
+    setup({ members: [member("m1")], notificationPreferences: [{ memberId: "m1", kind: "penned_ready", channel: "in_app", enabled: false }] });
     const opts = { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: everyone };
     expect(await sendPennedReady(repos, opts)).toMatchObject({ sent: 0 });
     expect(dataset.notificationLog).toEqual([]);
@@ -163,7 +163,7 @@ describe("seeing a channel fail", () => {
   it("sends one alert for the run however many members fail, and releases a member nothing reached", async () => {
     setup({
       members: [{ ...member("m1"), email: "ada@example.com" }, { ...member("m2"), email: "bea@example.com" }],
-      notificationPreferences: ["m1", "m2"].map((memberId) => ({ memberId, kind: "wrapped_ready", channel: "in_app", enabled: false })),
+      notificationPreferences: ["m1", "m2"].map((memberId) => ({ memberId, kind: "penned_ready", channel: "in_app", enabled: false })),
     });
     vi.spyOn(console, "error").mockImplementation(() => {});
     (await sendEmail()).mockRejectedValueOnce(new Error("quota")).mockRejectedValueOnce(new Error("quota"));
@@ -179,7 +179,7 @@ describe("seeing a channel fail", () => {
     setup({
       members: ids.map((id) => ({ ...member(id), email: `${id}@example.com` })),
       notificationPreferences: ids.flatMap((memberId) =>
-        (["slack", "in_app"] as const).map((channel) => ({ memberId, kind: "wrapped_ready", channel, enabled: false }))
+        (["slack", "in_app"] as const).map((channel) => ({ memberId, kind: "penned_ready", channel, enabled: false }))
       ),
     });
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -212,7 +212,7 @@ describe("seeing a channel fail", () => {
     setup({
       members: [{ ...member("m1"), email: "ada@example.com" }],
       attendance: [attended("m1")],
-      featureFlags: [flag("wrapped", true), flag("wrapped_notifications", true)],
+      featureFlags: [flag("penned", true), flag("penned_notifications", true)],
     });
     vi.spyOn(console, "error").mockImplementation(() => {});
     (await sendEmail()).mockRejectedValueOnce(new Error("quota"));
@@ -261,7 +261,7 @@ describe("only members with something to show", () => {
   });
 
   it("tells a member as soon as their year has something, even a single prickle (end to end through the route)", async () => {
-    setup({ attendance: [attended("m2")], featureFlags: [flag("wrapped", true), flag("wrapped_notifications", true)] });
+    setup({ attendance: [attended("m2")], featureFlags: [flag("penned", true), flag("penned_notifications", true)] });
     expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 1, dryRun: 0, alreadySent: 0, nothingToShow: 1, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
     expect(dataset.notificationLog.map((r) => r.recipient)).toEqual(["m2"]);
   });
@@ -269,7 +269,7 @@ describe("only members with something to show", () => {
   it("does not count a prickle from the year before or after, in Eastern time", async () => {
     setup({
       attendance: [attended("m1", "2026-01-01T04:59:00Z"), attended("m2", "2027-01-01T05:00:00Z")],
-      featureFlags: [flag("wrapped", true), flag("wrapped_notifications", true)],
+      featureFlags: [flag("penned", true), flag("penned_notifications", true)],
     });
     expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 2, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
   });
@@ -295,7 +295,7 @@ describe("email by default", () => {
     sendEmail.mockClear();
     setup({
       members: [{ ...member("m1"), email: "ada@example.com" }, { ...member("m2"), email: "bea@example.com" }],
-      notificationPreferences: [{ memberId: "m2", kind: "wrapped_ready", channel: "email", enabled: false }],
+      notificationPreferences: [{ memberId: "m2", kind: "penned_ready", channel: "email", enabled: false }],
     });
     await sendPennedReady(repos, { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: everyone });
     expect(sendEmail.mock.calls.map((c) => (c[0] as { to: string }).to)).toEqual(["ada@example.com"]);
@@ -315,27 +315,27 @@ describe("GET /api/internal/penned-ready", () => {
   });
 
   it("sends nothing while the page is off for everyone", async () => {
-    setup({ featureFlags: [flag("wrapped", false), flag("wrapped_notifications", true)] });
+    setup({ featureFlags: [flag("penned", false), flag("penned_notifications", true)] });
     expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
     expect(sendSlackDM).not.toHaveBeenCalled();
   });
 
   it("only logs while the notification flag is off: nothing sent or recorded", async () => {
-    setup({ attendance: [attended("m1"), attended("m2")], featureFlags: [flag("wrapped", true), flag("wrapped_notifications", false)] });
+    setup({ attendance: [attended("m1"), attended("m2")], featureFlags: [flag("penned", true), flag("penned_notifications", false)] });
     expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 2, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
     expect(sendSlackDM).not.toHaveBeenCalled();
     expect(dataset.notificationLog).toEqual([]);
   });
 
   it("sends once the flags are on, and not twice, for the year asked", async () => {
-    setup({ attendance: [attended("m1"), attended("m2")], featureFlags: [flag("wrapped", true), flag("wrapped_notifications", true)] });
+    setup({ attendance: [attended("m1"), attended("m2")], featureFlags: [flag("penned", true), flag("penned_notifications", true)] });
     expect(await (await GET(request("?year=2026"))).json()).toEqual({ year: 2026, sent: 2, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
     expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 2, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
     expect(sendSlackDM).toHaveBeenCalledTimes(2);
   });
 
   it("uses the year just ending when none or a year the Hub has no data for is given", async () => {
-    setup({ featureFlags: [flag("wrapped", false)] });
+    setup({ featureFlags: [flag("penned", false)] });
     expect((await (await GET(request("?year=1999"))).json()).year).toBe(2026);
   });
 });

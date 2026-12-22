@@ -8,7 +8,7 @@ import { signShareCard, verifyShareToken } from "@/lib/penned-share-token";
 const NOW = new Date("2026-12-28T15:00:00Z");
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-beforeEach(() => vi.stubEnv("WRAPPED_SHARE_SECRET", "fuzz-secret"));
+beforeEach(() => vi.stubEnv("PENNED_SHARE_SECRET", "fuzz-secret"));
 afterEach(() => vi.unstubAllEnvs());
 
 const cards = fc

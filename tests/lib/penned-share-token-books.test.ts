@@ -15,7 +15,7 @@ const C = "book_CCCCCCCCCCC3";
 const KEYS = Array.from({ length: MAX_SHARE_KEYS }, (_, i) => `key-number-${i}`);
 /** The list of the first n keys: the key at index n - 1 signs. */
 const list = (n: number) => KEYS.slice(0, n).join(",");
-const setKeys = (value: string) => vi.stubEnv("WRAPPED_SHARE_SECRET", value);
+const setKeys = (value: string) => vi.stubEnv("PENNED_SHARE_SECRET", value);
 
 beforeEach(() => setKeys(KEYS[0]));
 afterEach(() => vi.unstubAllEnvs());
@@ -37,7 +37,7 @@ const cards = fc
 /** A token made by hand with a given key, for payloads the Hub never issues. */
 function forge(payload: number[], key = KEYS[0]): string {
   const buffer = Buffer.from(payload);
-  const tag = createHmac("sha256", key).update("wrapped-share-card-v1").update(buffer).digest().subarray(0, 10);
+  const tag = createHmac("sha256", key).update("penned-share-card-v1").update(buffer).digest().subarray(0, 10);
   return Buffer.concat([buffer, tag]).toString("base64url");
 }
 const BOOKS_BIT = 1 << SHARE_FIELDS.length;
@@ -214,7 +214,7 @@ describe("the key list", () => {
       expect(verifyShareToken(zero, NOW)).toBeNull();
     }
     vi.unstubAllEnvs();
-    vi.stubEnv("WRAPPED_SHARE_SECRET", undefined as unknown as string);
+    vi.stubEnv("PENNED_SHARE_SECRET", undefined as unknown as string);
     expect(signShareCard(card)).toBeNull();
     expect(verifyShareToken(zero, NOW)).toBeNull();
   });

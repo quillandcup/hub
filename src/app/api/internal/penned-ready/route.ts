@@ -14,7 +14,7 @@ export const maxDuration = 300;
  * The one-time "your year is ready" message (src/lib/penned-notify.ts, docs/product/PENNED.md, "The notification"). It is run by an
  * admin, by opening the URL (optionally `?year=2026`); it is not on a schedule, so nothing is sent until someone runs it. Idempotent: a
  * member is claimed per year in `notification_log`, so a second run sends only what the first did not. Only members who can open the
- * page (`wrapped` flag) and have something in their year are told, and the `wrapped_notifications` flag says who gets it for real; for everyone else it only logs.
+ * page (`penned` flag) and have something in their year are told, and the `penned_notifications` flag says who gets it for real; for everyone else it only logs.
  */
 export async function GET(request: NextRequest) {
   const auth = await requireApiPermission(request, "system.internal.run");
@@ -29,9 +29,9 @@ export async function GET(request: NextRequest) {
   const repos = createRepos(createServiceRoleClient());
   const result = await sendPennedReady(repos, {
     year,
-    canOpen: (memberIds) => membersWithFeature(repos, "wrapped", memberIds),
+    canOpen: (memberIds) => membersWithFeature(repos, "penned", memberIds),
     withSomething: (memberIds) => membersWithSomethingToShow(repos, memberIds, year, now),
-    liveFor: (memberIds) => membersWithFeatureForOutreach(repos, "wrapped_notifications", memberIds),
+    liveFor: (memberIds) => membersWithFeatureForOutreach(repos, "penned_notifications", memberIds),
   });
   console.log("[penned-ready]", { year, ...result });
   return NextResponse.json({ year, ...result });

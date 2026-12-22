@@ -98,13 +98,12 @@ export const NOTIFICATION_KINDS = [
     defaultChannels: ["slack", "in_app"],
   },
   {
-    // The id is stored (notification_log, preferences, usage events) and the flag key too: they keep the old name until the migration in docs/TODO.md, "Penned: rename the stored names (flag keys, notification kind, share secret)".
-    id: "wrapped_ready",
+    id: "penned_ready",
     category: "News about the Hub",
     label: "Your year in review (Penned)",
     description: "One message, once a year, when your Penned (your year in review) is ready to look through. It is just for you.",
     defaultChannels: ["slack", "in_app", "email"],
-    feature: "wrapped",
+    feature: "penned",
   },
   // Hub chat. Off for everyone until they turn on "Hub chat is my main place" (Settings -> Notifications), which writes
   // their choices for these three kinds: a bridged conversation is a real Slack one, and Slack already tells them.
