@@ -136,7 +136,7 @@ describe("the cards", () => {
       ["stub", "Link to the Hub"],
     ] as const) {
       const { unmount } = frame("link-preview-hub-link", persona, 0);
-      expect(screen.getByText(new RegExp(text.replace(/[?/]/g, "\\$&")))).toBeInTheDocument();
+      expect(screen.getByText(text, { exact: false })).toBeInTheDocument();
       expect(screen.getByTestId("hub-link-card")).toBeInTheDocument();
       unmount();
     }

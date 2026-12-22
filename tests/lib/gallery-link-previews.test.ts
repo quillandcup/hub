@@ -60,7 +60,9 @@ describe("each page calls the builder the gallery calls", () => {
     it(`${id}: ${surface.appFile} imports and calls ${surface.builder.name} from ${surface.builderModule}`, () => {
       const source = read(surface.appFile);
       expect(surface.builder.name, "the builder has a name").not.toBe("");
-      expect(source).toMatch(new RegExp(`import \\{[^}]*\\b${surface.builder.name}\\b[^}]*\\} from "${surface.builderModule.replace(/[/.]/g, "\\$&")}"`));
+      const importLine = source.split("\n").find((line) => line.startsWith("import ") && line.includes(`from "${surface.builderModule}"`));
+      expect(importLine, `${surface.appFile} imports from ${surface.builderModule}`).toBeDefined();
+      expect(importLine).toContain(surface.builder.name);
       expect(source).toContain(`${surface.builder.name}(`);
     });
 
