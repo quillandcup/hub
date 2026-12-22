@@ -54,7 +54,7 @@ export function formatAdminCommentsLine(a: AdminExtras): string {
     `admin list: ${a.unreadListed} unread and ${a.readListed} read comments listed (${a.inBoth} in both), ${a.pagesRead.unread + a.pagesRead.read} pages read; ` +
     `read ${a.readComplete ? "complete" : "NOT shown to be complete (nothing removed)"}; ` +
     `${a.threadsRead} reply thread pages read, ${a.threadsFailed} failed, ${a.noParent} replies with no parent; ` +
-    `${a.noContact} with no contact id, ${a.otherCourse} of another course, ${a.noLesson} with no lesson, ${a.commentsNotInBronze} on lessons not in Bronze; ` +
+    `${a.noContact} with no contact id (${a.noContactNamed} of them with the author's name), ${a.otherCourse} of another course, ${a.noLesson} with no lesson, ${a.commentsNotInBronze} on lessons not in Bronze; ` +
     `ids: ${a.sameIdConfirmed} match a member-page row with the same text, ${a.idConflicts} with different text (${a.lessonsConflicting} lessons not written: the run fails)`
   );
 }

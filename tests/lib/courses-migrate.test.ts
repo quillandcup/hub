@@ -97,7 +97,7 @@ const video = (id: string, state: string, over: Record<string, unknown> = {}) =>
 
 const COMMENTS_ROUTE = (inserted: number, over: Record<string, unknown> = {}) => ({
   success: true,
-  courses: [{ slug: "demo-course", inserted, updated: 0, unchanged: 2, replies: 1, orphanReplies: 0, authors: { matched: 3, byContactName: 2, byAlias: 1, instructors: 1, unmatched: 1, ambiguous: 1 }, instructors: 1, commentsInBronze: 9, unmatchedAuthorComments: 2, ambiguousAuthorComments: 1, unmatchedAuthors: [{ name: "Nobody Known", comments: 2 }], ambiguousAuthors: [{ name: "Cy Twin", comments: 1, members: 2 }], unmatchedLessonComments: 1, skipped: 0, ...over }],
+  courses: [{ slug: "demo-course", inserted, updated: 0, unchanged: 2, replies: 1, orphanReplies: 0, authors: { matched: 3, byContactName: 2, byAlias: 1, instructors: 1, unmatched: 1, ambiguous: 1 }, instructors: 1, commentsInBronze: 9, unmatchedAuthorComments: 2, ambiguousAuthorComments: 1, adminNoStaffComments: 0, unmatchedAuthors: [{ name: "Nobody Known", comments: 2 }], ambiguousAuthors: [{ name: "Cy Twin", comments: 1, members: 2 }], unmatchedLessonComments: 1, skipped: 0, ...over }],
 });
 
 const baseRoutes = (over: Record<string, any> = {}) => ({
@@ -725,7 +725,7 @@ describe("optional progress and comments steps", () => {
     await runMigration(withOptional(["--skip-progress"]), ENV, some.io);
     expect(some.logs.join("\n")).not.toContain("no instructors set");
     expect(some.logs.join("\n")).toContain("1 of them instructors of this course");
-    expect(some.logs.join("\n")).toContain("3 authors matched to members (0 matched by Kajabi contact, 2 matched by name (their exact Kajabi contact name), 1 by a reviewed name alias;");
+    expect(some.logs.join("\n")).toContain("3 authors matched to members (0 matched by Kajabi contact, 2 matched by name (their exact Kajabi contact name), 1 by a reviewed name alias, 0 by staff name (");
 
     // A course with no comments to import has nothing to badge, so there is nothing to warn about.
     const empty = harness({ routes: baseRoutes({ "/api/process/course-comments": COMMENTS_ROUTE(0, { instructors: 0, commentsInBronze: 0 }) }), content: [...bDone, ok(COMMENT_LINES(0))] });
@@ -823,8 +823,9 @@ describe("--comments-from admin in step K", () => {
   it("the admin printer's text holds counts only", () => {
     const s = adminRun();
     s.admin.noContact = 3;
+    s.admin.noContactNamed = 2;
     const text = formatCommentsTotals(true, s);
-    expect(text).toContain("3 with no contact id");
+    expect(text).toContain("3 with no contact id (2 of them with the author's name)");
     expect(text).toContain(COMMENTS_SOURCE_ADMIN_LINE);
     expect(text).not.toMatch(/@|https?:/);
   });
