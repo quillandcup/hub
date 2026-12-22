@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { getTestSupabaseAdminClient, getTestAuthHeaders, getTestApiBaseUrl } from '../../helpers/supabase'
 import { seedReferenceData } from '../../helpers/seed-data'
 import { apiFetch } from '../../helpers/api-fetch'
+import { createRepos } from '../../../src/lib/data/repos'
 
 /**
  * members.kajabi_subscribed is projected from the raw Kajabi contact (data.attributes.subscribed) on every members
@@ -57,6 +58,17 @@ describe('Member Kajabi marketing consent', () => {
     const missing = await consent('missing')
     expect(missing.kajabi_subscribed).toBeNull()
     expect(missing.kajabi_subscribed_synced_at).toBeNull()
+  })
+
+  it('reads consent through the repository, unknown as null', async () => {
+    const rows = (await createRepos(supabase).members.marketingConsent()).filter((r) => r.email.startsWith(prefix))
+    const by = Object.fromEntries(rows.map((r) => [r.email, r]))
+    expect(by[email('yes')].subscribed).toBe(true)
+    expect(by[email('no')].subscribed).toBe(false)
+    expect(by[email('missing')].subscribed).toBeNull()
+    expect(by[email('missing')].syncedAt).toBeNull()
+    const active = await createRepos(supabase).members.marketingConsent({ status: 'no-such-status' })
+    expect(active).toEqual([])
   })
 
   it('records when the contact was imported', async () => {
