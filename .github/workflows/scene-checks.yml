@@ -20,6 +20,13 @@ on:
     paths:
       - "tests/demo/**"
       - ".github/workflows/scene-checks.yml"
+      # What the Demo gallery draws: its own code, and the emails it shows. The gallery scene runs for these (see "Pick the scenes").
+      - "src/app/(admin)/admin/gallery/**"
+      - "src/app/(admin-bare)/admin/gallery/**"
+      - "src/lib/gallery/**"
+      - "src/content/gallery/**"
+      - "src/emails/**"
+      - "supabase/templates/**"
 
 concurrency:
   group: scene-checks-${{ github.event.pull_request.number || github.ref }}
@@ -72,6 +79,11 @@ jobs:
           # picking it would make Playwright find no tests and fail.
           others=$(echo "$changed" | grep -v '^tests/demo/scenes/.*\.spec\.ts$' || true)
           specs=$(echo "$changed" | grep '^tests/demo/scenes/.*\.spec\.ts$' | grep -v '^tests/demo/scenes/changelog/' || true)
+          # A change to what the gallery draws runs the gallery scene (the scenes it would otherwise skip are not affected).
+          gallery=$(git diff --name-only --diff-filter=d HEAD^1 HEAD -- 'src/app/(admin)/admin/gallery' 'src/app/(admin-bare)/admin/gallery' src/lib/gallery src/content/gallery src/emails supabase/templates)
+          if [ -n "$gallery" ]; then
+            specs=$(printf '%s\n%s\n' "$specs" "tests/demo/scenes/gallery.spec.ts" | sed '/^$/d' | sort -u)
+          fi
           if [ -n "$others" ]; then
             echo "Shared demo files changed, running every scene:"; echo "$others"
             echo "files=" >> "$GITHUB_OUTPUT"
