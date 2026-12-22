@@ -18,8 +18,9 @@ import { sameCommentText } from "@/lib/kajabi/comments-admin-run";
 const TZ = "America/New_York";
 
 /** One list item in the shape of Kajabi's admin comments list (fake ids and names). */
-const item = (o: { id: string; reply?: boolean; contact?: string | null; name?: string; lesson?: string; course?: string; time?: string; paragraphs?: string[]; highlight?: boolean }) => `
+const item = (o: { id: string; reply?: boolean; contact?: string | null; name?: string; lesson?: string; course?: string; time?: string; paragraphs?: string[]; highlight?: boolean; adminName?: string }) => `
 <li class="${o.reply ? "reply-comment" : "toplevel-comment"}${o.highlight ? " kj-admin-comments-list__highlight" : ""}" id="courseCommentListItem-${o.id}">
+  ${o.adminName === undefined ? "" : `<div class="t-sage-body-small"><span class="t-sage--color-grey-900 t-sage-body-small-semi">${o.adminName}</span> <span class="t-sage--color-grey-600">on</span> <span class="t-sage-body-small-semi">"Lesson title"</span> <span class="t-sage--color-grey-600">from course</span></div>`}
   ${o.contact === null ? "" : `<a href="/admin/contacts/${o.contact ?? "9001"}"><img alt=""></a><a href="/admin/contacts/${o.contact ?? "9001"}?tab=x">${o.name ?? "Ada Example"}</a>`}
   <a href="/admin/posts/${o.lesson ?? "7001"}/edit">Lesson title</a>
   <a href="/admin/products/${o.course ?? "5001"}">Course title</a>
@@ -52,7 +53,19 @@ describe("extractAdminListInPage", () => {
     ]);
   });
 
-  it("reads a comment with no contact link as an unknown author, never a guess", () => {
+  it("reads the plain-text name span of the header when an admin account wrote it (no contact link), and no contact id", () => {
+    document.body.innerHTML = listPage([item({ id: "104", reply: true, contact: null, adminName: "Ada  Example (Admin)" })]);
+
+    expect(extractAdminListInPage().comments[0]).toMatchObject({ id: "104", isReply: true, contactId: null, authorName: "Ada  Example (Admin)" });
+  });
+
+  it("keeps the contact link's name when there is one, even if the header has a name span too", () => {
+    document.body.innerHTML = listPage([item({ id: "105", contact: "9003", name: "Bea Example", adminName: "Someone Else" })]);
+
+    expect(extractAdminListInPage().comments[0]).toMatchObject({ contactId: "9003", authorName: "Bea Example" });
+  });
+
+  it("reads a comment with no contact link and no name span as an unknown author, never a guess", () => {
     document.body.innerHTML = listPage([item({ id: "103", contact: null })]);
 
     expect(extractAdminListInPage().comments[0]).toMatchObject({ id: "103", contactId: null, authorName: "" });
@@ -191,14 +204,16 @@ describe("toAdminRows", () => {
       raw("3", { courseId: "5999" }),
       raw("4", { lessonId: null }),
       raw("5", { authorName: "", body: "" }),
+      raw("6", { contactId: null, authorName: "  Sam   Staff " }),
     ];
 
     const out = toAdminRows(comments, "5001", new Map([["2", "1"]]), TZ);
 
-    expect(out).toMatchObject({ otherCourse: 1, noLesson: 1, noContact: 1, blank: 1 });
+    expect(out).toMatchObject({ otherCourse: 1, noLesson: 1, noContact: 2, noContactNamed: 1, blank: 1 });
     expect(out.rows).toEqual([
       { lessonId: "7001", contactId: "9001", commentKey: "1", parentCommentKey: null, authorName: "Ada Example", postedAt: "2026-06-27T14:30:00.000Z", body: "Line one\n\nLine two" },
       { lessonId: "7001", contactId: null, commentKey: "2", parentCommentKey: "1", authorName: "", postedAt: "2026-06-27T14:30:00.000Z", body: "A reply" },
+      { lessonId: "7001", contactId: null, commentKey: "6", parentCommentKey: null, authorName: "Sam Staff", postedAt: "2026-06-27T14:30:00.000Z", body: "Text 6" },
     ]);
   });
 

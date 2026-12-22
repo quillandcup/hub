@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
+import { PUSH_BADGE, PUSH_ICON } from "@/lib/push-icons";
 
 /** Runs public/sw.js against a fake service worker scope and returns what it registered. */
 function loadWorker(clients: Record<string, unknown> = {}, storage = new Map<string, string>(), storageError = false) {
@@ -44,10 +45,30 @@ describe("public/sw.js push handler", () => {
 
     expect(show).toHaveBeenCalledWith("Check in", {
       body: "Starts soon",
+      icon: PUSH_ICON,
+      badge: PUSH_BADGE,
       tag: "k:1",
       renotify: true,
       data: { url: "/my-prickles", notificationId: expect.any(String) },
     });
+  });
+
+  it("shows the icon and badge the payload names, and the named defaults when an older payload has none or a bad one", async () => {
+    const named = { title: "T", body: "B", icon: "/other.png", badge: "/other-badge.png" };
+    const withNamed = await push({ json: () => named, text: () => "" });
+    expect(withNamed.mock.calls[0][1]).toMatchObject({ icon: "/other.png", badge: "/other-badge.png" });
+
+    for (const bad of [{}, { icon: 5, badge: null }, { icon: "https://evil.example/x.png", badge: "//evil.example/b.png" }]) {
+      const show = await push({ json: () => ({ title: "T", body: "B", ...bad }), text: () => "" });
+      expect(show.mock.calls[0][1]).toMatchObject({ icon: PUSH_ICON, badge: PUSH_BADGE });
+    }
+  });
+
+  it("names the same icon and badge on the comparison test alerts", async () => {
+    const { listeners, showNotification } = loadWorker();
+    const postMessage = vi.fn();
+    listeners.message({ data: { type: "PUSH_ALERT_COMPARISON", style: "standard" }, ports: [{ postMessage }], waitUntil: () => {} });
+    expect(showNotification.mock.calls[0][1]).toMatchObject({ icon: PUSH_ICON, badge: PUSH_BADGE });
   });
 
   it("never asks for a persistent alert on a push, even from an older payload that does", async () => {

@@ -6,7 +6,13 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
-const DIAGNOSTICS_VERSION = "click-diagnostics-v5";
+// Fallbacks for a payload that names no icon (a push an older server sent). The paths are PUSH_ICON and PUSH_BADGE in
+// src/lib/push-icons.ts; tests/lib/push-icons.test.ts fails when they differ.
+const DEFAULT_ICON = "/billiebot-192.png";
+const DEFAULT_BADGE = "/billiebot-badge.png";
+const imagePath = (value, fallback) => (typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : fallback);
+
+const DIAGNOSTICS_VERSION ="click-diagnostics-v5";
 const DIAGNOSTICS_CACHE = "hub-push-diagnostics";
 const DIAGNOSTICS_URL = new URL("/__push_diagnostics__", self.location.origin).href;
 let diagnosticWrites = Promise.resolve();
@@ -55,6 +61,8 @@ self.addEventListener("message", (event) => {
     event.waitUntil(
       self.registration.showNotification(`[Test] ${style} browser alert`, {
         body: "Click to test whether the browser delivers this notification to the Hub.",
+        icon: DEFAULT_ICON,
+        badge: DEFAULT_BADGE,
         // Check-ins also set a tag and renotify. Repeating this test replaces the first alert.
         ...(style === "tagged" ? { tag: "prickle_checkin:comparison", renotify: true } : {}),
         requireInteraction: style !== "standard",
@@ -97,6 +105,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
+      icon: imagePath(payload.icon, DEFAULT_ICON),
+      badge: imagePath(payload.badge, DEFAULT_BADGE),
       tag: payload.tag,
       // Replacing a notification with the same tag should still alert.
       renotify: Boolean(payload.tag),

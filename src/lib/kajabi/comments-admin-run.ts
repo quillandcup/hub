@@ -29,6 +29,8 @@ export interface AdminExtras {
   noParent: number;
   /** Comments with no contact link on the list (author unknown: no contact id). */
   noContact: number;
+  /** Of those, how many carry the author's name (an admin account's plain-text name): the Hub import matches them to staff by that name. */
+  noContactNamed: number;
   /** Listed comments of another course, or with no lesson link: not rows. */
   otherCourse: number;
   noLesson: number;
@@ -108,6 +110,7 @@ export function emptySummary(): AdminCommentsSummary {
       threadsFailed: 0,
       noParent: 0,
       noContact: 0,
+      noContactNamed: 0,
       otherCourse: 0,
       noLesson: 0,
       sameIdConfirmed: 0,
@@ -207,10 +210,11 @@ export async function runAdminCommentsCapture(options: AdminRunOptions): Promise
   a.otherCourse = built.otherCourse;
   a.noLesson = built.noLesson;
   a.noContact = built.noContact;
+  a.noContactNamed = built.noContactNamed;
   summary.commentsBlank = built.blank;
   if (built.otherCourse > 0) warn(`${built.otherCourse} listed comment(s) belong to another course (not captured): the course filter may not have applied`);
   if (built.noLesson > 0) warn(`${built.noLesson} listed comment(s) have no lesson link (not captured)`);
-  if (built.noContact > 0) warn(`${built.noContact} comment(s) have no contact id (author unknown, written with no contact id)`);
+  if (built.noContact > 0) warn(`${built.noContact} comment(s) have no contact id (an admin account wrote them: ${built.noContactNamed} of them carry the author's name, ${built.noContact - built.noContactNamed} have none; written with no contact id)`);
 
   const byLesson = new Map<string, AdminLessonComment[]>();
   for (const row of built.rows) {

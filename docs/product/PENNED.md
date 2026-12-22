@@ -4,7 +4,7 @@
 
 A personal look back at a member's year, stepped through like a story at `/penned/<year>`, with a card they can choose to share. It is for the member alone: nothing is public unless they tick it and share it. It is behind the `penned` feature flag (off for everyone to start with), and a one-time "your year is ready" message is sent only when an admin runs it.
 
-> **Name.** This feature was called Wrapped until 2026-12-21: that is another company's protected name, so it is now Penned (`docs/decisions/0002-year-in-review-is-called-penned.md`). The old addresses `/wrapped`, `/wrapped/share` and `/api/wrapped/card` redirect permanently (`next.config.ts`), so links already shared keep working. The stored names were renamed too (the flags `penned` and `penned_notifications`, the notification kind `penned_ready`, `PENNED_SHARE_SECRET` and the signing label `penned-share-card-v1`); the old rows are kept until a follow-up removes them, see `docs/TODO.md`, "Penned: remove the old Wrapped rows".
+> **Name.** This feature was called Wrapped until 2026-12-21: that is another company's protected name, so it is now Penned (`docs/decisions/0002-year-in-review-is-called-penned.md`). It had not launched, so the old `/wrapped` addresses were dropped with no redirect. The stored names were renamed too (the flags `penned` and `penned_notifications`, the notification kind `penned_ready`, `PENNED_SHARE_SECRET` and the signing label `penned-share-card-v1`); the old rows are kept until a follow-up removes them, see `docs/TODO.md`, "Penned: remove the old Wrapped rows".
 
 ## The slides
 

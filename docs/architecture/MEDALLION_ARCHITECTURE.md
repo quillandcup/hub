@@ -1,6 +1,6 @@
 # Medallion Architecture - Hedgie Hub
 
-> **Status:** living. **Last reviewed:** 2026-12-01. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-22. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
@@ -185,6 +185,14 @@ UPSERT is done via the `reprocess_members_atomic(new_data jsonb)` Postgres funct
 one), falls back to UPSERT by `email` for new contacts and staff, and never deletes a
 member outright. Former members stay in the table with `status` updated to
 `inactive`, preserving `prickle_attendance` history via the `ON DELETE CASCADE` FK.
+
+**Marketing consent.** Kajabi is the only record of who unsubscribed from marketing email.
+The nightly Kajabi sync keeps each contact whole in `bronze.kajabi_contacts.data`, including
+`attributes.subscribed`, and every members processing run projects it onto
+`members.kajabi_subscribed` (`true`, `false`, or `null` = unknown: no Kajabi contact, or no flag). Freshness is the
+newest `bronze.kajabi_contacts.imported_at`, not a column on members. Only `true` is consent; a send must exclude
+everything else. Two Kajabi contacts merged into one member are `false` if either is (`src/lib/kajabi/consent.ts`).
+Read it with `members.marketingConsent()`. Kajabi gives no unsubscribe date on the contact, so none is stored.
 
 **Benefits:**
 - Member UUIDs never change

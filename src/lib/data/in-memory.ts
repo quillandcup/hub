@@ -82,6 +82,8 @@ export type MemberSeed = {
   inactivePeriods?: { start: string; end: string | null }[] | null;
   /** The Kajabi tags on the contact. */
   kajabiTags?: string[];
+  /** Kajabi's marketing opt-in for the contact; null/absent = unknown. */
+  kajabiSubscribed?: boolean | null;
   joinedAt?: string;
   firstJoinedAt?: string | null;
   mostRecentJoinedAt?: string | null;

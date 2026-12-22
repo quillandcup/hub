@@ -4,11 +4,13 @@ import { SLACK_BOT_NAME } from "@/lib/config";
 
 const APP_NAME = appConfig.appName;
 import { NOTIFICATION_FIXTURES } from "@/content/gallery/notifications";
-import { GALLERY_CHANNEL_VIEWS, pushPlatform } from "@/lib/gallery/notification-channels";
+import type { PushStyle } from "@/app/(admin)/admin/pages/[slug]/devices";
+import { GALLERY_CHANNEL_VIEWS, PUSH_BADGE_BY_STYLE, PUSH_ICON_BY_STYLE, PUSH_STYLE_DESCRIPTION, inAppSurface } from "@/lib/gallery/notification-channels";
 import { emailView, inAppView, pushView, slackBotLogo, slackView } from "@/lib/gallery/notification-views";
 import type { GalleryDevice, GalleryTheme } from "@/lib/gallery/view-state";
 import type { NotificationKindId } from "@/lib/notifications/registry";
 import FrameInert from "../FrameInert";
+import EmailWindow from "./EmailWindow";
 import InAppFrame from "./InAppFrame";
 import SlackFrame from "./SlackFrame";
 
@@ -23,7 +25,8 @@ export default async function NotificationFrame({
   step,
   theme,
   device,
-  platform,
+  pushStyle,
+  surface,
   nonce,
 }: {
   kind: NotificationKindId;
@@ -32,8 +35,10 @@ export default async function NotificationFrame({
   theme: GalleryTheme;
   /** Slack is drawn as its phone app on a phone and as a window otherwise; email and In the Hub fill the frame's width up to their own size. */
   device: GalleryDevice;
-  /** Where a push is shown (`GALLERY_PUSH_PLATFORMS`); the first when missing or unknown. */
-  platform: string | undefined;
+  /** The look of a push (`pushStyleFor`: from the device pill and the model picker). */
+  pushStyle: PushStyle;
+  /** Where "In the Hub" is shown (`GALLERY_IN_APP_SURFACES`); the bell when missing or unknown. */
+  surface?: string;
   /** The request's style nonce (`NONCE_HEADER`): the email's own `<style>` carries it, as the page's policy allows nothing else. */
   nonce?: string;
 }) {
@@ -47,29 +52,16 @@ export default async function NotificationFrame({
   let body;
   if (view.id === "email") {
     const email = await emailView(kind, message, nonce);
-    body = (
-      <div className="w-[720px] max-w-full overflow-hidden rounded-[10px] border border-slate-300 bg-white text-slate-800">
-        <div className="border-b border-slate-200 bg-slate-50 px-[22px] py-4">
-          <h2 className="mb-2 text-lg font-bold">{email.subject}</h2>
-          <p className="my-0.5 text-[13px] text-slate-600">
-            <b>From</b> {email.from}
-          </p>
-          <p className="my-0.5 text-[13px] text-slate-600">
-            <b>To</b> you
-          </p>
-        </div>
-        <iframe srcDoc={email.html} title="Email" className="block h-[70vh] min-h-[32rem] w-full border-0" />
-      </div>
-    );
+    body = <EmailWindow subject={email.subject} from={email.from} html={email.html} />;
   } else if (view.id === "slack") {
     body = <SlackFrame blocks={slackView(message).blocks} name={SLACK_BOT_NAME} logo={slackBotLogo()} sentAt={fixture.sentAt} theme={theme} phone={device === "phone"} />;
   } else if (view.id === "in-app") {
     const { notification, now } = inAppView(kind, message, fixture.sentAt);
-    body = <InAppFrame notification={notification} now={now.toISOString()} />;
+    body = <InAppFrame notification={notification} now={now.toISOString()} surface={inAppSurface(surface)} />;
   } else {
     const push = pushView(kind, message, fixture.sentAt);
-    const chosenPlatform = pushPlatform(platform);
-    const computer = chosenPlatform.id === "computer";
+    const computer = pushStyle === "computer";
+    const android = pushStyle === "android";
     const dark = theme === "dark";
     body = (
       <div
@@ -77,18 +69,25 @@ export default async function NotificationFrame({
           dark ? "bg-gradient-to-br from-[#20243a] to-[#0d0f1a]" : "bg-gradient-to-br from-[#b9c8f0] to-[#e8d3ee]"
         }`}
       >
-        {!computer && <p className="mb-6 text-center text-6xl font-extralight leading-none text-white">10:42</p>}
-        <div className={`flex gap-3 rounded-2xl px-4 py-3.5 shadow-xl ${dark ? "bg-[#2c2e34]/95 text-[#f2f3f5]" : "bg-white/95 text-[#1c1c1e]"}`}>
-          <div aria-hidden="true" className="flex h-10 w-10 flex-none items-center justify-center rounded-[9px] bg-plum-600 text-xl font-bold text-white">
-            {APP_NAME.slice(0, 1)}
-          </div>
+        {PUSH_BADGE_BY_STYLE[pushStyle] && (
+          <>
+            {/* Android draws the badge as a one-colour silhouette in the status bar, in the colour of the bar's other icons. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={PUSH_BADGE_BY_STYLE[pushStyle]} alt="" width={16} height={16} className={`absolute left-6 top-7 h-4 w-4 ${dark ? "" : "brightness-0"}`} />
+          </>
+        )}
+        {!computer && <p className={`mb-6 text-6xl font-extralight leading-none text-white ${android ? "pl-2 text-left" : "text-center"}`}>10:42</p>}
+        <div className={`flex gap-3 px-4 py-3.5 shadow-xl ${android ? "rounded-3xl" : "rounded-2xl"} ${dark ? "bg-[#2c2e34]/95 text-[#f2f3f5]" : "bg-white/95 text-[#1c1c1e]"}`}>
+          {/* The icon is the one this platform shows (`PUSH_ICON_BY_STYLE`): the payload's `icon`, or on iOS the app's own. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={PUSH_ICON_BY_STYLE[pushStyle]} alt="" width={40} height={40} className={`h-10 w-10 flex-none object-cover ${android ? "rounded-full" : "rounded-[9px]"}`} />
           <div className="min-w-0">
             <div className="mb-0.5 text-xs opacity-65">{APP_NAME} · now</div>
             <div className="text-[15px] font-semibold">{push.title}</div>
             <div className="mt-0.5 text-sm opacity-90 [overflow-wrap:anywhere]">{push.body}</div>
           </div>
         </div>
-        <p className="absolute inset-x-0 bottom-3 text-center text-xs text-white/70">Browser push on {chosenPlatform.description}</p>
+        <p className="absolute inset-x-0 bottom-3 px-4 text-center text-xs text-white/70">Browser push on {PUSH_STYLE_DESCRIPTION[pushStyle]}</p>
       </div>
     );
   }

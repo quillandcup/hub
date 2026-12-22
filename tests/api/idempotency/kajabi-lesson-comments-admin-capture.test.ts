@@ -200,6 +200,25 @@ describe('Kajabi lesson comments admin-list capture idempotency', () => {
     expect((await rows(L)).map((r) => [r.body, r.captured_from, r.author_contact_kajabi_id])).toEqual([['Same words', 'admin_list', '9700'], ['Other words', 'admin_list', '9701']])
   })
 
+  it('updates an admin-account row stored with no name once the capture reads the name, and then writes nothing', async () => {
+    const L = L3
+    await bronze.from('kajabi_lesson_comments').delete().eq('lesson_kajabi_id', L)
+    const noName = [c(800, L, { contactId: null, authorName: '' }), c(801, L, { contactId: null, authorName: '', isReply: true })]
+    views = { unread: noName, read: [] }
+    parents = new Map([['801', '800']])
+    await run()
+    expect((await rows(L)).map((r) => [r.comment_key, r.author_name, r.author_contact_kajabi_id])).toEqual([['800', '', null], ['801', '', null]])
+
+    views = { unread: noName.map((x) => ({ ...x, authorName: 'Ada Example' })), read: [] }
+    const named = await run()
+    expect(named.admin).toMatchObject({ noContact: 2, noContactNamed: 2 })
+    expect(named.rows).toMatchObject({ written: 2, unchanged: 0 })
+    expect((await rows(L)).map((r) => [r.comment_key, r.author_name, r.author_contact_kajabi_id, r.parent_comment_key])).toEqual([['800', 'Ada Example', null, null], ['801', 'Ada Example', null, '800']])
+
+    const again = await run()
+    expect(again.rows).toMatchObject({ written: 0, unchanged: 2 })
+  })
+
   it('holds removals when the list is empty while Bronze holds comments, and stops on a login redirect', async () => {
     views = { unread: [], read: [] }
     const summary = await run()

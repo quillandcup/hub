@@ -17,12 +17,10 @@ export interface GalleryOptionChoice {
   label: string;
 }
 
-type OptionDevice = "desktop" | "tablet" | "phone";
-
 /**
- * A control an entry declares besides the persona and the step ("Platform" for a push notification). It has its own query parameter
- * (`id`), is shown only while the chosen step is one of `shownOnSteps` (all steps when omitted), and may follow the device pill:
- * choosing a device sets the choice `defaultByDevice` names for it, which the person can still change afterwards.
+ * A control an entry declares besides the persona and the step ("Surface" for the In the Hub channel of a notification). It has its own
+ * query parameter (`id`) and is shown only while the chosen step is one of `shownOnSteps` (all steps when omitted). The device is not
+ * an option: the viewer's device pill and model picker are shared by every entry.
  */
 export interface GalleryOption {
   /** The query parameter, in the viewer's address and the frame's. */
@@ -31,8 +29,6 @@ export interface GalleryOption {
   choices: GalleryOptionChoice[];
   /** The step labels (of the persona's `steps`) the control is shown on; every step when omitted. */
   shownOnSteps?: string[];
-  /** The choice a device starts on; a device that is not listed leaves the choice as it is (the first choice to begin with). */
-  defaultByDevice?: Partial<Record<OptionDevice, string>>;
 }
 
 /** One thing in the tree: a screen or component with its variations. */
@@ -60,14 +56,9 @@ export function optionShownOn(option: GalleryOption, stepLabel: string | undefin
   return !option.shownOnSteps || (stepLabel !== undefined && option.shownOnSteps.includes(stepLabel));
 }
 
-/** The choices of an entry's options when nothing is chosen yet: what the device starts on, else the first. */
-export function defaultOptionValues(options: readonly GalleryOption[] | undefined, device: OptionDevice): Record<string, string> {
-  return Object.fromEntries((options ?? []).map((o) => [o.id, o.defaultByDevice?.[device] ?? o.choices[0].id]));
-}
-
-/** The choices after the device changed: an option that follows the device takes the device's choice, the others stay. */
-export function optionValuesForDevice(options: readonly GalleryOption[] | undefined, current: Record<string, string>, device: OptionDevice): Record<string, string> {
-  return Object.fromEntries((options ?? []).map((o) => [o.id, o.defaultByDevice?.[device] ?? current[o.id] ?? o.choices[0].id]));
+/** The choices of an entry's options when nothing is chosen yet: the first of each. */
+export function defaultOptionValues(options: readonly GalleryOption[] | undefined): Record<string, string> {
+  return Object.fromEntries((options ?? []).map((o) => [o.id, o.choices[0].id]));
 }
 
 /** The entries whose title, section, keywords or persona names contain every word of `query` (case does not matter); all of them for an empty query. */
@@ -86,9 +77,9 @@ export function carryStep(from: string | undefined, to: readonly string[]): stri
   return String(Math.max(0, i));
 }
 
-/** The option choices after moving to another entry: a choice the new entry also offers (same option, same choice) is kept; the rest start on what the device starts on. */
-export function carryOptions(current: Record<string, string>, to: readonly GalleryOption[] | undefined, device: OptionDevice): Record<string, string> {
-  const defaults = defaultOptionValues(to, device);
+/** The option choices after moving to another entry: a choice the new entry also offers (same option, same choice) is kept; the rest start on the first. */
+export function carryOptions(current: Record<string, string>, to: readonly GalleryOption[] | undefined): Record<string, string> {
+  const defaults = defaultOptionValues(to);
   for (const o of to ?? []) {
     if (o.choices.some((c) => c.id === current[o.id])) defaults[o.id] = current[o.id];
   }

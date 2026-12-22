@@ -57,6 +57,9 @@ export type AdminMember = {
   totalActiveMonths: number;
 };
 
+/** A member's marketing-email consent as Kajabi last reported it. Only `subscribed === true` is consent; null is unknown. */
+export type MemberMarketingConsent = { id: string; email: string; status: string; subscribed: boolean | null };
+
 /** Which members a search matches; all given conditions must hold. Results are ordered by name. */
 export type MemberSearch = {
   /** Each word must appear, in any case, in the name, the display name, an active name alias or the email. */
@@ -125,6 +128,11 @@ export interface MemberRepository {
    * reports; use `identities` when only the name and email are needed.
    */
   list(options?: { status?: string; orderBy?: "id" | "name" }): Promise<Member[]>;
+  /**
+   * Every member's Kajabi marketing-email consent (optionally one status), paginated, ordered by id. Treat anything
+   * but `subscribed === true` as "do not send": null means unknown (no Kajabi contact, or never synced).
+   */
+  marketingConsent(options?: { status?: string }): Promise<MemberMarketingConsent[]>;
   /** The members tagged with this Kajabi tag whose status is one of these, ordered by name then id. Paginated. */
   withKajabiTag(tag: string, statuses: string[]): Promise<TaggedMember[]>;
   /** The members whose status is one of these, with their tenure, ordered by id. Paginated. */
@@ -302,6 +310,15 @@ export class SupabaseMemberRepository implements MemberRepository {
       return (orderBy === "name" ? query.order("name").order("id") : query.order("id")).range(from, to);
     });
     return rows.map(toMember);
+  }
+
+  async marketingConsent({ status }: { status?: string } = {}): Promise<MemberMarketingConsent[]> {
+    const rows = await fetchAllRows<{ id: string; email: string; status: string; kajabi_subscribed: boolean | null }>((from, to) => {
+      let query = this.db.from("members").select("id, email, status, kajabi_subscribed");
+      if (status !== undefined) query = query.eq("status", status);
+      return query.order("id").range(from, to);
+    });
+    return rows.map((r) => ({ id: r.id, email: r.email, status: r.status, subscribed: r.kajabi_subscribed }));
   }
 
   async withKajabiTag(tag: string, statuses: string[]): Promise<TaggedMember[]> {
@@ -701,6 +718,13 @@ export class InMemoryMemberRepository implements MemberRepository {
     return this.all()
       .filter((m) => status === undefined || m.status === status)
       .sort((a, b) => (orderBy === "name" ? a.name.localeCompare(b.name) : 0) || a.id.localeCompare(b.id));
+  }
+
+  async marketingConsent({ status }: { status?: string } = {}) {
+    return this.data.members
+      .filter((m) => status === undefined || (m.status ?? "active") === status)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((m) => ({ id: m.id, email: m.email ?? "", status: m.status ?? "active", subscribed: m.kajabiSubscribed ?? null }));
   }
 
   async withKajabiTag(tag: string, statuses: string[]) {

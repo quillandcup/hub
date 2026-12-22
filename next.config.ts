@@ -51,6 +51,8 @@ const nextConfig: NextConfig = {
     SKEW_PROTECTION_MAX_AGE_SECONDS: String(readSkewMaxAgeSeconds()),
   },
   outputFileTracingRoot: path.join(__dirname),
+  // The Demo gallery's frame reads the Supabase Auth email templates at run time (src/lib/gallery/auth-email-view.ts); nothing imports them, so the build would not ship them.
+  outputFileTracingIncludes: { "/admin/gallery/frame/\\[entry\\]": ["./supabase/templates/*.html"] },
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   typescript: {
     ignoreBuildErrors: isPreview,
@@ -61,14 +63,9 @@ const nextConfig: NextConfig = {
   // A Server Action body is capped at 1 MB by default; the landing builder's pages go up to 2 MB (src/lib/server-action-limits.ts).
   experimental: { staleTimes: { dynamic: 30 }, serverActions: { bodySizeLimit: SERVER_ACTION_BODY_LIMIT_BYTES } },
   // The member page's Identity tab is now Account; old links keep landing on it (the page there checks the admin).
-  // The year in review was called Wrapped until 2026-12-21 (docs/decisions/0002-year-in-review-is-called-penned.md): links already shared keep working.
-  // Redirects run before src/proxy.ts, so the old public share page and card picture need no sign-in rule of their own, and the query string (the signed token, the shape) is kept.
   async redirects() {
     return [
       { source: "/admin/members/:id/identity", destination: "/admin/members/:id/account", permanent: true },
-      { source: "/wrapped", destination: "/penned", permanent: true },
-      { source: "/wrapped/:path*", destination: "/penned/:path*", permanent: true },
-      { source: "/api/wrapped/card", destination: "/api/penned/card", permanent: true },
     ];
   },
   // The browser protections on every response (src/lib/csp.ts). The Content-Security-Policy is sent by src/proxy.ts on the paths it matches
