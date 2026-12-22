@@ -1,5 +1,6 @@
 import { PENNED_FIXTURES } from "@/content/gallery/penned";
 import type { GalleryEntry } from "./entry-types";
+import { AUTH_EMAIL_GALLERY_ENTRIES } from "./auth-emails";
 import { NOTIFICATION_GALLERY_ENTRIES } from "./notification-entries";
 
 export { filterGalleryEntries, type GalleryEntry, type GalleryPersona } from "./entry-types";
@@ -27,6 +28,7 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     })),
   },
   ...NOTIFICATION_GALLERY_ENTRIES,
+  ...AUTH_EMAIL_GALLERY_ENTRIES,
 ];
 
 export const galleryEntry = (id: string | undefined): GalleryEntry | undefined => GALLERY_ENTRIES.find((e) => e.id === id);

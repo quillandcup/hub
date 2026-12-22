@@ -1,7 +1,7 @@
 import { NOTIFICATION_CHANNELS, NOTIFICATION_KINDS, type NotificationKindId } from "@/lib/notifications/registry";
 import { NOTIFICATION_FIXTURES } from "@/content/gallery/notifications";
 import type { GalleryEntry } from "./entry-types";
-import { GALLERY_CHANNEL_VIEWS, GALLERY_PUSH_OPTION } from "./notification-channels";
+import { GALLERY_CHANNEL_VIEWS, GALLERY_IN_APP_OPTION } from "./notification-channels";
 
 /** The gallery entry id for a notification kind (`prickle_checkin` is `notification-prickle-checkin`). */
 export const notificationEntryId = (kind: string) => `notification-${kind.replace(/_/g, "-")}`;
@@ -35,7 +35,7 @@ export const NOTIFICATION_GALLERY_ENTRIES: readonly GalleryEntry[] = NOTIFICATIO
     keywords: ["notification", "message", "email", "slack", "push", "bell", "in-app", def.category, def.id],
     personaLabel: "Version",
     stepLabel: "Channel",
-    options: [GALLERY_PUSH_OPTION],
+    options: [GALLERY_IN_APP_OPTION],
     note: notificationNote(def.id),
     personas: (fixture?.variants ?? []).map((v) => ({
       id: v.id,

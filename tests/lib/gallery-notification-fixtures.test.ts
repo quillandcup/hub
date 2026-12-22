@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { NOTIFICATION_FIXTURES } from "@/content/gallery/notifications";
 import { GALLERY_ENTRIES, galleryEntry } from "@/lib/gallery/registry";
 import { NOTIFICATION_FIXTURE_FILE, notificationFixtureModule } from "@/lib/gallery/notification-files";
-import { GALLERY_CHANNEL_VIEWS, GALLERY_PUSH_OPTION, GALLERY_PUSH_PLATFORMS } from "@/lib/gallery/notification-channels";
+import { GALLERY_CHANNEL_VIEWS, GALLERY_IN_APP_OPTION, GALLERY_IN_APP_SURFACES } from "@/lib/gallery/notification-channels";
 import { NOTIFICATION_GALLERY_ENTRIES, notificationEntryId, notificationKindOfEntry, notificationNote } from "@/lib/gallery/notification-entries";
 import { buildNotificationFixtures } from "@/lib/gallery/notification-samples";
 import { NOTIFICATION_CHANNELS, NOTIFICATION_KINDS } from "@/lib/notifications/registry";
@@ -77,10 +77,11 @@ describe("every notification kind has a gallery entry", () => {
       expect(GALLERY_ENTRIES).toContain(entry);
       expect(entry.stepLabel).toBe("Channel");
       for (const persona of entry.personas) expect(persona.steps).toEqual(GALLERY_CHANNEL_VIEWS.map((c) => c.label));
-      // The Platform control is for push alone, and every platform the frame draws is offered.
-      expect(entry.options).toEqual([GALLERY_PUSH_OPTION]);
-      expect(GALLERY_PUSH_OPTION.shownOnSteps).toEqual(["Push"]);
-      expect(GALLERY_PUSH_OPTION.choices.map((c) => c.id)).toEqual(GALLERY_PUSH_PLATFORMS.map((p) => p.id));
+      // The Surface control is for the In the Hub step alone, and every surface the frame draws is offered; there is no Platform control (push follows the device and model).
+      expect(entry.options).toEqual([GALLERY_IN_APP_OPTION]);
+      expect(GALLERY_IN_APP_OPTION.shownOnSteps).toEqual(["In the Hub"]);
+      expect(GALLERY_CHANNEL_VIEWS.map((c) => c.label)).toContain(GALLERY_IN_APP_OPTION.shownOnSteps[0]);
+      expect(GALLERY_IN_APP_OPTION.choices.map((c) => c.id)).toEqual(GALLERY_IN_APP_SURFACES.map((p) => p.id));
     }
   });
 
