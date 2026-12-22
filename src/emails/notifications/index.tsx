@@ -10,6 +10,7 @@ import { PrickleNudgeEmail } from "./prickle-nudge";
 import { BigSisterMatchEmail } from "./big-sister-match";
 import { ChangelogDigestEmail } from "./changelog-digest";
 import { PennedReadyEmail } from "./penned-ready";
+import { MarketingEmail } from "./marketing";
 import { ChatDmEmail } from "./chat-dm";
 import { ChatMentionEmail } from "./chat-mention";
 import { ChatChannelMessageEmail } from "./chat-channel-message";
@@ -36,6 +37,7 @@ const TEMPLATES = {
   big_sister_match: BigSisterMatchEmail,
   changelog_digest: ChangelogDigestEmail,
   penned_ready: PennedReadyEmail,
+  marketing: MarketingEmail,
   chat_dm: ChatDmEmail,
   chat_mention: ChatMentionEmail,
   chat_channel_message: ChatChannelMessageEmail,

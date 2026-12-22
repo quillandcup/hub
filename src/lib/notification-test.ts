@@ -102,6 +102,8 @@ export async function sampleMessages(
       return [mark(prickleNudgeMessage("first"))];
     case "changelog_digest":
       return [mark(digestMessage(listProductChangelog().slice(0, 1)))];
+    case "marketing":
+      return [mark({ text: "A note from the Quill & Cup team", url: APP_URL })];
     case "penned_ready":
       return [mark(pennedReadyMessage(defaultPennedYear(now)))];
     // Chat samples link to the chat list, not a conversation: there is no real one to name.

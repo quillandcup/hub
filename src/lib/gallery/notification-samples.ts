@@ -91,6 +91,7 @@ const BUILDERS: Record<NotificationKindId, () => NotificationVariant[]> = {
     variant("big-sister", "To the big sister", "Who they are looking after.", bigSisterMessageForMentor("Cleo", "Ada", "sample")),
   ],
   changelog_digest: () => [variant("single", "One thing new", "A quiet week with one addition.", digestMessage([SAMPLE_ENTRY]))],
+  marketing: () => [variant("default", "A note from the team", "A staff-written email to former members; the real ones have their own layout.", { text: "A note from the Quill & Cup team", url: APP_URL })],
   penned_ready: () => [variant("default", "Ready to look through", "Once a year, when the year in review is ready.", pennedReadyMessage(2026))],
   chat_dm: () => [
     variant("dm", "A direct message", "Someone wrote to the member and they have not read it.", chatNotificationMessage("chat_dm", { authorName: "Cleo", channelKind: "dm", channelName: null, channelId: null, threadRootId: null })),

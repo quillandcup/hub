@@ -2062,6 +2062,18 @@ Where to start and what to decide:
 - **Weight:** many edit boxes can be open in one thread, so load the editor lazily.
 - Likely shape: extract a shared box core from `MessageBox` (mention source, triggers, toolbar preset) and use it in comments first; tests for the round trip of old plain-text comments, mentions and timestamps; a member-facing changelog entry when it ships. Related: the lesson text editor is a separate TipTap setup (see "Lesson editor" in the UI section); unify only if a shared rich-text core is wanted.
 
+### Email broadcasts: what is left _(Needs Scheduling)_
+The first slice is built (`docs/product/EMAIL_BROADCASTS.md`): one email written in the editor, sent to former members who are subscribed in Kajabi, with a daily cap, a send log and each person's own unsubscribe link. Deferred on purpose, because the first send (the win-back email) does not need them. Start from `src/lib/email-broadcasts.ts` and `src/app/(admin)/admin/email/`.
+- **The `news.` subdomain.** Broadcasts send from the Hub's existing sender (`EMAIL_FROM`, the `hub.` domain). Marketing mail should move to its own subdomain so its reputation and click tracking do not touch sign-in and notification mail: see "Email Routing on Separate Subdomains" under Infrastructure. Change `EMAIL_FROM` for the `marketing` kind (`sendEmail` takes one sender today) when it exists.
+- **Settle the editor (ADR 0004).** The compose screen uses `@react-email/editor`. Once the writers have composed a real issue, record the outcome in the ADR's Status (it is on its own branch, `docs/decisions/0004-newsletter-editor-for-non-technical-writers.md`); if slash blocks do not suit them, the free fallback is GrapesJS with its MJML newsletter preset behind the same `BroadcastEditor` interface. No paid editor.
+- **Which blocks are verified.** Columns, sections and tables are in the editor but have not been checked in Gmail, Apple Mail and Outlook; the table in `docs/product/EMAIL_BROADCASTS.md` lists them as "not yet". Verify with test sends and fill it in, or take a block out of the slash menu.
+- **Sequences.** A series of emails over days (welcome, win-back follow-ups) needs a schedule per recipient and a way to stop it on a reply or a purchase; today one broadcast is one send.
+- **Double opt-in and consent.** The audience takes Kajabi's consent (`members.kajabi_subscribed`) as the source. A sign-up form on the public site would need a confirmation email and its own consent record.
+- **List management.** Audiences are one fixed rule (former members). Saved lists or segments (`segments` already exist for feature previews), choosing a list on the compose page, and members who are not former members (leads, current members) come next.
+- **Scheduling and an admin send log.** A send runs when staff press the button and continues the next day by pressing it again. Scheduling a run (a cron route following `member-reminders.md`'s dry-run rule), and a page of who was sent what and when (from `notification_log`, counts and names for staff), are not built.
+- **Picture library.** Pictures upload to the public `broadcast-images` bucket and are never removed; reuse them from the media library (`docs/product/MEDIA_LIBRARY.md`) and clean up unused ones.
+- **Removing a member.** A removal request clears the member's `notification_log` rows with the rest; check that a removed address is also never in a later audience (it is not a member any more, so it is not), and that `member_data_handling` needs no entry for `email_broadcasts` (it holds no member data).
+
 ## Hub Chat: Beyond the First Unfurl Pass
 
 ### "Jump to latest" pill in chat _(Needs Scheduling)_

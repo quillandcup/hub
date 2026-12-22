@@ -338,6 +338,19 @@ describe("describeRow for member actions", () => {
     expect(`${confirmed}${removed}`).not.toMatch(/in_secret|4700|\$47/);
   });
 
+  it("reads a marketing email as sentences: started, edited, and sent to how many, never what was written", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const redacted = { subject: change(null, "[redacted]"), html: change(null, "[redacted]"), text: change(null, "[redacted]") };
+    const started = describeRow(row({ entity_type: "email_broadcast", event_type: "insert", data: { ...redacted, sent_count: change(null, 0) } }));
+    const edited = describeRow(row({ entity_type: "email_broadcast", event_type: "update", data: { html: change("[redacted]", "[redacted]") } }));
+    const sent = (from: number, to: number) => describeRow(row({ entity_type: "email_broadcast", event_type: "update", data: { sent_count: change(from, to), last_sent_at: change(null, "2026-12-28T15:00:00Z") } }));
+    expect(started).toBe("started writing a marketing email");
+    expect(edited).toBe("edited a marketing email");
+    expect(sent(0, 83)).toBe("sent a marketing email to 83 people");
+    expect(sent(83, 84)).toBe("sent a marketing email to 1 person");
+    expect(`${started}${edited}${sent(0, 83)}`).not.toMatch(/redacted|subject|<p>/);
+  });
+
   it("reads sponsored access as sentences, saying who paid but never what staff typed", () => {
     const change = (o: unknown, n: unknown) => ({ old: o, new: n });
     const added = (covers: string, kind: string, member_name: string | null = "Ada Example") =>

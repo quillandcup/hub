@@ -13,6 +13,7 @@ How each feature works and why.
 - [Commitments](COMMITMENTS.md): A commitment is a member's promise to attend one or more recurring prickle slots for a set number of weeks
 - [Courses in the Hub](COURSES.md): Quill & Cup's courses live in the Hub, synced from Kajabi until the Hub's course builder is good enough to replace it
 - [Reproducible Demo and Help Docs](DEMO_AND_HELP.md): One mechanism, two outputs: a fictional demo community seeded into a local stack, and Playwright scenes that drive the app and capture screenshots and clips
+- [Email broadcasts](EMAIL_BROADCASTS.md): A broadcast is one marketing email that staff write and send to a group of members
 - [The Finisher record](FINISHERS.md): The Finisher record holds a writer's milestones (wrote THE END, publish-ready, published), kept apart from the project they came from
 - [Hedgie Care: tracking a community manager's reach-outs](HEDGIE_CARE.md): Hedgie Care tracks the community manager's reach-outs to members in the Hub, one care plan per member, in place of a spreadsheet
 - [Landing pages (the page builder)](LANDING_PAGES.md): The page builder lets staff make and publish landing and website pages from blocks, on the Puck editor

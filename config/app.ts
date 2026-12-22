@@ -92,6 +92,13 @@ export const appConfig = {
   email: { fromName: "Hedgie Hub", fromAddress: "no-reply@hub.quillandcup.com" },
 
   /**
+   * Marketing email broadcasts (docs/product/EMAIL_BROADCASTS.md). `dailySendCap` is the most emails the Hub sends in any
+   * 24 hours across all broadcasts: Resend's free plan allows 100 a day, so raise it only with the plan. `sendPauseMs` is the
+   * pause between two sends, under Resend's default of 2 requests a second.
+   */
+  broadcast: { dailySendCap: 100, sendPauseMs: 600 },
+
+  /**
    * The Slack workspace: its URL (for links that open a channel) and the channel new members
    * introduce themselves in. The Getting started tour and its reminders look for a member's
    * top-level message there.

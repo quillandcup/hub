@@ -1978,6 +1978,27 @@ export const NOTIFICATION_FIXTURES = [
     ]
   },
   {
+    "kind": "marketing",
+    "sentAt": "2026-12-28T15:00:00.000Z",
+    "variants": [
+      {
+        "id": "default",
+        "label": "A note from the team",
+        "description": "A staff-written email to former members; the real ones have their own layout.",
+        "message": {
+          "text": "A note from the Quill & Cup team",
+          "url": "https://hub.quillandcup.com",
+          "footerLinks": [
+            {
+              "label": "Notification settings",
+              "url": "https://hub.quillandcup.com/settings/notifications"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
     "kind": "chat_dm",
     "sentAt": "2026-12-28T15:00:00.000Z",
     "variants": [
