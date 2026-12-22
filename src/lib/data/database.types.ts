@@ -6033,6 +6033,8 @@ export type Database = {
           is_trial: boolean
           joined_at: string
           kajabi_id: string | null
+          kajabi_subscribed: boolean | null
+          kajabi_subscribed_synced_at: string | null
           kajabi_tags: string[]
           most_recent_joined_at: string | null
           name: string
@@ -6065,6 +6067,8 @@ export type Database = {
           is_trial?: boolean
           joined_at: string
           kajabi_id?: string | null
+          kajabi_subscribed?: boolean | null
+          kajabi_subscribed_synced_at?: string | null
           kajabi_tags?: string[]
           most_recent_joined_at?: string | null
           name: string
@@ -6097,6 +6101,8 @@ export type Database = {
           is_trial?: boolean
           joined_at?: string
           kajabi_id?: string | null
+          kajabi_subscribed?: boolean | null
+          kajabi_subscribed_synced_at?: string | null
           kajabi_tags?: string[]
           most_recent_joined_at?: string | null
           name?: string

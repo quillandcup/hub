@@ -18,6 +18,7 @@ import { attendanceMatchInputsChanged } from "@/lib/processing/attendance";
 import { directStripeWindowsByCustomer, isLiveDirectStripeMembership, sponsoredMembershipWindows } from "@/lib/membership-coverage";
 import { grantedWindowsByEmail, isLiveGrant, membershipOfferIds } from "@/lib/granted-membership";
 import { coverageToday, membershipProductIds } from "@/lib/membership-coverage-loader";
+import { kajabiConsentOf, mergeKajabiConsent } from "@/lib/kajabi/consent";
 import { loginTeamByEmail, TEAM_ONLY_ROLE } from "@/lib/team-roles";
 
 // toSocialUrl, the "Instagram Handle" custom-field handle, and the Instagram
@@ -429,6 +430,7 @@ export async function POST(request: NextRequest) {
           facebook_url: toSocialUrl("https://facebook.com", attrs?.socials?.facebook),
           twitter_url: toSocialUrl("https://x.com", attrs?.socials?.twitter),
           kajabi_tags: Array.isArray(contact.data?.tags) ? contact.data.tags : [],
+          ...kajabiConsentOf(contact),
         });
       }
     }
@@ -465,6 +467,10 @@ export async function POST(request: NextRequest) {
     for (const member of kajabiMembers) {
       const existing = membersByEmail.get(member.email);
       if (existing) {
+        // A merged member is subscribed only if every contact behind them is: one unsubscribed contact means no marketing email.
+        const consent = mergeKajabiConsent(existing, member);
+        Object.assign(existing, consent);
+        Object.assign(member, consent);
         // Two Kajabi contacts resolved to the same canonical email (merged member).
         // Prefer the contact whose original email IS the canonical email — that's the
         // primary. The alias contact's data (name, kajabi_id, etc.) must not overwrite it.
