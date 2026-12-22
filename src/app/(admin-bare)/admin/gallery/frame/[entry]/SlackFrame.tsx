@@ -46,13 +46,14 @@ export default function SlackFrame({ blocks, name, logo, sentAt, theme, phone }:
       </div>
     );
   }
+  // The window leaves room under the message (min-h) for an open drop-down list, up to 240px tall, which hangs below the box it opens from.
   return (
-    <div className={`w-[720px] max-w-full overflow-hidden rounded-[10px] border ${surface} ${dark ? "border-[#383b40]" : "border-[#dddddd]"}`}>
-      <div className={`flex items-center gap-2.5 border-b px-5 py-3 font-bold ${bar}`}>
+    <div className={`w-[720px] max-w-full rounded-[10px] border ${surface} ${dark ? "border-[#383b40]" : "border-[#dddddd]"}`}>
+      <div className={`flex items-center gap-2.5 rounded-t-[9px] border-b px-5 py-3 font-bold ${bar}`}>
         {name}
         <small className={`font-normal ${muted}`}>Direct message</small>
       </div>
-      <div className="px-5 pb-6 pt-[18px]">{message}</div>
+      <div className="min-h-[26rem] px-5 pb-6 pt-[18px]">{message}</div>
     </div>
   );
 }
