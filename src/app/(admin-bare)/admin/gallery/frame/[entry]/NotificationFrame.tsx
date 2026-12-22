@@ -80,7 +80,7 @@ export default async function NotificationFrame({
             <div className="mt-0.5 text-sm opacity-90 [overflow-wrap:anywhere]">{push.body}</div>
           </div>
         </div>
-        <p className="absolute inset-x-0 bottom-3 text-center text-xs text-white/70">Browser push on {PUSH_STYLE_DESCRIPTION[pushStyle]}</p>
+        <p className="absolute inset-x-0 bottom-3 px-4 text-center text-xs text-white/70">Browser push on {PUSH_STYLE_DESCRIPTION[pushStyle]}</p>
       </div>
     );
   }
