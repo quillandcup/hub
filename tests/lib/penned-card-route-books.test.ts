@@ -18,7 +18,7 @@ const C = "book_CCCCCCCCCCC3";
 const STATS = { prickles: 142, streak: 12 };
 
 beforeEach(() => {
-  vi.stubEnv("WRAPPED_SHARE_SECRET", "route-books-secret");
+  vi.stubEnv("PENNED_SHARE_SECRET", "route-books-secret");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-28T15:00:00Z"));
 });

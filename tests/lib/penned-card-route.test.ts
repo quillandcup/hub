@@ -7,7 +7,7 @@ const get = (query: string) => GET(new NextRequest(`http://localhost/api/penned/
 const token = () => signShareCard({ year: 2026, stats: { prickles: 142, streak: 12 } })!;
 
 beforeEach(() => {
-  vi.stubEnv("WRAPPED_SHARE_SECRET", "route-test-secret");
+  vi.stubEnv("PENNED_SHARE_SECRET", "route-test-secret");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-28T15:00:00Z"));
 });
@@ -76,7 +76,7 @@ describe("GET /api/penned/card", () => {
     const generic = await readPng(await get(""));
     const tampered = await readPng(await get(`?c=${t.slice(0, -1)}${t.endsWith("A") ? "B" : "A"}`));
     expect(Buffer.from(tampered.bytes).equals(Buffer.from(generic.bytes))).toBe(true);
-    vi.stubEnv("WRAPPED_SHARE_SECRET", "");
+    vi.stubEnv("PENNED_SHARE_SECRET", "");
     const noSecret = await readPng(await get(`?c=${t}`));
     expect(Buffer.from(noSecret.bytes).equals(Buffer.from(generic.bytes))).toBe(true);
   });

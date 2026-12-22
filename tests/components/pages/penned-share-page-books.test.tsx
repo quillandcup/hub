@@ -19,7 +19,7 @@ const props = (c: string) => ({ searchParams: Promise.resolve({ c }) }) as never
 const token = (ids: string[], stats: Record<string, number> = STATS) => signShareCard({ year: 2026, stats, bookIds: ids })!;
 
 beforeEach(() => {
-  vi.stubEnv("WRAPPED_SHARE_SECRET", "page-books-secret");
+  vi.stubEnv("PENNED_SHARE_SECRET", "page-books-secret");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-28T15:00:00Z"));
 });

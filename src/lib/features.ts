@@ -1,4 +1,4 @@
-export type FeatureKey = 'hedgieversaries' | 'work_queue' | 'program_cohorts' | 'slack_admin_sign_in' | 'browser_notifications' | 'chat_dms' | 'chat_videos' | 'slack_dm_bridge' | 'big_sisters' | 'prickle_reminders' | 'checkin_dropins' | 'hosting' | 'writing_journey' | 'mux_playback_restriction' | 'changelog_digest' | 'chat_notifications' | 'chat_link_previews' | 'chat_link_cards' | 'lesson_comments' | 'lesson_comment_notifications' | 'writer_profiles' | 'wrapped' | 'wrapped_notifications';
+export type FeatureKey = 'hedgieversaries' | 'work_queue' | 'program_cohorts' | 'slack_admin_sign_in' | 'browser_notifications' | 'chat_dms' | 'chat_videos' | 'slack_dm_bridge' | 'big_sisters' | 'prickle_reminders' | 'checkin_dropins' | 'hosting' | 'writing_journey' | 'mux_playback_restriction' | 'changelog_digest' | 'chat_notifications' | 'chat_link_previews' | 'chat_link_cards' | 'lesson_comments' | 'lesson_comment_notifications' | 'writer_profiles' | 'penned' | 'penned_notifications';
 
 export interface FeaturePreview {
   key: FeatureKey;
@@ -112,15 +112,13 @@ export const FEATURE_PREVIEWS: FeaturePreview[] = [
     name: 'Writer profiles on the web',
     description: 'Lets a member have a page of their own on the open web (/w/<handle>), shown to anyone without signing in and listed by search engines. This is decided for the page\'s owner, not for the visitor: for a member it covers (everyone when switched on globally, otherwise members in a linked segment or with their own preview) Settings → Profile shows the page\'s section and they can switch it on. For everyone else the section is hidden, the page and its preview answer as if there were none, and the sitemap leaves it out. Turning this off never deletes or changes a page\'s settings: the page just stops being served, and comes back when the flag is on again',
   },
-  // The key is stored in production (feature_flags rows, audit log), so it keeps the old name for now; the label and description say Penned.
-  // Renaming it is a migration: docs/TODO.md, "Penned: rename the stored names (flag keys, notification kind, share secret)".
   {
-    key: 'wrapped',
+    key: 'penned',
     name: 'Penned, your year in review',
     description: 'A personal look back at the year (prickles, streaks, writing, badges and time in the community), stepped through like a story at /penned, with a card the member can choose to share. Only the member sees it; the card shows just the numbers they tick before sharing. Decided for each member, so a preview shows exactly what that member would see',
   },
   {
-    key: 'wrapped_notifications', // Stored name, see the comment on 'wrapped' above.
+    key: 'penned_notifications',
     name: 'Send the "your year is ready" message',
     description: 'Sends the one-time message that a member\'s year in review is ready, on the channels they chose in Settings → Notifications, for the members this covers (everyone when switched on globally, otherwise only members in a linked segment or with their own preview). For everyone else the job only logs who it would have told and what it would have said. Nothing is sent until an admin runs /api/internal/penned-ready',
   },

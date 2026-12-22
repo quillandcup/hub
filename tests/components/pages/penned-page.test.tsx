@@ -13,7 +13,7 @@ vi.mock("@/lib/data/repos", async () => ({ ...(await vi.importActual<typeof impo
 
 const hasFeature = vi.fn();
 vi.mock("@/lib/features.server", () => ({
-  getUserFeaturePreviews: async () => ["wrapped"],
+  getUserFeaturePreviews: async () => ["penned"],
   effectiveMemberHasFeature: (...args: unknown[]) => hasFeature(...args),
 }));
 const loadPenned = vi.fn();
@@ -80,7 +80,7 @@ describe("/penned", () => {
 
   it("asks the flag for the effective member, so a sudo sees what that member would", async () => {
     await renderServerPage(PennedPage, props());
-    expect(hasFeature).toHaveBeenCalledWith("wrapped", MEMBER_IDENTITY, ["wrapped"]);
+    expect(hasFeature).toHaveBeenCalledWith("penned", MEMBER_IDENTITY, ["penned"]);
   });
 
   it("is a 404 for a member without the flag, and reads nothing", async () => {
@@ -145,7 +145,7 @@ describe("/penned", () => {
     };
 
     it("signs, on the server, every card the member could pick, and hands the browser only finished tokens", async () => {
-      vi.stubEnv("WRAPPED_SHARE_SECRET", "page-secret");
+      vi.stubEnv("PENNED_SHARE_SECRET", "page-secret");
       const story = await storyProps();
       expect(story?.cards).toEqual({ prickles: expect.any(String) });
       expect(verifyShareToken(story!.cards!.prickles, new Date("2026-12-20T15:00:00Z"))).toEqual({ year: 2026, stats: { prickles: 1 } });
@@ -153,12 +153,12 @@ describe("/penned", () => {
     });
 
     it("hands over no card without the secret, so the share step is not offered", async () => {
-      vi.stubEnv("WRAPPED_SHARE_SECRET", "");
+      vi.stubEnv("PENNED_SHARE_SECRET", "");
       expect((await storyProps())?.cards).toEqual({});
     });
 
     it("signs the choices of public books only, with their ids and never a title, and passes the books down for the ticks", async () => {
-      vi.stubEnv("WRAPPED_SHARE_SECRET", "page-secret");
+      vi.stubEnv("PENNED_SHARE_SECRET", "page-secret");
       const books = [
         { id: "book_AAAAAAAAAAA1", title: "Ada Example's Debut", isPublic: true },
         { id: "book_AAAAAAAAAAA2", title: "A Quiet Draft", isPublic: false },

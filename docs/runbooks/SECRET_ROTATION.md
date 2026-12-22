@@ -168,7 +168,7 @@ management).
 - `RESEND_WEBHOOK_SECRET`: https://resend.com/webhooks -> the webhook posting to `/api/webhooks/resend` -> signing secret. Rotating it: Resend accepts both secrets' signatures for a while, but this route checks only the one it has, so sync the new value (`pnpm env:sync --only=RESEND_WEBHOOK_SECRET`) right after rotating.
 
 ### Self-generated secrets (no external dashboard)
-`SUDO_SECRET`, `CRON_SECRET`, `CRON_INTERNAL_SECRET` and `WRAPPED_SHARE_SECRET` (a comma separated list of keys: append to rotate, blank a slot if one leaks, never reorder; see `docs/architecture/SHARING.md`, "Rotating the key") aren't tied to any provider -- just
+`SUDO_SECRET`, `CRON_SECRET`, `CRON_INTERNAL_SECRET` and `PENNED_SHARE_SECRET` (a comma separated list of keys: append to rotate, blank a slot if one leaks, never reorder; see `docs/architecture/SHARING.md`, "Rotating the key") aren't tied to any provider -- just
 generate a fresh one and paste it in:
 ```bash
 openssl rand -hex 32

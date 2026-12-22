@@ -27,7 +27,7 @@ const available = availableShareStats(penned);
 const cardsWith = (fields: Partial<Record<"prickles" | "streak" | "words", number>>) => signShareCard({ year: 2026, stats: fields })!;
 
 beforeEach(() => {
-  vi.stubEnv("WRAPPED_SHARE_SECRET", "story-test-secret");
+  vi.stubEnv("PENNED_SHARE_SECRET", "story-test-secret");
   Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
 });
 afterEach(() => {
@@ -126,7 +126,7 @@ describe("PennedStory", () => {
     });
 
     it("offers no sharing at all when links cannot be signed, and says so", async () => {
-      vi.stubEnv("WRAPPED_SHARE_SECRET", "");
+      vi.stubEnv("PENNED_SHARE_SECRET", "");
       renderStory(signAllCards(2026, available));
       await userEvent.click(screen.getByRole("button", { name: "Next" }));
       screen.getByRole("region", { name: "Your 2026, Penned" }).focus();

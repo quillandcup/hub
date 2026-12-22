@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_SHARE_NUMBER, SHARE_FIELDS, shareFieldsKey, type ShareCard } from "@/lib/penned-share";
 import { canSignShareCards, signAllCards, signShareCard, verifyShareToken } from "@/lib/penned-share-token";
@@ -7,7 +8,7 @@ const card: ShareCard = { year: 2026, stats: { prickles: 142, streak: 12 } };
 const BASE64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 beforeEach(() => {
-  vi.stubEnv("WRAPPED_SHARE_SECRET", "test-secret-one");
+  vi.stubEnv("PENNED_SHARE_SECRET", "test-secret-one");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -56,8 +57,14 @@ describe("a signed share token", () => {
 
   it("refuses a token signed with another secret", () => {
     const token = signShareCard(card)!;
-    vi.stubEnv("WRAPPED_SHARE_SECRET", "test-secret-two");
+    vi.stubEnv("PENNED_SHARE_SECRET", "test-secret-two");
     expect(verifyShareToken(token, NOW)).toBeNull();
+  });
+
+  it("refuses a link signed under the old Wrapped label (the signing label was renamed with the feature)", () => {
+    const payload = Buffer.from(signShareCard(card)!, "base64url").subarray(0, -10);
+    const tag = createHmac("sha256", "test-secret-one").update("wrapped-share-card-v1").update(payload).digest().subarray(0, 10);
+    expect(verifyShareToken(Buffer.concat([payload, tag]).toString("base64url"), NOW)).toBeNull();
   });
 
   it("refuses a year the Hub has no data for, even when it is signed", () => {
@@ -77,7 +84,7 @@ describe("a signed share token", () => {
 
   it("fails closed without a secret: nothing is signed, and nothing verifies", () => {
     const token = signShareCard(card)!;
-    vi.stubEnv("WRAPPED_SHARE_SECRET", "");
+    vi.stubEnv("PENNED_SHARE_SECRET", "");
     expect(canSignShareCards()).toBe(false);
     expect(signShareCard(card)).toBeNull();
     expect(signAllCards(2026, { prickles: 3 })).toEqual({});
