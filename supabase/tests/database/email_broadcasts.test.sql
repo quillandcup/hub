@@ -1,4 +1,4 @@
--- pgTAP tests for 20271227100000_email_broadcasts.sql (marketing emails staff write and send):
+-- pgTAP tests for 20271228100001_email_broadcasts.sql (marketing emails staff write and send):
 --   * the admin, the assistant and the conversion specialist read, add and edit; a community manager, a member and a signed-out visitor do not
 --   * nobody deletes
 --   * the Activity Log: one entry for a draft and one for a send run, as the person, and never what was written

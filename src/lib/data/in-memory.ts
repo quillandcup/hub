@@ -67,8 +67,6 @@ export type MemberSeed = {
   staffRole?: string | null;
   kajabiId?: string | null;
   stripeCustomerId?: string | null;
-  /** Kajabi marketing consent (`members.kajabi_subscribed`): true, false, or null/absent for never read. */
-  kajabiSubscribed?: boolean | null;
   photoUrl?: string | null;
   bio?: string | null;
   instagramUrl?: string | null;

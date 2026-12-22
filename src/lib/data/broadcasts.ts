@@ -75,10 +75,6 @@ const toSummary = (r: Pick<Row<"email_broadcasts">, "id" | "subject" | "sent_cou
   updatedAt: r.updated_at,
 });
 
-// `kajabi_subscribed` is read through a select string built at runtime, so this file doesn't depend on the generated types having it yet.
-const FORMER_COLUMNS: string = "id, email, kajabi_subscribed";
-type FormerRow = { id: string; email: string | null; kajabi_subscribed: boolean | null };
-
 export class SupabaseBroadcastRepository implements BroadcastRepository {
   constructor(private readonly db: Db) {}
 
@@ -118,18 +114,10 @@ export class SupabaseBroadcastRepository implements BroadcastRepository {
   }
 
   async formerMembers() {
-    const rows = await fetchAllRows<FormerRow>((from, to) =>
-      this.db
-        .from("members")
-        .select(FORMER_COLUMNS)
-        .eq("status", "cancelled")
-        .not("email", "is", null)
-        .neq("email", "")
-        .order("id")
-        .range(from, to)
-        .overrideTypes<FormerRow[], { merge: false }>(),
+    const rows = await fetchAllRows((from, to) =>
+      this.db.from("members").select("id, email, kajabi_subscribed").eq("status", "cancelled").not("email", "is", null).neq("email", "").order("id").range(from, to),
     );
-    return rows.map((r) => ({ id: r.id, email: r.email ?? "", kajabiSubscribed: r.kajabi_subscribed ?? null }));
+    return rows.map((r) => ({ id: r.id, email: r.email, kajabiSubscribed: r.kajabi_subscribed }));
   }
 }
 
