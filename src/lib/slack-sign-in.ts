@@ -325,7 +325,7 @@ export function buildSlackSignInBlocks(
   resolution: SlackSignInResolution,
   issued: IssuedSlackSignIn | null,
   origin: string,
-  { withRefresh }: { withRefresh: boolean }
+  { withRefresh, messagesLink = slackAppDeepLink("messages") }: { withRefresh: boolean; /** The slack:// link behind the copy button; the app's own from the environment unless given (`null` for none: the Demo gallery's fixture, which must not differ per environment). */ messagesLink?: string | null }
 ): KnownBlock[] {
   const loginUrl = new URL("/login", origin).toString();
 
@@ -339,7 +339,6 @@ export function buildSlackSignInBlocks(
 
   // A button with a url still posts block_actions, so one click DMs the link and, where the
   // deep link is configured, flips the member to the Messages tab to find it.
-  const messagesLink = slackAppDeepLink("messages");
   const buttons: Button[] = [
     {
       type: "button",

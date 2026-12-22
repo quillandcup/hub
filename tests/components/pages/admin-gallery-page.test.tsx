@@ -117,6 +117,21 @@ describe("the frame page", () => {
     expect(await frameProps("auth-email-magic-link", {})).toMatchObject({ id: "magic_link", nonce: "test-nonce" });
   });
 
+  it("draws the Slack Home tab in the Slack frame, as the phone app on a phone, with the version asked for", async () => {
+    const draw = async (query: Record<string, string>) => {
+      const { unmount } = render((await frame("slack-home-tab", query)) as ReactElement);
+      return unmount;
+    };
+    let unmount = await draw({ persona: "signed-in", theme: "dark" });
+    expect(await screen.findByText("Open Hedgie Hub")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "1 of 1" })).toBeInTheDocument();
+    expect(screen.queryByText("Direct message")).not.toBeInTheDocument();
+    unmount();
+    unmount = await draw({ persona: "admin", device: "phone" });
+    expect(await screen.findByText(/Admins sign in/)).toBeInTheDocument();
+    unmount();
+  });
+
   it("has a renderer for every entry in the registry (adding an entry needs both)", async () => {
     for (const entry of GALLERY_ENTRIES) {
       const node = await frame(entry.id, { persona: entry.personas[0].id });
