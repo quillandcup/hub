@@ -96,7 +96,10 @@ export default async function NotificationFrame({
     <FrameInert className="flex min-h-dvh justify-center bg-slate-200 p-6 dark:bg-slate-950">
       <div role="group" aria-label={`${index + 1} of ${GALLERY_CHANNEL_VIEWS.length}`} className="flex w-full flex-col items-center gap-3">
         <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">{view.label}</p>
-        {body}
+        {/* `data-frame` is what the demo scenes screenshot (tests/demo/scenes/notification-mockups.spec.ts): the frame alone, without the page around it. */}
+        <div data-frame className="max-w-full">
+          {body}
+        </div>
       </div>
     </FrameInert>
   );
