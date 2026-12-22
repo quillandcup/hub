@@ -5,7 +5,7 @@ import { SLACK_BOT_NAME } from "@/lib/config";
 const APP_NAME = appConfig.appName;
 import { NOTIFICATION_FIXTURES } from "@/content/gallery/notifications";
 import type { PushStyle } from "@/app/(admin)/admin/pages/[slug]/devices";
-import { GALLERY_CHANNEL_VIEWS, PUSH_ICON_BY_STYLE, PUSH_STYLE_DESCRIPTION, inAppSurface } from "@/lib/gallery/notification-channels";
+import { GALLERY_CHANNEL_VIEWS, PUSH_BADGE_BY_STYLE, PUSH_ICON_BY_STYLE, PUSH_STYLE_DESCRIPTION, inAppSurface } from "@/lib/gallery/notification-channels";
 import { emailView, inAppView, pushView, slackBotLogo, slackView } from "@/lib/gallery/notification-views";
 import type { GalleryDevice, GalleryTheme } from "@/lib/gallery/view-state";
 import type { NotificationKindId } from "@/lib/notifications/registry";
@@ -69,9 +69,16 @@ export default async function NotificationFrame({
           dark ? "bg-gradient-to-br from-[#20243a] to-[#0d0f1a]" : "bg-gradient-to-br from-[#b9c8f0] to-[#e8d3ee]"
         }`}
       >
+        {PUSH_BADGE_BY_STYLE[pushStyle] && (
+          <>
+            {/* Android draws the badge as a one-colour silhouette in the status bar, in the colour of the bar's other icons. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={PUSH_BADGE_BY_STYLE[pushStyle]} alt="" width={16} height={16} className={`absolute left-6 top-7 h-4 w-4 ${dark ? "" : "brightness-0"}`} />
+          </>
+        )}
         {!computer && <p className={`mb-6 text-6xl font-extralight leading-none text-white ${android ? "pl-2 text-left" : "text-center"}`}>10:42</p>}
         <div className={`flex gap-3 px-4 py-3.5 shadow-xl ${android ? "rounded-3xl" : "rounded-2xl"} ${dark ? "bg-[#2c2e34]/95 text-[#f2f3f5]" : "bg-white/95 text-[#1c1c1e]"}`}>
-          {/* The icon is the one the browser takes for the app (`PUSH_ICON_BY_STYLE`): the payload names none. */}
+          {/* The icon is the one this platform shows (`PUSH_ICON_BY_STYLE`): the payload's `icon`, or on iOS the app's own. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={PUSH_ICON_BY_STYLE[pushStyle]} alt="" width={40} height={40} className={`h-10 w-10 flex-none object-cover ${android ? "rounded-full" : "rounded-[9px]"}`} />
           <div className="min-w-0">

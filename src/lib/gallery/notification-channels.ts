@@ -1,4 +1,5 @@
 import type { GalleryOption } from "./entry-types";
+import { PUSH_BADGE, PUSH_ICON } from "@/lib/push-icons";
 import type { PushStyle } from "@/app/(admin)/admin/pages/[slug]/devices";
 
 /**
@@ -27,16 +28,25 @@ export const PUSH_STYLE_DESCRIPTION: Record<PushStyle, string> = {
 };
 
 /**
- * The icon a push shows. The payload (`pushPayload()`) and the service worker (`public/sw.js`) name no icon, so the browser takes the
- * app's own: iOS the Home Screen icon of the installed Hub (the `apple` icon in `src/app/layout.tsx`, the one "Add to Home Screen"
- * uses), Android the install icon of the web app manifest (`src/app/manifest.ts`), and a computer the site's favicon (`icons.icon` in
- * the layout). A test checks each path is still the one the layout or the manifest names. Which of these a particular browser picks is
- * the browser's choice, not something the Hub sets.
+ * The icon a push shows, by look: what the platform draws, not only what the payload names. The payload and the service worker name
+ * `PUSH_ICON` and `PUSH_BADGE` (`src/lib/push-icons.ts`).
+ * - iOS (the Hub added to the Home Screen) shows the app's own icon and ignores the `icon` option: the `apple` icon of the layout.
+ * - Android Chrome shows `icon` beside the text, and `badge` as a small monochrome silhouette in the status bar.
+ * - Chrome, Edge and Firefox on a computer show `icon`. macOS Safari shows the site's own icon instead, so the computer look is the
+ *   Chrome one, not Safari's.
+ * Sources: MDN (`ServiceWorkerRegistration.showNotification`) for `icon` and `badge`; for iOS and Safari ignoring `icon`, only
+ * secondary write-ups of WebKit's behaviour (docs/TODO.md, "The push icon per browser"). Tests check each path against the layout and
+ * the constants.
  */
 export const PUSH_ICON_BY_STYLE: Record<PushStyle, string> = {
   ios: "/billiebot.png",
-  android: "/billiebot-192.png",
-  computer: "/icon.png",
+  android: PUSH_ICON,
+  computer: PUSH_ICON,
+};
+
+/** The status-bar image of a look that draws one: only Android does. */
+export const PUSH_BADGE_BY_STYLE: Partial<Record<PushStyle, string>> = {
+  android: PUSH_BADGE,
 };
 
 /** The query parameter of the Surface control. */

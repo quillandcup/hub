@@ -15,6 +15,7 @@ import FrameInert from "@/app/(admin-bare)/admin/gallery/frame/FrameInert";
 import { NOTIFICATION_FIXTURES } from "@/content/gallery/notifications";
 import type { PushStyle } from "@/app/(admin)/admin/pages/[slug]/devices";
 import { GALLERY_CHANNEL_VIEWS, GALLERY_IN_APP_SURFACES, PUSH_ICON_BY_STYLE } from "@/lib/gallery/notification-channels";
+import { PUSH_BADGE, PUSH_ICON } from "@/lib/push-icons";
 import { IN_APP_AGE_MS, emailView, inAppView, pushView, slackBotLogo, slackView, withStyleNonce } from "@/lib/gallery/notification-views";
 import { SLACK_BOT_NAME } from "@/lib/config";
 import { NOTIFICATION_KINDS } from "@/lib/notifications/registry";
@@ -74,24 +75,34 @@ describe("the notification frame", () => {
   });
 
   it.each([
-    ["computer", "computer", "/icon.png"],
-    ["android", "Android phone", "/billiebot-192.png"],
+    ["computer", "computer", PUSH_ICON],
+    ["android", "Android phone", PUSH_ICON],
     ["ios", "iPhone or iPad", "/billiebot.png"],
-  ] as const)("draws browser push in the %s look (%s) with the app's icon, and the title and text the push channel builds", async (pushStyle, where, icon) => {
+  ] as const)("draws browser push in the %s look (%s) with the icon that platform shows, and the title and text the push channel builds", async (pushStyle, where, icon) => {
     const { container } = render(await frame("chat_dm", 2, undefined, "light", "desktop", pushStyle));
     expect(screen.getByText("New message from Cleo")).toBeInTheDocument();
     expect(screen.getByText("Cleo sent you a direct message.")).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`Browser push on ${where}`))).toBeInTheDocument();
     expect(screen.queryByText("10:42") !== null).toBe(pushStyle !== "computer");
     // The icon is the app's own, not a letter standing in for it.
-    expect(container.querySelector("img")?.getAttribute("src")).toBe(icon);
+    expect(container.querySelector(`img[src="${icon}"]`)).not.toBeNull();
     expect(icon).toBe(PUSH_ICON_BY_STYLE[pushStyle]);
+    // Only Android draws the small status-bar badge.
+    expect(container.querySelector(`img[src="${PUSH_BADGE}"]`) !== null).toBe(pushStyle === "android");
+  });
+
+  it("draws the Android badge as a black silhouette on the light lock screen and white on the dark one", async () => {
+    const light = render(await frame("chat_dm", 2, undefined, "light", "phone", "android"));
+    expect(light.container.querySelector(`img[src="${PUSH_BADGE}"]`)).toHaveClass("brightness-0");
+    light.unmount();
+    const dark = render(await frame("chat_dm", 2, undefined, "dark", "phone", "android"));
+    expect(dark.container.querySelector(`img[src="${PUSH_BADGE}"]`)).not.toHaveClass("brightness-0");
   });
 
   it("draws the Android lock screen with its own clock and card shape, and the dark colours in the dark theme", async () => {
     const { container, unmount } = render(await frame("chat_dm", 2, undefined, "dark", "phone", "android"));
     expect(screen.getByText("10:42")).toHaveClass("text-left");
-    expect(container.querySelector("img")).toHaveClass("rounded-full");
+    expect(container.querySelector(`img[src="${PUSH_ICON}"]`)).toHaveClass("rounded-full");
     expect(container.querySelector("div.rounded-3xl")?.className).toContain("bg-[#2c2e34]/95");
     unmount();
     const ios = render(await frame("chat_dm", 2, undefined, "light", "phone", "ios"));

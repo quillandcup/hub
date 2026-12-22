@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { MODELS_BY_CLASS, PHONE_MODELS, PUSH_STYLE_BY_MODEL, TABLET_MODELS, pushStyleFor } from "@/app/(admin)/admin/pages/[slug]/devices";
 import manifest from "@/app/manifest";
 import { PUSH_ICON_BY_STYLE } from "@/lib/gallery/notification-channels";
+import { PUSH_ICON } from "@/lib/push-icons";
 
 describe("the push look of a device model", () => {
   it("has a look for every model in the device lists, and none for a model that is gone", () => {
@@ -31,11 +32,12 @@ describe("the push look of a device model", () => {
 });
 
 describe("the icon a push shows", () => {
-  it("is the app's Home Screen icon on iOS, the manifest's install icon on Android and the site icon on a computer, as the layout and manifest name them", () => {
+  it("is the app's Home Screen icon on iOS, as the layout names it, and the payload's icon (also a manifest install icon) elsewhere", () => {
     // The layout is read as text: importing it loads its web fonts, which a unit test cannot.
     const layout = readFileSync(path.resolve(__dirname, "../../src/app/layout.tsx"), "utf8");
     expect(/icons:\s*\{([^}]*)\}/.exec(layout)?.[1]).toMatch(new RegExp(`apple:\\s*['"]${PUSH_ICON_BY_STYLE.ios}['"]`));
-    expect(/icons:\s*\{([^}]*)\}/.exec(layout)?.[1]).toMatch(new RegExp(`icon:\\s*['"]${PUSH_ICON_BY_STYLE.computer}['"]`));
-    expect(manifest().icons?.map((i) => i.src)).toContain(PUSH_ICON_BY_STYLE.android);
+    expect(PUSH_ICON_BY_STYLE.android).toBe(PUSH_ICON);
+    expect(PUSH_ICON_BY_STYLE.computer).toBe(PUSH_ICON);
+    expect(manifest().icons?.map((i) => i.src)).toContain(PUSH_ICON);
   });
 });

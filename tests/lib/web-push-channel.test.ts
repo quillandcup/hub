@@ -32,6 +32,7 @@ vi.mock("web-push", () => {
 });
 
 const { WebPushError } = await import("web-push");
+import { PUSH_BADGE, PUSH_ICON } from "@/lib/push-icons";
 const { pushPayload, ttlSeconds, webPushChannel } = await import("@/lib/channels/web-push");
 const { createNotifier } = await import("@/lib/notifications/notify");
 
@@ -97,6 +98,8 @@ describe("pushPayload and ttlSeconds", () => {
       body: "Check in",
       url: "/prickles/p1",
       tag: "prickle_checkin:p1",
+      icon: PUSH_ICON,
+      badge: PUSH_BADGE,
     });
   });
 
