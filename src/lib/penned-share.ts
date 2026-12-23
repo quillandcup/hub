@@ -36,6 +36,22 @@ export const MAX_SHARE_NUMBER = 10_000_000;
 export const MAX_SHARE_BOOKS = 3;
 export const MAX_OFFERED_BOOKS = 6;
 
+/**
+ * Most awards on a card. They are not ticked one by one: every card the member shares carries the awards of the year that are public
+ * (up to this many, latest first), so the table of signed cards does not grow, and the member decides by each award's visibility.
+ */
+export const MAX_SHARE_AWARDS = 3;
+
+/** One of the member's own awards of the year, for the share step (the member's own page only): it goes on a card only when `isPublic`. */
+export interface ShareAward {
+  id: string;
+  name: string;
+  isPublic: boolean;
+}
+
+/** The awards a card carries: the public ones, in the order given (latest first), the first `MAX_SHARE_AWARDS`. */
+export const publicShareAwards = (awards: readonly ShareAward[]): ShareAward[] => awards.filter((a) => a.isPublic).slice(0, MAX_SHARE_AWARDS);
+
 /** One of the member's own books of the year, for the share step (the member's own page only): a tick is offered only when `isPublic`. */
 export interface ShareBook {
   id: string;
@@ -48,6 +64,8 @@ export interface ShareCard {
   stats: Partial<Record<ShareField, number>>;
   /** The `book_` ids the member ticked (up to 3, signed with the numbers). Not titles. */
   bookIds?: readonly string[];
+  /** The `member_awards` ids of the year's public awards (up to 3, signed with the rest). Not names: they are looked up when the card is drawn. */
+  awardIds?: readonly string[];
   /** The member's name as the card's page and link title show it ("Ada Example's 2026"), signed with the numbers. */
   name?: string;
 }
@@ -117,14 +135,17 @@ export function clipTitle(title: string, max = 60): string {
 
 /**
  * The words that go with the link when a card is shared. `titles` are the public book titles the card shows (looked up when it is
- * drawn, `src/lib/penned-share-books.ts`); with none the text is the numbers alone, as before. Plain text, never markup.
+ * drawn, `src/lib/penned-share-books.ts`) and `awards` the public award names (`src/lib/penned-share-awards.ts`); with none the text is
+ * the numbers alone, as before. Plain text, never markup.
  */
-export function shareText(card: ShareCard, titles: readonly string[] = []): string {
+export function shareText(card: ShareCard, titles: readonly string[] = [], awards: readonly string[] = []): string {
   const numbers = joinList(shareLines(card).map((l) => `${l.value} ${l.label}`));
+  const prizes = awards.length > 0 ? `${awards.length === 1 ? "My award" : "My awards"}: ${joinList(awards.map((t) => clipTitle(t)))}.` : "";
   const books = titles.length > 0 ? `${titles.length === 1 ? "My book" : "My books"}: ${joinList(titles.map((t) => clipTitle(t)))}.` : "";
   const head = `My ${card.year} at Quill & Cup`;
-  if (numbers && books) return `${head}: ${numbers}. ${books}`;
-  return numbers ? `${head}: ${numbers}.` : books ? `${head}. ${books}` : `${head}.`;
+  const rest = [prizes, books].filter(Boolean).join(" ");
+  if (numbers && rest) return `${head}: ${numbers}. ${rest}`;
+  return numbers ? `${head}: ${numbers}.` : rest ? `${head}. ${rest}` : `${head}.`;
 }
 
 /** Where a card lives, on this site: the public page, and the picture drawn from the same token. No token is the generic card. */
@@ -144,27 +165,31 @@ const MIN_BRAG_PRICKLES = 10;
 export const SHARE_HASHTAG = "#QuillAndCupPenned";
 
 /**
- * The message that goes with a shared card, in the Quill & Cup voice: it brags on the member's behalf (their public books, else their
+ * The message that goes with a shared card, in the Quill & Cup voice: it brags on the member's behalf (what they won, which are their
+ * public awards, then their public books, else their
  * streak or prickles, whichever ticked number is the more impressive; the rest of the numbers are in the picture), then invites their friends. Quill & Cup is not the hero, so it is
  * named only by the hashtag. `plain` leaves the emoji out, for the networks whose share address garbles it (Threads showed
  * replacement characters).
  */
-export function shareMessageText(card: ShareCard, titles: readonly string[] = [], plain = false): string {
+export function shareMessageText(card: ShareCard, titles: readonly string[] = [], plain = false, awards: readonly string[] = []): string {
   const named = joinList(titles.map((t) => clipTitle(t)));
-  const brags: string[] = [];
-  if (titles.length === 1) brags.push(`my book, ${named}, is out in the world`);
-  else if (titles.length > 1) brags.push(`my books, ${named}, are out in the world`);
-  // A book is the proudest thing, and carries the post alone. Without one, the numbers speak: the streak when it is a long one,
-  // else the prickles joined, whichever the member has ticked and the more impressive.
-  if (brags.length === 0) {
+  const book = titles.length === 1 ? `my book, ${named}, is out in the world` : titles.length > 1 ? `my books, ${named}, are out in the world` : "";
+  const won = awards.length > 0 ? `I won ${joinList(awards.map((a) => `the ${clipTitle(a)}`))}` : "";
+  const party = plain ? "" : " \u{1F389}";
+  let brag: string;
+  if (won && book) brag = `${won}!${party} And ${book}!`;
+  else if (won || book) brag = `${won ? won : book.charAt(0).toUpperCase() + book.slice(1)}!${party}`;
+  else {
+    // Without an award or a book, the numbers speak: the streak when it is a long one, else the prickles joined, whichever the member
+    // has ticked and the more impressive.
     const { streak, prickles } = card.stats;
-    if (streak !== undefined && streak >= LONG_STREAK_WEEKS) brags.push(`I showed up for my writing ${streak} weeks in a row this year`);
-    else if (prickles !== undefined && prickles >= MIN_BRAG_PRICKLES) brags.push(`I showed up to write with my people ${prickles.toLocaleString("en-US")} times this year`);
-    else if (streak !== undefined && streak >= 2) brags.push(`I showed up for my writing ${streak} weeks in a row this year`);
+    let lead = `I spent ${card.year} writing alongside people who cheer for each other`;
+    if (streak !== undefined && streak >= LONG_STREAK_WEEKS) lead = `I showed up for my writing ${streak} weeks in a row this year`;
+    else if (prickles !== undefined && prickles >= MIN_BRAG_PRICKLES) lead = `I showed up to write with my people ${prickles.toLocaleString("en-US")} times this year`;
+    else if (streak !== undefined && streak >= 2) lead = `I showed up for my writing ${streak} weeks in a row this year`;
+    brag = `${lead}!${party}`;
   }
-  const lead = brags.length > 0 ? joinList(brags) : `I spent ${card.year} writing alongside people who cheer for each other`;
-  const sentence = `${lead.charAt(0).toUpperCase()}${lead.slice(1)}!`;
-  return `${sentence}${plain ? "" : " \u{1F389}"} Been meaning to write? Come write with us. ${SHARE_HASHTAG}`;
+  return `${brag} Been meaning to write? Come write with us. ${SHARE_HASHTAG}`;
 }
 
 /** The path of the picture made for Instagram: square, so its crop shows all of the card. */

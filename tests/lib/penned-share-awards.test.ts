@@ -1,0 +1,50 @@
+import { describe, expect, it, vi } from "vitest";
+import { shareAwardNames } from "@/lib/penned-share-awards";
+import type { ShareCard } from "@/lib/penned-share";
+import { pennedAwardSources } from "@/tests/helpers/penned-awards";
+
+const card = (...awardIds: string[]): ShareCard => ({ year: 2026, stats: { prickles: 5 }, awardIds });
+
+describe("shareAwardNames", () => {
+  it("gives the names of the public awards, in the order they were signed in", async () => {
+    const s = await pennedAwardSources([{ name: "First Fake Prize" }, { name: "Second Fake Prize" }]);
+    expect(await shareAwardNames(card(s.ids[1], s.ids[0]), s.awards)).toEqual(["Second Fake Prize", "First Fake Prize"]);
+  });
+
+  it("drops, silently, an award that is private, at community level, deleted or not there", async () => {
+    const s = await pennedAwardSources([{ name: "Public Fake" }, { name: "Private Fake", visibility: "private" }, { name: "Community Fake", visibility: "community" }, { name: "Deleted Fake", deleted: true }]);
+    expect(await shareAwardNames(card(...s.ids, "99999999-9999-4999-8999-999999999999"), s.awards)).toEqual(["Public Fake"]);
+    expect(await shareAwardNames(card(s.ids[1], s.ids[2], s.ids[3]), s.awards)).toEqual([]);
+  });
+
+  it("looks nothing up for a card with no awards, or no card", async () => {
+    const publicCardAwards = vi.fn(async () => []);
+    expect(await shareAwardNames({ year: 2026, stats: { prickles: 1 } }, { publicCardAwards })).toEqual([]);
+    expect(await shareAwardNames(null, { publicCardAwards })).toEqual([]);
+    expect(publicCardAwards).not.toHaveBeenCalled();
+  });
+
+  it("asks for no more than three", async () => {
+    const publicCardAwards = vi.fn(async () => []);
+    const ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"];
+    await shareAwardNames(card(...ids), { publicCardAwards });
+    expect(publicCardAwards).toHaveBeenCalledWith(ids.slice(0, 3));
+  });
+
+  it("makes a name plain text the built-in font can draw: emoji and other scripts removed, whitespace made single, nothing left means not shown", async () => {
+    const s = await pennedAwardSources([{ name: "Golden \u{1F3C6}  Quill\n Award" }, { name: "\u{1F3C6}\u{1F3C6}" }, { name: "<b>Bold</b> & \"Quoted\"" }]);
+    expect(await shareAwardNames(card(...s.ids), s.awards)).toEqual(["Golden Quill Award", "<b>Bold</b> & \"Quoted\""]);
+    const other = await pennedAwardSources([{ name: "漢字" }]);
+    expect(await shareAwardNames(card(...other.ids), other.awards)).toEqual([]);
+  });
+
+  it("lets a failed lookup throw, for the caller to turn into no awards", async () => {
+    await expect(
+      shareAwardNames(card("11111111-1111-4111-8111-111111111111"), {
+        publicCardAwards: async () => {
+          throw new Error("database is down");
+        },
+      }),
+    ).rejects.toThrow("database is down");
+  });
+});

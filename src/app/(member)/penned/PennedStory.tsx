@@ -6,7 +6,7 @@ import { badgeChipClass } from "@/components/BadgeChip";
 import { InfoTip } from "@/components/InfoTip";
 import ShareButtons from "@/components/ShareButtons";
 import { noOrphan } from "@/lib/no-orphan";
-import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_BOOKS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareCardKey, shareImagePath, shareMessageText, sharePagePath, shareSquareImagePath, shareText, type ShareBook, type ShareField } from "@/lib/penned-share";
+import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_AWARDS, MAX_SHARE_BOOKS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareCardKey, shareImagePath, shareMessageText, sharePagePath, shareSquareImagePath, shareText, publicShareAwards, type ShareAward, type ShareBook, type ShareField } from "@/lib/penned-share";
 import { sentenceList, type Slide, type SlideBadges, type SlideChart, type SlideTitles } from "@/lib/penned";
 import { THEMES, type PennedTheme } from "./penned-themes";
 
@@ -314,6 +314,7 @@ export default function PennedStory({
   available,
   cards,
   shareBooks = [],
+  shareAwards = [],
   initialIndex = 0,
 }: {
   year: number;
@@ -323,6 +324,11 @@ export default function PennedStory({
   cards: Record<string, string>;
   /** The member's own books of the year; a tick is offered only for a public one (the first few: `MAX_OFFERED_BOOKS`), and a note says how many are not. */
   shareBooks?: readonly ShareBook[];
+  /**
+   * The member's own awards of the year, latest first. They are not ticked: the public ones (up to `MAX_SHARE_AWARDS`) are on every
+   * card, already signed into it, and the member chooses by each award's visibility. Names here are only for the sentence and the post.
+   */
+  shareAwards?: readonly ShareAward[];
   /** The slide to open on; the first unless a test or a link says otherwise. */
   initialIndex?: number;
 }) {
@@ -332,6 +338,8 @@ export default function PennedStory({
   // Published books are what a member is here for, and they are public already: the first few start ticked, and the member can untick.
   const [chosenBooks, setChosenBooks] = useState<string[]>(() => offeredBooks.slice(0, MAX_SHARE_BOOKS).map((b) => b.id));
   const notPublic = shareBooks.filter((b) => !b.isPublic).length;
+  const cardAwards = publicShareAwards(shareAwards);
+  const awardNames = cardAwards.map((a) => a.name);
   const slide = slides[index];
   const theme = THEMES[slide.tone];
   const last = slides.length - 1;
@@ -352,7 +360,7 @@ export default function PennedStory({
   const pickedBooks = offeredBooks.filter((b) => chosenBooks.includes(b.id));
   const numbersCard = chosenCard(year, available, chosen);
   const card = pickedBooks.length > 0 ? { ...numbersCard, bookIds: pickedBooks.map((b) => b.id) } : numbersCard;
-  const hasCard = Object.keys(card.stats).length > 0 || pickedBooks.length > 0;
+  const hasCard = Object.keys(card.stats).length > 0 || pickedBooks.length > 0 || cardAwards.length > 0;
   const token = cards[shareCardKey(Object.keys(card.stats) as ShareField[], card.bookIds)];
   const titles = pickedBooks.map((b) => b.title);
   const canShare = Object.keys(cards).length > 0;
@@ -448,18 +456,42 @@ export default function PennedStory({
                     {notPublic > 0 && <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">Books you have not made public on the Bookshelf are not listed.</p>}
                   </fieldset>
                 )}
+                {shareAwards.length > 0 && (
+                  <div className="mt-3 flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
+                    <p>
+                      {cardAwards.length > 0 ? (
+                        <>
+                          Your public awards from {year} go on your card too (up to {MAX_SHARE_AWARDS}, now {sentenceList(awardNames, MAX_SHARE_AWARDS)}), and you choose them in{" "}
+                        </>
+                      ) : (
+                        <>None of your awards from {year} are public, so none go on your card. You can make one public in </>
+                      )}
+                      <Link href="/projects/awards" className="underline">
+                        My Awards
+                      </Link>
+                      .
+                    </p>
+                    <InfoTip label="Missing an award?" interactive align="right">
+                      Only awards set to public can go on your card, so an award that is missing is set to private or members only. Open{" "}
+                      <Link href="/projects/awards" className="underline">
+                        My Awards
+                      </Link>
+                      , change its visibility to public (the globe), then come back here. The {MAX_SHARE_AWARDS} most recent public ones are used.
+                    </InfoTip>
+                  </div>
+                )}
                 {!canShare ? (
                   <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">Sharing a card is not available right now. Your year is still here for you.</p>
                 ) : hasCard && token ? (
                   <>
                     {/* The card is the real picture that gets shared, drawn from the ticked numbers and books only. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={shareImagePath(token)} alt={`Your card: ${shareText(card, titles)}`} width={1200} height={630} className="mt-4 w-full rounded-lg border border-slate-200 dark:border-slate-700" />
+                    <img src={shareImagePath(token)} alt={`Your card: ${shareText(card, titles, awardNames)}`} width={1200} height={630} className="mt-4 w-full rounded-lg border border-slate-200 dark:border-slate-700" />
                     <ShareButtons
                       className="mt-4"
                       url={sharePagePath(token)}
-                      text={shareMessageText(card, titles)}
-                      plainText={shareMessageText(card, titles, true)}
+                      text={shareMessageText(card, titles, false, awardNames)}
+                      plainText={shareMessageText(card, titles, true, awardNames)}
                       title={`My ${year} at Quill & Cup`}
                       image={{ src: shareImagePath(token), fileName: `my-${year}-at-quill-and-cup.png` }}
                       instagramImage={{ src: shareSquareImagePath(token), fileName: `my-${year}-at-quill-and-cup-square.png` }}

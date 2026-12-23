@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isId } from "@/lib/ids";
-import { MAX_OFFERED_BOOKS, MAX_SHARE_BOOKS, MAX_SHARE_NAME_BYTES, MAX_SHARE_NUMBER, SHARE_FIELDS, cleanShareName, shareCardKey, type ShareCard, type ShareField } from "@/lib/penned-share";
+import { MAX_OFFERED_BOOKS, MAX_SHARE_AWARDS, MAX_SHARE_BOOKS, MAX_SHARE_NAME_BYTES, MAX_SHARE_NUMBER, SHARE_FIELDS, cleanShareName, shareCardKey, type ShareCard, type ShareField } from "@/lib/penned-share";
 import { PENNED_FIRST_YEAR } from "@/lib/penned";
 
 /**
@@ -19,6 +19,12 @@ import { PENNED_FIRST_YEAR } from "@/lib/penned";
  * key. Never a title: the page and the picture look titles up when they are drawn, and only for books that are public then
  * (`src/lib/penned-share-books.ts`). Three books and two numbers are 44 bytes, 59 characters.
  *
+ * Awards: the mask has no bit left, so a card with awards is format version 2 (one without stays version 1, and its tokens are
+ * unchanged). In version 2 the awards come after the books and before the name, as one count byte (1 to 3) and then each
+ * `member_awards` id as its 16 bytes (a lowercase uuid). They are signed with the rest, so an id cannot be swapped or added without
+ * the Hub's key. Never a name: the page and the picture look names up when they are drawn, and only for awards that are public and
+ * not deleted then (`src/lib/penned-share-awards.ts`). Three awards, three books and six numbers are 155 bytes, 207 characters.
+ *
  * Name: mask bit 7 says the member's name follows the books, as one length byte (1 to 40) and that many bytes of UTF-8, signed with
  * the rest. It is what the shared page and the link preview call the card ("Ada Example's 2026 at Quill & Cup"); a name that
  * `cleanShareName` would change is refused, so there is one spelling of it too.
@@ -30,15 +36,19 @@ import { PENNED_FIRST_YEAR } from "@/lib/penned";
  */
 // Part of every signed link: changing it invalidates links signed with the old label ("wrapped-share-card-v1"). Fine here: the feature had not launched, only test links existed when it was renamed (docs/product/PENNED.md).
 const LABEL = "penned-share-card-v1";
+/** Version 1: numbers, books, name. Version 2 is the same with the awards section, used only for a card that has awards. */
 const FORMAT_VERSION = 1;
+const AWARDS_VERSION = 2;
+const AWARD_ID_BYTES = 16;
+const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TAG_BYTES = 10;
 const YEAR_BASE = 2000;
 /** The most keys a list may hold: the key index is four bits. */
 export const MAX_SHARE_KEYS = 16;
 /** What a key may be made of: hex or base64url characters, and the few more `openssl rand` and base64 produce. No comma, no space. */
 const KEY_CHARS = /^[A-Za-z0-9_+/=.~-]*$/;
-/** Longest valid token: version and key index, year, mask, six numbers of up to 4 bytes, a count and three book ids, and the tag, as base64url. A guard before any decoding. */
-const MAX_TOKEN_CHARS = 150;
+/** Longest valid token: version and key index, year, mask, six numbers of up to 4 bytes, a count and three book ids, a count and three award ids, the name and the tag, as base64url. A guard before any decoding. */
+const MAX_TOKEN_CHARS = 210;
 const BOOKS_BIT = SHARE_FIELDS.length;
 const NAME_BIT = BOOKS_BIT + 1;
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -78,6 +88,17 @@ function bookIdOf(bytes: Buffer): string | null {
   return BOOK_PREFIX + chars;
 }
 
+/** An award id as its 16 bytes. Null for anything but a lowercase, hyphenated uuid (the one spelling of it). */
+function awardIdBytes(id: string): number[] | null {
+  return UUID_FORM.test(id) ? [...Buffer.from(id.replace(/-/g, ""), "hex")] : null;
+}
+
+/** The uuid for 16 bytes, lowercase and hyphenated. */
+function awardIdOf(bytes: Buffer): string {
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /**
  * The keys by index, from `PENNED_SHARE_SECRET`: entries split at commas and trimmed, an empty or unusable one is "" (retired).
  * Null when there is no usable list at all, so the caller fails closed.
@@ -108,7 +129,8 @@ function tag(payload: Buffer, key: string): Buffer {
 function encodePayload(card: ShareCard, keyIndex: number): Buffer | null {
   const offset = card.year - YEAR_BASE;
   if (!Number.isInteger(offset) || offset < 0 || offset > 255) return null;
-  const bytes: number[] = [(FORMAT_VERSION << 4) | keyIndex, offset, 0];
+  const awardIds = card.awardIds ?? [];
+  const bytes: number[] = [((awardIds.length > 0 ? AWARDS_VERSION : FORMAT_VERSION) << 4) | keyIndex, offset, 0];
   SHARE_FIELDS.forEach((field, bit) => {
     const value = card.stats[field];
     if (value === undefined) return;
@@ -131,6 +153,15 @@ function encodePayload(card: ShareCard, keyIndex: number): Buffer | null {
       bytes.push(...idBytes);
     }
   }
+  if (awardIds.length > 0) {
+    if (awardIds.length > MAX_SHARE_AWARDS || new Set(awardIds).size !== awardIds.length) return null;
+    bytes.push(awardIds.length);
+    for (const id of awardIds) {
+      const idBytes = awardIdBytes(id);
+      if (!idBytes) return null;
+      bytes.push(...idBytes);
+    }
+  }
   if (card.name !== undefined) {
     const name = Buffer.from(card.name, "utf8");
     if (card.name === "" || cleanShareName(card.name) !== card.name || name.length > MAX_SHARE_NAME_BYTES) return null;
@@ -141,7 +172,8 @@ function encodePayload(card: ShareCard, keyIndex: number): Buffer | null {
 }
 
 function decodePayload(payload: Buffer, now: Date): ShareCard | null {
-  if (payload.length < 4 || payload[0] >> 4 !== FORMAT_VERSION) return null;
+  const version = payload[0] >> 4;
+  if (payload.length < 4 || (version !== FORMAT_VERSION && version !== AWARDS_VERSION)) return null;
   const keyIndex = payload[0] & 0x0f;
   const year = YEAR_BASE + payload[1];
   if (year < PENNED_FIRST_YEAR || year > now.getUTCFullYear() + 1) return null;
@@ -173,24 +205,31 @@ function decodePayload(payload: Buffer, now: Date): ShareCard | null {
     }
     at += count * ID_BYTES;
   }
+  const awardIds: string[] = [];
+  if (version === AWARDS_VERSION) {
+    const count = payload[at++];
+    if (!(count >= 1 && count <= MAX_SHARE_AWARDS) || payload.length - at < count * AWARD_ID_BYTES) return null;
+    for (let i = 0; i < count; i++) awardIds.push(awardIdOf(payload.subarray(at + i * AWARD_ID_BYTES, at + (i + 1) * AWARD_ID_BYTES)));
+    at += count * AWARD_ID_BYTES;
+  }
   let name: string | undefined;
   if (mask & (1 << NAME_BIT)) {
     const length = payload[at++];
     if (!(length >= 1 && length <= MAX_SHARE_NAME_BYTES) || payload.length - at !== length) return null;
     name = payload.subarray(at, at + length).toString("utf8");
   } else if (at !== payload.length) return null;
-  if (Object.keys(stats).length === 0 && bookIds.length === 0) return null;
-  const card: ShareCard = { year, stats, ...(bookIds.length > 0 ? { bookIds } : {}), ...(name ? { name } : {}) };
+  if (Object.keys(stats).length === 0 && bookIds.length === 0 && awardIds.length === 0) return null;
+  const card: ShareCard = { year, stats, ...(bookIds.length > 0 ? { bookIds } : {}), ...(awardIds.length > 0 ? { awardIds } : {}), ...(name ? { name } : {}) };
   // One spelling only: whatever decoded must encode to exactly these bytes.
   return encodePayload(card, keyIndex)?.equals(payload) ? card : null;
 }
 
-/** The token for a card, signed with the current key, or null when there is none, nothing on the card, a number that cannot be on it, or books that are more than 3, repeated or not book ids. */
+/** The token for a card, signed with the current key, or null when there is none, nothing on the card, a number that cannot be on it, books that are more than 3, repeated or not book ids, or awards that are more than 3, repeated or not lowercase uuids. */
 export function signShareCard(card: ShareCard): string | null {
   const current = currentKey();
   if (!current) return null;
   const values = Object.values(card.stats);
-  if (values.length === 0 && !card.bookIds?.length) return null;
+  if (values.length === 0 && !card.bookIds?.length && !card.awardIds?.length) return null;
   if (values.some((v) => !Number.isInteger(v) || v < 1 || v > MAX_SHARE_NUMBER)) return null;
   const payload = encodePayload(card, current.index);
   if (!payload) return null;
@@ -216,9 +255,11 @@ export function verifyShareToken(token: string | null | undefined, now: Date = n
  * Every card a member could pick, signed, keyed by `shareCardKey` of its fields and books: short strings, so the page can hand them
  * to the browser and the browser never needs the secret or a round trip. `bookIds` are the books the member may tick (public ones,
  * in the page's order; only the first `MAX_OFFERED_BOOKS` are offered), and every choice of up to 3 of them is signed, with or
- * without each choice of numbers. Empty without a secret (the share step is hidden).
+ * without each choice of numbers. `awardIds` are the member's public awards of the year (the first `MAX_SHARE_AWARDS`): they are on every
+ * card, not ticked, so they do not multiply the table. Empty without a secret (the share step is hidden).
  */
-export function signAllCards(year: number, available: Partial<Record<ShareField, number>>, bookIds: readonly string[] = [], memberName?: string): Record<string, string> {
+export function signAllCards(year: number, available: Partial<Record<ShareField, number>>, bookIds: readonly string[] = [], memberName?: string, awardIds: readonly string[] = []): Record<string, string> {
+  const awards = awardIds.slice(0, MAX_SHARE_AWARDS);
   const name = cleanShareName(memberName);
   const fields = SHARE_FIELDS.filter((f) => available[f] !== undefined);
   const offered = bookIds.slice(0, MAX_OFFERED_BOOKS);
@@ -233,7 +274,7 @@ export function signAllCards(year: number, available: Partial<Record<ShareField,
     const stats: Partial<Record<ShareField, number>> = {};
     for (const f of chosen) stats[f] = available[f];
     for (const books of bookChoices) {
-      const token = signShareCard({ year, stats, ...(books.length > 0 ? { bookIds: books } : {}), ...(name ? { name } : {}) });
+      const token = signShareCard({ year, stats, ...(books.length > 0 ? { bookIds: books } : {}), ...(awards.length > 0 ? { awardIds: awards } : {}), ...(name ? { name } : {}) });
       if (token) out[shareCardKey(chosen, books)] = token;
     }
   }
