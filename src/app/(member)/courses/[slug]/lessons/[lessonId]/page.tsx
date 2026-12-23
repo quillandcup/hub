@@ -142,18 +142,22 @@ export default async function LessonPage({
     }
   }
 
-  // Comments (flag `lesson_comments`): only on a lesson members can open, never on a staff preview of one that is not.
+  // Comments (flag `lesson_comments`): on a lesson members can open, and, read-only, on a staff preview of one that is not
+  // (a draft or unreleased course), so staff can check imported or early comments. `loadLessonView` only answers `preview`
+  // for staff acting as themselves; the check here is the second lock. The thread comes from the same repository call, so
+  // held and hidden comments follow the same rules.
+  const staffPreview = preview && caller.scope.isAdminActing;
   let comments: React.ReactNode = null;
-  if (!preview && (await effectiveMemberHasFeature("lesson_comments", caller.identity, await getUserFeaturePreviews(caller.userId)))) {
+  if ((!preview || staffPreview) && (await effectiveMemberHasFeature("lesson_comments", caller.identity, await getUserFeaturePreviews(caller.userId)))) {
     const [thread, timezonePreference, following] = await Promise.all([
       repos.courseComments.threadFor(lesson.id, { memberId: caller.identity.memberId, isStaff: caller.scope.isAdminActing }),
       getUserTimezonePreference(),
-      repos.courseComments.isFollowing(caller.identity.memberId, lesson.id),
+      staffPreview ? false : repos.courseComments.isFollowing(caller.identity.memberId, lesson.id),
     ]);
-    // Opening the thread is reading it (never in sudo, which is read-only): "N new" counts what came since the last visit, and the
-    // thread's in-app notifications are marked read.
+    // Opening the thread is reading it (never in sudo or a staff preview, which are read-only): "N new" counts what came since
+    // the last visit, and the thread's in-app notifications are marked read.
     let unread = 0;
-    if (!caller.identity.isSudo) {
+    if (!caller.identity.isSudo && !staffPreview) {
       const previous = await repos.courseComments.markRead(caller.identity.memberId, lesson.id, new Date(clock.now()).toISOString());
       unread = countUnread(thread.entries, caller.identity.memberId, previous);
       await resolveLessonCommentNotifications(repos, caller.identity.memberId, lesson.id);
@@ -168,7 +172,7 @@ export default async function LessonPage({
         unread={unread}
         currentMemberId={caller.identity.memberId}
         isStaff={caller.scope.isAdminActing}
-        readOnly={caller.identity.isSudo}
+        readOnly={caller.identity.isSudo || staffPreview}
         canSeek={video?.status === "ready" && Boolean(video.playbackId)}
         mentionNames={await mentionNames(repos, view.course.id, thread.entries)}
         timeZone={isValidTimeZone(timezonePreference) ? timezonePreference : ORG_TIMEZONE}

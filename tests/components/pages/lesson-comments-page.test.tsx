@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The comments section of the member lesson page: behind the `lesson_comments` flag, read-only in sudo, absent from staff previews. */
+/** The comments section of the member lesson page: behind the `lesson_comments` flag, read-only in sudo, read-only in a staff preview. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, screen, within } from "@testing-library/react";
 import { buildOutline, courseProgress, type OutlineLesson, type OutlineModule } from "@/lib/courses/outline";
@@ -159,11 +159,59 @@ describe("lesson page comments", () => {
     expect(screen.getByText(/Read-only while previewing/)).toBeInTheDocument();
   });
 
-  it("is absent from a staff preview of a lesson members can't open yet", async () => {
+  const entry = {
+    comment: { id: "cmnt_AAAAAAAAAAA1", lessonId: LESSON, memberId: "m2", parentId: null, authorName: "Bea", isInstructorReply: true, createdAt: "2027-03-01T12:00:00.000Z", editedAt: null, removed: false, body: "Imported words", hidden: false, held: false },
+    replies: [],
+  };
+
+  it("shows the thread read-only on a staff preview, without recording a visit", async () => {
     commenting.on = true;
+    caller.scope.isAdminActing = true;
+    read.previous = "2027-03-01T10:00:00.000Z";
+    thread.entries = [entry];
+    thread.count = 1;
+    loadLessonView.mockResolvedValue(view({ preview: true }));
+    await renderServerPage(LessonPage, params);
+
+    const region = screen.getByRole("region", { name: "Comments (1)" });
+    expect(within(region).getByText("Bea")).toBeInTheDocument();
+    expect(within(region).getByText("Imported words")).toBeInTheDocument();
+    expect(within(region).getByText("Instructor")).toBeInTheDocument();
+    expect(within(region).getByLabelText("Ask a question or leave a comment")).toBeDisabled();
+    expect(within(region).getByText(/Read-only while previewing/)).toBeInTheDocument();
+    expect(within(region).getByRole("button", { name: "Reply" })).toBeDisabled();
+    expect(within(region).queryByRole("button", { name: /Follow/ })).not.toBeInTheDocument();
+    expect(within(region).queryByRole("button", { name: /Report|Edit|Delete/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/new since your last visit/)).not.toBeInTheDocument();
+    expect(markRead).not.toHaveBeenCalled();
+    expect(resolveNotifications).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing on a staff preview while the flag is off", async () => {
     caller.scope.isAdminActing = true;
     loadLessonView.mockResolvedValue(view({ preview: true }));
     await renderServerPage(LessonPage, params);
     expect(screen.queryByRole("region", { name: /Comments/ })).not.toBeInTheDocument();
+  });
+
+  it("never shows the thread on a preview to someone who is not staff acting as themselves", async () => {
+    commenting.on = true;
+    thread.entries = [entry];
+    thread.count = 1;
+    loadLessonView.mockResolvedValue(view({ preview: true }));
+    await renderServerPage(LessonPage, params);
+    expect(screen.queryByRole("region", { name: /Comments/ })).not.toBeInTheDocument();
+  });
+
+  it("leaves a member's own view of an open lesson interactive", async () => {
+    commenting.on = true;
+    thread.entries = [entry];
+    thread.count = 1;
+    loadLessonView.mockResolvedValue(view({ preview: false }));
+    await renderServerPage(LessonPage, params);
+    expect(screen.getByLabelText("Ask a question or leave a comment")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Reply" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Follow" })).toBeInTheDocument();
+    expect(markRead).toHaveBeenCalledTimes(1);
   });
 });
