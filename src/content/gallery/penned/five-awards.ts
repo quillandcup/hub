@@ -26,7 +26,7 @@ const fixture = {
       {
         "kind": "awards",
         "eyebrow": "Awards · 5 in all",
-        "headline": "Look at that shelf",
+        "headline": "Look at that shelf!",
         "titles": {
           "items": [
             {

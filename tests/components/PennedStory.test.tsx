@@ -548,8 +548,8 @@ describe("title-led slides (awards and published books)", () => {
     const { container } = open("awards", { awards: [award("Military Writers Society of America", { category: "Finalist", work: "Whispers of War", date: "2026-08-12" })] });
     expect(titlesOf(container)?.textContent).toBe("\u{1F3C6}Military Writers Society of AmericaFinalist \u00b7 for \u201cWhispers of War\u201d \u00b7 August 2026");
     expect(heroOf(container)).toBeNull();
-    expect(headline()).toBe("That is an award");
-    expect(screen.getByText("Somebody picked out \u201cWhispers of War\u201d and gave it an award. Take a bow, you earned it!")).toBeInTheDocument();
+    expect(headline()).toBe("Applause, please!");
+    expect(screen.getByText("\u201cWhispers of War\u201d stood out, and somebody said so with an award. Take a bow, you earned every bit of it!")).toBeInTheDocument();
     expect(screen.getByText("Award")).toBeInTheDocument();
     // The trophy is decoration; the name and the detail are what is read out.
     expect(screen.getByText("\u{1F3C6}")).toHaveAttribute("aria-hidden", "true");

@@ -398,7 +398,7 @@ describe("slides", () => {
   it("has a headline for a single award and finish line", () => {
     const w = computePenned(input({ awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }], milestones: [{ kind: "publish_ready", status: "confirmed", achievedOn: "2026-05-01" }] }));
     const slides = buildSlides(w, "Ada");
-    expect(slides.find((s) => s.kind === "awards")?.headline).toBe("That is an award");
+    expect(slides.find((s) => s.kind === "awards")?.headline).toBe("Applause, please!");
     expect(slides.find((s) => s.kind === "finished")?.headline).toBe("You finished something");
   });
 });
@@ -567,8 +567,8 @@ describe("awards as titles, and badges in a sentence", () => {
     const slide = awardsSlide([award("Military Writers Society of America", { category: "Finalist", work: "Whispers of War", date: "2026-08-12" })])!;
     expect(slide).toMatchObject({
       eyebrow: "Award",
-      headline: "That is an award",
-      text: "Somebody picked out \u201cWhispers of War\u201d and gave it an award. Take a bow, you earned it!",
+      headline: "Applause, please!",
+      text: "\u201cWhispers of War\u201d stood out, and somebody said so with an award. Take a bow, you earned every bit of it!",
       titles: { items: [{ text: "Military Writers Society of America", mark: "\u{1F3C6}", detail: "Finalist \u00b7 for \u201cWhispers of War\u201d \u00b7 August 2026" }], more: [] },
     });
     expect(slide.big).toBeUndefined();
@@ -588,7 +588,7 @@ describe("awards as titles, and badges in a sentence", () => {
     expect(detail(award("Pen Prize", { category: "Grand Prize" }))).toBe("Grand Prize \u00b7 April 2026");
     expect(detail(award("Pen Prize", { date: "not a date" }))).toBeUndefined();
     expect(awardsSlide([award("Pen Prize", { work: "Fake Book" })])?.text).toContain("\u201cFake Book\u201d");
-    expect(awardsSlide(["Pen Prize"])?.text).toBe("Somebody picked out what you made and gave it an award. Take a bow, you earned it!");
+    expect(awardsSlide(["Pen Prize"])?.text).toBe("What you made stood out, and somebody said so with an award. Take a bow, you earned every bit of it!");
   });
 
   it("reads the day as written: no zone shifts a first or last day of a month", () => {
@@ -600,10 +600,10 @@ describe("awards as titles, and badges in a sentence", () => {
   });
 
   it("cheers one award and several awards in their own words", () => {
-    expect(awardsSlide(["Pen Prize"])?.text).toMatch(/you earned it!$/);
-    expect(awardsSlide(["Pen Prize", "Quill Cup"])).toMatchObject({ headline: "Look at that shelf", text: "That is a whole shelf of proof that your writing lands. Take a bow, you earned every one!" });
+    expect(awardsSlide(["Pen Prize"])?.text).toMatch(/you earned every bit of it!$/);
+    expect(awardsSlide(["Pen Prize", "Quill Cup"])).toMatchObject({ headline: "Look at that shelf!", text: "That is a whole shelf of proof that your writing lands. Take a bow, you earned every one!" });
     // Two spellings of one award are one award, so the singular line.
-    expect(awardsSlide(["Pen Prize", " pen prize "])?.text).toMatch(/you earned it!$/);
+    expect(awardsSlide(["Pen Prize", " pen prize "])?.text).toMatch(/you earned every bit of it!$/);
   });
 
   it("stacks up to three names, then and N more, with the count in the eyebrow", () => {
