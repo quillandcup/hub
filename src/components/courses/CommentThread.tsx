@@ -13,6 +13,7 @@ import { usePlayerSeek } from "@/components/courses/PlayerTime";
 import type { ThreadComment, ThreadEntry } from "@/lib/data/course-comments";
 import { MemberAvatarLink, MemberNameLink } from "@/components/member/MemberAvatarLink";
 import Tooltip from "@/components/Tooltip";
+import { scrollToElement } from "@/lib/scroll-to-element";
 import MemberHoverCard from "@/components/member/MemberHoverCard";
 
 /**
@@ -501,7 +502,7 @@ export default function CommentThread(props: Props) {
     const target = id ? document.getElementById(id) : null;
     if (!id || !target) return;
     setHighlightId(id);
-    target.scrollIntoView({ block: "center" });
+    scrollToElement(target, { block: "center" });
   }, [props.lessonId, props.entries]);
 
   function toggleFollow() {

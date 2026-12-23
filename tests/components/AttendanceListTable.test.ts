@@ -51,7 +51,7 @@ describe('AttendanceListTable', () => {
 
   describe('scrolling', () => {
     it('scrolls to the active date section when activeListDateKey changes', () => {
-      expect(src).toContain('scrollIntoView');
+      expect(src).toContain('scrollToElement');
       expect(src).toContain('[activeListDateKey]');
     });
   });

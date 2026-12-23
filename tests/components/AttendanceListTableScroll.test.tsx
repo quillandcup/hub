@@ -4,8 +4,8 @@ import { render } from "@testing-library/react";
 import AttendanceListTable from "@/components/AttendanceListTable";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-const scrollIntoView = vi.fn();
-Element.prototype.scrollIntoView = scrollIntoView;
+const { scrollIntoView } = vi.hoisted(() => ({ scrollIntoView: vi.fn() }));
+vi.mock("@/lib/scroll-to-element", () => ({ scrollToElement: scrollIntoView }));
 
 const row = (id: string, join: string) => ({
   id,
@@ -31,5 +31,6 @@ describe("AttendanceListTable scrolling", () => {
     const { rerender } = render(table("11/02/2026"));
     rerender(table("10/05/2026"));
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith(expect.any(HTMLElement), { block: "start", smooth: true });
   });
 });
