@@ -160,9 +160,9 @@ describe("the message that goes with a card", () => {
 describe("awards in the text", () => {
   const card = { year: 2026, stats: { prickles: 274, streak: 51 } };
   const tail = "Been meaning to write? Come write with us. #QuillAndCupPenned";
-  it("leads with what they won, then the book, the party after the first sentence", () => {
-    expect(shareMessageText(card, ["Safe in Sound"], false, ["Golden Quill"])).toBe(`I won the Golden Quill! \u{1F389} And my book, Safe in Sound, is out in the world! ${tail}`);
-    expect(shareMessageText(card, ["One", "Two"], false, ["Golden Quill"])).toContain("I won the Golden Quill! \u{1F389} And my books, One and Two, are out in the world!");
+  it("leads with the book, then what they won, in one sentence with the party after it", () => {
+    expect(shareMessageText(card, ["Safe in Sound"], false, ["Golden Quill"])).toBe(`My book, Safe in Sound, is out in the world, and I won the Golden Quill! \u{1F389} ${tail}`);
+    expect(shareMessageText(card, ["One", "Two"], false, ["Golden Quill"])).toContain("My books, One and Two, are out in the world, and I won the Golden Quill! \u{1F389}");
   });
   it("is the award alone when there is no book, and never the numbers", () => {
     expect(shareMessageText(card, [], false, ["Golden Quill"])).toBe(`I won the Golden Quill! \u{1F389} ${tail}`);
@@ -179,7 +179,7 @@ describe("awards in the text", () => {
   });
   it("has no emoji in the plain variant, and still ends with the invitation and the hashtag", () => {
     const plain = shareMessageText(card, ["Safe in Sound"], true, ["Golden Quill"]);
-    expect(plain).toBe(`I won the Golden Quill! And my book, Safe in Sound, is out in the world! ${tail}`);
+    expect(plain).toBe(`My book, Safe in Sound, is out in the world, and I won the Golden Quill! ${tail}`);
     expect(plain).toMatch(/^[\x20-\x7e]+$/);
   });
   it("never uses the words the owner ruled out", () => {

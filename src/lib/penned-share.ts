@@ -165,8 +165,8 @@ const MIN_BRAG_PRICKLES = 10;
 export const SHARE_HASHTAG = "#QuillAndCupPenned";
 
 /**
- * The message that goes with a shared card, in the Quill & Cup voice: it brags on the member's behalf (what they won, which are their
- * public awards, then their public books, else their
+ * The message that goes with a shared card, in the Quill & Cup voice: it brags on the member's behalf (their public books, then what they won, which are their
+ * public awards, else their
  * streak or prickles, whichever ticked number is the more impressive; the rest of the numbers are in the picture), then invites their friends. Quill & Cup is not the hero, so it is
  * named only by the hashtag. `plain` leaves the emoji out, for the networks whose share address garbles it (Threads showed
  * replacement characters).
@@ -177,7 +177,7 @@ export function shareMessageText(card: ShareCard, titles: readonly string[] = []
   const won = awards.length > 0 ? `I won ${joinList(awards.map((a) => `the ${clipTitle(a)}`))}` : "";
   const party = plain ? "" : " \u{1F389}";
   let brag: string;
-  if (won && book) brag = `${won}!${party} And ${book}!`;
+  if (won && book) brag = `${book.charAt(0).toUpperCase()}${book.slice(1)}, and ${won}!${party}`;
   else if (won || book) brag = `${won ? won : book.charAt(0).toUpperCase() + book.slice(1)}!${party}`;
   else {
     // Without an award or a book, the numbers speak: the streak when it is a long one, else the prickles joined, whichever the member
