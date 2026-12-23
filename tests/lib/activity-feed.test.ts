@@ -260,28 +260,28 @@ describe("describeRow", () => {
   });
 
   it("says a feature switch in plain words: on or off for everyone, and which segment or preview", () => {
-    const flag = { entity_type: "feature_flag", description: "chat_dms" };
-    expect(describeRow(row({ ...flag, event_type: "update", data: { enabled_globally: { old: false, new: true } } }))).toBe("turned “Chat direct messages” on for everyone");
-    expect(describeRow(row({ ...flag, event_type: "update", data: { enabled_globally: { old: true, new: false } } }))).toBe("turned “Chat direct messages” off for everyone");
+    const flag = { entity_type: "feature_flag", description: "writing_journey" };
+    expect(describeRow(row({ ...flag, event_type: "update", data: { enabled_globally: { old: false, new: true } } }))).toBe("turned “Journey” on for everyone");
+    expect(describeRow(row({ ...flag, event_type: "update", data: { enabled_globally: { old: true, new: false } } }))).toBe("turned “Journey” off for everyone");
     // A feature without a friendly name shows its key, spaced out.
     expect(describeRow(row({ entity_type: "feature_flag", description: "some_new_thing", event_type: "update", data: { enabled_globally: { old: false, new: true } } }))).toBe(
       "turned “some new thing” on for everyone",
     );
-    expect(describeRow(row({ ...flag, event_type: "insert", data: { enabled_globally: { old: null, new: false } } }))).toBe("added the “Chat direct messages” feature");
-    expect(describeRow(row({ ...flag, event_type: "insert", data: { enabled_globally: { old: null, new: true } } }))).toBe("added the “Chat direct messages” feature, on for everyone");
-    expect(describeRow(row({ ...flag, event_type: "delete" }))).toBe("removed the “Chat direct messages” feature");
+    expect(describeRow(row({ ...flag, event_type: "insert", data: { enabled_globally: { old: null, new: false } } }))).toBe("added the “Journey” feature");
+    expect(describeRow(row({ ...flag, event_type: "insert", data: { enabled_globally: { old: null, new: true } } }))).toBe("added the “Journey” feature, on for everyone");
+    expect(describeRow(row({ ...flag, event_type: "delete" }))).toBe("removed the “Journey” feature");
     // Some other column changed: the generic wording, which still says what.
-    expect(describeRow(row({ ...flag, event_type: "update", data: { updated_at: { old: "a", new: "b" } } }))).toBe("changed feature “chat_dms” — updated at");
+    expect(describeRow(row({ ...flag, event_type: "update", data: { updated_at: { old: "a", new: "b" } } }))).toBe("changed feature “writing_journey” — updated at");
 
-    const link = { entity_type: "feature_flag_segment", description: "chat_dms · Founding Hedgies" };
-    expect(describeRow(row({ ...link, event_type: "insert" }))).toBe("gave the “Founding Hedgies” segment the “Chat direct messages” feature");
-    expect(describeRow(row({ ...link, event_type: "delete" }))).toBe("took the “Chat direct messages” feature away from the “Founding Hedgies” segment");
-    expect(describeRow(row({ entity_type: "feature_flag_segment", description: "chat_dms", event_type: "insert" }))).toBe("gave a segment the “Chat direct messages” feature");
+    const link = { entity_type: "feature_flag_segment", description: "writing_journey · Founding Hedgies" };
+    expect(describeRow(row({ ...link, event_type: "insert" }))).toBe("gave the “Founding Hedgies” segment the “Journey” feature");
+    expect(describeRow(row({ ...link, event_type: "delete" }))).toBe("took the “Journey” feature away from the “Founding Hedgies” segment");
+    expect(describeRow(row({ entity_type: "feature_flag_segment", description: "writing_journey", event_type: "insert" }))).toBe("gave a segment the “Journey” feature");
     expect(describeRow(row({ ...link, event_type: "update", data: { x: { old: 1, new: 2 } } }))).toContain("changed feature flag segment");
 
-    const preview = { entity_type: "user_feature_preview", description: "chat_dms" };
-    expect(describeRow(row({ ...preview, event_type: "insert" }))).toBe("turned on the “Chat direct messages” preview");
-    expect(describeRow(row({ ...preview, event_type: "delete" }))).toBe("turned off the “Chat direct messages” preview");
+    const preview = { entity_type: "user_feature_preview", description: "writing_journey" };
+    expect(describeRow(row({ ...preview, event_type: "insert" }))).toBe("turned on the “Journey” preview");
+    expect(describeRow(row({ ...preview, event_type: "delete" }))).toBe("turned off the “Journey” preview");
   });
 
   it("summarizes sessions and activities", () => {
