@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { PENNED_CARD_HEDGIE } from "@/lib/penned-card-art";
 import { AWARD_BAND, BESIDE_WIDTH, CARD_MAX_AWARDS, PORTRAIT, PORTRAIT_CONTENT, awardBandStyle, awardStackStyle, cardLayout, packTiles, portraitAwardBand, portraitAwardStack, portraitLayout, rowColumn, tileStyle, type CardLayout } from "@/lib/penned-card-layout";
 import { titleLines, type ShareBookView } from "@/lib/penned-share-books";
-import { shareLines, type ShareCard } from "@/lib/penned-share";
+import { shareLines, type ShareAwardView, type ShareCard } from "@/lib/penned-share";
+import { awardText } from "@/lib/penned-card-awards";
 
 /**
  * What the shared year-in-review picture shows (`src/app/api/penned/card/route.ts` draws it with `next/og`), in the same family as
@@ -22,7 +23,7 @@ const BACKGROUND = "linear-gradient(135deg, #3a1628 0%, #613048 55%, #8b3e64 100
 
 type Line = { value: string; label: string };
 
-function Backdrop({ padding, direction = "row", band = 0, awards = [], children }: { padding: string; direction?: "row" | "column"; band?: number; awards?: readonly string[]; children: ReactNode }) {
+function Backdrop({ padding, direction = "row", band = 0, awards = [], children }: { padding: string; direction?: "row" | "column"; band?: number; awards?: readonly ShareAwardView[]; children: ReactNode }) {
   return (
     <div style={{ position: "relative", width: "100%", height: "100%", display: "flex", flexDirection: direction, padding, ...(band > 0 ? { paddingBottom: band } : {}), background: BACKGROUND, color: "#ffffff", overflow: "hidden" }}>
       <div style={{ position: "absolute", top: -170, right: -130, width: 520, height: 520, borderRadius: 260, background: "rgba(213,138,153,0.28)", display: "flex" }} />
@@ -48,7 +49,7 @@ function Medal({ size }: { size: number }) {
 }
 
 /** The awards in a band along the foot of the card: a column each, the medal then the name (cut to two lines). */
-function AwardBand({ names }: { names: readonly string[] }) {
+function AwardBand({ names }: { names: readonly ShareAwardView[] }) {
   const style = awardBandStyle(names.length);
   return (
     <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: AWARD_BAND.height, display: "flex", alignItems: "center", padding: "0 64px", background: "rgba(20,4,12,0.34)", borderTop: "2px solid rgba(255,211,77,0.6)" }}>
@@ -57,17 +58,26 @@ function AwardBand({ names }: { names: readonly string[] }) {
           <div style={{ display: "flex", marginRight: 14 }}>
             <Medal size={44} />
           </div>
-          <div style={{ display: "flex", flexDirection: "column", fontSize: style.size, fontWeight: 800, lineHeight: 1.12, color: CREAM }}>
-            {lineDivs(titleLines(name, style.perLine, style.lines))}
-          </div>
+          <AwardLines award={name} style={style} color={CREAM} lineHeight={1.12} />
         </div>
       ))}
     </div>
   );
 }
 
+/** An award's text: the name over its lines, and under it, smaller, the placement and work when the room allows (`awardText`). */
+function AwardLines({ award, style, color, lineHeight, maxWidth }: { award: ShareAwardView; style: Parameters<typeof awardText>[1]; color: string; lineHeight: number; maxWidth?: number }) {
+  const text = awardText(award, style);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", overflow: "hidden", ...(maxWidth ? { maxWidth } : { flex: 1, minWidth: 0 }) }}>
+      <div style={{ display: "flex", flexDirection: "column", fontSize: style.size, fontWeight: 800, lineHeight, color }}>{lineDivs(text.name)}</div>
+      {text.detail ? <div style={{ display: "flex", whiteSpace: "nowrap", fontSize: style.detailSize, fontWeight: 600, color: GOLD, marginTop: 4 }}>{text.detail}</div> : null}
+    </div>
+  );
+}
+
 /** The awards stacked and large, when they are the whole card: a medal, then the name over up to three lines. */
-function AwardStack({ names }: { names: readonly string[] }) {
+function AwardStack({ names }: { names: readonly ShareAwardView[] }) {
   const style = awardStackStyle(names.length);
   return (
     <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flex: 1 }}>
@@ -77,9 +87,7 @@ function AwardStack({ names }: { names: readonly string[] }) {
           <div style={{ display: "flex", marginRight: 24 }}>
             <Medal size={style.medal} />
           </div>
-          <div style={{ display: "flex", flexDirection: "column", fontSize: style.size, fontWeight: 800, lineHeight: 1.1, color: "#ffffff" }}>
-            {lineDivs(titleLines(name, style.perLine, style.lines))}
-          </div>
+          <AwardLines award={name} style={style} color="#ffffff" lineHeight={1.1} />
         </div>
       ))}
     </div>
@@ -157,14 +165,17 @@ function Caption({ book, layout, align }: { book: ShareBookView; layout: Pick<Ca
   );
 }
 
+/** The card takes an award as its drawable name alone (a gallery sample) or with its placement and work. */
+const awardViews = (awards: readonly (string | ShareAwardView)[]): ShareAwardView[] => awards.map((a) => (typeof a === "string" ? { name: a, placement: "", work: "" } : a));
+
 /**
  * `bookViews` are the public books the member ticked, already looked up and made drawable (`shareBooks`,
  * `src/lib/penned-share-books.ts`); none is the numbers-only card.
  */
-export function PennedCardImage({ card, books: bookViews = [], awards: awardNames = [] }: { card: ShareCard | null; books?: readonly ShareBookView[]; awards?: readonly string[] }) {
+export function PennedCardImage({ card, books: bookViews = [], awards: awardNames = [] }: { card: ShareCard | null; books?: readonly ShareBookView[]; awards?: readonly (string | ShareAwardView)[] }) {
   const lines: Line[] = card ? shareLines(card) : [];
   const books = card ? bookViews.slice(0, 3) : [];
-  const awards = card ? awardNames.slice(0, CARD_MAX_AWARDS) : [];
+  const awards = card ? awardViews(awardNames).slice(0, CARD_MAX_AWARDS) : [];
   const layout = cardLayout(books.length, lines.length, awards.length);
   if (layout.kind === "awards-only") return <AwardsCard card={card!} awards={awards} />;
   if (layout.kind === "numbers") return <NumbersCard card={card} lines={lines} awards={awards} band={layout.band} />;
@@ -277,7 +288,7 @@ export function PennedCardImage({ card, books: bookViews = [], awards: awardName
 }
 
 /** No books: the first number big on the left (a signed card) and the mascot on the right; the generic card has the brand and a line. */
-function NumbersCard({ card, lines, awards = [], band = 0 }: { card: ShareCard | null; lines: Line[]; awards?: readonly string[]; band?: number }) {
+function NumbersCard({ card, lines, awards = [], band = 0 }: { card: ShareCard | null; lines: Line[]; awards?: readonly ShareAwardView[]; band?: number }) {
   const [hero, ...tiles] = lines;
   // The more numbers, the smaller each, so six still fit. With awards along the foot there is less height: everything is a step smaller.
   const withAwards = awards.length > 0;
@@ -329,7 +340,7 @@ function NumbersCard({ card, lines, awards = [], band = 0 }: { card: ShareCard |
 }
 
 /** Awards and nothing else (no numbers, no books): the awards stacked and large on the left, the mascot on the right. */
-function AwardsCard({ card, awards }: { card: ShareCard; awards: readonly string[] }) {
+function AwardsCard({ card, awards }: { card: ShareCard; awards: readonly ShareAwardView[] }) {
   return (
     <Backdrop padding="56px 64px">
       <div style={{ position: "absolute", top: 70, left: 760, width: 16, height: 16, borderRadius: 8, background: GOLD, display: "flex" }} />
@@ -353,10 +364,10 @@ function AwardsCard({ card, awards }: { card: ShareCard; awards: readonly string
  * inside the middle 1500 px and the hero number and the covers near the middle, so the 4:5 and even a 1:1 crop keep what matters.
  * What goes where, and how big, is `portraitLayout` (`src/lib/penned-card-layout.ts`).
  */
-export function PennedPortraitCardImage({ card, books: bookViews = [], awards: awardNames = [] }: { card: ShareCard | null; books?: readonly ShareBookView[]; awards?: readonly string[] }) {
+export function PennedPortraitCardImage({ card, books: bookViews = [], awards: awardNames = [] }: { card: ShareCard | null; books?: readonly ShareBookView[]; awards?: readonly (string | ShareAwardView)[] }) {
   const lines: Line[] = card ? shareLines(card) : [];
   const books = card ? bookViews.slice(0, 3) : [];
-  const awards = card ? awardNames.slice(0, CARD_MAX_AWARDS) : [];
+  const awards = card ? awardViews(awardNames).slice(0, CARD_MAX_AWARDS) : [];
   const layout = portraitLayout(books.length, lines, awards.length);
   const [hero, ...tiles] = lines;
   const rows = hero ? packTiles(tiles, layout.tile) : [];
@@ -442,9 +453,7 @@ export function PennedPortraitCardImage({ card, books: bookViews = [], awards: a
               <div style={{ display: "flex", marginRight: 20 }}>
                 <Medal size={bandStyle.medal} />
               </div>
-              <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, overflow: "hidden", fontSize: bandStyle.size, fontWeight: 800, lineHeight: 1.12, color: CREAM }}>
-                {lineDivs(titleLines(name, bandStyle.perLine, bandStyle.lines))}
-              </div>
+              <AwardLines award={name} style={bandStyle} color={CREAM} lineHeight={1.12} />
             </div>
           ))}
         </div>
@@ -454,7 +463,7 @@ export function PennedPortraitCardImage({ card, books: bookViews = [], awards: a
 }
 
 /** Awards that are the whole portrait card: "I won", the awards large and stacked, and the mascot in the room under them. */
-function PortraitAwardStack({ names, mascot }: { names: readonly string[]; mascot: number }) {
+function PortraitAwardStack({ names, mascot }: { names: readonly ShareAwardView[]; mascot: number }) {
   const style = portraitAwardStack(names.length);
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
@@ -465,9 +474,7 @@ function PortraitAwardStack({ names, mascot }: { names: readonly string[]; masco
             <div style={{ display: "flex", marginRight: 30 }}>
               <Medal size={style.medal} />
             </div>
-            <div style={{ display: "flex", flexDirection: "column", fontSize: style.size, fontWeight: 800, lineHeight: 1.1, color: "#ffffff" }}>
-              {lineDivs(titleLines(name, style.perLine, style.lines))}
-            </div>
+            <AwardLines award={name} style={style} color="#ffffff" lineHeight={1.1} maxWidth={PORTRAIT_CONTENT - style.medal - 30} />
           </div>
         ))}
       </div>

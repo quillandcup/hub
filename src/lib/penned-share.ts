@@ -96,6 +96,13 @@ export interface ShareAward {
   isPublic: boolean;
 }
 
+/** A public award as the card picture draws it: the name, then the member's placement ("Finalist") and work, each empty when missing. */
+export interface ShareAwardView {
+  name: string;
+  placement: string;
+  work: string;
+}
+
 /** The awards a card carries: the public ones, in the order given (latest first), the first `MAX_SHARE_AWARDS`. */
 export const publicShareAwards = (awards: readonly ShareAward[]): ShareAward[] => awards.filter((a) => a.isPublic).slice(0, MAX_SHARE_AWARDS);
 

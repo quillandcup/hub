@@ -106,6 +106,20 @@ describe("GET /api/penned/card with awards", () => {
     }
   });
 
+  it("draws the placement and the work under the name, on the wide card and the portrait one, and nothing breaks when they are very long or missing", async () => {
+    const plain = await withAwards([{ name: "Golden Fake Quill", work: "" }]);
+    const detailed = await withAwards([{ name: "Golden Fake Quill", placement: "Finalist", work: "Whispers of Fake" }]);
+    for (const shape of ["", "portrait"]) {
+      const height = shape ? 1600 : 630;
+      const without = await draw(tokenFor(plain), shape);
+      const withDetail = await draw(tokenFor(detailed), shape);
+      expectPicture(withDetail, height);
+      expect(same(withDetail, without), shape || "wide").toBe(false);
+    }
+    const long = await withAwards([1, 2, 3].map((n) => ({ name: `${LONG} ${n}`, placement: "P".repeat(150), work: LONG })));
+    for (const shape of ["", "portrait"]) for (const n of [1, 2, 3]) expectPicture(await draw(tokenFor(long.slice(0, n), {}), shape), shape ? 1600 : 630);
+  });
+
   it("draws one very long single word, markup and a name with an emoji or letters the built-in font cannot draw, without an error", async () => {
     const ids = await withAwards([{ name: "W".repeat(200) }, { name: "<script>alert(1)</script> & <b>Bold</b>" }, { name: "Golden \u{1F3C6} 漢字 Quill" }]);
     expectPicture(await draw(tokenFor(ids)));

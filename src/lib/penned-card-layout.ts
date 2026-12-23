@@ -1,3 +1,5 @@
+import type { AwardTextStyle } from "@/lib/penned-card-awards";
+
 /**
  * Which picture the shared year-in-review card is, and how big its parts are (`src/lib/penned-card-image.tsx` draws it). Plain
  * functions of how many books, numbers and awards there are, so the choices are testable without drawing anything.
@@ -37,22 +39,25 @@ export const CARD_MAX_AWARDS = 3;
 const AWARD_CHAR = 0.52;
 
 /** How an award is drawn in the band: the text size, characters per line and the most lines, by how many share the band. */
-export function awardBandStyle(count: number): { size: number; perLine: number; lines: number; width: number } {
+export function awardBandStyle(count: number): AwardTextStyle & { width: number } {
   const n = Math.min(Math.max(Math.trunc(count), 1), CARD_MAX_AWARDS);
   const size = n === 1 ? 32 : n === 2 ? 28 : 24;
   // The content is 1072 px wide; each award takes an equal column, less its medal (44 + 14) and its padding (32).
   const column = (1072 - 24 * (n - 1)) / n;
   const width = Math.floor(column - 44 - 14 - 32);
-  return { size, perLine: Math.max(4, Math.floor(width / (size * AWARD_CHAR))), lines: 2, width };
+  // The second line (placement and work) is for one or two awards: three columns are too narrow for it to read.
+  const detailSize = n === 1 ? 24 : n === 2 ? 22 : 0;
+  return { size, perLine: Math.max(4, Math.floor(width / (size * AWARD_CHAR))), lines: 2, width, detailSize, detailPerLine: Math.max(4, Math.floor(width / (detailSize * AWARD_CHAR))), budget: AWARD_BAND.height - 16 };
 }
 
 /** How an award is drawn when awards are the whole card: bigger the fewer there are. */
-export function awardStackStyle(count: number): { size: number; perLine: number; lines: number; medal: number } {
+export function awardStackStyle(count: number): AwardTextStyle & { medal: number } {
   const n = Math.min(Math.max(Math.trunc(count), 1), CARD_MAX_AWARDS);
   const size = n === 1 ? 56 : n === 2 ? 46 : 38;
   const medal = n === 1 ? 84 : n === 2 ? 70 : 60;
+  const detailSize = Math.round(size * 0.5);
   // About 700 px of the left side is theirs, less the medal and its gap.
-  return { size, perLine: fitChars(700 - medal - 24, size), lines: n === 1 ? 3 : 2, medal };
+  return { size, perLine: fitChars(700 - medal - 24, size), lines: n === 1 ? 3 : 2, medal, detailSize, detailPerLine: fitChars(700 - medal - 24, detailSize), budget: Number.POSITIVE_INFINITY };
 }
 
 /** At most this many books are drawn (`MAX_SHARE_BOOKS`). */
@@ -184,25 +189,41 @@ export function packTiles<T extends PortraitLine>(lines: readonly T[], style: Po
 export const heroSize = (chars: number, base: number) => Math.min(base, Math.floor(PORTRAIT_CONTENT / (Math.max(chars, 1) * 0.62)));
 
 /** The band of awards along the foot of the portrait card: a row each (a medal, then the name over up to two lines), stacked. */
-export function portraitAwardBand(count: number): { rows: number; rowHeight: number; size: number; perLine: number; lines: number; medal: number; height: number } {
+export function portraitAwardBand(count: number): AwardTextStyle & { rows: number; rowHeight: number; medal: number; height: number } {
   const rows = Math.min(Math.max(Math.trunc(Number.isFinite(count) ? count : 0), 0), CARD_MAX_AWARDS);
-  if (rows === 0) return { rows, rowHeight: 0, size: 0, perLine: 0, lines: 0, medal: 0, height: 0 };
+  if (rows === 0) return { rows, rowHeight: 0, size: 0, perLine: 0, lines: 0, medal: 0, height: 0, detailSize: 0, detailPerLine: 0, budget: 0 };
   const size = [40, 34, 30][rows - 1];
   const medal = [56, 50, 44][rows - 1];
-  const rowHeight = [112, 100, 90][rows - 1];
+  const rowHeight = [138, 116, 96][rows - 1];
+  const detailSize = [28, 24, 22][rows - 1];
   // The band is the content wide, with 28 px of padding each side, the medal and a 20 px gap before the name.
   const width = PORTRAIT_CONTENT - 56 - medal - 20;
-  return { rows, rowHeight, size, perLine: Math.max(4, Math.floor(width / (size * AWARD_CHAR))), lines: 2, medal, height: rows * rowHeight + 28 };
+  return {
+    rows,
+    rowHeight,
+    size,
+    perLine: Math.max(4, Math.floor(width / (size * AWARD_CHAR))),
+    lines: 2,
+    medal,
+    height: rows * rowHeight + 28,
+    detailSize,
+    detailPerLine: Math.max(4, Math.floor(width / (detailSize * AWARD_CHAR))),
+    budget: rowHeight - 8,
+  };
 }
 
 /** Awards that are the whole card, stacked and large: the fewer, the bigger. */
-export function portraitAwardStack(count: number): { size: number; perLine: number; lines: number; medal: number; height: number } {
+export function portraitAwardStack(count: number): AwardTextStyle & { medal: number; height: number } {
   const n = Math.min(Math.max(Math.trunc(Number.isFinite(count) ? count : 1), 1), CARD_MAX_AWARDS);
   const size = [72, 58, 48][n - 1];
   const medal = [120, 96, 80][n - 1];
   const lines = [4, 3, 2][n - 1];
+  const detailSize = Math.round(size * 0.5);
   const gap = 40;
-  return { size, perLine: fitChars(PORTRAIT_CONTENT - medal - 30, size), lines, medal, height: n * (Math.max(lines * Math.round(size * 1.1), medal) + gap) };
+  const width = PORTRAIT_CONTENT - medal - 30;
+  // Each award is reserved its name's lines and a second line under them.
+  const item = Math.max(lines * Math.round(size * 1.1) + Math.round(detailSize * 1.3) + 6, medal);
+  return { size, perLine: fitChars(width, size), lines, medal, height: n * (item + gap), detailSize, detailPerLine: fitChars(width, detailSize), budget: Number.POSITIVE_INFINITY };
 }
 
 export interface PortraitLayout {
