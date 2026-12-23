@@ -203,6 +203,30 @@ describe("lesson page comments", () => {
     expect(screen.queryByRole("region", { name: /Comments/ })).not.toBeInTheDocument();
   });
 
+  describe.each([
+    ["without a video", null],
+    ["with a video still being prepared", { status: "preparing", playbackId: null }],
+  ])("placement %s", (_name, video) => {
+    for (const preview of [false, true]) {
+      it(`puts the comments after the lesson card, in the left column on an explicit row${preview ? " (staff preview)" : ""}`, async () => {
+        commenting.on = true;
+        if (preview) caller.scope.isAdminActing = true;
+        thread.entries = [entry];
+        thread.count = 1;
+        loadLessonView.mockResolvedValue(view({ video, preview }));
+        await renderServerPage(LessonPage, params);
+
+        const card = screen.getByRole("article");
+        const block = screen.getByTestId("lesson-comments");
+        expect(block).toContainElement(screen.getByRole("region", { name: "Comments (1)" }));
+        expect(card.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(block).toHaveClass("@outline:col-start-1", "@outline:row-start-4");
+        // The card sits on row 3: the comments row must be below it, whether or not row 1 is taken by a video.
+        expect(card).toHaveClass("@outline:col-start-1", "@outline:row-start-3");
+      });
+    }
+  });
+
   it("leaves a member's own view of an open lesson interactive", async () => {
     commenting.on = true;
     thread.entries = [entry];
