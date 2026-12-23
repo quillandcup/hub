@@ -1461,7 +1461,7 @@ Members should hear about the Hedgie Care program when it launches: a `product` 
 **Still open:**
 - **The Kajabi Bronze copy of the comments (author name and text) is NOT cleared by this change.** `bronze.kajabi_lesson_comments` was deliberately left alone here; it is covered by the existing "Removal on request: quiz responses in Bronze" entry (and the broader Bronze removal work). What the removal already did before this change (it deletes the rows the import matched to the member and keeps fingerprints) is unchanged, and rows that only carry the same name are still kept. Don't read the tombstones as meaning Bronze is clean.
 - **Their name quoted inside other people's replies** (not a mention token) can't be found reliably, so it is not cleared.
-- **A member who only left, without asking for erasure, keeps their comments with text under "Former member"** (the 90-day rule in `COURSES.md`). Whether that is acceptable is a question for counsel, not decided here. There is also no per-request "keep my comments" choice: the owner has not decided on one.
+- **A member who only left, without asking for erasure, keeps their comments with their text, name and profile link** (owner policy and `/privacy`: what they did in the Hub is kept until they ask us to close their account and remove it; there is no 90-day or leaving-based "Former member" behavior). Whether that is acceptable is a question for counsel, not decided here. There is also no per-request "keep my comments" choice: the owner has not decided on one.
 - Notification rows other members received (they carry the author's name, never comment text) are not rewritten.
 
 ### Scrub private data from the public repo and its history _(Needs Scheduling)_
