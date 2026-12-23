@@ -47,6 +47,11 @@ export function linkedinComposeUrl(text: string): string {
   return `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(text.trim())}`;
 }
 
+/** X's post box with the text in it and no link, for a post that carries its picture by being pasted in. */
+export function xComposeUrl(text: string): string {
+  return `https://x.com/intent/post?text=${encodeURIComponent(text.trim())}`;
+}
+
 /** A path ("/penned") becomes a full address on the given origin; an absolute address is kept. Only http and https are shared. */
 export function absoluteShareUrl(url: string, origin: string): string | null {
   try {

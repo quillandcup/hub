@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore, type MouseEvent } from "react";
 import Icon from "@/components/Icon";
 import Tooltip from "@/components/Tooltip";
 import { SocialMark } from "@/components/landing/social-marks";
-import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, linkedinComposeUrl, shareIntentUrl, shareMessage, type ShareNetwork } from "@/lib/share-links";
+import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, linkedinComposeUrl, shareIntentUrl, xComposeUrl, type ShareNetwork } from "@/lib/share-links";
 
 /**
  * THE way to offer "share this" (docs/architecture/SHARING.md): a row of round buttons for the device's own share sheet (where there is
@@ -92,6 +92,15 @@ async function copyImage(image: ShareImage): Promise<boolean> {
   }
 }
 
+/** Opens an address in a small window beside the Hub on a wide screen. False on a phone or when the browser blocks the window. */
+function openBesideHub(href: string): boolean {
+  if (window.innerWidth < 768) return false;
+  const popup = window.open(href, "share", "popup,width=640,height=720");
+  if (!popup) return false;
+  popup.opener = null;
+  return true;
+}
+
 function saveBlob(blob: Blob, fileName: string) {
   const href = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -139,11 +148,13 @@ export default function ShareButtons({ url, text, plainText, title, image, insta
   }
 
   async function instagram() {
+    // Instagram has no address that starts a post, so on a wide screen its home page opens beside the Hub, where Create is one click away.
+    openBesideHub("https://www.instagram.com/");
     const picture = instagramImage ?? image;
     if (!full || !picture) return;
     const [blob, copied] = await Promise.all([fetchImage(picture), copyText(text.trim())]);
     if (blob) saveBlob(blob, picture.fileName);
-    if (blob && copied) setStatus("Picture saved and text copied. Open Instagram, add the picture, and paste the text.");
+    if (blob && copied) setStatus("Picture saved and text copied. In Instagram, click Create, add the picture and paste the text.");
     else if (blob) setStatus("Picture saved. Open Instagram and add it to a post or story.");
     else if (copied) setStatus("Text copied, but the picture couldn't be saved. Open Instagram and paste the text.");
     else setStatus("Couldn't save the picture or copy the text.");
@@ -154,13 +165,7 @@ export default function ShareButtons({ url, text, plainText, title, image, insta
     // A small window beside the Hub, not a new tab that hides it: the member keeps seeing what was copied while they paste it.
     // Without a window (a phone, a blocked pop-up) the link opens as usual.
     const pastesPicture = (network === "x" || network === "linkedin") && image;
-    if ((network === "facebook" || network === "linkedin" || (network === "x" && image)) && href && window.innerWidth >= 768) {
-      const popup = window.open(href, "share", "popup,width=640,height=720");
-      if (popup) {
-        popup.opener = null;
-        event.preventDefault();
-      }
-    }
+    if (href && openBesideHub(href)) event.preventDefault();
     if (pastesPicture && image) {
       const copied = await copyImage(image);
       setStatus(copied ? `Picture copied. Click in your ${SHARE_NETWORK_LABELS[network]} post and press ⌘V (Ctrl+V on Windows) to add it.` : null);
@@ -173,7 +178,9 @@ export default function ShareButtons({ url, text, plainText, title, image, insta
   /** Where a network's button goes: its share screen, or for LinkedIn with a picture its post box with the words in it. */
   const hrefFor = (network: ShareNetwork) => {
     if (!full) return undefined;
-    if (network === "linkedin" && image) return linkedinComposeUrl(shareMessage(text, full));
+    // With a picture that is pasted in, the link to the card would only repeat it (and turn into a small preview), so neither goes in the post.
+    if (network === "linkedin" && image) return linkedinComposeUrl(text);
+    if (network === "x" && image) return xComposeUrl(text);
     return shareIntentUrl(network, { url: full, text: intentText(network) });
   };
 

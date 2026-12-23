@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHARE_NETWORKS, absoluteShareUrl, linkedinComposeUrl, shareIntentUrl, shareMessage } from "@/lib/share-links";
+import { SHARE_NETWORKS, absoluteShareUrl, linkedinComposeUrl, xComposeUrl, shareIntentUrl, shareMessage } from "@/lib/share-links";
 
 const URL_ = "https://hub.example.com/s/abc?x=1&y=2";
 const TEXT = "I finished my draft & loved it";
@@ -62,5 +62,14 @@ describe("linkedinComposeUrl", () => {
     expect(url.origin + url.pathname).toBe("https://www.linkedin.com/feed/");
     expect(url.searchParams.get("shareActive")).toBe("true");
     expect(url.searchParams.get("text")).toBe(`${TEXT} ${URL_}`);
+  });
+});
+
+describe("xComposeUrl", () => {
+  it("opens X's post box with the text and no link", () => {
+    const url = new URL(xComposeUrl(`  ${TEXT} `));
+    expect(url.origin + url.pathname).toBe("https://x.com/intent/post");
+    expect(url.searchParams.get("text")).toBe(TEXT);
+    expect(url.searchParams.has("url")).toBe(false);
   });
 });
