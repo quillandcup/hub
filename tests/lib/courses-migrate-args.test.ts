@@ -17,12 +17,14 @@ describe("parseMigrateArgs", () => {
       skipComments: false,
       commentsFrom: "member",
       skipGrantDates: false,
+      keepDraft: false,
+      headless: false,
     });
   });
 
   it("reads every option, with = or a space", () => {
     expect(
-      parseMigrateArgs(["--course=9", "--env", ".env.prod", "--base-url", "https://hub.example.com/", "--yes", "--access-duration=1 year", "--launch-on", "2026-12-01", "--skip-drafts", "--skip-progress", "--skip-responses", "--skip-comments", "--skip-grant-dates"])
+      parseMigrateArgs(["--course=9", "--env", ".env.prod", "--base-url", "https://hub.example.com/", "--yes", "--access-duration=1 year", "--launch-on", "2026-12-01", "--skip-drafts", "--skip-progress", "--skip-responses", "--skip-comments", "--skip-grant-dates", "--headless"])
     ).toEqual({
       ok: true,
       courseId: "9",
@@ -31,13 +33,27 @@ describe("parseMigrateArgs", () => {
       yes: true,
       accessDuration: "1 year",
       launchOn: "2026-12-01",
+      keepDraft: false,
       skipDrafts: true,
       skipProgress: true,
       skipResponses: true,
       skipComments: true,
       commentsFrom: "member",
       skipGrantDates: true,
+      headless: true,
     });
+  });
+
+  it("--keep-draft is refused with --access-duration or --launch-on, and both flags default to off", () => {
+    for (const other of [["--access-duration", "1 year"], ["--launch-on", "2026-12-01"]]) {
+      const parsed = parseMigrateArgs(["--course", "1", "--keep-draft", ...other]);
+      expect(parsed.ok).toBe(false);
+      if (!parsed.ok) expect(parsed.error).toMatch(/--keep-draft .* --access-duration or --launch-on/);
+    }
+    expect(parseMigrateArgs(["--course", "1", "--keep-draft", "--yes"])).toMatchObject({ ok: true, keepDraft: true, headless: false });
+    expect(parseMigrateArgs(["--course", "1"])).toMatchObject({ ok: true, keepDraft: false, headless: false });
+    expect(parseMigrateArgs(["--course", "1", "--keep-draft=1"])).toMatchObject({ ok: false });
+    expect(parseMigrateArgs(["--course", "1", "--headless=1"])).toMatchObject({ ok: false });
   });
 
   it("maps lifetime to null", () => {

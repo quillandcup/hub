@@ -128,7 +128,7 @@ export interface MigrateSummary {
   structure?: { title: string; modules: number; lessons: number; unplacedLessons: number };
   /** Null counts: the step ran but its summary line couldn't be read. */
   content?: { applied: boolean; counts: ContentCounts | null };
-  course?: { slug: string; published: boolean; justPublished: boolean };
+  course?: { slug: string; published: boolean; justPublished: boolean; keptDraft?: boolean };
   progress?: { outcome: OptionalOutcome; counts: ProgressCaptureCounts | null };
   /** The union import of Bronze progress into the Hub's own progress (counts of members' completed lessons): `inserted` new rows, `completedExisting` started rows that got Kajabi's completion. */
   progressImport?: { dryRun: ProgressImportCounts; inserted: number; completedExisting: number; applied: boolean; declined?: boolean };
@@ -270,6 +270,11 @@ const stepA: MigrateStep = {
   },
 };
 
+/** Runs the Kajabi capture script; with --headless every capture, whichever step starts it, gets the flag. */
+function runCapture(ctx: Context, args: string[]) {
+  return ctx.io.runContent(ctx.args.headless ? [...args, "--headless"] : args);
+}
+
 const stepB: MigrateStep = {
   id: "B",
   title: "Lesson content from Kajabi (opens Chrome)",
@@ -279,7 +284,7 @@ const stepB: MigrateStep = {
       `Step B failed (exit ${code}). Read the lines above (a lesson that timed out, or a Kajabi login that expired), fix that, and re-run: it only redoes what is missing.`;
 
     ctx.io.log("Capturing lessons as a dry run first (nothing is written)...");
-    const dry = await ctx.io.runContent(base);
+    const dry = await runCapture(ctx, base);
     if (dry.code !== 0) throw new MigrateStop(failedMessage(dry.code));
     const dryCounts = parseContentSummary(dry.output);
     // A quiz that is new or changed is something to write too, even when no lesson text or video link is.
@@ -294,7 +299,7 @@ const stepB: MigrateStep = {
       throw new MigrateStop("Stopped before writing the lesson content. Nothing changed. Run the command again when you are ready.", "declined");
     }
 
-    const applied = await ctx.io.runContent([...base, "--apply"]);
+    const applied = await runCapture(ctx, [...base, "--apply"]);
     if (applied.code !== 0) throw new MigrateStop(failedMessage(applied.code));
     ctx.summary.content = { applied: true, counts: parseContentSummary(applied.output) };
   },
@@ -416,7 +421,7 @@ async function optionalCapture<C>(
   };
   const run = async (args: string[]) => {
     try {
-      return await ctx.io.runContent(args);
+      return await runCapture(ctx, args);
     } catch (error) {
       return { code: -1, output: "", error: error instanceof Error ? error.message : String(error) };
     }
@@ -754,7 +759,11 @@ const stepC: MigrateStep = {
     if (!entry) throw new MigrateStop(`Step C returned nothing for course ${ctx.args.courseId}. Re-run step A, then this.`);
     ctx.slug = entry.slug;
 
-    if (entry.isDraft) {
+    if (entry.isDraft && ctx.args.keepDraft) {
+      // --keep-draft: the Hub's copy is refreshed, but nothing is asked and nothing is published; the run goes on to the later steps.
+      ctx.io.log(`"${entry.slug}" isn't published to members yet and stays a draft (--keep-draft).`);
+      ctx.summary.course = { slug: entry.slug, published: false, justPublished: false, keptDraft: true };
+    } else if (entry.isDraft) {
       // Publishing decides what members see and for how long, so it is asked, never guessed.
       if (ctx.args.yes && (ctx.args.accessDuration === undefined || ctx.args.launchOn === undefined)) {
         throw new MigrateStop(
@@ -932,7 +941,7 @@ export function formatSummary(result: MigrateResult): string[] {
           (c.quizzes ? `; quizzes: ${c.quizzes.created} new, ${c.quizzes.changed} changed, ${c.quizzes.unchanged} unchanged${c.quizzes.noQuestionRead > 0 ? `, ${c.quizzes.noQuestionRead} with no question read` : ""}.` : ".")
       );
   }
-  if (s.course) lines.push(`Course "${s.course.slug}": ${s.course.justPublished ? "published now" : s.course.published ? "already published" : "still a draft"}.`);
+  if (s.course) lines.push(`Course "${s.course.slug}": ${s.course.justPublished ? "published now" : s.course.published ? "already published" : s.course.keptDraft ? "stays a draft (kept by --keep-draft)" : "still a draft"}.`);
   if (s.skippedOptional?.includes("grant dates")) lines.push("Grant dates: skipped (--skip-grant-dates).");
   if (s.grantDates) {
     const c = s.grantDates.outcome;
