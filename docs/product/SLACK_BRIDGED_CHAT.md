@@ -1,6 +1,6 @@
 # Slack-Bridged Chat: Design
 
-> **Status:** living. **Last reviewed:** 2026-12-22. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Hub chat mirrors our Slack channels, so a message typed in either place shows in both, and the Hub keeps the permanent archive. Code layout: chat core calls Slack only through a transport port, with Slack as the adapter behind it (`docs/architecture/CHAT_MODULE.md`).
 
@@ -395,7 +395,7 @@ Chat access did not change: no chat policy, `restricted` flag or break-glass rul
 
 ## Hub direct messages (2026-11-02, superseded by the Slack DM bridge)
 
-**Superseded 2026-12-22.** Since the Slack DM bridge went on for everyone, "Message" always opens the member's Slack DM, so no member can start a Hub-only DM and `startDirectMessage` no longer calls `chat_find_or_create_dm`. The `chat_dms` flag no longer gates anything (nothing reads it); what is below describes the Hub-only conversations that already exist and the database function, which stay until they are removed (`docs/TODO.md`, "Delete the retired feature flags' rows").
+**Superseded 2026-12-22.** Since the Slack DM bridge went on for everyone, "Message" always opens the member's Slack DM, so no member can start a Hub-only DM and `startDirectMessage` no longer calls `chat_find_or_create_dm`. The `chat_dms` flag no longer gates anything and was retired from the code on 2026-12-23 (its rows are removed with the other retired flags' rows); what is below describes the Hub-only conversations that already exist and the database function, which stay until they are removed (`docs/TODO.md`, "Delete the retired feature flags' rows").
 
 A member starts a direct message from another member's profile ("Message"); `chat_find_or_create_dm` (`supabase/migrations/20270421000000_chat_hub_dms.sql`) finds the pair's conversation or creates it. It is a `chat_channels` row with `kind = 'dm'`, `bridge_mode = 'app_only'`, `visibility = 'private'` and `restricted` (staff see that it exists, never the text), with both people as members. `dm_key` (the two member ids, sorted) is unique, so a pair has one DM however it is opened and a race creates it once.
 

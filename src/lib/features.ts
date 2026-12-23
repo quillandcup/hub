@@ -1,4 +1,4 @@
-export type FeatureKey = 'hedgieversaries' | 'work_queue' | 'program_cohorts' | 'slack_admin_sign_in' | 'browser_notifications' | 'chat_dms' | 'big_sisters' | 'hosting' | 'writing_journey' | 'mux_playback_restriction' | 'changelog_digest' | 'chat_notifications' | 'chat_link_cards' | 'lesson_comments' | 'lesson_comment_notifications' | 'writer_profiles' | 'penned' | 'penned_notifications';
+export type FeatureKey = 'hedgieversaries' | 'work_queue' | 'program_cohorts' | 'slack_admin_sign_in' | 'browser_notifications' | 'big_sisters' | 'hosting' | 'writing_journey' | 'mux_playback_restriction' | 'changelog_digest' | 'chat_notifications' | 'chat_link_cards' | 'lesson_comments' | 'lesson_comment_notifications' | 'writer_profiles' | 'penned' | 'penned_notifications';
 
 export interface FeaturePreview {
   key: FeatureKey;
@@ -31,11 +31,6 @@ export const FEATURE_PREVIEWS: FeaturePreview[] = [
     key: 'browser_notifications',
     name: 'Browser Notifications',
     description: 'Desktop and phone notifications from your browser, even when the Hub is closed (Web Push). Adds a "Browser" switch and a per-device "Turn on for this device" button to Settings → Notifications; a device only receives them once it has turned them on',
-  },
-  {
-    key: 'chat_dms',
-    name: 'Chat direct messages',
-    description: 'Start a direct message with another member from their profile. Hub direct messages stay in the Hub (nothing goes to Slack), and staff cannot read them. Members you message see the conversation whether or not they have this on; this decides who can start one',
   },
   {
     key: 'chat_link_cards',
