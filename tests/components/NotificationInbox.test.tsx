@@ -8,8 +8,9 @@ const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/analytics/client", () => ({ track }));
 const markRead = vi.fn();
 const markUnread = vi.fn();
+const markAllRead = vi.fn();
 vi.mock("@/components/InAppNotifications", () => ({
-  useInAppNotifications: () => ({ error: null, markRead, markUnread, markAllRead: vi.fn() }),
+  useInAppNotifications: () => ({ error: null, markRead, markUnread, markAllRead }),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -39,15 +40,16 @@ async function startEditing(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Edit multiple" }));
 }
 
-function renderInbox() {
+function renderInbox(kind: string | null = null) {
   const inbox: InboxPage = { items: ITEMS, total: 3, counts: { all: 3, unread: 2 }, page: 1, pageSize: 25 };
-  return render(<NotificationInbox inbox={inbox} filter="all" kind={null} />);
+  return render(<NotificationInbox inbox={inbox} filter="all" kind={kind} />);
 }
 
 beforeEach(() => {
   track.mockClear();
   markRead.mockReset().mockResolvedValue(true);
   markUnread.mockReset().mockResolvedValue(true);
+  markAllRead.mockReset().mockResolvedValue(true);
 });
 
 describe("NotificationInbox", () => {
@@ -57,6 +59,18 @@ describe("NotificationInbox", () => {
     expect(dots).toHaveLength(2);
     const count = screen.getByRole("button", { name: /^All \(3\)/ }).querySelector("span");
     expect(count).not.toHaveClass("opacity-70");
+  });
+
+  it("marks all as read for the type being viewed, or every type when none is chosen", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderInbox("prickle_checkin");
+    await user.click(screen.getByRole("button", { name: "Mark all as read" }));
+    expect(markAllRead).toHaveBeenCalledWith("prickle_checkin");
+    unmount();
+
+    renderInbox();
+    await user.click(screen.getByRole("button", { name: "Mark all as read" }));
+    expect(markAllRead).toHaveBeenLastCalledWith(null);
   });
 
   it("marks one notification unread from its row, and read again", async () => {
