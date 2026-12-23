@@ -15,7 +15,7 @@ type NotifyRepos = Repos;
 /** "Your year is ready", one per member per year. Links to the year's own page, which is for the member alone. */
 export function pennedReadyMessage(year: number): OutboundMessage {
   return {
-    title: `Your ${year} at Quill & Cup is ready`,
+    title: `Your ${year} Penned is ready`,
     text: `Grab a coffee: your ${year} is ready to look through, at your own pace. The prickles you joined and whatever else your year holds. It is just for you, and you choose whether to share any of it.`,
     url: `${APP_URL}/penned/${year}`,
     linkLabel: "See your year",
