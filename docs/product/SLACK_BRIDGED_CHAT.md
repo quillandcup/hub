@@ -53,7 +53,7 @@ Status: **design agreed; groundwork, the chat_* mirror, the read-only chat UI, s
 - [Notifications (2026-11-10, dry run behind the `chat_notifications` feature)](#notifications-2026-11-10-dry-run-behind-the-chat_notifications-feature)
 - [Shared Slack messages (quoted-message cards)](#shared-slack-messages-quoted-message-cards)
 - [Message permalinks (`?m=`)](#message-permalinks-m)
-- [Hub links (cards for links to the Hub itself, behind the `chat_link_cards` feature)](#hub-links-cards-for-links-to-the-hub-itself-behind-the-chat_link_cards-feature)
+- [Hub links (cards for links to the Hub itself)](#hub-links-cards-for-links-to-the-hub-itself)
   - [Adding a kind of Hub link card](#adding-a-kind-of-hub-link-card)
 - [Migration path](#migration-path)
 - [Slack app configuration](#slack-app-configuration)
@@ -103,8 +103,8 @@ All `chat_*` tables are Local layer (the app is the source of truth), except tha
 |---|---|
 | `id` uuid | Stable; `/chat/<id>` URLs are safe to share |
 | `kind` | `channel` \| `dm` \| `group_dm` (Hub-native, or a Slack group DM the bot is in) |
-| `bridge_mode` | `bridged` \| `app_only` |
-| `slack_channel_id` | Unique, nullable (null for app-only) |
+| `bridge_mode` | `bridged` (the only value; `app_only` was dropped in `20280103400000_drop_app_only_bridge_mode.sql`, re-add it with a native design) |
+| `slack_channel_id` | Unique, nullable (null only for a conversation that is not bridged to a Slack channel) |
 | `visibility` | `public` \| `private` |
 | `restricted` bool | Admins need break-glass for content. Always true for `dm`/`group_dm` (check constraint). Changes are audited. |
 | `bridge_disabled` bool | Bot is in the Slack channel but we don't mirror it |
@@ -395,7 +395,7 @@ Chat access did not change: no chat policy, `restricted` flag or break-glass rul
 
 ## Hub direct messages (built 2026-11-02, never launched, removed 2026-12-23)
 
-Hub-only direct messages between two members (`bridge_mode = 'app_only'`) were built on 2026-11-02 and never launched: the Slack DM bridge went on for everyone first, so the profile Message button and the New message picker always open the member's Slack DM (`src/app/(member)/chat/dm-actions.ts`). Production held 0 conversations with `bridge_mode = 'app_only'` (of any kind) when the TypeScript, tests and docs for them were removed on 2026-12-23; git history keeps that code. The SQL went with it on 2026-12-23: `chat_find_or_create_dm` (`20280102200000_drop_chat_find_or_create_dm.sql`), and the `app_only` handling in `chat_post_message` and the `chat_channels.dm_key` column (`20280102300000_remove_hub_only_dm_sql.sql`). The `app_only` value of `bridge_mode` stays, as part of the original chat design.
+Hub-only direct messages between two members (`bridge_mode = 'app_only'`) were built on 2026-11-02 and never launched: the Slack DM bridge went on for everyone first, so the profile Message button and the New message picker always open the member's Slack DM (`src/app/(member)/chat/dm-actions.ts`). Production held 0 conversations with `bridge_mode = 'app_only'` (of any kind) when the TypeScript, tests and docs for them were removed on 2026-12-23; git history keeps that code. The SQL went with it on 2026-12-23: `chat_find_or_create_dm` (`20280102200000_drop_chat_find_or_create_dm.sql`), and the `app_only` handling in `chat_post_message` and the `chat_channels.dm_key` column (`20280102300000_remove_hub_only_dm_sql.sql`). The `app_only` value of `bridge_mode` went too (`20280103400000_drop_app_only_bridge_mode.sql`); a native chat design that needs it can add it back.
 
 ## Lesson videos in messages
 
@@ -453,7 +453,9 @@ The Hub lookup (`ChatRepository.sharedSourcesBySlackRef`, as the viewer, by Slac
 
 A message's link is `/chat/<channel>?m=<message id>` (`src/lib/chat/focus.ts`; the "Copy link" on every message, the Slack "Watch it in Hub Chat" link). It is a query, not a `#m-` fragment, because a fragment never reaches the server: it is lost when a signed-out visitor is sent to sign in and back, and the server can't act on it. The chat page reads `m` (`resolveFocus`, as the viewer, so row-level security applies): the message must be in that conversation, else the link is just the conversation. A top-level message is passed to the list as `focusId`, which `MessageList` and `ChatLive` treat like a `#m-` link (they load older pages until it shows up, scroll to it and highlight it, and it wins over "where the reader left off"); a reply is not in the list, so the page opens its thread (`?thread=<root>` is implied) and `ThreadList` scrolls to the reply. An explicit `?thread=` is kept. A `#m-` link still works as it did, and chat search results keep `?thread=<root>#m-<message>`. Slack messages the Hub sent before this carry the earlier link shapes; the pattern that hides the Slack line from the Hub's copy of the text matches all three.
 
-## Hub links (cards for links to the Hub itself, behind the `chat_link_cards` feature)
+## Hub links (cards for links to the Hub itself)
+
+The `chat_link_cards` flag was on for everyone from 2026-12-23 and was retired the same day: every reader gets the cards, with no switch.
 
 A link to a page of the Hub, written in a Hub Chat message, is drawn as a card under the message. Before this, such a link got Slack's preview of the page its crawler was sent to (the sign-in page, "Login | Hedgie Hub"), and the server's own link-preview fetch would have read the same page, since neither is signed in.
 
@@ -465,13 +467,13 @@ A link to a page of the Hub, written in a Hub Chat message, is drawn as a card u
 
 Each id must be well formed for its table (`isId`), and every one is a Tier 1 id (`chn_`, `msg_`, `prkl_`, `mbr_`), already visible in these addresses. The card opens a path rebuilt from the ids (`hubLinkPath`), never the text that was written. Books, projects, events and course lessons have no card yet (`docs/TODO.md`, "Chat: more kinds of Hub link card").
 
-**Decided per reader, on the server.** The message's text carries only the address. The loader (`buildMessageViews`, `src/lib/chat/load.ts`) finds the links (`hubLinkUnfurls`), and if the reader has the flag (asked only when a message has such a link, `hubLinkCardsFor`) adds a `hub` unfurl and drops Slack's card for the same address (`withHubLinks`, `src/lib/chat/hub-link-cards.ts`, matched with `normalizeLinkForMatch`). The card (`src/components/chat/HubLinkCard.tsx`) then asks `GET /api/chat/hub-links?url=<address>`, which answers for the signed-in reader only (`loadHubLinkCard`, `src/lib/chat/hub-link-card.ts`):
+**Decided per reader, on the server.** The message's text carries only the address. The loader (`buildMessageViews`, `src/lib/chat/load.ts`) finds the links (`hubLinkUnfurls`) and adds a `hub` unfurl and drops Slack's card for the same address (`withHubLinks`, `src/lib/chat/hub-link-cards.ts`, matched with `normalizeLinkForMatch`). The card (`src/components/chat/HubLinkCard.tsx`) then asks `GET /api/chat/hub-links?url=<address>`, which answers for the signed-in reader only (`loadHubLinkCard`, `src/lib/chat/hub-link-card.ts`):
 
 - Every read runs with the reader's own client, so row-level security answers as it would on the page itself. A quoted message needs a conversation the reader may enter (`loadChannelForMember`: a private one only for its members, a direct message not while viewing as someone else, and a restricted one not in sudo) and a message whose content they can read (no content row means the same as unreadable) and that is not deleted. The channel's name is shown only for a channel, never for a direct or group message.
 - Anything the reader may not see, a target that is not there and a deleted message are **the same `stub`**: "Link to the Hub", which opens the link and lets the page decide. The card says nothing about what a private conversation holds.
 - The quote is plain text (Slack's escapes decoded, mentions as names, links as their label), cut to a short excerpt. The author is shown by display name (`getMemberDisplayName`), the time in the reader's own zone (`formatChatTime`, the same call as the message rows). No email, legal name or id other than the ones already in the link.
 - A prickle and a member profile are open to every signed-in member (the prickle page and the member directory are readable by any signed-in member), so their cards show the same title, date or name the page does.
-- Signed out is a 401 and a missing flag a 404; the card is then simply not drawn and the link in the text is all there is. Answers are `private, no-store` and the route is rate limited per reader.
+- Signed out is a 401 and an address that is not one of the Hub's card links a 404; the card is then simply not drawn and the link in the text is all there is. Answers are `private, no-store` and the route is rate limited per reader.
 
 **Never the Hub's own address from the server.** `buildPreview` and `refreshLinkPreviews` (`src/lib/chat/link-previews.ts`) refuse an address on `APP_URL`'s origin whatever the caller passes, so the server never produces a login-page card for a Hub link.
 
@@ -491,7 +493,7 @@ Each id must be well formed for its table (`isId`), and every one is a Tier 1 id
 
 ## Migration path
 
-Per channel: switch `bridge_mode` from `bridged` to `app_only`. The bot posts a final "this channel moved to the Hub →" message and the Slack channel is archived. From then on the Hub owns its membership. The `/privacy` page and notification framework need to be live before asking anyone to move.
+Per channel (a future native design, which would first have to re-add an `app_only` value to the `bridge_mode` CHECK): switch `bridge_mode` from `bridged` to `app_only`. The bot posts a final "this channel moved to the Hub →" message and the Slack channel is archived. From then on the Hub owns its membership. The `/privacy` page and notification framework need to be live before asking anyone to move.
 
 ## Slack app configuration
 

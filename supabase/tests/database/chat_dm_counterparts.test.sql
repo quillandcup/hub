@@ -1,6 +1,6 @@
 -- pgTAP tests for 20270613000000_chat_dm_counterparts.sql: the names of the other people in a member's own Slack DMs
 -- (and in group DMs only members' tokens read), for the sidebar's labels: a matched Hub member by display name, anyone else
--- by Slack name; never the viewer, a bot, someone who left, a bot-read group, a Hub-only DM or a channel; a member can ask
+-- by Slack name; never the viewer, a bot, someone who left, a bot-read group, a DM with no Slack channel or a channel; a member can ask
 -- only for themselves, the service role for anyone.
 -- Rolled back; run with `pnpm test:pgtap`.
 BEGIN;
@@ -29,7 +29,7 @@ INSERT INTO bronze.slack_users (user_id, name, real_name, is_bot, raw_payload) V
   ('PGTAPDC_UBOT', 'billie', 'Billie Bot', true, '{}');
 
 -- D1 with Gale (matched), D2 with a stranger, T1 a group only tokens read (Gale, Hale, the bot, and Zed who left),
--- B1 a group the bot reads, C1 a channel, and a Hub-only DM; Fern is in all of them.
+-- B1 a group the bot reads, C1 a channel, and a DM with no Slack channel; Fern is in all of them.
 INSERT INTO bronze.slack_channels (channel_id, name, is_private, is_mpim, is_im, token_only, is_archived, member_count, raw_payload) VALUES
   ('PGTAPDC_D1', '', true, false, true, false, false, 2, '{}'),
   ('PGTAPDC_D2', '', true, false, true, false, false, 2, '{}'),
@@ -50,7 +50,7 @@ INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode,
   ('chn_AAAAAAAAdcc3', 'group_dm', 'private', true, 'bridged', 'PGTAPDC_T1'),
   ('chn_AAAAAAAAdcc4', 'group_dm', 'private', true, 'bridged', 'PGTAPDC_B1'),
   ('chn_AAAAAAAAdcc5', 'channel', 'public', false, 'bridged', 'PGTAPDC_C1'),
-  ('chn_AAAAAAAAdcc6', 'dm', 'private', true, 'app_only', NULL),
+  ('chn_AAAAAAAAdcc6', 'dm', 'private', true, 'bridged', NULL),
   ('chn_AAAAAAAAdcc7', 'dm', 'private', true, 'bridged', 'PGTAPDC_S1');
 INSERT INTO public.chat_channel_members (channel_id, member_id, source) VALUES
   ('chn_AAAAAAAAdcc1', 'mbr_AAAAAAAAdcA1', 'slack'), ('chn_AAAAAAAAdcc2', 'mbr_AAAAAAAAdcA1', 'slack'),
@@ -74,7 +74,7 @@ SELECT set_config('request.jwt.claims', '', true);
 SELECT is((SELECT name FROM result WHERE label = 'fern' AND channel_id = 'chn_AAAAAAAAdcc1'), 'Dc Gale', 'a DM is named after the other person by their Hub display name, not their legal name');
 SELECT is((SELECT name FROM result WHERE label = 'fern' AND channel_id = 'chn_AAAAAAAAdcc2'), 'Stella Stranger', 'a DM with someone who is not a member by their Slack name, the bot left out');
 SELECT is((SELECT string_agg(name, ', ' ORDER BY name) FROM result WHERE label = 'fern' AND channel_id = 'chn_AAAAAAAAdcc3'), 'Dc Gale, Dc Hale Legal', 'a group only tokens read lists everyone but the viewer, by display name else name, and not who left');
-SELECT is((SELECT count(*) FROM result WHERE label = 'fern' AND channel_id IN ('chn_AAAAAAAAdcc4', 'chn_AAAAAAAAdcc5', 'chn_AAAAAAAAdcc6')), 0::bigint, 'a group the bot reads, a channel and a Hub-only DM are not named here');
+SELECT is((SELECT count(*) FROM result WHERE label = 'fern' AND channel_id IN ('chn_AAAAAAAAdcc4', 'chn_AAAAAAAAdcc5', 'chn_AAAAAAAAdcc6')), 0::bigint, 'a group the bot reads, a channel and a DM with no Slack channel are not named here');
 SELECT is((SELECT count(*) FROM result WHERE label = 'fern' AND name LIKE 'Dc Fern%' AND channel_id <> 'chn_AAAAAAAAdcc7'), 0::bigint, 'the viewer is not named in a conversation with anyone else');
 SELECT is((SELECT name FROM result WHERE label = 'fern' AND channel_id = 'chn_AAAAAAAAdcc7'), 'Dc Fern', 'a DM with yourself is named after you, as Slack does');
 SELECT is((SELECT count(*) FROM result WHERE label = 'fern asks for gale'), 0::bigint, 'a member cannot ask for someone else''s');

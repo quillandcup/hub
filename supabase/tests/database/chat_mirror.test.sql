@@ -5,7 +5,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = extensions, public;
 
-SELECT plan(45);
+SELECT plan(46);
 
 -- Grants: API roles can at most read; only the service role writes or projects.
 SELECT ok(NOT has_table_privilege('anon', 'public.chat_messages', 'SELECT'), 'anon cannot read chat_messages');
@@ -87,6 +87,10 @@ SELECT is(
 SELECT throws_ok(
   $$INSERT INTO chat_channels (kind, visibility, restricted) VALUES ('group_dm', 'private', false)$$,
   '23514', NULL, 'a group DM cannot be unrestricted'
+);
+SELECT throws_ok(
+  $$INSERT INTO chat_channels (kind, visibility, bridge_mode) VALUES ('channel', 'public', 'app_only')$$,
+  '23514', NULL, 'the app_only bridge mode no longer exists'
 );
 SELECT is(
   (SELECT count(*)::int FROM chat_channel_members cm JOIN chat_channels c ON c.id = cm.channel_id

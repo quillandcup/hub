@@ -14,6 +14,7 @@ import {
   type InAppNotification,
 } from "@/lib/channels/in-app";
 import { createRepos } from "@/lib/data/repos";
+import { NOTIFICATION_KINDS } from "@/lib/notifications/registry";
 
 /*
  * The signed-in member's in-app notifications, for the bell and banner
@@ -92,12 +93,13 @@ export async function markInAppNotificationsUnreadAction(ids: string[]): Promise
   return { success: true };
 }
 
-/** Marks every one read. */
-export async function markAllInAppNotificationsReadAction(): Promise<Result> {
+/** Marks every one read, or only those of one type (the inbox's type filter) when `kind` is given. */
+export async function markAllInAppNotificationsReadAction(kind?: string | null): Promise<Result> {
   const own = await ownMember();
   if ("error" in own) return own;
   const { memberId, isSudo } = own;
-  const { error } = await markAllInAppNotificationsRead(createRepos(await writer(isSudo)), memberId);
+  if (kind != null && !NOTIFICATION_KINDS.some((k) => k.id === kind)) return { error: "Invalid notification type" };
+  const { error } = await markAllInAppNotificationsRead(createRepos(await writer(isSudo)), memberId, kind);
   if (error) {
     console.error("[in-app] Marking all notifications read failed", { member: memberId, error });
     return { error: "Couldn't update your notifications — please try again." };

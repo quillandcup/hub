@@ -158,6 +158,17 @@ export function defineNotificationContract(name: string, setup: () => Notificati
       expect(await ctx.repo().inAppCount(b, { unreadOnly: true })).toBe(1);
     });
 
+    it("marks only one kind read when a kind is given", async () => {
+      await ctx.seed({ inApp: [{ member: 0, kind: "a", minute: 1 }, { member: 0, kind: "b", minute: 2 }, { member: 1, kind: "a", minute: 3 }] });
+      const [a, b] = ctx.memberIds;
+
+      await ctx.repo().markAllInAppRead(a, "a");
+
+      expect(await ctx.repo().inAppCount(a, { unreadOnly: true })).toBe(1);
+      expect(await ctx.repo().inAppCount(a, { unreadOnly: true, kind: "b" })).toBe(1);
+      expect(await ctx.repo().inAppCount(b, { unreadOnly: true })).toBe(1);
+    });
+
     it("resolves the unread notifications of a kind about a ref, and only those", async () => {
       const [hit, otherKind, otherRef, alreadyRead] = await ctx.seed({
         inApp: [

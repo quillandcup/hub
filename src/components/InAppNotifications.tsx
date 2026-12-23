@@ -38,7 +38,8 @@ interface InAppState extends BellState {
   markRead: (ids: string[]) => Promise<boolean>;
   /** Puts these back to unread, same shape as markRead. */
   markUnread: (ids: string[]) => Promise<boolean>;
-  markAllRead: () => Promise<boolean>;
+  /** Marks every notification read, or only those of one type when `kind` is given. */
+  markAllRead: (kind?: string | null) => Promise<boolean>;
 }
 
 const InAppContext = createContext<InAppState | null>(null);
@@ -123,10 +124,16 @@ export function InAppNotificationsProvider({ initial, children }: { initial: Bel
   );
 
   const markAllRead = useCallback(
-    () =>
+    (kind?: string | null) =>
       apply(
-        (b) => ({ latest: b.latest.map((n) => ({ ...n, read: true, banner: false })), unreadCount: 0 }),
-        () => markAllInAppNotificationsReadAction()
+        (b) => {
+          const mine = (n: { kind: string }) => !kind || n.kind === kind;
+          return {
+            latest: b.latest.map((n) => (mine(n) ? { ...n, read: true, banner: false } : n)),
+            unreadCount: kind ? Math.max(0, b.unreadCount - b.latest.filter((n) => mine(n) && !n.read).length) : 0,
+          };
+        },
+        () => markAllInAppNotificationsReadAction(kind)
       ),
     [apply]
   );

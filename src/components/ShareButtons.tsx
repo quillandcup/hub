@@ -19,8 +19,9 @@ import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, linkedinCompose
  *   Messages would show both); without a picture, or on a device that can't send files, it sends the link.
  * - Facebook, X, LinkedIn, Bluesky and Threads open
  *   their own share screen in a new tab with the link filled in.
- * - Instagram has no address that takes a link or a text, so with a picture its button saves the picture and copies the text (without
- *   the link: a link in a caption can't be tapped), and says so. `instagramImage` is the picture to save for it when it needs another shape.
+ * - Instagram has no address that takes a link or a text, so with a picture its button copies the text (without
+ *   the link: a link in a caption can't be tapped) and opens three steps beside the buttons: Save the picture (the member's own click, so a browser
+ *   does not block the download), the text copied, and a link to Instagram in a new tab. `instagramImage` is the picture to save for it when it needs another shape.
  * - Facebook and LinkedIn take only the link, so their buttons also copy the text, for the member to paste into the post. X takes a text but
  *   no picture, so with a picture its button also copies the picture, to paste into the post.
  * - Each control is a button or link with its own name (`aria-label`) and a Tooltip; what happened ("Link copied") is announced.
@@ -56,6 +57,8 @@ const isTouch = () => typeof window.matchMedia === "function" && window.matchMed
 const noopSubscribe = () => () => {};
 const canShare = () => typeof navigator !== "undefined" && typeof navigator.share === "function";
 const currentOrigin = () => window.location.origin;
+
+const STEP_BUTTON = "inline-flex min-h-9 items-center rounded-lg bg-plum-600 px-3 py-1.5 font-medium text-white hover:bg-plum-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600";
 
 const BUTTON = "inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700";
 
@@ -101,17 +104,6 @@ function openBesideHub(href: string): boolean {
   return true;
 }
 
-function saveBlob(blob: Blob, fileName: string) {
-  const href = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = href;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(href);
-}
-
 /** What a network's button puts on the clipboard for the member to paste (it takes no text, or no picture), or null when nothing needs pasting. */
 function carried(network: ShareNetwork | "instagram", hasImage: boolean): string | null {
   if (network === "linkedin" && hasImage) return "Copies the picture: paste it with ⌘V (Ctrl+V on Windows).";
@@ -125,6 +117,8 @@ export default function ShareButtons({ url, text, plainText, title, image, insta
   const touch = useSyncExternalStore(typeof window !== "undefined" && typeof window.matchMedia === "function" ? subscribeToTouch : noopSubscribe, isTouch, () => false);
   const origin = useSyncExternalStore(noopSubscribe, currentOrigin, () => "");
   const [status, setStatus] = useState<string | null>(null);
+  // The steps for Instagram, which has no address that starts a post: shown after its button is pressed, until closed.
+  const [instagramSteps, setInstagram] = useState<{ href: string | null; fileName: string; copied: boolean } | null>(null);
   const full = origin ? absoluteShareUrl(url, origin) : null;
 
   async function share() {
@@ -148,31 +142,44 @@ export default function ShareButtons({ url, text, plainText, title, image, insta
   }
 
   async function instagram() {
-    // Instagram has no address that starts a post, so on a wide screen its home page opens beside the Hub, where Create is one click away.
-    openBesideHub("https://www.instagram.com/");
     const picture = instagramImage ?? image;
     if (!full || !picture) return;
+    setStatus("Getting your picture ready…");
     const [blob, copied] = await Promise.all([fetchImage(picture), copyText(text.trim())]);
-    if (blob) saveBlob(blob, picture.fileName);
-    if (blob && copied) setStatus("Picture saved and text copied. In Instagram, click Create, add the picture and paste the text.");
-    else if (blob) setStatus("Picture saved. Open Instagram and add it to a post or story.");
-    else if (copied) setStatus("Text copied, but the picture couldn't be saved. Open Instagram and paste the text.");
-    else setStatus("Couldn't save the picture or copy the text.");
+    // Saving is the member's own click on the Save button below: a download started here, after waiting for the picture, is the kind a
+    // browser blocks, and Instagram's own window used to cover the message saying so.
+    setStatus(null);
+    setInstagram((old) => {
+      if (old?.href) URL.revokeObjectURL(old.href);
+      return { href: blob ? URL.createObjectURL(blob) : null, fileName: picture.fileName, copied };
+    });
+  }
+
+  async function copyCaption() {
+    const copied = await copyText(text.trim());
+    setInstagram((old) => (old ? { ...old, copied } : old));
+    if (!copied) setStatus("Couldn't copy. Select the text in your browser and copy it.");
+  }
+
+  function closeInstagram() {
+    setInstagram((old) => {
+      if (old?.href) URL.revokeObjectURL(old.href);
+      return null;
+    });
   }
 
   /** Facebook and LinkedIn take no text, X no picture: the button's own tab opens as usual, and what it can't carry goes on the clipboard. */
   async function carry(network: ShareNetwork, event: MouseEvent<HTMLAnchorElement>, href: string | undefined) {
-    // A small window beside the Hub, not a new tab that hides it: the member keeps seeing what was copied while they paste it.
-    // Without a window (a phone, a blocked pop-up) the link opens as usual.
     const pastesPicture = (network === "x" || network === "linkedin") && image;
+    // The copy starts first: the browser only lets a page write to the clipboard while it has the focus, and the window opened next takes it.
+    const copying = pastesPicture && image ? copyImage(image) : network === "facebook" || network === "linkedin" ? copyText(text.trim()) : null;
+    // A small window beside the Hub, not a new tab that hides it. Without a window (a phone, a blocked pop-up) the link opens as usual.
     if (href && openBesideHub(href)) event.preventDefault();
-    if (pastesPicture && image) {
-      const copied = await copyImage(image);
-      setStatus(copied ? `Picture copied. Click in your ${SHARE_NETWORK_LABELS[network]} post and press ⌘V (Ctrl+V on Windows) to add it.` : null);
-    } else if (network === "facebook" || network === "linkedin") {
-      const copied = await copyText(text.trim());
-      setStatus(copied ? `Text copied. Click in your ${SHARE_NETWORK_LABELS[network]} post and press ⌘V (Ctrl+V on Windows) to paste it.` : null);
-    }
+    if (!copying) return;
+    const what = pastesPicture ? "Picture" : "Text";
+    const label = SHARE_NETWORK_LABELS[network];
+    if (await copying) setStatus(`${what} copied. Click in your ${label} post and press ⌘V (Ctrl+V on Windows) to ${pastesPicture ? "add" : "paste"} it.`);
+    else setStatus(`Couldn't copy the ${what.toLowerCase()}. You can add it to your ${label} post yourself.`);
   }
 
   /** Where a network's button goes: its share screen, or for LinkedIn with a picture its post box with the words in it. */
@@ -243,6 +250,40 @@ export default function ShareButtons({ url, text, plainText, title, image, insta
         })}
       </ul>
       {hint && <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{hint}</p>}
+      {instagramSteps && (
+        <div role="group" aria-label="Post on Instagram" className="mt-3 rounded-lg border border-plum-300 bg-plum-50 p-4 text-sm text-plum-900 dark:border-plum-700 dark:bg-plum-950 dark:text-plum-100">
+          <p className="font-semibold">Three steps to post on Instagram</p>
+          <ol className="mt-2 list-decimal space-y-3 pl-5">
+            <li>
+              {instagramSteps.href ? (
+                <a href={instagramSteps.href} download={instagramSteps.fileName} className={STEP_BUTTON}>
+                  Save the picture
+                </a>
+              ) : (
+                <span>The picture couldn&apos;t be loaded. Close this and try again.</span>
+              )}
+            </li>
+            <li>
+              {instagramSteps.copied ? (
+                <span>Your text is copied, ready to paste into the caption.</span>
+              ) : (
+                <button type="button" onClick={() => void copyCaption()} className={STEP_BUTTON}>
+                  Copy the text
+                </button>
+              )}
+            </li>
+            <li>
+              <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer" className={STEP_BUTTON}>
+                Open Instagram (opens in a new tab)
+              </a>
+              <span className="mt-1 block">Click Create, add the picture, then paste the text (⌘V, or Ctrl+V on Windows).</span>
+            </li>
+          </ol>
+          <button type="button" onClick={closeInstagram} className="mt-3 font-medium underline underline-offset-2 hover:no-underline">
+            Done
+          </button>
+        </div>
+      )}
       {/* Always in the page so it is announced; given a box only when there is something to say, so it can't be missed under the buttons. */}
       <p
         role="status"

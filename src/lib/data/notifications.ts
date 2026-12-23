@@ -65,8 +65,8 @@ export interface NotificationRepository {
   markInAppRead(memberId: string, ids: string[]): Promise<void>;
   /** Puts these of the member's notifications back to unread. */
   markInAppUnread(memberId: string, ids: string[]): Promise<void>;
-  /** Marks every one of the member's notifications read. */
-  markAllInAppRead(memberId: string): Promise<void>;
+  /** Marks every one of the member's notifications read, or only those of `kind` when given. */
+  markAllInAppRead(memberId: string, kind?: string | null): Promise<void>;
   /** Marks the member's unread notifications of this kind about this ref read. */
   resolveInApp(memberId: string, kind: string, ref: string): Promise<void>;
   /** Marks the member's unread notifications about this ref read, whatever their kind (a conversation's, across the chat kinds). */
@@ -205,12 +205,14 @@ export class SupabaseNotificationRepository implements NotificationRepository {
     if (error) throw new Error(error.message);
   }
 
-  async markAllInAppRead(memberId: string): Promise<void> {
-    const { error } = await this.db
+  async markAllInAppRead(memberId: string, kind?: string | null): Promise<void> {
+    let query = this.db
       .from("in_app_notifications")
       .update({ read_at: new Date().toISOString() })
       .eq("member_id", memberId)
       .is("read_at", null);
+    if (kind) query = query.eq("kind", kind);
+    const { error } = await query;
     if (error) throw new Error(error.message);
   }
 
@@ -311,8 +313,8 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     for (const n of this.mine(memberId)) if (wanted.has(n.id)) n.readAt = null;
   }
 
-  async markAllInAppRead(memberId: string) {
-    for (const n of this.mine(memberId)) if (n.readAt === null) n.readAt = new Date().toISOString();
+  async markAllInAppRead(memberId: string, kind?: string | null) {
+    for (const n of this.mine(memberId)) if (n.readAt === null && (!kind || n.kind === kind)) n.readAt = new Date().toISOString();
   }
 
   async resolveInApp(memberId: string, kind: string, ref: string) {

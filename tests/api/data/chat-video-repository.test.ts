@@ -20,7 +20,7 @@ const clear = async () => {
 };
 
 beforeAll(async () => {
-  const chan = await db.from("chat_channels").insert({ kind: "channel", visibility: "public", name: `video-contract-${RUN}`, bridge_mode: "app_only" }).select("id").single();
+  const chan = await db.from("chat_channels").insert({ kind: "channel", visibility: "public", name: `video-contract-${RUN}` }).select("id").single();
   if (chan.error) throw new Error(chan.error.message);
   channelId = chan.data.id;
   const made = await db
