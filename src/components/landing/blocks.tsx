@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
+import { backgroundVideoSrc } from "@/lib/landing/background-video";
 import { parseEmbed, safeHref } from "@/lib/landing/data";
 import { ITEM_LIMITS } from "./item-limits";
 import Countdown, { type CountdownProps } from "./Countdown";
 import ExitPopup from "./ExitPopup";
 import ExitPopupEditing from "./ExitPopupEditing";
 import OptInForm, { type OptInFormProps } from "./OptInForm";
+import SectionVideo from "./SectionVideo";
 import { describeExitPopup, normalizeExitPopup, normalizeFormIds } from "@/lib/landing/exit-popup";
 import { sectionPadding } from "@/lib/landing/layout";
 import { SocialMark } from "./social-marks";
@@ -88,6 +90,11 @@ const CARD_SOFT = { white: "bg-white/80", cream: "bg-cream/80", blush: "bg-blush
 export type SectionProps = {
   background: string;
   backgroundImageAssetId?: string;
+  /**
+   * A looping background clip: the PUBLIC playback id of a Mux asset that has its MP4 file (src/lib/landing/background-video.ts). It plays muted behind the
+   * content, over the picture above, which stays its poster (and is all there is under reduced motion or Data Saver, and in the editor's canvas).
+   */
+  backgroundVideoPlaybackId?: string;
   /** Which part of the picture stays in view when the band is not the picture's shape: the top (heads stay in), the middle (the default) or the bottom. */
   backgroundPosition?: "top" | "center" | "bottom";
   /** Keep the picture still while the page scrolls, so it is sized to the screen and not to a tall band. Desktop only: on a phone it scrolls with the band, as fixed pictures are unreliable there. */
@@ -125,13 +132,15 @@ export type SectionProps = {
 const SECTION_GRID = "grid grid-cols-12 gap-x-4 @split:gap-x-6";
 
 /** A full-width band with a background colour or picture, and a 12-column grid of other blocks inside it. */
-export function Section({ background: bg, backgroundImageAssetId, backgroundPosition, backgroundFixed, overlay, width, paddingDesktop, paddingMobile, hideOnDesktop, hideOnMobile, align, card, cardColor, cardSoft, place, textTone, fadeIn, fill, stretch, verticalAlign, content: Content, editing }: SectionProps) {
+export function Section({ background: bg, backgroundImageAssetId, backgroundVideoPlaybackId, backgroundPosition, backgroundFixed, overlay, width, paddingDesktop, paddingMobile, hideOnDesktop, hideOnMobile, align, card, cardColor, cardSoft, place, textTone, fadeIn, fill, stretch, verticalAlign, content: Content, editing }: SectionProps) {
   const theme = background(bg);
   const image = pageImage(backgroundImageAssetId, "event_hero");
-  // Over a picture, readable text follows the overlay (the editor warns when there is none); without one, the colour's own.
+  const video = backgroundVideoSrc(backgroundVideoPlaybackId);
+  // Over a picture or a clip, readable text follows the overlay (the editor warns when there is none); without either, the colour's own.
+  const behind = Boolean(image || video);
   const light = LIGHT_OVERLAYS.includes(overlay);
-  const text = image && overlay === "dark" ? "text-white" : image && light ? "text-ink" : theme.text;
-  const scope = image ? (light ? "landing-light" : "") : theme.scope;
+  const text = behind && overlay === "dark" ? "text-white" : behind && light ? "text-ink" : theme.text;
+  const scope = behind ? (light ? "landing-light" : "") : theme.scope;
   const tone = textTone === "plum" ? "text-accent-ink" : "";
   // A card in a theme colour carries its own readable text (and keeps light text light in dark mode); the standard card is the page's white.
   const cardTheme = cardColor && cardColor !== "default" && cardColor in BACKGROUNDS ? background(cardColor) : null;
@@ -158,7 +167,9 @@ export function Section({ background: bg, backgroundImageAssetId, backgroundPosi
       className={`relative ${fills ? `lp-fill flex flex-col ${pick(VERTICAL, verticalAlign, "center")}` : ""} ${tall ? "flex h-full flex-col" : ""} ${theme.bg} ${text} ${scope} ${SECTION_SPACE} ${image && backgroundFixed === true ? "@split:bg-fixed" : ""} ${fills ? hide.replace("@split:block", "@split:flex") : hide} ${fadeIn ? "landing-fade-in" : ""}`}
       style={{ ...sectionVars(space.desktop, space.mobile), ...(image ? { backgroundImage: `url(${image})`, backgroundSize: "cover", backgroundPosition: pick(BG_POSITION, backgroundPosition, "center") } : {}) }}
     >
-      {image && overlay !== "none" && <div aria-hidden="true" className={`absolute inset-0 ${OVERLAY[overlay]}`} />}
+      {/* The clip sits over the picture and under the shade. The editor's canvas shows the picture only: a looping video there would run under every edit. */}
+      {video && !editing && <SectionVideo src={video} poster={image} />}
+      {behind && overlay !== "none" && <div aria-hidden="true" className={`absolute inset-0 ${OVERLAY[overlay]}`} />}
       <div className={`relative mx-auto ${fills || tall ? "w-full" : ""} ${tall ? "flex flex-1 flex-col" : ""} ${placed ? WIDTHS.wide.cls : pick(WIDTHS, width, "wide").cls} ${alignClass(align === "center" ? "center" : "left")} ${tone}`}>
         {placed ? <div className={`${pick(WIDTHS, width, "wide").cls} ${pick(PLACE, place, "center")} ${tall ? "flex flex-1 flex-col" : ""}`}>{body}</div> : body}
       </div>
