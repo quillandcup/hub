@@ -13,7 +13,7 @@ Built from what the Hub already holds, for the Eastern calendar year (`ORG_TIMEZ
 | Slide | What it says | Where it comes from |
 |---|---|---|
 | Greeting | "Your 2026, Ada" (first word of the display name) | `getMemberDisplayName` |
-| Prickles | Distinct prickles and distinct days | Attendance joined in the year; a leave and rejoin is one prickle (`.claude/rules/attendance-table.md`) |
+| Prickles | Distinct prickles (the slide's words do not say how many days: 40 prickles on 30 days reads oddly) and distinct days | Attendance joined in the year; a leave and rejoin is one prickle (`.claude/rules/attendance-table.md`) |
 | Rhythm | Favorite weekday and hour, Eastern; needs at least 3 prickles | The prickle's start, most common value; ties go to the earlier weekday or hour |
 | Streak | Longest run of weeks in a row with a prickle, within the year; needs 2. "So far" and "the year is not over yet" are said only while the longest run reaches the latest week (a run that ended in March is not "so far"), and never once the year is over (below). A longest run under 8 weeks is not the news when the member came back in at least 4 weeks: the slide then cheers the weeks they showed up ("You kept coming back") instead | `computeStreaks` (`src/lib/streaks.ts`) |
 | Hosting | Prickles they were the assigned host of and attended | `prickles.startingBetween({ hostId })`, intersected with attendance |
