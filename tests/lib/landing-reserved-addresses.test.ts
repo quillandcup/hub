@@ -24,6 +24,8 @@ function topLevel(dir: string): string[] {
       else if (!/^\[.+\]$/.test(entry.name)) out.push(entry.name);
       continue;
     }
+    // `opengraph-image.alt.txt` is the description of the picture next to it (that file is already listed), not a route.
+    if (entry.name.endsWith(".alt.txt")) continue;
     const name = entry.name.replace(/\.[^.]+$/, "");
     if (!NOT_ROUTES.has(name)) out.push(name);
   }

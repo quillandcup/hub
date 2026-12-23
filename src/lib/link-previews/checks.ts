@@ -26,6 +26,8 @@ export const HEAVY_BLOCK_BYTES = 50_000;
 /** Wide enough for a large card, and its aspect ratio within what the networks crop to (1.91:1 with room either side). */
 export const LARGE_MIN = { width: 600, height: 315 };
 export const LARGE_RATIO = { min: 1.4, max: 2.1 };
+/** The small `summary` card is a square: a picture close to it is not cropped. */
+export const SQUARE_RATIO = { min: 0.8, max: 1.25 };
 
 const isHttps = (url: string) => {
   try {
@@ -74,6 +76,12 @@ export function linkChecks(view: ShareView, html: string): LinkCheck[] {
     } else {
       add("og-image-size", true, "The size is not declared, so each reader fetches the picture to find out (declaring it avoids that).");
     }
+  }
+  // X's small card shows the picture as a square, so a wide one is cropped there (the large card is what a wide picture is for).
+  if (image?.width && image.height && twitter.card === "summary") {
+    const ratio = image.width / image.height;
+    const square = ratio >= SQUARE_RATIO.min && ratio <= SQUARE_RATIO.max;
+    add("twitter-summary-shape", square, square ? `The shape (${ratio.toFixed(2)}:1) fits the small card.` : `The shape (${ratio.toFixed(2)}:1) is cropped on the small card, which is a square (use the large card for a wide picture).`);
   }
   add("twitter-card", twitter.card === "summary" || twitter.images.length > 0, twitter.card === "summary" || twitter.images.length > 0 ? `The ${twitter.card} card has what it needs.` : "A large Twitter card without a picture.");
   checks.push(ogTagsEarly(html));

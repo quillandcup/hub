@@ -13,7 +13,7 @@ import { DEFAULT_TITLE } from "@/lib/page-title";
 import { writerProfileMetadata } from "@/lib/writer-profile-seo";
 import type { PublicWriterProfile } from "@/lib/data/writer-profiles";
 
-const siteImage = { url: `${APP_URL}${SITE_SHARE_IMAGE.path}`, width: 1200, height: 630 };
+const siteImage = { url: `${APP_URL}${SITE_SHARE_IMAGE.path}`, width: 1200, height: 630, alt: SITE_SHARE_IMAGE.alt };
 
 describe("a page that sets only a title (the login page, as served)", () => {
   const head = resolvePageHead({ title: "Login" });
@@ -33,13 +33,21 @@ it("a page with no title is the site's own title, not run through the template",
   expect(resolvePageHead({}).title).toBe(DEFAULT_TITLE);
 });
 
-describe("a page that sets openGraph without images (the Bookshelf, as served)", () => {
+describe("a page that sets openGraph without images", () => {
+  it("loses the site's picture, because its openGraph replaces the site's whole", () => {
+    const bare = resolvePageHead({ title: "T", openGraph: { title: "T" } });
+    expect(bare.og.images).toEqual([]);
+    expect(bare.twitter.images).toEqual([]);
+  });
+});
+
+describe("the Bookshelf, as served", () => {
   const head = resolvePageHead(publicBookshelfMetadata());
 
-  it("loses the site's picture, because its openGraph replaces the site's whole", () => {
-    expect(head.og.images).toEqual([]);
-    expect(head.twitter.images).toEqual([]);
-    expect(head.twitter.card).toBe("summary");
+  it("names the site's picture again, so a shared link has it, with its size and description", () => {
+    expect(head.og.images).toEqual([siteImage]);
+    expect(head.twitter.images).toEqual([siteImage]);
+    expect(head.twitter.card).toBe("summary_large_image");
   });
 
   it("keeps its own untemplated title for the card, and the template for the tab", () => {
@@ -51,8 +59,8 @@ describe("a page that sets openGraph without images (the Bookshelf, as served)",
   it("writes the tags as Next does", () => {
     const html = headHtml(head);
     expect(html).toContain('<meta property="og:type" content="website"/>');
-    expect(html).toContain('<meta name="twitter:card" content="summary"/>');
-    expect(html).not.toContain("og:image");
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image"/>');
+    expect(html).toContain('<meta property="og:image:alt"');
     expect(html).toContain('<link rel="canonical"');
   });
 });
@@ -69,7 +77,6 @@ describe("the generic shared year card (as served at /penned/share)", () => {
         '<meta property="og:title" content="Quill &amp; Cup Penned: a year of writing"/>',
         '<meta property="og:description" content="Writing together, one prickle at a time."/>',
         `<meta property="og:url" content="${APP_URL}/penned/share"/>`,
-        '<meta property="og:site_name" content="Quill &amp; Cup"/>',
         `<meta property="og:image" content="${APP_URL}/api/penned/card"/>`,
         '<meta property="og:image:width" content="1200"/>',
         '<meta property="og:image:height" content="630"/>',

@@ -133,7 +133,7 @@ const writerSample = (id: string, label: string, description: string, profile: P
   page(id, label, description, `${APP_URL}/w/${profile.handle}`, S.writer.builder(profile, { indexed }), { width: 600, height: 600 });
 
 const WRITERS: LinkPreviewSample[] = [
-  writerSample("photo", "With a photo and a bio", "A public writer profile with the member's photo: a square picture, which the page's large card crops on X (the page asks for the large card whenever it has a photo).", WRITER),
+  writerSample("photo", "With a photo and a bio", "A public writer profile with the member's photo: a square picture, so the page asks for the small card, which shows a square whole.", WRITER),
   writerSample("no-photo", "No photo", "No public photo: a text card.", { ...WRITER, photoUrl: null }),
   writerSample("long-bio", "Long bio", "A bio cut at a word to fit the description.", { ...WRITER, bio: `${WRITER.bio} ${LONG_TEXT} ${LONG_TEXT}` }),
   writerSample("no-bio", "No bio", "No public bio: a plain sentence says they are a writer in the community.", { ...WRITER, bio: null }),

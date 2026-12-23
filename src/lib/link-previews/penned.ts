@@ -21,7 +21,7 @@ export function pennedShareMetadata({ card, titles, pageUrl, imageUrl }: { card:
     title,
     description,
     robots: { index: false, follow: false },
-    openGraph: { type: "website", siteName: "Quill & Cup", url: pageUrl, title, description, images: [image] },
+    openGraph: { type: "website", url: pageUrl, title, description, images: [image] },
     twitter: { card: "summary_large_image", title, description, images: [{ url: image.url, alt }] },
   };
 }

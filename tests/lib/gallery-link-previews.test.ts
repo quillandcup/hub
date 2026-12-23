@@ -161,10 +161,29 @@ describe("the samples are what the builders make", () => {
     expect(v.head.og.images[0].url).toBe(`${APP_URL}/opengraph-image.jpg`);
   });
 
-  it("the public Bookshelf has no picture and is the small card", () => {
+  it("the public Bookshelf carries the site's picture, with its size and description, as a large card", () => {
     const v = view("link-preview-bookshelf", "default");
-    expect(v.image).toBeNull();
+    expect(v.image).toMatchObject({ url: `${APP_URL}/opengraph-image.jpg`, width: 1200, height: 630 });
+    expect(v.image?.alt).toBeTruthy();
+    expect(v.head.twitter.card).toBe("summary_large_image");
+  });
+
+  it("every picture the page types declare has a description and a size", () => {
+    for (const [entry, persona] of [["link-preview-site", "login"], ["link-preview-bookshelf", "default"], ["link-preview-landing", "full"], ["link-preview-course", "thumbnail"], ["link-preview-lesson", "thumbnail"], ["link-preview-penned", "books"]] as const) {
+      const image = view(entry, persona).head.og.images[0];
+      expect(image.alt, `${entry} alt`).toBeTruthy();
+      expect(image.width && image.height, `${entry} size`).toBeTruthy();
+    }
+  });
+
+  it("the year card names no site name, as the layout does", () => {
+    expect(view("link-preview-penned", "books").head.og.siteName).toBeNull();
+  });
+
+  it("a writer's square photo is the small card with the photo", () => {
+    const v = view("link-preview-writer", "photo");
     expect(v.head.twitter.card).toBe("summary");
+    expect(v.image).not.toBeNull();
   });
 
   it("a landing page with no description has none (Next drops the site's), and one with no image is the small card", () => {

@@ -13,7 +13,8 @@ export function writerProfileDescription(profile: PublicWriterProfile): string {
 }
 
 /**
- * The head of a public page: title, description, canonical address, Open Graph and Twitter card. Indexed (the page is the
+ * The head of a public page: title, description, canonical address, Open Graph and Twitter card. The card is always the small `summary`:
+ * a member's photo is a square, which the large card would crop. Indexed (the page is the
  * writer's home on the web, and only exists once they switched it on); the preview passes `indexed: false`.
  */
 export function writerProfileMetadata(profile: PublicWriterProfile, options: { indexed: boolean }): Metadata {
@@ -26,7 +27,7 @@ export function writerProfileMetadata(profile: PublicWriterProfile, options: { i
     alternates: { canonical: url },
     robots: options.indexed ? { index: true, follow: true } : { index: false, follow: false },
     openGraph: { title: profile.name, description, type: "profile", url, images },
-    twitter: { card: images ? "summary_large_image" : "summary", title: profile.name, description, images: images?.map((i) => i.url) },
+    twitter: { card: "summary", title: profile.name, description, images: images?.map((i) => i.url) },
   };
 }
 

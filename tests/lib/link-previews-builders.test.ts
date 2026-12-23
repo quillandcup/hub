@@ -7,7 +7,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { APP_URL } from "@/lib/config";
-import { SITE_SHARE_IMAGE, SITE_DESCRIPTION, siteShareMetadata } from "@/lib/link-previews/site";
+import { SITE_SHARE_IMAGE, SITE_DESCRIPTION, siteShareImage, siteShareMetadata } from "@/lib/link-previews/site";
 import { publicBookshelfMetadata } from "@/lib/link-previews/bookshelf";
 import { coursePreviewMetadata, lessonPreviewMetadata } from "@/lib/link-previews/course";
 import { landingPageMetadata } from "@/lib/link-previews/landing";
@@ -26,6 +26,12 @@ describe("siteShareMetadata", () => {
     expect(siteShareMetadata().openGraph).not.toHaveProperty("siteName");
   });
 
+  it("describes the picture, and says the same in the alt file Next writes as og:image:alt", () => {
+    expect(SITE_SHARE_IMAGE.alt.length).toBeGreaterThan(20);
+    expect(readFileSync(path.resolve(__dirname, "../../src/app/opengraph-image.alt.txt"), "utf8")).toBe(SITE_SHARE_IMAGE.alt);
+    expect(siteShareImage()).toEqual({ url: SITE_SHARE_IMAGE.path, width: 1200, height: 630, alt: SITE_SHARE_IMAGE.alt });
+  });
+
   it("names a picture that is the 1200 x 630 file the app serves", async () => {
     const file = readFileSync(path.resolve(__dirname, "../../src/app", SITE_SHARE_IMAGE.path.slice(1)));
     const { width, height } = await sharp(file).metadata();
@@ -41,7 +47,8 @@ describe("pennedShareMetadata", () => {
     expect(m.title).toBe(shareTitle(card));
     expect(m.description).toBe(PENNED_FIND_OUT);
     expect(m.robots).toEqual({ index: false, follow: false });
-    expect(m.openGraph).toMatchObject({ type: "website", siteName: "Quill & Cup", url: urls.pageUrl, title: shareTitle(card), description: PENNED_FIND_OUT });
+    expect(m.openGraph).not.toHaveProperty("siteName");
+    expect(m.openGraph).toMatchObject({ type: "website", url: urls.pageUrl, title: shareTitle(card), description: PENNED_FIND_OUT });
     expect(m.twitter).toMatchObject({ card: "summary_large_image", title: shareTitle(card), description: PENNED_FIND_OUT });
   });
 
@@ -119,7 +126,7 @@ describe("landingPageMetadata", () => {
     const m = landingPageMetadata({ ...page, seoTitle: "Join the Spring Sprint" }, { imageUrl, faviconSrc: "/api/media/med_4/thumb" });
     expect(m.title).toBe("Join the Spring Sprint");
     expect(m.icons).toEqual({ icon: "/api/media/med_4/thumb" });
-    expect(m.openGraph).toMatchObject({ title: "Join the Spring Sprint", images: [{ url: imageUrl }] });
+    expect(m.openGraph).toMatchObject({ title: "Join the Spring Sprint", images: [{ url: imageUrl, width: 1600, height: 900, alt: "Join the Spring Sprint" }] });
     expect(m.twitter).toMatchObject({ card: "summary_large_image", images: [imageUrl] });
   });
 
@@ -131,13 +138,13 @@ describe("landingPageMetadata", () => {
 });
 
 describe("publicBookshelfMetadata", () => {
-  it("is an indexed text card canonical at the Bookshelf's own address, with no picture", () => {
+  it("is an indexed large card canonical at the Bookshelf's own address, with the site's picture named again (its openGraph replaces the site's)", () => {
     const m = publicBookshelfMetadata();
     expect(m.title).toBe(PUBLIC_BOOKSHELF_TITLE);
     expect(m.description).toBe(PUBLIC_BOOKSHELF_DESCRIPTION);
     expect(m.alternates).toEqual({ canonical: publicBookshelfUrl() });
     expect(m.robots).toEqual({ index: true, follow: true });
-    expect(m.openGraph).toEqual({ title: PUBLIC_BOOKSHELF_TITLE, description: PUBLIC_BOOKSHELF_DESCRIPTION, type: "website", url: publicBookshelfUrl() });
-    expect(m.twitter).toEqual({ card: "summary", title: PUBLIC_BOOKSHELF_TITLE, description: PUBLIC_BOOKSHELF_DESCRIPTION });
+    expect(m.openGraph).toEqual({ title: PUBLIC_BOOKSHELF_TITLE, description: PUBLIC_BOOKSHELF_DESCRIPTION, type: "website", url: publicBookshelfUrl(), images: [siteShareImage()] });
+    expect(m.twitter).toEqual({ card: "summary_large_image", title: PUBLIC_BOOKSHELF_TITLE, description: PUBLIC_BOOKSHELF_DESCRIPTION });
   });
 });

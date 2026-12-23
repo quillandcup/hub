@@ -291,7 +291,7 @@ describe("/w/[handle]", () => {
     expect(metadata.robots).toEqual({ index: true, follow: true });
     expect(metadata.alternates?.canonical).toBe(`${APP_URL}/w/ada-example`);
     expect(metadata.openGraph).toMatchObject({ title: "Ada Example", url: `${APP_URL}/w/ada-example`, type: "profile", images: [{ url: "https://photos.example.com/ada.png" }] });
-    expect(metadata.twitter).toMatchObject({ card: "summary_large_image", title: "Ada Example" });
+    expect(metadata.twitter).toMatchObject({ card: "summary", title: "Ada Example" });
 
     const { container } = await renderServerPage(WriterProfile, params("ada-example"));
     const json = JSON.parse(container.querySelector('script[type="application/ld+json"]')!.textContent!);

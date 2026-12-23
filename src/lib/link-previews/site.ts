@@ -12,7 +12,17 @@ import type { Metadata } from "next";
 export const SITE_DESCRIPTION = "The Quill & Cup member hub: find prickles and events, track your writing streaks and projects, and connect with fellow writers.";
 
 /** The picture a page with no tags of its own shares: the file `src/app/opengraph-image.jpg`, which Next serves at this path (with a hash after it). */
-export const SITE_SHARE_IMAGE = { path: "/opengraph-image.jpg", width: 1200, height: 630, type: "image/jpeg" } as const;
+export const SITE_SHARE_IMAGE = {
+  path: "/opengraph-image.jpg",
+  width: 1200,
+  height: 630,
+  type: "image/jpeg",
+  /** What the picture shows, for people who cannot see it. The same words are in `src/app/opengraph-image.alt.txt`, which is what Next writes as `og:image:alt` (a test keeps the two equal). */
+  alt: "Billie Bot, the Quill & Cup hedgehog mascot, in glasses and a pink blazer, above the Quill & Cup logo.",
+} as const;
+
+/** The site's picture as an Open Graph image with its address, size and description, for a page that sets its own `openGraph` (which replaces the site's, picture included). */
+export const siteShareImage = () => ({ url: SITE_SHARE_IMAGE.path, width: SITE_SHARE_IMAGE.width, height: SITE_SHARE_IMAGE.height, alt: SITE_SHARE_IMAGE.alt });
 
 export function siteShareMetadata(): Pick<Metadata, "description" | "openGraph" | "twitter"> {
   return {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { parsePagePreview, type PagePreview } from "@/lib/chat/link-preview-html";
 import { APP_URL } from "@/lib/config";
 import { DEFAULT_TITLE, TITLE_TEMPLATE } from "@/lib/page-title";
-import { SITE_SHARE_IMAGE, siteShareMetadata } from "./site";
+import { siteShareImage, siteShareMetadata } from "./site";
 
 /**
  * From a page's `Metadata` to the tags a link unfurler reads, the way Next turns it into the page's head. The Demo gallery draws a shared
@@ -75,7 +75,7 @@ export function resolvePageHead(page: Metadata, { inheritSite = true }: { inheri
   // `inheritSite: false` is for a page of another site (what the chat's link cards read): nothing of the Hub's layout applies to it.
   const site = (inheritSite ? siteShareMetadata() : {}) as Loose;
   const own = page as Loose;
-  const siteImage = !inheritSite ? undefined : [{ url: SITE_SHARE_IMAGE.path, width: SITE_SHARE_IMAGE.width, height: SITE_SHARE_IMAGE.height }];
+  const siteImage = !inheritSite ? undefined : [siteShareImage()];
 
   const title = titleOf(has(own, "title") ? own.title : inheritSite ? DEFAULT_TITLE : null, has(own, "title") && inheritSite ? TITLE_TEMPLATE : null) ?? (inheritSite ? DEFAULT_TITLE : "");
   const description = text(has(own, "description") ? own.description : site.description);
