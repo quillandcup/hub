@@ -100,7 +100,7 @@ SELECT is((SELECT string_agg(m.member_id, ',' ORDER BY m.member_id) FROM public.
 INSERT INTO bronze.slack_channels (channel_id, name, is_private, is_mpim, is_im, im_user_id, is_archived, member_count, raw_payload) VALUES
   ('PGTAPGD_D1', '', true, false, true, 'PGTAPGD_UGALE', false, 2, '{}');
 INSERT INTO bronze.slack_channel_members (channel_id, user_id) VALUES ('PGTAPGD_D1', 'PGTAPGD_UFERN'), ('PGTAPGD_D1', 'PGTAPGD_UGALE'), ('PGTAPGD_D1', 'PGTAPGD_UHALE');
-INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode, dm_key) VALUES ('chn_AAAAAAAAgdc1', 'dm', 'private', true, 'app_only', 'pgtap:gd');
+INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode) VALUES ('chn_AAAAAAAAgdc1', 'dm', 'private', true, 'app_only');
 INSERT INTO public.chat_channel_members (channel_id, member_id, source) VALUES ('chn_AAAAAAAAgdc1', 'mbr_AAAAAAAAgdA3', 'app'), ('chn_AAAAAAAAgdc1', 'mbr_AAAAAAAAgdA2', 'app');
 SELECT public.project_slack_chat_channels('{"PGTAPGD_UFERN": "mbr_AAAAAAAAgdA1", "PGTAPGD_UGALE": "mbr_AAAAAAAAgdA2", "PGTAPGD_UHALE": "mbr_AAAAAAAAgdA3"}'::jsonb);
 SELECT is((SELECT string_agg(m.member_id, ',' ORDER BY m.member_id) FROM public.chat_channel_members m JOIN public.chat_channels c ON c.id = m.channel_id WHERE c.slack_channel_id = 'PGTAPGD_D1' AND m.left_at IS NULL), 'mbr_AAAAAAAAgdA1,mbr_AAAAAAAAgdA2', 'a 1:1 DM is still in the chat of the members who pulled only');

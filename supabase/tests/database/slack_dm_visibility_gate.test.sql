@@ -60,7 +60,7 @@ SELECT public.project_slack_dm('PGTAPVG_D1', '{"PGTAPVG_UFERN": "mbr_AAAAAAAAvgA
 SELECT is((SELECT count(*) FROM public.chat_channel_members m JOIN public.chat_channels c ON c.id = m.channel_id WHERE c.slack_channel_id = 'PGTAPVG_D1' AND m.left_at IS NULL), 2::bigint, 'a member who reconnects and pulls again is back in the DM');
 
 -- A Hub-only DM (no Slack channel, members added by the app, who have never connected Slack) is not touched.
-INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode, dm_key) VALUES ('chn_AAAAAAAAvgc1', 'dm', 'private', true, 'app_only', 'pgtap:vg');
+INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode) VALUES ('chn_AAAAAAAAvgc1', 'dm', 'private', true, 'app_only');
 INSERT INTO public.chat_channel_members (channel_id, member_id, source) VALUES ('chn_AAAAAAAAvgc1', 'mbr_AAAAAAAAvgA3', 'app'), ('chn_AAAAAAAAvgc1', 'mbr_AAAAAAAAvgA4', 'app');
 SELECT public.project_slack_chat_channels('{"PGTAPVG_UFERN": "mbr_AAAAAAAAvgA1"}'::jsonb);
 SELECT is((SELECT count(*) FROM public.chat_channel_members WHERE channel_id = 'chn_AAAAAAAAvgc1' AND left_at IS NULL), 2::bigint, 'a Hub-only DM keeps its members');

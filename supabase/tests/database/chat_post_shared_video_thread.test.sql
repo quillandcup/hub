@@ -22,8 +22,8 @@ INSERT INTO public.members (id, name, email, joined_at, status, user_id) VALUES
 INSERT INTO public.chat_channels (id, kind, visibility, restricted, name, slack_channel_id, bridge_mode) VALUES
   ('chn_PGTAPCTHR001', 'channel', 'private', false, 'cthread', 'PGTAP_CT_CHAN', 'bridged'),
   ('chn_PGTAPCTHR002', 'channel', 'private', false, 'cthread-out', 'PGTAP_CT_OUT', 'bridged');
-INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode, dm_key) VALUES
-  ('chn_PGTAPCTHR003', 'dm', 'private', true, 'app_only', 'mbr_PGTAPCTHR001:mbr_PGTAPCTHR002');
+INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode) VALUES
+  ('chn_PGTAPCTHR003', 'dm', 'private', true, 'app_only');
 INSERT INTO public.chat_channel_members (channel_id, member_id) VALUES
   ('chn_PGTAPCTHR001', 'mbr_PGTAPCTHR001'), ('chn_PGTAPCTHR003', 'mbr_PGTAPCTHR001'), ('chn_PGTAPCTHR003', 'mbr_PGTAPCTHR002');
 

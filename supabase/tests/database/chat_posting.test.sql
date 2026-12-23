@@ -29,7 +29,7 @@ INSERT INTO public.members (id, name, email, joined_at, status) VALUES
   ('mbr_AAAAAAAAf7A1', 'Post Fern', 'post-fern@example.test', now(), 'active'),
   ('mbr_AAAAAAAAf7A2', 'Post Gale', 'post-gale@example.test', now(), 'active');
 
--- c1 live and bridged; c2 archived; c3 not mirrored; c4 app-only. Fern is in all of them, Gale in none.
+-- c1 live and bridged; c2 archived; c3 not mirrored; c4 app-only (not mirrored). Fern is in all of them, Gale in none.
 INSERT INTO public.chat_channels (id, kind, visibility, restricted, name, slack_channel_id, archived_at, bridge_disabled, bridge_mode) VALUES
   ('chn_AAAAAAAAf7c1', 'channel', 'private', false, 'post-live', 'PGTAP_P_LIVE', NULL, false, 'bridged'),
   ('chn_AAAAAAAAf7c2', 'channel', 'private', false, 'post-old', 'PGTAP_P_OLD', now(), false, 'bridged'),
@@ -104,7 +104,7 @@ SELECT is((SELECT value FROM result WHERE label = 'empty'), 'chat_post: empty', 
 SELECT is((SELECT value FROM result WHERE label = 'long'), 'chat_post: too_long', 'so is one over 4000 characters');
 SELECT is((SELECT value FROM result WHERE label = 'archived'), 'chat_post: archived', 'an archived conversation takes no posts');
 SELECT is((SELECT value FROM result WHERE label = 'disabled'), 'chat_post: not_bridged', 'a bridged conversation whose mirroring is switched off is refused');
-SELECT matches((SELECT value FROM result WHERE label = 'app only'), '^ok:', 'an app-only conversation takes the post (a Hub direct message, never sent to Slack)');
+SELECT is((SELECT value FROM result WHERE label = 'app only'), 'chat_post: not_bridged', 'a conversation that is not mirrored to Slack is refused (nothing is posted for the Hub alone)');
 SELECT is(
   (SELECT string_agg(value, ',' ORDER BY label) FROM result WHERE label IN ('unsent root', 'reply to reply')),
   'chat_post: bad_thread,chat_post: bad_thread',
