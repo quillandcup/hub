@@ -597,7 +597,10 @@ describe("CommentThread", () => {
       ]);
       expect(commentBlock("Ivy Instructor")).toHaveClass("bg-plum-50");
       expect(commentBlock("Bea Example")).toHaveClass("border-l-2", "border-plum-400");
-      expect(screen.getAllByText("Instructor replied")).toHaveLength(1);
+      // No visible label: the words are for screen readers only, so the edge is not purely visual.
+      const cue = screen.getAllByText("Instructor replied");
+      expect(cue).toHaveLength(1);
+      expect(cue[0]).toHaveClass("sr-only");
       expect(commentBlock("Cal Example")).not.toHaveClass("border-l-2");
     });
 

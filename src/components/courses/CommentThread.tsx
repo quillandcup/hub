@@ -401,7 +401,7 @@ function CommentItem({ comment, isReply, props, onReply, onChanged, onSeek, inst
           </time>
         </Tooltip>
         {comment.editedAt && <span className="text-xs text-slate-600 dark:text-slate-400">edited</span>}
-        {instructorReplied && <span className="text-xs font-medium text-plum-700 dark:text-plum-300">Instructor replied</span>}
+        {instructorReplied && <span className="sr-only">Instructor replied</span>}
         {comment.held && (
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">Held for review</span>
         )}
