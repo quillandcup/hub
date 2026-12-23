@@ -1090,6 +1090,15 @@ Everything sends today from `no-reply@hub.quillandcup.com` through Resend: Supab
 - Warm-up: a new subdomain starts with no reputation. Volume here is small, so send real mail through it for a few days before relying on it.
 - Update `docs/architecture/EMAIL_TIMELINE.md` and `docs/infrastructure/WEBHOOK_SETUP.md` (the webhook covers every domain on the account, so nothing changes there) when it is built.
 
+### Kajabi email import: what is left _(Needs Scheduling)_
+
+`pnpm emails:kajabi` imports Kajabi's sent broadcasts, their recipients' opens and clicks, and the member timeline rows (`docs/product/KAJABI_EMAIL_IMPORT.md`). Left out on purpose or not yet checked:
+- **Email sequences.** The same campaign list has `EmailSequence` rows (at `/admin/email_sequences/{id}`). Their emails were not looked at, so their layouts and recipients' history are not imported. Start with `parseCampaignPage` (it drops them) and an admin probe of one sequence's page.
+- **Real per-event times.** Kajabi's recipient list shows only a person's latest activity, so most opens, bounces and unsubscribes carry `time_approximate`. If Kajabi's admin ever shows a per-event time (a contact's activity feed is the place to look, per contact, so it is slow), read it and drop the flag.
+- **Check the admin's time zone** (read as Eastern) against one broadcast on Kajabi's own screen, and the `page_after` cursor of the link report once a link has more clickers than one page. Both are unverified.
+- **A scheduled run.** The import is run by hand by the owner (it needs the logged-in browser); new broadcasts need a run after each send, or a login-free source if Kajabi ever offers one.
+- **Layout presets.** The report (`pnpm emails:layouts`) is an input for the broadcast editor's presets; building them from it is its own piece of work (`docs/product/EMAIL_BROADCASTS.md`).
+
 ### Clean Up set-state-in-effect Warnings
 **Still open:** `react-hooks/set-state-in-effect` is still `warn` in `config/eslint.mjs`, with ~47 sites in ~30 files (run `pnpm lint`). They fall in three groups: fetch-on-mount helpers that call `setLoading(true)` and are also reused after a save (admin `*Client.tsx` pages), reading `localStorage`/`matchMedia`/`window` after hydration (`ThemeSwitcher`, `ConsentBanner`, `InstallAppPrompt`, navigation components), and resetting state when a prop changes (`MergeMemberModal`, `CalendarWeekView`). Deferred because each fix changes when a render happens (`useSyncExternalStore`, keyed children, or a data-fetching library) and needs its own component test. Start with the hydration group using `useSyncExternalStore`, then turn the rule back to `error`. Also check `next dev` and Sentry source maps on the next Vercel preview.
 

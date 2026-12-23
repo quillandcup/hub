@@ -62,6 +62,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "kajabi-email-import",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "new",
+    title: "Kajabi's sent emails and what members did with them now come into the Hub",
+    summary: "A script reads the team's sent Kajabi broadcasts and each recipient's opens and clicks from Kajabi's admin into Bronze, shows them on member timelines, and prints a layout report that the email editor's presets can follow.",
+    body: [
+      "Kajabi's public API has no email content or recipients, so `pnpm emails:kajabi` reads them from the admin in a logged-in browser (the same session and read-only rule as the course content capture) into two service-role Bronze tables. `projectKajabiEmails` then rebuilds each broadcast's `member_activities` rows (source `kajabi`, one broadcast at a time, so a re-run converges), the same shape as the Resend rows.",
+      "- **Rule:** a time Kajabi does not give is `time_approximate`, says so in the row, and is never shown as exact; a row names the subject, never the body.",
+      "- **Hook:** `src/lib/kajabi/email-broadcasts*.ts` (reading and Bronze rows), `KajabiEmailRepository`, `src/lib/kajabi-email-timeline.ts` (Silver) and `pnpm emails:layouts` (aggregate layout report, terminal only).",
+      "Design, what each page gives and what is unverified: `docs/product/KAJABI_EMAIL_IMPORT.md`.",
+    ].join("\n\n"),
+  },
+  {
     slug: "bookshelf-link-shows-a-picture",
     date: "2026-12-22",
     audience: "product",

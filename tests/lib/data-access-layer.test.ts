@@ -17,6 +17,9 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   prickle_attendance: [],
   // Resend email events (ResendEventRepository): every query is in the repository.
   resend_events: [],
+  // Kajabi email broadcasts and their events (KajabiEmailRepository): every query is in the repository.
+  kajabi_email_broadcasts: [],
+  kajabi_email_events: [],
   prickles: [
   ],
   // Prickle types (PrickleRepository): every query is moved.

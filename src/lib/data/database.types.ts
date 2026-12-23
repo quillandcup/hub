@@ -282,6 +282,102 @@ export type Database = {
         }
         Relationships: []
       }
+      kajabi_email_broadcasts: {
+        Row: {
+          body_html: string | null
+          body_html_hash: string | null
+          campaign_kajabi_id: string | null
+          content_hash: string
+          deleted_at: string | null
+          fetched_at: string
+          kajabi_id: string
+          preview_text: string | null
+          raw_payload: Json
+          sent_at: string | null
+          sent_label: string | null
+          stats: Json | null
+          status: string
+          subject: string | null
+          title: string | null
+        }
+        Insert: {
+          body_html?: string | null
+          body_html_hash?: string | null
+          campaign_kajabi_id?: string | null
+          content_hash: string
+          deleted_at?: string | null
+          fetched_at?: string
+          kajabi_id: string
+          preview_text?: string | null
+          raw_payload?: Json
+          sent_at?: string | null
+          sent_label?: string | null
+          stats?: Json | null
+          status: string
+          subject?: string | null
+          title?: string | null
+        }
+        Update: {
+          body_html?: string | null
+          body_html_hash?: string | null
+          campaign_kajabi_id?: string | null
+          content_hash?: string
+          deleted_at?: string | null
+          fetched_at?: string
+          kajabi_id?: string
+          preview_text?: string | null
+          raw_payload?: Json
+          sent_at?: string | null
+          sent_label?: string | null
+          stats?: Json | null
+          status?: string
+          subject?: string | null
+          title?: string | null
+        }
+        Relationships: []
+      }
+      kajabi_email_events: {
+        Row: {
+          broadcast_kajabi_id: string
+          captured_at: string
+          click_count: number | null
+          content_hash: string
+          deleted_at: string | null
+          email: string
+          event_type: string
+          kajabi_contact_id: string | null
+          link: string
+          occurred_at: string
+          time_approximate: boolean
+        }
+        Insert: {
+          broadcast_kajabi_id: string
+          captured_at?: string
+          click_count?: number | null
+          content_hash: string
+          deleted_at?: string | null
+          email: string
+          event_type: string
+          kajabi_contact_id?: string | null
+          link?: string
+          occurred_at: string
+          time_approximate?: boolean
+        }
+        Update: {
+          broadcast_kajabi_id?: string
+          captured_at?: string
+          click_count?: number | null
+          content_hash?: string
+          deleted_at?: string | null
+          email?: string
+          event_type?: string
+          kajabi_contact_id?: string | null
+          link?: string
+          occurred_at?: string
+          time_approximate?: boolean
+        }
+        Relationships: []
+      }
       kajabi_lesson_comments: {
         Row: {
           author_contact_kajabi_id: string | null
