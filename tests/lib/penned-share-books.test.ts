@@ -151,6 +151,11 @@ describe("drawableTitle", () => {
     expect(drawableTitle("\u{1F600}\u{1F4DA}")).toBe("");
   });
 
+  it("removes a pictograph that is also punctuation (the wavy dash a property test found)", () => {
+    expect(drawableTitle("〰")).toBe("");
+    expect(drawableTitle("Ada \u3030 and \u303D Bob")).toBe("Ada and Bob");
+  });
+
   it("never returns an emoji or a character outside what it keeps, whatever the input", () => {
     fc.assert(
       fc.property(fc.string({ unit: "binary" }), (text) => {

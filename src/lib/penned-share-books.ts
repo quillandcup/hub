@@ -106,7 +106,8 @@ const NOT_DRAWABLE = /[^\p{Script=Latin}̀-ͯ\p{N}\p{P}\s+=<>$~^|`]/gu;
  * then the title is simply not shown.
  */
 export function drawableTitle(title: string): string {
-  return title.replace(NOT_DRAWABLE, "").replace(/\s+/g, " ").trim();
+  // Some pictographs are also punctuation (U+3030 wavy dash, U+303D part alternation mark), so they pass the filter above and are removed here.
+  return title.replace(NOT_DRAWABLE, "").replace(/\p{Extended_Pictographic}/gu, "").replace(/\s+/g, " ").trim();
 }
 
 /** A title split into at most `maxLines` lines of about `perLine` characters, on spaces, the last one ending in an ellipsis when it was cut. */
