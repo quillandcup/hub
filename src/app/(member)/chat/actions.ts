@@ -38,7 +38,6 @@ import { revalidatePath } from "next/cache";
 import { blockFor, isBlockScope, type BlockScope, type PreviewBlock } from "@/lib/chat/link-preview-blocks";
 import { refreshLinkPreviews } from "@/lib/chat/link-previews";
 import { chatCaller, postingCaller } from "@/lib/chat/caller";
-import { isHubOnlyMessage } from "@/lib/chat/hub-only";
 import { getCoursesCaller } from "@/lib/courses/caller";
 import { extractLessonLink } from "@/lib/chat/lesson-links";
 import { sharedVideoDefaultText } from "@/lib/chat/video-link";
@@ -406,11 +405,9 @@ async function sendChatMessageImpl(channelId: string, body: string, threadRootId
   const caller = await postingCaller();
   if (!caller) return { ok: false, error: "Posting isn't available to you yet." };
   const supabase = await createClient();
-  // A Hub-only conversation (a direct message) never touches Slack: no connection needed, nothing sent after.
-  const hubOnly = (await createRepos(supabase).chat.bridgeState(channelId).catch(() => null))?.bridge_mode === "app_only";
   // Messages are posted as the member, with their own Slack token, and there is no bot fallback: without a
   // connection nothing would reach Slack, so say so now instead of saving a message that can only fail.
-  if (!hubOnly && !(await chatTransport().isConnected(createServiceRoleClient(), caller.identity.memberId))) {
+  if (!(await chatTransport().isConnected(createServiceRoleClient(), caller.identity.memberId))) {
     return { ok: false, error: "Connect Slack in Settings to post: your messages are posted as you." };
   }
 
@@ -430,9 +427,8 @@ async function sendChatMessageImpl(channelId: string, body: string, threadRootId
 
   let files: Record<string, unknown>[] | null = null;
   if (uploads.length > 0) {
-    // Attachments aren't supported in Hub-only conversations yet (chat_post_message refuses them too).
-    files = hubOnly ? null : await stagedFilesFor(caller.identity.memberId, uploads);
-    if (!files) return { ok: false, error: hubOnly ? "Files can't be sent in direct messages yet." : POST_ERRORS.bad_files };
+    files = await stagedFilesFor(caller.identity.memberId, uploads);
+    if (!files) return { ok: false, error: POST_ERRORS.bad_files };
   }
 
   // A message that shares a lesson video is written together with its video row in one call (chat_post_shared_video), so
@@ -467,7 +463,6 @@ async function sendChatMessageImpl(channelId: string, body: string, threadRootId
   // Tell the members it is for (their direct message, a mention, a channel they follow), after the response.
   after(() => notifyChatMessage(createRepos(createServiceRoleClient()), messageId));
   after(() => previewLinksAfterSend(caller, messageId, text));
-  if (hubOnly) return { ok: true, id: messageId };
   after(async () => {
     try {
       await deliverChatMessage(createServiceRoleClient(), messageId);
@@ -516,12 +511,11 @@ async function toggleChatReactionImpl(messageId: string, emoji: string): Promise
   if (!caller) return { ok: false, error: "Reacting isn't available to you yet." };
 
   const supabase = await createClient();
-  const hubOnly = await isHubOnlyMessage(createRepos(supabase).chat, messageId);
 
   // Reactions go to Slack as the member (their own token; the bot can't react under a name), and there is no
   // Hub-only fallback: without a connection one would be hidden here and never reach Slack, and a reaction
   // the member made in Slack could not be taken back from here. So say what to do instead.
-  if (!hubOnly && !(await chatTransport().isConnected(createServiceRoleClient(), caller.identity.memberId))) {
+  if (!(await chatTransport().isConnected(createServiceRoleClient(), caller.identity.memberId))) {
     return { ok: false, error: "Connect Slack in Settings to react: your reactions are sent as you." };
   }
 
@@ -533,7 +527,6 @@ async function toggleChatReactionImpl(messageId: string, emoji: string): Promise
   }
   // A member who connected Slack has it in Slack too, as them: after the response, so the chip
   // updates at once, and never able to fail the reaction itself.
-  if (hubOnly) return { ok: true, active: data };
   const memberId = caller.identity.memberId;
   after(async () => {
     try {
@@ -598,14 +591,12 @@ async function editChatMessageImpl(messageId: string, body: string, uploads: Sta
 
   const supabase = await createClient();
   const service = createServiceRoleClient();
-  const hubOnly = await isHubOnlyMessage(createRepos(supabase).chat, messageId);
 
   // Files added in the edit box: the member's own staged uploads, checked as for a new message.
   let added: Record<string, unknown>[] = [];
   let existingIds: string[] = [];
   const bytes: { staged: string; file: Buffer; filename: string }[] = [];
   if (uploads.length > 0) {
-    if (hubOnly) return { ok: false, error: "Files can't be sent in direct messages yet." };
     const staged = await stagedFilesFor(caller.identity.memberId, uploads);
     if (!staged) return { ok: false, error: POST_ERRORS.bad_files };
     const current = await createRepos(service).chat.outboxMessage(messageId).catch(() => null);
@@ -619,18 +610,14 @@ async function editChatMessageImpl(messageId: string, body: string, uploads: Sta
     added = staged;
   }
 
-  // A Hub-only message (in a direct message) has no Slack copy to change first.
-  let fileIds: string[] = [];
-  if (!hubOnly) {
-    const inSlack = await chatTransport().editMessage(service, {
-      messageId,
-      memberId: caller.identity.memberId,
-      body: text,
-      ...(bytes.length > 0 ? { addFiles: { existingIds, uploads: bytes.map(({ file, filename }) => ({ file, filename })) } } : {}),
-    });
-    if (!inSlack.ok) return inSlack;
-    fileIds = inSlack.fileIds ?? [];
-  }
+  const inSlack = await chatTransport().editMessage(service, {
+    messageId,
+    memberId: caller.identity.memberId,
+    body: text,
+    ...(bytes.length > 0 ? { addFiles: { existingIds, uploads: bytes.map(({ file, filename }) => ({ file, filename })) } } : {}),
+  });
+  if (!inSlack.ok) return inSlack;
+  const fileIds = inSlack.fileIds ?? [];
 
   const { error } = await supabase.rpc("chat_edit_message", { p_message_id: messageId, p_body: text });
   if (error) return { ok: false, error: changeError(error, "edit") };
@@ -659,10 +646,8 @@ async function deleteChatMessageImpl(messageId: string): Promise<ChangeChatResul
   if (!caller) return { ok: false, error: "Deleting isn't available to you yet." };
 
   const supabase = await createClient();
-  if (!(await isHubOnlyMessage(createRepos(supabase).chat, messageId))) {
-    const inSlack = await chatTransport().deleteMessage(createServiceRoleClient(), { messageId, memberId: caller.identity.memberId });
-    if (!inSlack.ok) return inSlack;
-  }
+  const inSlack = await chatTransport().deleteMessage(createServiceRoleClient(), { messageId, memberId: caller.identity.memberId });
+  if (!inSlack.ok) return inSlack;
 
   const { error } = await supabase.rpc("chat_delete_message", { p_message_id: messageId });
   if (error) return { ok: false, error: changeError(error, "delete") };
