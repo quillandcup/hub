@@ -19,6 +19,8 @@ export interface DeletePreview {
   progress: number;
   comments: number;
   chatVideos: number;
+  /** True when the figures about members could not be read (a failed request): the zeros above then mean nothing, and the delete must not be offered. */
+  membersUnknown?: boolean;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -39,7 +41,12 @@ export async function loadDeletePreview(repos: Pick<Repos, "courses">, courseId:
   const [modules, lessons, used] = await Promise.all([
     repos.courses.modulesOf([courseId], { includeHidden: true }),
     repos.courses.lessonsOf([courseId], { includeHidden: true }),
-    repos.courses.memberDataOf(courseId),
+    // Only informs the delete control: if it can't be read the page still loads, with the delete held back.
+    repos.courses.memberDataOf(courseId).catch((error: unknown) => {
+      console.error("course member figures failed:", courseId, error instanceof Error ? error.message : String(error), (error as { code?: string } | null)?.code ?? "no code");
+      return null;
+    }),
   ]);
-  return { modules: modules.length, lessons: lessons.length, source: course.source, isDraft: course.is_draft, ...used };
+  const base = { modules: modules.length, lessons: lessons.length, source: course.source, isDraft: course.is_draft };
+  return used ? { ...base, ...used } : { ...base, access: 0, grants: 0, progress: 0, comments: 0, chatVideos: 0, membersUnknown: true };
 }

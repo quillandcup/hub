@@ -40,7 +40,10 @@ async function deleteImpl(auth: Auth, courseId: string): Promise<DeleteResult> {
     const message = messageOf(error);
     if (message === "has_members") {
       // Say how many, as the menu hint does; the plain sentence stands if they can't be counted.
-      const used = await repos.courses.memberDataOf(courseId).catch(() => null);
+      const used = await repos.courses.memberDataOf(courseId).catch((countError: unknown) => {
+        console.error("course member figures failed:", courseId, messageOf(countError), (countError as { code?: string } | null)?.code ?? "no code");
+        return null;
+      });
       return { error: used && used.access + used.grants > 0 ? membersBlockedReason(used) : REFUSALS.has_members };
     }
     if (message in REFUSALS) return { error: REFUSALS[message] };

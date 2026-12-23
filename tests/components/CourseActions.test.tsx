@@ -126,6 +126,15 @@ describe("CourseActions delete", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("holds the delete back, saying why, when the figures about members couldn't be read", async () => {
+    render(<CourseActions courseId={COURSE} title="Plot Lab" duplicate={null} takeOver={null} deletion={{ ...del, membersUnknown: true }} />);
+    const user = await openMenu();
+    expect(screen.getByText(/Couldn't check whether members use this course/)).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: /Delete course/ }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(deleteCourse).not.toHaveBeenCalled();
+  });
+
   it("has no delete item when there is no preview", async () => {
     render(<CourseActions courseId={COURSE} title="Plot Lab" duplicate={null} takeOver={null} deletion={null} />);
     await openMenu();
