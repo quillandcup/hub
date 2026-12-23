@@ -16,6 +16,11 @@ vi.mock("next/server", async (importOriginal) => ({
   after: vi.fn(),
 }));
 
+// This suite is about who may reach /admin. The staff two-step requirement is switched on in config/app.ts, so pin it off
+// here (an admin with no factor would otherwise be sent to the set-up screen in every test); the tests under "the staff
+// two-step sign-in" turn it on themselves.
+vi.mock("@/lib/config", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/config")>()), STAFF_MFA_REQUIRED_FROM: null }));
+
 const state: {
   user: { id: string; factors?: { factor_type: string; status: string }[] } | null;
   getUserFails: boolean;
@@ -295,7 +300,7 @@ describe("proxy second sign-in step for staff (src/lib/staff-mfa.ts)", () => {
     expect(await redirectedTo("/admin/members")).toBeNull();
   });
 
-  it("lets an admin with no factor through while the requirement is off (the default)", async () => {
+  it("lets an admin with no factor through while the requirement is off (pinned off in this suite)", async () => {
     signInStaff("admin", { aal: "aal1" });
     expect(await redirectedTo("/admin/members")).toBeNull();
   });

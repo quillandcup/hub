@@ -57,7 +57,7 @@ export const appConfig = {
    * set-up screen instead of the admin area. Set it a week or two ahead, after every admin has enrolled. A value that
    * doesn't parse counts as off (tests/lib/staff-mfa.test.ts fails on one).
    */
-  staffMfaRequiredFrom: null as string | null,
+  staffMfaRequiredFrom: "2026-12-23T00:00:00-05:00" as string | null,
 
   /**
    * Hedgie Care (the community manager's reach-outs, src/lib/care.ts, docs/product/HEDGIE_CARE.md). These are starting points
