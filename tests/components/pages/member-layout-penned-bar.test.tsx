@@ -49,6 +49,8 @@ it("shows the bar to a member with Penned, linking to the year", async () => {
   const link = await screen.findByRole("link", { name: "Open Penned" });
   expect(link).toHaveAttribute("href", "/penned/2026");
   expect(screen.getByText("Your 2026, Penned is ready. Take a look back at your year.")).toBeInTheDocument();
+  // The strong plum strip, so it is noticed: the quiet tint of the other bars is easy to miss.
+  expect(link.closest("section")).toHaveClass("bg-plum-600", "text-white");
 });
 
 it("does not show it without the flag", async () => {
