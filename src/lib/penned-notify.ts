@@ -59,6 +59,11 @@ export interface PennedReadyOptions {
   withSomething: (memberIds: string[]) => Promise<Set<string>>;
   /** Which of these members get it for real (the `penned_notifications` flag); the rest are logged only. */
   liveFor: (memberIds: string[]) => Promise<Set<string>>;
+  /**
+   * Limit this run to these channels (the member's own choices still apply inside them). A member not reachable on any of them is not
+   * claimed, so a later run with other channels can still tell them; one reached on them is claimed and counts as told.
+   */
+  channels?: ChannelId[];
 }
 
 /**
@@ -67,7 +72,7 @@ export interface PennedReadyOptions {
  * reachable somewhere, so a second run sends only what the first did not, and a member who turns a channel on later is still told.
  * Members this isn't live for are logged, with the message, and nothing else is written, so switching it on starts from a clean slate.
  */
-export async function sendPennedReady(repos: NotifyRepos, { year, canOpen, withSomething, liveFor }: PennedReadyOptions): Promise<PennedReadyResult> {
+export async function sendPennedReady(repos: NotifyRepos, { year, canOpen, withSomething, liveFor, channels }: PennedReadyOptions): Promise<PennedReadyResult> {
   const result: PennedReadyResult = { sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false };
   const everyone = (await repos.members.list({ status: "active" })).map((m) => m.id);
   const canOpenIds = [...(await canOpen(everyone))];
@@ -79,7 +84,7 @@ export async function sendPennedReady(repos: NotifyRepos, { year, canOpen, withS
   if (memberIds.length === 0) return result;
 
   const dedupKey = String(year);
-  const [live, notifier, sent] = await Promise.all([liveFor(memberIds), createNotifier(repos, PENNED_READY_KIND, memberIds), repos.notificationLog.sentKeys(PENNED_READY_KIND, memberIds.map((memberId) => ({ memberId })))]);
+  const [live, notifier, sent] = await Promise.all([liveFor(memberIds), createNotifier(repos, PENNED_READY_KIND, memberIds, { restrictTo: channels }), repos.notificationLog.sentKeys(PENNED_READY_KIND, memberIds.map((memberId) => ({ memberId })))]);
   const message = pennedReadyMessage(year);
 
   const sendTo = async (memberId: string) => {
@@ -88,9 +93,9 @@ export async function sendPennedReady(repos: NotifyRepos, { year, canOpen, withS
       return;
     }
     if (!live.has(memberId)) {
-      const channels = notifier.channelsFor(memberId);
-      if (channels.length > 0) result.dryRun++;
-      console.log("[penned-ready] DRY RUN", JSON.stringify({ memberId, wouldSend: channels.length > 0, channels, year, text: message.text, url: message.url ?? null }));
+      const wouldUse = notifier.channelsFor(memberId);
+      if (wouldUse.length > 0) result.dryRun++;
+      console.log("[penned-ready] DRY RUN", JSON.stringify({ memberId, wouldSend: wouldUse.length > 0, channels: wouldUse, year, text: message.text, url: message.url ?? null }));
       return;
     }
     // Opted out everywhere, or no address: no claim, so turning a channel on later still sends it.

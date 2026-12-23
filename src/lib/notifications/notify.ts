@@ -55,6 +55,11 @@ export interface NotifierOptions {
    * asked for just now (e.g. an admin's "send me a test" button), never for the app reaching out.
    */
   channels?: ChannelId[];
+  /**
+   * Narrow the member's own choices to these channels for this run (a one-off send limited to, say, the bell). Preferences still
+   * apply inside them: a member who turned a listed channel off is not reached on it. Unlike `channels`, it is the app reaching out.
+   */
+  restrictTo?: ChannelId[];
 }
 
 export async function loadNotificationPreferences(
@@ -85,7 +90,8 @@ export async function createNotifier(
     const preferences = await loadNotificationPreferences(repos, kind, unique);
     const newcomers = await loadNewcomers(repos, kind, unique);
     for (const memberId of unique) {
-      wanted.set(memberId, effectiveChannels(kind, preferences.get(memberId) ?? [], { newcomer: newcomers.has(memberId) }));
+      const chosen = effectiveChannels(kind, preferences.get(memberId) ?? [], { newcomer: newcomers.has(memberId) });
+      wanted.set(memberId, options.restrictTo ? chosen.filter((channel) => options.restrictTo!.includes(channel)) : chosen);
     }
   }
 

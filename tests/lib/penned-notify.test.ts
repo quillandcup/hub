@@ -262,7 +262,7 @@ describe("only members with something to show", () => {
 
   it("tells a member as soon as their year has something, even a single prickle (end to end through the route)", async () => {
     setup({ attendance: [attended("m2")], featureFlags: [flag("penned", true), flag("penned_notifications", true)] });
-    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 1, dryRun: 0, alreadySent: 0, nothingToShow: 1, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
+    expect(await (await GET(request())).json()).toEqual({ year: 2026, channels: "all", sent: 1, dryRun: 0, alreadySent: 0, nothingToShow: 1, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
     expect(dataset.notificationLog.map((r) => r.recipient)).toEqual(["m2"]);
   });
 
@@ -271,7 +271,7 @@ describe("only members with something to show", () => {
       attendance: [attended("m1", "2026-01-01T04:59:00Z"), attended("m2", "2027-01-01T05:00:00Z")],
       featureFlags: [flag("penned", true), flag("penned_notifications", true)],
     });
-    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 2, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
+    expect(await (await GET(request())).json()).toEqual({ year: 2026, channels: "all", sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 2, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
   });
 });
 
@@ -316,26 +316,86 @@ describe("GET /api/internal/penned-ready", () => {
 
   it("sends nothing while the page is off for everyone", async () => {
     setup({ featureFlags: [flag("penned", false), flag("penned_notifications", true)] });
-    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
+    expect(await (await GET(request())).json()).toEqual({ year: 2026, channels: "all", sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
     expect(sendSlackDM).not.toHaveBeenCalled();
   });
 
   it("only logs while the notification flag is off: nothing sent or recorded", async () => {
     setup({ attendance: [attended("m1"), attended("m2")], featureFlags: [flag("penned", true), flag("penned_notifications", false)] });
-    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 2, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
+    expect(await (await GET(request())).json()).toEqual({ year: 2026, channels: "all", sent: 0, dryRun: 2, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
     expect(sendSlackDM).not.toHaveBeenCalled();
     expect(dataset.notificationLog).toEqual([]);
   });
 
   it("sends once the flags are on, and not twice, for the year asked", async () => {
     setup({ attendance: [attended("m1"), attended("m2")], featureFlags: [flag("penned", true), flag("penned_notifications", true)] });
-    expect(await (await GET(request("?year=2026"))).json()).toEqual({ year: 2026, sent: 2, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
-    expect(await (await GET(request())).json()).toEqual({ year: 2026, sent: 0, dryRun: 0, alreadySent: 2, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
+    expect(await (await GET(request("?year=2026"))).json()).toEqual({ year: 2026, channels: "all", sent: 2, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
+    expect(await (await GET(request())).json()).toEqual({ year: 2026, channels: "all", sent: 0, dryRun: 0, alreadySent: 2, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false });
     expect(sendSlackDM).toHaveBeenCalledTimes(2);
   });
 
   it("uses the year just ending when none or a year the Hub has no data for is given", async () => {
     setup({ featureFlags: [flag("penned", false)] });
     expect((await (await GET(request("?year=1999"))).json()).year).toBe(2026);
+  });
+});
+
+describe("limiting a run to some channels", () => {
+  const emailOnly = ["slack", "in_app"].map((channel) => ({ memberId: "m2", kind: "penned_ready", channel, enabled: false }));
+  const withMembers = () =>
+    setup({ members: [{ ...member("m1"), email: "ada@example.com" }, { ...member("m2"), email: "bea@example.com" }], notificationPreferences: emailOnly });
+  const opts = { year: 2026, canOpen: everyone, withSomething: everyone, liveFor: everyone };
+  const sendEmail = async () => vi.mocked((await import("@/lib/email")).sendEmail);
+
+  it("sends only on the allowed channel, claims who it reached and leaves the member with only email unclaimed", async () => {
+    withMembers();
+    (await sendEmail()).mockClear();
+    const result = await sendPennedReady(repos, { ...opts, channels: ["in_app"] });
+    expect(result).toMatchObject({ sent: 1, alreadySent: 0 });
+    expect(sendSlackDM).not.toHaveBeenCalled();
+    expect(await sendEmail()).not.toHaveBeenCalled();
+    expect(dataset.notificationLog.map((r) => r.recipient)).toEqual(["m1"]);
+    // A later run on other channels still reaches the member who was not told, and not the one who was.
+    expect(await sendPennedReady(repos, { ...opts, channels: ["email"] })).toMatchObject({ sent: 1, alreadySent: 1 });
+    expect(dataset.notificationLog.map((r) => r.recipient).sort()).toEqual(["m1", "m2"]);
+  });
+
+  it("a member told in-app only is not told again by an all-channels run", async () => {
+    withMembers();
+    await sendPennedReady(repos, { ...opts, channels: ["in_app"] });
+    sendSlackDM.mockClear();
+    expect(await sendPennedReady(repos, opts)).toMatchObject({ sent: 1, alreadySent: 1 });
+    expect(sendSlackDM).not.toHaveBeenCalled();
+  });
+
+  it("honours the limit in a dry run: the log lists the restricted channels, nothing is recorded", async () => {
+    withMembers();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const result = await sendPennedReady(repos, { ...opts, liveFor: async () => new Set(), channels: ["in_app"] });
+    expect(result).toMatchObject({ sent: 0, dryRun: 1 });
+    const lines = log.mock.calls.filter((c) => String(c[0]).includes("DRY RUN")).map((c) => JSON.parse(String(c[1])));
+    expect(lines.find((l) => l.memberId === "m1")).toMatchObject({ wouldSend: true, channels: ["in_app"] });
+    expect(lines.find((l) => l.memberId === "m2")).toMatchObject({ wouldSend: false, channels: [] });
+    expect(dataset.notificationLog).toEqual([]);
+  });
+
+  it("leaves a run without the parameter alone, and the route accepts channels and reports them", async () => {
+    setup({ attendance: [attended("m1"), attended("m2")], featureFlags: [flag("penned", true), flag("penned_notifications", true)] });
+    const body = await (await GET(new NextRequest("http://localhost/api/internal/penned-ready?channels=in_app"))).json();
+    expect(body).toMatchObject({ year: 2026, channels: ["in_app"], sent: 2 });
+    expect(sendSlackDM).not.toHaveBeenCalled();
+  });
+
+  it("reports channels as all when none were given", async () => {
+    setup({ featureFlags: [flag("penned", false)] });
+    expect((await (await GET(new NextRequest("http://localhost/api/internal/penned-ready"))).json()).channels).toBe("all");
+  });
+
+  it.each(["?channels=sms", "?channels=in_app,sms", "?channels=", "?channels=,"])("answers 400 with a clear error for %s and sends nothing", async (query) => {
+    setup({ attendance: [attended("m1")], featureFlags: [flag("penned", true), flag("penned_notifications", true)] });
+    const response = await GET(new NextRequest(`http://localhost/api/internal/penned-ready${query}`));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatch(/Invalid channels.*slack, in_app/);
+    expect(dataset.notificationLog).toEqual([]);
   });
 });
