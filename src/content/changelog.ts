@@ -3467,6 +3467,20 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     ].join("\n"),
   },
   {
+    slug: "hub-link-cards-in-chat",
+    date: "2026-12-23",
+    audience: "product",
+    category: "new",
+    title: "Links to a message, a prickle or a member show a card in Hub Chat",
+    summary:
+      "When you paste a link to a chat message, a prickle or someone's profile in Hub Chat, it now shows as a small card under your message, instead of the \"Login | Hedgie Hub\" preview it used to show.",
+    body: [
+      "Paste a link from the Hub into a message in Hub Chat and the people reading it see what it points to:",
+      "- **A message** (from \"Copy link\" on a message): who wrote it, when, and the first lines of it.\n- **A prickle**: its name and when it starts.\n- **A member**: their name and photo.",
+      "- **Private stays private.** Each reader sees what they could see on the page itself. If you are not in that conversation, the card just says \"Link to the Hub\" and tells you nothing about what is in it.\n- **Don't want the card?** If you wrote the message, tap the X on the card to remove it. Your link stays in your message.\n- **In Slack**, nothing changes: the link looks the way it always has.",
+    ].join("\n\n"),
+  },
+  {
     slug: "check-in-when-you-join-a-prickle",
     date: "2026-11-06",
     audience: "product",
