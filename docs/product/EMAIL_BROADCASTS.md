@@ -45,6 +45,13 @@ The `marketing` kind (`src/lib/notifications/registry.ts`) is email only and on 
 - **Free fallback: GrapesJS with its newsletter (MJML) preset**, if the writers' trial says slash blocks do not suit them or the email clients show a block wrongly. It means a new file with the same two types. **No paid editor or subscription** is planned or wired (the owner's decision); if neither free editor works, the answer is to stop and decide, not to buy one.
 - ADR 0004 is still "proposed" on its own branch; the trial is now running with the React Email editor, and its outcome is recorded by changing that ADR's Status once the writers have composed a real issue.
 
+### The toolbar and the side panel
+
+- **Toolbar** (`BroadcastToolbar.tsx`), above the canvas: undo and redo, text style (paragraph, title, subtitle, heading), bold, italic, underline, strikethrough, link, clear formatting, bullet and numbered list, quote, code block, alignment, and Insert: button, image, divider, and a Layout menu (section, 2, 3 and 4 columns). **Nothing is reachable only through the `/` menu**: each slash command has a visible control marked `data-block="<command title>"`, and `tests/components/BroadcastToolbar.test.tsx` fails when one is missing. The controls run the slash menu's own commands, so the result is identical.
+- **Side panel** (`InspectorPanel.tsx`, the library's Inspector on the `EmailTheming` plugin that is already in the editor): text color, size, line height, background, and for buttons, images, sections and columns also size, spacing and border. Beside the canvas on wide screens, behind a "Colors and spacing" button on a phone.
+- **Left out on purpose, for Outlook (Word's engine)**: padding, border and width on paragraphs and headings (Outlook drops them), the email container's width (a wider email breaks on phones) and its rounded corners, and the image/code-block extras (code theme, image source field). Buttons, images, sections and columns keep spacing and borders because the library draws them as table cells or its Outlook-safe button.
+- **What is sent**: every setting is written onto the block as an inline style or a plain tag by `composeReactEmail`, with no class and no reliance on a `<style>` tag (`tests/components/email-editor-extensions.test.ts`). The only `<style>` blocks in the output are the library's optional media queries (dark-mode list markers, phone font size); mail apps that strip them lose only those. The look in the Preview is the email itself, so the Preview is the check, and drafts saved before the toolbar open and render unchanged.
+
 ### Pictures
 
 Pictures are uploaded to the public `broadcast-images` bucket by `POST /api/admin/email/images` (`email.send`), named by the hash of the bytes so an address never changes under an email already sent. Only JPEG, PNG and GIF (Outlook for Windows cannot show WebP or AVIF), at most 5 MB. The bucket is public on purpose: a mail app fetches the picture with no sign-in. **Every picture must be described** ("What the picture shows"): the editor refuses to save or send a document with a picture that has none.
@@ -71,6 +78,10 @@ A block is **verified** once the checklist above has been done with it in Gmail,
 | Image (JPEG, PNG) | not yet | needs a description |
 | Divider | not yet | |
 | Columns (2 to 4), sections, tables | not yet | not to be used for a real send until checked |
+| Text color, size, line height, background (side panel) | not yet | written inline on the block; checked in the rendered HTML only |
+| Alignment, underline, strikethrough, bulleted and numbered lists, quote | not yet | inline styles and plain tags; checked in the rendered HTML only |
+
+None of the toolbar or side-panel controls has been looked at in a real mail client yet (the table says "not yet" for all of them).
 
 ## What staff do
 
