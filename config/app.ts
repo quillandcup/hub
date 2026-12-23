@@ -324,6 +324,13 @@ export const appConfig = {
    */
   anthropic: { apiUrl: "https://api.anthropic.com", apiVersion: "2023-06-01", landingPageModel: "claude-sonnet-5-5" },
 
+  /**
+   * Mux, for the video a landing page plays from Mux itself (a section's looping background; src/lib/landing/background-video.ts).
+   * `streamUrl` is where its streams and files are served; `backgroundRendition` is the MP4 file a background clip plays, which an
+   * asset has only when it was created with a "highest" static rendition and a public playback id. Members-only course video is separate and signed.
+   */
+  mux: { streamUrl: "https://stream.mux.com", backgroundRendition: "highest.mp4" },
+
   csp: {
     imageHosts: [
       "https://image.mux.com", // lesson video stills

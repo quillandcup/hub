@@ -48,6 +48,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
   Section: {
     background: select("Background colour", BACKGROUND_OPTIONS),
     backgroundImageAssetId: image("Background picture"),
+    backgroundVideoPlaybackId: text("Background video: Mux playback id (loops muted behind the content; the picture above shows first, and alone in this editor, under reduced motion and on Data Saver)"),
     backgroundPosition: select("Which part of the picture stays in view", [{ label: "The middle", value: "center" }, { label: "The top (keeps heads in)", value: "top" }, { label: "The bottom", value: "bottom" }]),
     backgroundFixed: toggle("Keep the picture still while the page scrolls (desktop only)"),
     overlay: select("Shade over the picture", [

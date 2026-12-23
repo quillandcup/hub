@@ -117,6 +117,21 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     body: "Paste the public Bookshelf address into a message or a post and the preview now carries the Quill & Cup picture, the same one other shared Hub links show. The picture also has a short description for people who use a screen reader.",
   },
   {
+    slug: "section-background-video",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "new",
+    title: "A page section can play a looping video behind its words",
+    summary: "In the page builder, a Section can now have a short muted video playing on a loop behind its content, like the ones on the Kajabi pages.",
+    body: [
+      "In a Section's settings, paste the Mux playback id of the clip under **Background video**. The Section's background picture still shows first, and stays when the video can't play, so choose one that looks right on its own.",
+      "- The video has no sound, loops, plays in place on a phone, and starts only when the section is near the screen and pauses when it scrolls away.",
+      "- Visitors who prefer reduced motion, or whose browser is saving data, see the picture only. The editor's canvas shows the picture only too; the public page and the preview play the video.",
+      "- The clip must be a Mux asset with a public playback id and its MP4 file (a Mux asset made with a highest static rendition). Course videos are signed and separate; do not use one of those here.",
+      "- Add a shade over the picture as for any section with words on top: the publish check warns when there is none.",
+    ].join("\n"),
+  },
+  {
     slug: "email-layouts",
     date: "2026-12-22",
     audience: "staff",

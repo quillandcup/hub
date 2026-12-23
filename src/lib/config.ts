@@ -155,6 +155,10 @@ export const ANTHROPIC = {
   apiKey: process.env.ANTHROPIC_API_KEY,
 };
 
+/** Where Mux serves a public clip from, and the MP4 file a landing page's background video plays (config/app.ts `mux`). */
+export const MUX_STREAM_URL: string = appConfig.mux.streamUrl.replace(/\/+$/, "");
+export const MUX_BACKGROUND_RENDITION: string = appConfig.mux.backgroundRendition;
+
 export const ATTENDANCE_DATA_STARTS_ON = appConfig.attendanceDataStartsOn;
 
 /** The course the Courses page offers to members who have none, and its waitlist page (config/app.ts `featuredCourse`). */
