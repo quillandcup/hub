@@ -6,7 +6,7 @@
 --    that is not https and a position past the third link;
 --  * the author of a message (a Hub message or a Slack one matched to them) removes a card from it, once per card, and only
 --    the author; everyone who can read the message sees the mark, nobody else does, and nobody can add one to someone else's message;
---  * the chat_link_previews feature flag exists and is off for everyone.
+--  * the retired chat_link_previews feature flag has no row (migration 20280102100000).
 -- Rolled back; run with `pnpm test:pgtap`.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -60,9 +60,9 @@ SELECT throws_ok(
   '23514', NULL, 'a removed card is named by an address or a position, nothing else'
 );
 SELECT is(
-  (SELECT enabled_globally FROM public.feature_flags WHERE feature_key = 'chat_link_previews'),
-  false,
-  'the chat_link_previews flag exists and is off for everyone'
+  (SELECT count(*) FROM public.feature_flags WHERE feature_key = 'chat_link_previews'),
+  0::bigint,
+  'the retired chat_link_previews flag has no row (previews are on for everyone, with no switch)'
 );
 
 INSERT INTO public.chat_hidden_unfurls (message_id, key) VALUES

@@ -3,7 +3,7 @@
 --  * signed-in members and signed-out visitors cannot write or read it directly (the share action writes it
 --    with the service role after its own checks);
 --  * a message shares at most one lesson video, and the row goes with its message or its lesson;
---  * the chat_videos feature flag exists and is off for everyone.
+--  * the retired chat_videos feature flag has no row (migration 20280102100000).
 -- Rolled back; run with `pnpm test:pgtap`.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -46,9 +46,9 @@ SELECT throws_ok(
 );
 SELECT matches((SELECT id FROM public.chat_message_videos WHERE message_id = 'msg_PGTAPCVID001'), '^cmv_[1-9A-HJ-NP-Za-km-z]{12}$', 'the id has the cmv_ prefix');
 SELECT is(
-  (SELECT enabled_globally FROM public.feature_flags WHERE feature_key = 'chat_videos'),
-  false,
-  'the chat_videos flag exists and is off for everyone'
+  (SELECT count(*) FROM public.feature_flags WHERE feature_key = 'chat_videos'),
+  0::bigint,
+  'the retired chat_videos flag has no row (sharing a lesson video is on for everyone, with no switch)'
 );
 
 SET LOCAL ROLE authenticated;
