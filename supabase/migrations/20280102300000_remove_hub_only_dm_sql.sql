@@ -5,7 +5,7 @@
 -- 1. chat_post_message goes back to its definition before 20270421000000_chat_hub_dms.sql. That migration added exactly five
 --    things for app-only conversations (a v_hub_only flag, skipping the Slack checks, refusing files, letting a reply go under
 --    a message with no Slack ts, and leaving slack_sync_status and posted_via null). For a bridged conversation, the only kind
---    that exists, the function behaves the same. A post into an app_only conversation is now refused with not_bridged.
+--    that exists, the function behaves the same. The not_bridged guard (mirroring off, bridge disconnected, no Slack channel) stays but no longer tests bridge_mode: that clause is redundant, since an app-only conversation has no Slack channel and is refused by the last test.
 -- 2. chat_channels.dm_key and its unique index (chat_channels_dm_key_key) only served chat_find_or_create_dm: nothing else
 --    reads or writes it, and no production channel has it set (0 of 1,694 DMs and group DMs, read-only count 2026-12-23).
 --
@@ -36,8 +36,7 @@ BEGIN
   IF NOT FOUND OR NOT chat_is_channel_member(p_channel_id) THEN
     RAISE EXCEPTION 'chat_post: not_in_channel';
   END IF;
-  IF v_channel.bridge_mode <> 'bridged' OR v_channel.bridge_disabled OR v_channel.bridge_status <> 'ok'
-     OR v_channel.slack_channel_id IS NULL THEN
+  IF v_channel.bridge_disabled OR v_channel.bridge_status <> 'ok' OR v_channel.slack_channel_id IS NULL THEN
     RAISE EXCEPTION 'chat_post: not_bridged';
   END IF;
   IF v_channel.archived_at IS NOT NULL THEN

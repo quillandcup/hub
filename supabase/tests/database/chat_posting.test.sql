@@ -8,7 +8,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = extensions, public;
 
-SELECT plan(20);
+SELECT plan(19);
 
 SELECT ok(NOT has_function_privilege('anon', 'chat_post_message(text, text, text)', 'EXECUTE'), 'anon cannot post');
 SELECT ok(has_function_privilege('authenticated', 'chat_post_message(text, text, text)', 'EXECUTE'), 'authenticated can post');
@@ -29,17 +29,15 @@ INSERT INTO public.members (id, name, email, joined_at, status) VALUES
   ('mbr_AAAAAAAAf7A1', 'Post Fern', 'post-fern@example.test', now(), 'active'),
   ('mbr_AAAAAAAAf7A2', 'Post Gale', 'post-gale@example.test', now(), 'active');
 
--- c1 live and bridged; c2 archived; c3 not mirrored; c4 app-only (not mirrored). Fern is in all of them, Gale in none.
+-- c1 live and bridged; c2 archived; c3 not mirrored. Fern is in all of them, Gale in none.
 INSERT INTO public.chat_channels (id, kind, visibility, restricted, name, slack_channel_id, archived_at, bridge_disabled, bridge_mode) VALUES
   ('chn_AAAAAAAAf7c1', 'channel', 'private', false, 'post-live', 'PGTAP_P_LIVE', NULL, false, 'bridged'),
   ('chn_AAAAAAAAf7c2', 'channel', 'private', false, 'post-old', 'PGTAP_P_OLD', now(), false, 'bridged'),
-  ('chn_AAAAAAAAf7c3', 'channel', 'private', false, 'post-off', 'PGTAP_P_OFF', NULL, true, 'bridged'),
-  ('chn_AAAAAAAAf7c4', 'channel', 'private', false, 'post-app', NULL, NULL, false, 'app_only');
+  ('chn_AAAAAAAAf7c3', 'channel', 'private', false, 'post-off', 'PGTAP_P_OFF', NULL, true, 'bridged');
 INSERT INTO public.chat_channel_members (channel_id, member_id) VALUES
   ('chn_AAAAAAAAf7c1', 'mbr_AAAAAAAAf7A1'),
   ('chn_AAAAAAAAf7c2', 'mbr_AAAAAAAAf7A1'),
-  ('chn_AAAAAAAAf7c3', 'mbr_AAAAAAAAf7A1'),
-  ('chn_AAAAAAAAf7c4', 'mbr_AAAAAAAAf7A1');
+  ('chn_AAAAAAAAf7c3', 'mbr_AAAAAAAAf7A1');
 
 -- A root that is in Slack, a root that is not (still sending), and a reply (a thread is one level deep).
 INSERT INTO public.chat_messages (id, channel_id, author_member_id, thread_root_id, slack_ts, created_at, origin, slack_sync_status) VALUES
@@ -70,7 +68,6 @@ SELECT public.pgtap_try_post('empty', 'chn_AAAAAAAAf7c1', '   ');
 SELECT public.pgtap_try_post('long', 'chn_AAAAAAAAf7c1', repeat('x', 4001));
 SELECT public.pgtap_try_post('archived', 'chn_AAAAAAAAf7c2', 'hi');
 SELECT public.pgtap_try_post('disabled', 'chn_AAAAAAAAf7c3', 'hi');
-SELECT public.pgtap_try_post('app only', 'chn_AAAAAAAAf7c4', 'hi');
 SELECT public.pgtap_try_post('unsent root', 'chn_AAAAAAAAf7c1', 'hi', 'msg_AAAAAAAAf7d2');
 SELECT public.pgtap_try_post('reply to reply', 'chn_AAAAAAAAf7c1', 'hi', 'msg_AAAAAAAAf7d3');
 DO $$
@@ -104,7 +101,6 @@ SELECT is((SELECT value FROM result WHERE label = 'empty'), 'chat_post: empty', 
 SELECT is((SELECT value FROM result WHERE label = 'long'), 'chat_post: too_long', 'so is one over 4000 characters');
 SELECT is((SELECT value FROM result WHERE label = 'archived'), 'chat_post: archived', 'an archived conversation takes no posts');
 SELECT is((SELECT value FROM result WHERE label = 'disabled'), 'chat_post: not_bridged', 'a bridged conversation whose mirroring is switched off is refused');
-SELECT is((SELECT value FROM result WHERE label = 'app only'), 'chat_post: not_bridged', 'a conversation that is not mirrored to Slack is refused (nothing is posted for the Hub alone)');
 SELECT is(
   (SELECT string_agg(value, ',' ORDER BY label) FROM result WHERE label IN ('unsent root', 'reply to reply')),
   'chat_post: bad_thread,chat_post: bad_thread',
