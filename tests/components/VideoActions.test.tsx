@@ -165,33 +165,33 @@ describe("VideoActions", () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 
-  it("tells the admin that pasting the link into Hub Chat shares the video, when chat sharing is on", async () => {
-    const user = await open(<VideoActions statsHref={STATS} lessonUrl={URL} chatShare seconds={95} />);
+  it("tells the admin that pasting the link into Hub Chat shares the video", async () => {
+    const user = await open(<VideoActions statsHref={STATS} lessonUrl={URL} seconds={95} />);
     await user.click(screen.getByRole("menuitem", { name: "Copy link" }));
     expect(writeText).toHaveBeenLastCalledWith(`${URL}?t=95`);
     expect(screen.getByRole("status")).toHaveTextContent("Paste it into Hub Chat to share the video there.");
   });
 
   describe("the open-to-everyone link", () => {
-    it("is left out unless chat sharing is on, and there is no separate paste-in-chat link", async () => {
+    it("is offered, and there is no separate paste-in-chat link", async () => {
       await open(<VideoActions statsHref={STATS} lessonUrl={URL} />);
-      expect(screen.queryByRole("menuitem", { name: /open to everyone/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: "Copy link, open to everyone" })).toBeInTheDocument();
       expect(screen.queryByRole("menuitem", { name: /paste in chat/ })).not.toBeInTheDocument();
     });
 
     it("copies the address with the open marker, then says what happens", async () => {
-      const user = await open(<VideoActions statsHref={STATS} lessonUrl={URL} chatShare />);
+      const user = await open(<VideoActions statsHref={STATS} lessonUrl={URL} />);
       await user.click(screen.getByRole("menuitem", { name: "Copy link, open to everyone" }));
       expect(writeText).toHaveBeenLastCalledWith(`${URL}?share=open`);
       expect(screen.getByRole("status")).toHaveTextContent(/everyone in that conversation can watch the video, even without the course/);
     });
 
     it("is disabled for a lesson that isn't in the Hub yet, and says so when the browser won't copy", async () => {
-      await open(<VideoActions statsHref={null} lessonUrl={null} chatShare />);
+      await open(<VideoActions statsHref={null} lessonUrl={null} />);
       expect(screen.getByRole("menuitem", { name: "Copy link, open to everyone" })).toBeDisabled();
       cleanup();
       writeText.mockRejectedValue(new Error("denied"));
-      const user = await open(<VideoActions statsHref={STATS} lessonUrl={URL} chatShare />);
+      const user = await open(<VideoActions statsHref={STATS} lessonUrl={URL} />);
       await user.click(screen.getByRole("menuitem", { name: "Copy link, open to everyone" }));
       expect(screen.getByRole("status")).toHaveTextContent("Couldn't copy the link.");
     });

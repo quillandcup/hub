@@ -194,19 +194,18 @@ describe("ownDirectMessages: only her own 1:1 DMs with members who are not staff
 describe("ownDmAccess: whether her own Slack DMs can fill in her care plans", () => {
   const user = { id: CM_USER, email: "cm@example.test" };
 
-  it("is ready when Slack is connected with the DM permissions and the bridge is on for her", async () => {
-    expect(ownDmAccess(await ownSlackIdentity(world().repos, user), true)).toBe("ready");
+  it("is ready when Slack is connected with the DM permissions", async () => {
+    expect(ownDmAccess(await ownSlackIdentity(world().repos, user))).toBe("ready");
   });
 
-  it("needs Slack when it is not connected, was dropped, lacks the DM permissions, or the bridge is not on for her", async () => {
-    expect(ownDmAccess(await ownSlackIdentity(world().repos, { id: ADMIN_USER }), true)).toBe("needs_slack"); // no connection
-    expect(ownDmAccess(await ownSlackIdentity(world({ connectionOver: { revoked_at: "2026-02-01T00:00:00.000Z" } }).repos, user), true)).toBe("needs_slack");
-    expect(ownDmAccess(await ownSlackIdentity(world({ connectionOver: { scopes: ["chat:write"] } }).repos, user), true)).toBe("needs_slack");
-    expect(ownDmAccess(await ownSlackIdentity(world().repos, user), false)).toBe("needs_slack");
+  it("needs Slack when it is not connected, was dropped, lacks the DM permissions", async () => {
+    expect(ownDmAccess(await ownSlackIdentity(world().repos, { id: ADMIN_USER }))).toBe("needs_slack"); // no connection
+    expect(ownDmAccess(await ownSlackIdentity(world({ connectionOver: { revoked_at: "2026-02-01T00:00:00.000Z" } }).repos, user))).toBe("needs_slack");
+    expect(ownDmAccess(await ownSlackIdentity(world({ connectionOver: { scopes: ["chat:write"] } }).repos, user))).toBe("needs_slack");
   });
 
   it("is no_member when her account has no member profile: there is no Slack account to connect, so nothing is offered", async () => {
-    expect(ownDmAccess(await ownSlackIdentity(world().repos, { id: "99999999-9999-4999-8999-999999999999" }), true)).toBe("no_member");
+    expect(ownDmAccess(await ownSlackIdentity(world().repos, { id: "99999999-9999-4999-8999-999999999999" }))).toBe("no_member");
   });
 });
 

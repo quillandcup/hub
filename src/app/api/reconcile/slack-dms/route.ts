@@ -19,7 +19,7 @@ const CARE_BUDGET_MS = 270_000;
 /**
  * Daily reconciliation of members' Slack 1:1 DMs. The live events (`user_events` `message.im`) and the pull
  * when a member opens chat can both miss something, and the bot can't read a DM, so this pulls the DMs of
- * every member the `slack_dm_bridge` feature covers with their own token (docs/product/SLACK_BRIDGED_CHAT.md).
+ * every member with a working connection with their own token (docs/product/SLACK_BRIDGED_CHAT.md).
  * Members are taken the one pulled longest ago first, so those left when the time runs out are first next time; a run that
  * leaves anyone out is normal and says nothing, but a member not completed for `DMS_STALE_HOURS` is reported. The admin's backfill button (`?backfill=1`) repeats the run until
  * everyone is read, so a partial run is expected and neither alerts nor pings). Scheduled daily by Vercel Cron, which always invokes via GET. Does nothing off production.

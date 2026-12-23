@@ -11,7 +11,6 @@ import { loadCareScores } from "@/lib/care-scores";
 import { loadCareOwners } from "@/lib/care-owners";
 import { createRepos } from "@/lib/data/repos";
 import { getServiceRepos } from "@/lib/data/server";
-import { getUserFeaturePreviews } from "@/lib/features.server";
 import { orgYmd } from "@/lib/org-week";
 import { staffCan } from "@/lib/staff-access";
 import { createClient } from "@/lib/supabase/server";
@@ -80,8 +79,8 @@ export default async function CarePage({ tab, staff, memberId }: { tab: CareTabI
   const trackedMembers = new Set(tracked.map((dm) => dm.memberId));
   const holdsUntracked = rows.some((row) => row.closed_at === null && careOwnerOf(row) === staff.id && !trackedMembers.has(row.member_id));
   const access: OwnDmAccess | undefined = holdsUntracked
-    ? await Promise.all([ownSlackIdentity(service, staff), getUserFeaturePreviews(staff.id)])
-        .then(([own, previews]) => ownDmAccess(own, previews.includes("slack_dm_bridge")))
+    ? await ownSlackIdentity(service, staff)
+        .then((own) => ownDmAccess(own))
         .catch((error) => {
           console.error("[care] reading her Slack connection failed:", error instanceof Error ? error.message : error);
           return undefined;

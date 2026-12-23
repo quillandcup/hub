@@ -27,13 +27,6 @@ vi.mock("@/lib/calendar-feed", () => ({
   preloadPrickleReader: async () => ({}),
 }));
 
-// Who the drop-in check-in is live for (the `checkin_dropins` flag); everyone else is a dry run.
-const dropInLive = new Set<string>();
-vi.mock("@/lib/features.server", async () => ({
-  ...(await vi.importActual<typeof import("@/lib/features.server")>("@/lib/features.server")),
-  membersWithFeatureForOutreach: async (_repos: unknown, _key: string, ids: string[]) => new Set(ids.filter((id) => dropInLive.has(id))),
-}));
-
 vi.mock("@/lib/cron-heartbeats", () => ({ withCronHeartbeat: async (_job: string, res: Response) => res }));
 
 // The route builds its repositories over the service-role client: the same in-memory ones here.
@@ -134,7 +127,6 @@ beforeEach(() => {
   reset();
   sendSlackDM.mockClear();
   sendEmail.mockClear();
-  dropInLive.clear();
   calendarPrickleIds.mockReset();
   calendarPrickleIds.mockResolvedValue(new Set());
   process.env.CRON_INTERNAL_SECRET = "test-secret";
@@ -359,7 +351,6 @@ describe("check-in for a member who joins a running prickle", () => {
 
   it("sends it to a member in the room who has no calendar tie, in the running prickle's words, once", async () => {
     world(5, [inRoom()]);
-    dropInLive.add("m1");
 
     expect(await (await POST(cronRequest())).json()).toEqual({ checkins: 1, checkouts: 0 });
     expect(sendSlackDM).toHaveBeenCalledTimes(1);
@@ -378,8 +369,6 @@ describe("check-in for a member who joins a running prickle", () => {
     reset([previous, running(5)], [...MEMBERS]);
     dataset.zoomParticipantEvents.push(event("1", "Ada Example", "joined", minutesAgo(45)), event("2", "Bea Example", "joined", minutesAgo(3)));
     dataset.zoomMeetings.push(meeting as never);
-    dropInLive.add("m1");
-    dropInLive.add("m2");
 
     // m1 is also due the check-out for p0, which is the point: they were in it. Only m2 is checked in.
     expect(await (await POST(cronRequest())).json()).toEqual({ checkins: 1, checkouts: 1 });
@@ -387,21 +376,8 @@ describe("check-in for a member who joins a running prickle", () => {
     expect(checkIns.map((c) => c[0].slackUserId)).toEqual(["U-m2"]);
   });
 
-  it("is a dry run for a member the flag does not cover: logged with its channels, nothing sent or recorded", async () => {
-    world(5, [inRoom()]);
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    expect(await (await POST(cronRequest())).json()).toEqual({ checkins: 0, checkouts: 0 });
-    expect(sendSlackDM).not.toHaveBeenCalled();
-    expect(dataset.checkinDmLog).toEqual([]);
-    const line = log.mock.calls.map((c) => c.join(" ")).find((l) => l.includes("DRY RUN drop-in check-in"));
-    expect(line).toContain('"memberId":"m1"');
-    expect(line).toContain('"wouldSend":true');
-  });
-
   it("leaves alone a member who already got the check-in ahead of the start", async () => {
     world(5, [inRoom()]);
-    dropInLive.add("m1");
     dataset.checkinDmLog.push({ id: "log-1", prickle_id: "p1", member_id: "m1", kind: "prickle_checkin", sent_at: minutesAgo(25), slack_channel_id: null, slack_ts: null, closed_at: null });
 
     expect(await (await POST(cronRequest())).json()).toEqual({ checkins: 0, checkouts: 0 });
@@ -410,7 +386,6 @@ describe("check-in for a member who joins a running prickle", () => {
 
   it("skips a member who left the room, or who joined a prickle that started more than 18 minutes ago", async () => {
     world(5, [inRoom(), event("2", "Ada Example", "left", minutesAgo(1))]);
-    dropInLive.add("m1");
     expect(await (await POST(cronRequest())).json()).toEqual({ checkins: 0, checkouts: 0 });
 
     world(19, [event("3", "Ada Example", "joined", minutesAgo(2))]);
@@ -420,7 +395,6 @@ describe("check-in for a member who joins a running prickle", () => {
 
   it("skips a member who turned check-ins off everywhere, without claiming it", async () => {
     world(5, [inRoom()]);
-    dropInLive.add("m1");
     dataset.notificationPreferences.push(optIn("m1", "prickle_checkin", "slack", false), optIn("m1", "prickle_checkin", "in_app", false));
 
     expect(await (await POST(cronRequest())).json()).toEqual({ checkins: 0, checkouts: 0 });

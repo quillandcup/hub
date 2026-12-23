@@ -1,6 +1,6 @@
 # Hedgie Care: tracking a community manager's reach-outs
 
-> **Status:** living. **Last reviewed:** 2026-12-01. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-22. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Hedgie Care tracks the community manager's reach-outs to members in the Hub, one care plan per member, in place of a spreadsheet. The community manager reaches out to members (an introduction, a check-in on their writing, a welcome back) and some of those turn into long conversations. She started with a spreadsheet, one row per message. **Hedgie Care** tracks it in the Hub instead: one record per **care plan** (one reach-out period with one member; the code, table and events still call it an engagement), a status that follows from the dates and who spoke last, and results measured against the member's own activity before, during and after.
 
@@ -257,7 +257,7 @@ She, and possibly others (admins, a future second community manager), are the ow
 
 ## Slack DMs fill it in (built)
 
-The Slack DM bridge already pulls 1:1 and group DMs each night using a member's own Slack token (`src/modules/chat/slack/dms.ts`, `/api/reconcile/slack-dms`; `docs/product/SLACK_BRIDGED_CHAT.md`, "Slack 1:1 DMs through members' own tokens"). The bot cannot be in a 1:1 DM, which is why it is the member's token. When she has connected her Slack with the DM scopes and `slack_dm_bridge` is on for her, every DM between her and a member reaches Bronze. Hedgie Care's status derivation reads **who wrote and when** in her DM with each member she holds a care plan with, and nothing else. A separate, narrower reader shows the messages themselves inside the member's care plans ("Plan messages", below).
+The Slack DM bridge already pulls 1:1 and group DMs each night using a member's own Slack token (`src/modules/chat/slack/dms.ts`, `/api/reconcile/slack-dms`; `docs/product/SLACK_BRIDGED_CHAT.md`, "Slack 1:1 DMs through members' own tokens"). The bot cannot be in a 1:1 DM, which is why it is the member's token. When she has connected her Slack with the DM scopes (the `slack_dm_bridge` flag, on for everyone, was retired on 2026-12-22), every DM between her and a member reaches Bronze. Hedgie Care's status derivation reads **who wrote and when** in her DM with each member she holds a care plan with, and nothing else. A separate, narrower reader shows the messages themselves inside the member's care plans ("Plan messages", below).
 
 ### The decisions (the owner's)
 
@@ -271,7 +271,7 @@ The Slack DM bridge already pulls 1:1 and group DMs each night using a member's 
 
 On a plan she owns that is open and whose DM is not tracked, the card says why, quietly (`dmNote`, from `ownDmAccess`, `src/lib/care-dm.ts`):
 
-- **Slack is not connected for her** (no connection, a dropped one, one without the DM permissions, or `slack_dm_bridge` not on for her): "Connect Slack so your DM with them fills in", with the existing Slack connect flow (`/api/oauth/slack/start?next=/admin/care`, back to Hedgie Care; not a gate of its own, since nothing here is mandatory: `.claude/rules/gates-and-return-to.md` is not involved). On the Active tab one calm banner says the same, **only when she holds at least one open plan** and it applies; it can be dismissed on that device ("Not now"). Where she connects Slack used to be the DMs tab.
+- **Slack is not connected for her** (no connection, a dropped one, or one without the DM permissions): "Connect Slack so your DM with them fills in", with the existing Slack connect flow (`/api/oauth/slack/start?next=/admin/care`, back to Hedgie Care; not a gate of its own, since nothing here is mandatory: `.claude/rules/gates-and-return-to.md` is not involved). On the Active tab one calm banner says the same, **only when she holds at least one open plan** and it applies; it can be dismissed on that device ("Not now"). Where she connects Slack used to be the DMs tab.
 - **Connected, but no DM with them yet:** "No DM with them yet.", nothing more.
 - An account with no member profile has no Slack account to connect, so nothing is offered. It is never shown on someone else's plan or a closed one, and nothing nags.
 

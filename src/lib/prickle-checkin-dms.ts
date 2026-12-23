@@ -1085,10 +1085,9 @@ export async function sendTestCheckinDM(
  */
 export const DROP_IN_CHECKIN_WINDOW_MS = 18 * 60 * 1000;
 
-/** What a member who joined a prickle was sent (or, in a dry run, would have been). */
+/** What a member who joined a prickle was sent. */
 export interface DropInResult {
   sent: number;
-  dryRun: number;
 }
 
 /**
@@ -1104,20 +1103,16 @@ export interface DropInResult {
  * a check-in. `windows` are the prickles around these, of any kind, that make that call.
  *
  * It goes through the same notifier, dedup log and skips as the check-in sent ahead of time, so a
- * member who already got that one, answered, or dismissed is left alone. A new sender starts as a
- * dry run: `liveFor` says who gets it for real (the `checkin_dropins` flag); for everyone else it
- * only logs the member, prickle, channels and why, and writes no dedup row, so switching it on
- * later starts from a clean slate.
+ * member who already got that one, answered, or dismissed is left alone.
  */
 export async function sendDropInCheckins(
   repos: DmRepos,
   prickles: UpcomingPrickle[],
   activeMemberIds: string[],
   now: number,
-  liveFor: (memberIds: string[]) => Promise<Set<string>>,
   windows: PrickleWindow[] = prickles.map(toWindow)
 ): Promise<DropInResult> {
-  if (prickles.length === 0) return { sent: 0, dryRun: 0 };
+  if (prickles.length === 0) return { sent: 0 };
   const earliestStart = Math.min(...prickles.map((p) => new Date(p.startTime).getTime()));
   const presence = await loadPresenceByMember(repos, new Date(earliestStart - PRESENCE_LOOKBEHIND_MS), new Date(now));
   const active = new Set(activeMemberIds);
@@ -1144,40 +1139,20 @@ export async function sendDropInCheckins(
       }
     }
   }
-  if (plan.length === 0) return { sent: 0, dryRun: 0 };
+  if (plan.length === 0) return { sent: 0 };
 
   const memberIds = [...new Set(plan.map((p) => p.memberId))];
-  const [live, notifier, checkins, usualEmotions] = await Promise.all([
-    liveFor(memberIds),
+  const [notifier, checkins, usualEmotions] = await Promise.all([
     createNotifier(repos, "prickle_checkin", memberIds),
     loadCheckins(repos, memberIds, [...new Set(plan.map((p) => p.prickle.id))]),
     loadUsualEmotions(repos, memberIds),
   ]);
 
   let sent = 0;
-  let dryRun = 0;
   for (const { memberId, prickle } of plan) {
     const saved = checkins.get(`${memberId}:${prickle.id}`) ?? null;
     if (checkinAnswered(saved)) continue;
     const message = checkinMessage(prickle, saved, { running: true, usual: usualEmotions.get(memberId) });
-
-    if (!live.has(memberId)) {
-      const channels = notifier.channelsFor(memberId);
-      if (channels.length > 0) dryRun++;
-      console.log(
-        "[prickle-checkins] DRY RUN drop-in check-in",
-        JSON.stringify({
-          memberId,
-          prickleId: prickle.id,
-          wouldSend: channels.length > 0,
-          channels,
-          why: "in the room of a prickle that started within the last 18 minutes, no check-in sent",
-          text: message.text,
-          url: message.url ?? null,
-        })
-      );
-      continue;
-    }
 
     // Opted out everywhere, or no address: not claimed, so turning check-ins back on still sends one.
     if (!notifier.canReach(memberId)) continue;
@@ -1186,5 +1161,5 @@ export async function sendDropInCheckins(
     if (delivered.length > 0) sent++;
     else await releaseCheckinDM(repos, prickle.id, memberId, "prickle_checkin");
   }
-  return { sent, dryRun };
+  return { sent };
 }

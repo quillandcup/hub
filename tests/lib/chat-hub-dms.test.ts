@@ -70,8 +70,7 @@ beforeEach(() => {
   m.afterCallbacks.length = 0;
   m.getCurrentUser.mockResolvedValue({ id: "auth-1", email: "fern@example.test" });
   m.getEffectiveIdentity.mockResolvedValue({ memberId: "member-fern", isSudo: false });
-  // Everything on except the Slack DM bridge, which has its own tests below.
-  m.hasFeature.mockReset().mockImplementation(async (key: string) => key !== "slack_dm_bridge");
+  m.hasFeature.mockReset().mockResolvedValue(true);
   m.openDm.mockReset();
   m.rpc.mockReset();
   for (const fn of [m.sendToSlack, m.syncReaction, m.slackUpdate, m.slackDelete]) fn.mockReset();
@@ -81,62 +80,19 @@ beforeEach(() => {
 });
 
 describe("startDirectMessage", () => {
-  it("opens the direct message and returns its channel", async () => {
-    m.rpc.mockResolvedValue({ data: CHANNEL, error: null });
-    await expect(startDirectMessage(GALE)).resolves.toEqual({ ok: true, channelId: CHANNEL });
-    expect(m.rpc).toHaveBeenCalledWith("chat_find_or_create_dm", { p_other_member_id: GALE });
-  });
-
-  it("is closed without the direct message preview or in sudo", async () => {
-    m.hasFeature.mockImplementation(async (key: string) => key !== "chat_dms" && key !== "slack_dm_bridge");
-    await expect(startDirectMessage(GALE)).resolves.toMatchObject({ ok: false, error: expect.stringContaining("available") });
-    m.hasFeature.mockImplementation(async (key: string) => key !== "slack_dm_bridge");
-    m.getEffectiveIdentity.mockResolvedValue({ memberId: "member-fern", isSudo: true });
-    await expect(startDirectMessage(GALE)).resolves.toMatchObject({ ok: false });
-    expect(m.rpc).not.toHaveBeenCalled();
-  });
-
-  it("refuses a bad id and a message to yourself", async () => {
-    await expect(startDirectMessage("nope")).resolves.toEqual({ ok: false, error: "Something went wrong." });
-    m.getEffectiveIdentity.mockResolvedValue({ memberId: GALE, isSudo: false });
-    await expect(startDirectMessage(GALE)).resolves.toEqual({ ok: false, error: "You can't message that person." });
-    expect(m.rpc).not.toHaveBeenCalled();
-  });
-
-  it("says what the database refused, and hides anything else", async () => {
-    m.rpc.mockResolvedValueOnce({ data: null, error: { message: "chat_dm: bad_member" } });
-    await expect(startDirectMessage(GALE)).resolves.toEqual({ ok: false, error: "You can't message that person." });
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    m.rpc.mockResolvedValueOnce({ data: null, error: { message: "boom" } });
-    await expect(startDirectMessage(GALE)).resolves.toEqual({ ok: false, error: "Something went wrong. Try again." });
-    expect(log).toHaveBeenCalled();
-    log.mockRestore();
-  });
-
-  it("tells the person when the other one is not active or has left the conversation", async () => {
-    m.rpc.mockResolvedValueOnce({ data: null, error: { message: "chat_dm: not_active" } });
-    await expect(startDirectMessage(GALE)).resolves.toEqual({ ok: false, error: "They aren't an active member right now, so you can't message them." });
-    m.rpc.mockResolvedValueOnce({ data: null, error: { message: "chat_dm: other_left" } });
-    await expect(startDirectMessage(GALE)).resolves.toEqual({ ok: false, error: "They've left your conversation, so it can't be reopened from here." });
-  });
-});
-
-describe("startDirectMessage with the Slack DM bridge on", () => {
-  beforeEach(() => m.hasFeature.mockResolvedValue(true));
-
-  it("opens their Slack DM with their own token instead of making a Hub-only one", async () => {
+  it("opens their Slack DM with their own token", async () => {
     m.openDm.mockResolvedValue({ ok: true, channelId: CHANNEL });
     await expect(startDirectMessage(GALE)).resolves.toEqual({ ok: true, channelId: CHANNEL });
     expect(m.openDm).toHaveBeenCalledWith({ service: true }, "member-fern", GALE);
-    expect(m.rpc).not.toHaveBeenCalled();
   });
 
-  it("works without the Hub DM preview, and not at all in sudo", async () => {
+  it("works for any member, and not at all in sudo or signed out", async () => {
     m.openDm.mockResolvedValue({ ok: true, channelId: CHANNEL });
-    m.hasFeature.mockImplementation(async (key: string) => key !== "chat_dms");
     await expect(startDirectMessage(GALE)).resolves.toMatchObject({ ok: true });
     m.getEffectiveIdentity.mockResolvedValue({ memberId: "member-fern", isSudo: true });
     await expect(startDirectMessage(GALE)).resolves.toMatchObject({ ok: false });
+    m.getEffectiveIdentity.mockResolvedValue(null);
+    await expect(startDirectMessage(GALE)).resolves.toMatchObject({ ok: false, error: expect.stringContaining("available") });
     expect(m.openDm).toHaveBeenCalledTimes(1);
   });
 

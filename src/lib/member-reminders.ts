@@ -160,21 +160,9 @@ async function tryRecordNudge(repos: ReminderRepos, memberId: string, kind: Memb
 }
 
 export interface MemberReminderResult {
-  /** Reminders sent for real. */
+  /** Reminders sent. */
   intro: number;
   prickle: number;
-  /** Reminders that would have been sent to members this isn't switched on for (see MemberReminderOptions.liveFor). */
-  dryRun: { intro: number; prickle: number };
-}
-
-export interface MemberReminderOptions {
-  /**
-   * Which of these members get their reminders for real; the rest are dry-run: logged (member id,
-   * kind, why, channels, message) but never sent, recorded or marked, so switching them on later
-   * starts from a clean slate. Per kind, so one can be live while the other only logs; the route uses the
-   * `prickle_reminders` feature flag for prickle reminders. Default: everyone.
-   */
-  liveFor?: (kind: MemberReminderKind, memberIds: string[]) => Promise<Set<string>>;
 }
 
 /**
@@ -183,14 +171,11 @@ export interface MemberReminderOptions {
  */
 export async function sendMemberReminders(
   repos: ReminderRepos,
-  now: Date = new Date(),
-  { liveFor = async (_kind, ids) => new Set(ids) }: MemberReminderOptions = {}
+  now: Date = new Date()
 ): Promise<MemberReminderResult> {
   const members = await loadActiveMembers(repos);
-  if (members.length === 0) return { intro: 0, prickle: 0, dryRun: { intro: 0, prickle: 0 } };
+  if (members.length === 0) return { intro: 0, prickle: 0 };
   const memberIds = members.map((m) => m.id);
-  // Each kind has its own switch, so one can go out for real while the other only logs.
-  const [introLive, prickleLive] = await Promise.all([liveFor("intro_nudge", memberIds), liveFor("prickle_nudge", memberIds)]);
   const newcomers = members.filter((m) => isNewcomer(m.first_joined_at, now));
 
   const [introduced, lastAttendance, log, channelId, zones] = await Promise.all([
@@ -209,13 +194,12 @@ export async function sendMemberReminders(
   };
 
   // Anything we already asked in-app is no longer pending once they've done it.
-  // Only for members this is live for: a dry run leaves everything as it was.
-  for (const m of newcomers.filter((m) => introLive.has(m.id))) {
+  for (const m of newcomers) {
     if (introduced.has(m.id) && sentFor(m.id, "intro_nudge").length > 0) {
       await resolveInAppNotifications(repos, m.id, "intro_nudge", NUDGE_REF.intro_nudge);
     }
   }
-  for (const m of members.filter((m) => prickleLive.has(m.id))) {
+  for (const m of members) {
     if (attendedRecently(m.id) && sentFor(m.id, "prickle_nudge").length > 0) {
       await resolveInAppNotifications(repos, m.id, "prickle_nudge", NUDGE_REF.prickle_nudge);
     }
@@ -244,16 +228,6 @@ export async function sendMemberReminders(
     introDue.filter((m) => inSlack.has(m.id)),
     now,
     () => introNudgeMessage(channelId),
-    undefined,
-    introLive,
-    (m) => ({
-      daysSinceJoined: daysSinceJoined(m.first_joined_at, now),
-      remindersSentBefore: sentFor(m.id, "intro_nudge").length,
-      postedInIntroChannel: false,
-      matchedToSlackUser: true,
-      sendHour: sendHourFor(`${m.id}:intro_nudge:${sentFor(m.id, "intro_nudge").length}`),
-      timeZone: zoneOf(m.id),
-    })
   );
   const prickle = await sendKind(
     repos,
@@ -266,27 +240,9 @@ export async function sendMemberReminders(
       // handful of queries.
       const upcoming = await loadCalendarPrickleIdsByMember(repos, candidates.map((m) => m.id), now, now);
       return candidates.filter((m) => (upcoming.get(m.id)?.size ?? 0) === 0);
-    },
-    prickleLive,
-    (m) => {
-      const last = lastAttendance.get(m.id) ?? null;
-      const since = sentFor(m.id, "prickle_nudge").filter((d) => !last || d > last);
-      return {
-        variant: prickleNudgeVariant(m.first_joined_at, last),
-        daysSinceJoined: daysSinceJoined(m.first_joined_at, now),
-        lastAttended: last ? last.toISOString().slice(0, 10) : null,
-        remindersSinceLastAttended: since.length,
-        nothingOnCalendar: true,
-        sendHour: sendHourFor(`${m.id}:prickle_nudge:${since.length}`),
-        timeZone: zoneOf(m.id),
-      };
     }
   );
-  const dryRun = { intro: intro.dryRun, prickle: prickle.dryRun };
-  if (dryRun.intro + dryRun.prickle > 0) {
-    console.log("[member-reminders] dry run: not sent or recorded", dryRun);
-  }
-  return { intro: intro.sent, prickle: prickle.sent, dryRun };
+  return { intro, prickle };
 }
 
 async function sendKind(
@@ -295,35 +251,13 @@ async function sendKind(
   due: MemberRow[],
   now: Date,
   messageFor: (member: MemberRow) => OutboundMessage,
-  narrow: (candidates: MemberRow[]) => Promise<MemberRow[]> = async (c) => c,
-  live: Set<string>,
-  why: (member: MemberRow) => Record<string, unknown>
-): Promise<{ sent: number; dryRun: number }> {
-  if (due.length === 0) return { sent: 0, dryRun: 0 };
+  narrow: (candidates: MemberRow[]) => Promise<MemberRow[]> = async (c) => c
+): Promise<number> {
+  if (due.length === 0) return 0;
   const notifier = await createNotifier(repos, kind, due.map((m) => m.id));
 
-  // Members this isn't live for are only logged, whether or not they'd be reachable, so the log
-  // shows who a real run would skip (not opted in, or opted out) as well as who it would remind.
-  let dryRun = 0;
-  for (const member of await narrow(due.filter((m) => !live.has(m.id)))) {
-    const channels = notifier.channelsFor(member.id);
-    const message = messageFor(member);
-    if (channels.length > 0) dryRun++;
-    console.log(
-      `[member-reminders] DRY RUN ${kind}`,
-      JSON.stringify({
-        memberId: member.id,
-        wouldSend: channels.length > 0,
-        channels,
-        why: why(member),
-        text: message.text,
-        url: message.url ?? null,
-      })
-    );
-  }
-
   // Opted out everywhere, or no address: not logged, so turning it on later still sends one.
-  const reachable = await narrow(due.filter((m) => live.has(m.id) && notifier.canReach(m.id)));
+  const reachable = await narrow(due.filter((m) => notifier.canReach(m.id)));
   let sent = 0;
   for (const member of reachable) {
     const message = messageFor(member);
@@ -335,5 +269,5 @@ async function sendKind(
       await repos.reminderLog.release(member.id, kind, now);
     }
   }
-  return { sent, dryRun };
+  return sent;
 }

@@ -4,7 +4,6 @@ import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getEffectiveIdentity, type EffectiveIdentity } from "@/lib/sudo";
 import { hubLinkCardsFor } from "@/lib/chat/hub-link-flag";
-import { effectiveMemberHasFeature, getUserFeaturePreviews } from "@/lib/features.server";
 import { createRepos } from "@/lib/data/repos";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/service";
@@ -153,17 +152,15 @@ export async function syncChatReadFromSlack(openChannelId: string | null): Promi
   if (!caller || caller.identity.isSudo) return null;
   const exceptChannelId = openChannelId && isId(openChannelId, "chn") ? openChannelId : null;
   // Their Slack DMs come in the same way (a member's own token is the only way to read them), after the
-  // response, for members the bridge is switched on for; throttled on its own, longer than the read pull.
+  // response; throttled on its own, longer than the read pull.
   const memberId = caller.identity.memberId;
-  if (await effectiveMemberHasFeature("slack_dm_bridge", caller.identity, await getUserFeaturePreviews(caller.userId))) {
-    after(async () => {
-      try {
-        await chatTransport().pullDirectConversations(createServiceRoleClient(), memberId);
-      } catch (error) {
-        console.error("pullMemberDms threw for %s:", memberId, error);
-      }
-    });
-  }
+  after(async () => {
+    try {
+      await chatTransport().pullDirectConversations(createServiceRoleClient(), memberId);
+    } catch (error) {
+      console.error("pullMemberDms threw for %s:", memberId, error);
+    }
+  });
   const pulled = await chatTransport().pullRead(createServiceRoleClient(), caller.identity.memberId, { exceptChannelId }).catch((e) => {
     console.error("pullReadFromSlack failed:", e);
     return false;
@@ -374,12 +371,10 @@ async function stagedFilesFor(memberId: string, uploads: StagedUpload[]): Promis
 
 /**
  * Link previews for a message the member wrote in the Hub (docs/product/SLACK_BRIDGED_CHAT.md, "Link previews"), run after the response so the
- * send never waits for another site. Behind `chat_link_previews` for the sender; for anyone else nothing is fetched and the link stays
- * plain text. Looks only at addresses it has not looked at, so an edit that keeps a link does not fetch it again. Never throws.
+ * send never waits for another site. Looks only at addresses it has not looked at, so an edit that keeps a link does not fetch it again. Never throws.
  */
 async function previewLinksAfterSend(caller: NonNullable<Awaited<ReturnType<typeof postingCaller>>>, messageId: string, body: string): Promise<void> {
   try {
-    if (!(await effectiveMemberHasFeature("chat_link_previews", caller.identity, await getUserFeaturePreviews(caller.userId)))) return;
     const previews = createRepos(createServiceRoleClient()).chatLinkPreviews;
     // The author's own blocks (their sites, paths and links): a blocked link is not fetched. A failed lookup previews as before rather than losing the previews.
     const blocks = await previews.blocksOf(caller.identity.memberId).catch(() => []);
@@ -425,7 +420,7 @@ async function sendChatMessageImpl(channelId: string, body: string, threadRootId
   let text = body;
   if (!share && uploads.length === 0) {
     const pasted = extractLessonLink(body, APP_URL);
-    const check = pasted ? await checkShareable(caller, pasted.lessonId) : null;
+    const check = pasted ? await checkShareable(pasted.lessonId) : null;
     if (pasted && check?.ok) {
       // The open-share marker counts only from an admin acting as themselves; from anyone else the share is just closed.
       share = { lessonId: pasted.lessonId, openToChannel: pasted.openToChannel && check.isAdminActing, startSeconds: pasted.startSeconds };
@@ -487,15 +482,12 @@ async function sendChatMessageImpl(channelId: string, body: string, threadRootId
 type ShareCheck = { ok: true; lessonTitle: string; isAdminActing: boolean } | { ok: false; error: string };
 
 /**
- * Whether this caller may share this lesson's video into chat: `chat_videos` on, the lesson open to them (or staff acting as
+ * Whether this caller may share this lesson's video into chat: the lesson open to them (or staff acting as
  * themselves) with a ready video, and the course checks the lesson page applies. The database repeats the sharer checks
  * (`chat_post_shared_video`); this is for the friendly answer and for deciding quietly whether a pasted address counts.
  */
-async function checkShareable(caller: NonNullable<Awaited<ReturnType<typeof postingCaller>>>, lessonId: string): Promise<ShareCheck> {
+async function checkShareable(lessonId: string): Promise<ShareCheck> {
   const refused: ShareCheck = { ok: false, error: "That video can't be shared." };
-  if (!(await effectiveMemberHasFeature("chat_videos", caller.identity, await getUserFeaturePreviews(caller.userId)))) {
-    return { ok: false, error: "Sharing videos isn't available to you yet." };
-  }
   const courses = await getCoursesCaller();
   const repos = createRepos(createServiceRoleClient());
   const lesson = courses ? await repos.courses.lessonById(lessonId) : null;

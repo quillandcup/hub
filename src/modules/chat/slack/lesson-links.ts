@@ -4,7 +4,6 @@ import { clock } from "@/lib/clock";
 import { extractLessonLink } from "@/lib/chat/lesson-links";
 import { canOpenLessons, loadMemberCourseAccess } from "@/lib/courses/member";
 import type { Repos } from "@/lib/data/repos";
-import { membersWithFeature } from "@/lib/features.server";
 import { createRepos } from "@/lib/data/repos";
 import type { Db } from "@/lib/data/db";
 import { updateChatMessageInSlack } from "@/modules/chat/slack/edit";
@@ -17,7 +16,7 @@ import { parseChatFiles } from "@/lib/chat/files";
  * (`sendChatMessageImpl`, docs/product/SLACK_BRIDGED_CHAT.md, "Paste a lesson link, anywhere"). Slack messages reach the Hub as typed, so this
  * runs when one arrives (the webhook) and in the nightly import, which catches what the webhook missed. Service-role repositories.
  *
- * The author is whoever Slack's user maps to in the Hub, and the same rules apply as in the Hub: they must have `chat_videos`, and be
+ * The author is whoever Slack's user maps to in the Hub, and the same rules apply as in the Hub: they must have a Hub account, and be
  * able to open the lesson themselves (an admin any). A Slack author with no Hub member, or without those, leaves the message as it is: a plain link.
  * The open-to-everyone marker (`?share=open`) counts only when the author is an admin. The share is only ever added: editing the
  * link out of the message later leaves the card (the same as an edit in the Hub). Slack shows the plain link until the author's own
@@ -65,7 +64,6 @@ export async function shareLessonLinkInMessage(repos: Repos, message: { id: stri
   const author = message.authorMemberId;
   if (!link || !author) return "skipped";
   if ((await repos.chatVideos.lessonIdsOf([message.id])).has(message.id)) return "skipped";
-  if (!(await membersWithFeature(repos, "chat_videos", [author])).has(author)) return "skipped";
 
   const lesson = await repos.courses.lessonById(link.lessonId);
   const video = lesson?.video_id ? (await repos.courses.videosByIds([lesson.video_id]))[0] : undefined;
@@ -73,7 +71,8 @@ export async function shareLessonLinkInMessage(repos: Repos, message: { id: stri
 
   // An admin in the Hub shares any lesson and may open it to the conversation; anyone else needs the course.
   const userId = (await repos.members.userIdsByMemberId([author])).get(author) ?? null;
-  const isAdmin = userId ? await repos.profiles.isAdmin(userId) : false;
+  if (!userId) return "skipped";
+  const isAdmin = await repos.profiles.isAdmin(userId);
   if (!(lesson.state === "open" || isAdmin)) return "skipped";
   if (!canOpenLessons(await loadMemberCourseAccess(repos, { memberId: author, isAdminActing: isAdmin }, lesson.course_id))) return "skipped";
 
