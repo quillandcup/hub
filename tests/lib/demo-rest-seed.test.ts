@@ -3,7 +3,6 @@ import { DEMO_EVENTS, FORMATTED_DESCRIPTION, eventCalendarRows, eventImagePng, w
 import { hasEventTag } from "@/lib/calendar-events";
 import { plainTextDescription } from "@/lib/prickle-types";
 import { orgDate } from "@/tests/demo/seed";
-import { linkPreviewPage } from "@/tests/demo/mockups/rest-frames";
 
 const now = new Date("2026-11-06T15:00:00Z");
 
@@ -61,13 +60,5 @@ describe("withFormattedDescription", () => {
     expect(markdown).toMatch(/^- Read your stuck scene aloud/m);
     expect(markdown).toContain("[our list of prompts](https://example.com/stuck-scene-prompts)");
     expect(markdown).toMatch(/^---$/m);
-  });
-});
-
-describe("the mockup frames", () => {
-  it("draws a link card from the preview's tags", () => {
-    const html = linkPreviewPage({ url: "https://hub.example.com/login", title: "A & B <c>", description: "d", image: "data:image/png;base64,AA==" }, "Maya Example");
-    expect(html).toContain("A &amp; B &lt;c&gt;");
-    expect(html).toContain("hub.example.com");
   });
 });

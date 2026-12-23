@@ -201,6 +201,7 @@ async function searchAwards(ctx: SearchContext, q: UniversalQuery): Promise<Kind
   const winners = await memberIdsNamed(ctx, q.from);
   if (winners && winners.length === 0) return { kind: "awards", hits: [], hasMore: false };
   const data = await createRepos(ctx.supabase).awards.search({
+    viewerId: ctx.viewerMemberId ?? "",
     words: matchWords(q),
     memberIds: winners,
     after: q.after,

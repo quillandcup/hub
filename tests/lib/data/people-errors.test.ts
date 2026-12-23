@@ -50,11 +50,11 @@ describe("people repositories database errors", () => {
     ["memberProfile.slackConnectionOf", () => profile.slackConnectionOf(id)],
     ["memberProfile.slackUserConnectedByOther", () => profile.slackUserConnectedByOther("U1", id)],
     ["memberProfile.slackUserLinks", () => profile.slackUserLinks()],
-    ["awards.ofMember", () => awards.ofMember(id)],
+    ["awards.ofMember", () => awards.ofMember(id, id)],
     ["awards.add", () => awards.add({ member_id: id, award_name: "a", work_title: "w", award_date: "2026-01-01" })],
     ["awards.update", () => awards.update(id, { award_name: "a", work_title: "w", award_date: "2026-01-01" })],
     ["awards.remove", () => awards.remove(id)],
-    ["awards.search", () => awards.search({ words: ["a"], memberIds: [id], after: "2026-01-01", before: "2026-12-01", limit: 5, offset: 0 })],
+    ["awards.search", () => awards.search({ viewerId: id, words: ["a"], memberIds: [id], after: "2026-01-01", before: "2026-12-01", limit: 5, offset: 0 })],
     ["outreach.leadStatuses", () => outreach.leadStatuses()],
     ["outreach.setLeadStatus", () => outreach.setLeadStatus(id, "hot", null)],
     ["outreach.logTouch", () => outreach.logTouch(id, null)],
@@ -76,7 +76,7 @@ describe("people repositories database errors", () => {
   });
 
   it("answers a search for no members without asking the database", async () => {
-    expect(await awards.search({ words: [], memberIds: [], limit: 5, offset: 0 })).toEqual([]);
+    expect(await awards.search({ viewerId: id, words: [], memberIds: [], limit: 5, offset: 0 })).toEqual([]);
   });
 });
 
