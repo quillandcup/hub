@@ -96,7 +96,17 @@ export const appConfig = {
    * 24 hours across all broadcasts: Resend's free plan allows 100 a day, so raise it only with the plan. `sendPauseMs` is the
    * pause between two sends, under Resend's default of 2 requests a second.
    */
-  broadcast: { dailySendCap: 100, sendPauseMs: 600 },
+  broadcast: {
+    dailySendCap: 100,
+    sendPauseMs: 600,
+    /**
+     * The compatibility check (docs/product/EMAIL_BROADCASTS.md, "Compatibility check"). Gmail cuts an email off ("View entire
+     * message") once its HTML passes about 102 KB (102,400 bytes), hiding the footer and the unsubscribe link, so the limits
+     * stay well under it: a warning from `warnHtmlBytes`, an error (no real send) from `maxHtmlBytes`. Subject and preview text
+     * lengths are the point where phones start cutting them off.
+     */
+    compat: { maxHtmlBytes: 90_000, warnHtmlBytes: 70_000, subjectWarnChars: 60, subjectMaxChars: 100, preheaderWarnChars: 130 },
+  },
 
   /**
    * The Slack workspace: its URL (for links that open a channel) and the channel new members

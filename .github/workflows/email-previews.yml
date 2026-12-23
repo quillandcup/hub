@@ -1,0 +1,70 @@
+# Draws the built-in emails in real browser engines (Chromium for Gmail on the web, WebKit for Apple Mail, Firefox) at a desktop and
+# a phone width, in light and dark, runs the compatibility check on each one's final render, and uploads the screenshots as an
+# artifact for a person to look at (docs/product/EMAIL_BROADCASTS.md, "Rendering previews"). Fixtures only (fake content): it
+# never touches member content and needs no database, no app server and no secrets.
+#
+# Not a required check, on purpose: it starts three browsers, and a check that can flake must not hold a merge. It runs nightly, by
+# hand, and on a PR that touches the email editor or the check; a failure shows on the PR as a failing check and in the nightly run
+# (the same arrangement as `Scene checks`).
+name: Email previews
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+  pull_request:
+    paths:
+      - "src/components/email-editor/**"
+      - "src/lib/email-compat/**"
+      - "src/lib/email-broadcast-compat.ts"
+      - "src/lib/email-broadcasts.ts"
+      - "tests/email-previews/**"
+      - "config/vitest.email-previews.mts"
+      - "scripts/email-previews.ts"
+      - ".github/workflows/email-previews.yml"
+
+concurrency:
+  group: email-previews-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  previews:
+    name: Email previews
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: "package.json"
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Cache the Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-email-previews-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install the browsers
+        run: pnpm exec playwright install --with-deps chromium webkit firefox
+
+      - name: Check and draw the emails
+        run: pnpm email:previews
+        env:
+          EMAIL_PREVIEWS_OUT: ${{ runner.temp }}/email-previews
+
+      - name: Upload the screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: email-previews
+          path: ${{ runner.temp }}/email-previews
+          retention-days: 14

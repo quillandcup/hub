@@ -3870,6 +3870,8 @@ export type Database = {
       }
       email_broadcasts: {
         Row: {
+          compat_check: Json | null
+          compat_checklist: Json
           content: Json
           created_at: string
           created_by: string | null
@@ -3884,6 +3886,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          compat_check?: Json | null
+          compat_checklist?: Json
           content: Json
           created_at?: string
           created_by?: string | null
@@ -3898,6 +3902,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          compat_check?: Json | null
+          compat_checklist?: Json
           content?: Json
           created_at?: string
           created_by?: string | null

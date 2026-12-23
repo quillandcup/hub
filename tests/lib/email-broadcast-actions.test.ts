@@ -19,7 +19,7 @@ vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({}) }
 vi.mock("@/lib/email", () => ({ sendEmail }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { getBroadcastAudience, previewBroadcast, saveBroadcast, sendBroadcast, sendTestBroadcastToMe } from "@/app/(admin)/admin/email/actions";
+import { previewBroadcastCheck, getBroadcastAudience, previewBroadcast, saveBroadcast, sendBroadcast, sendTestBroadcastToMe, setInboxTick } from "@/app/(admin)/admin/email/actions";
 import { requireActionPermission } from "@/lib/admin-auth";
 
 const STAFF = { ok: true, user: { id: "user-staff", email: "staff@example.com" }, supabase: {}, role: "conversion_specialist" };
@@ -57,6 +57,8 @@ describe("every action needs email.send", () => {
     ["sendTestBroadcastToMe", () => sendTestBroadcastToMe("bcast_x")],
     ["getBroadcastAudience", () => getBroadcastAudience(null)],
     ["sendBroadcast", () => sendBroadcast("bcast_x", 1)],
+    ["previewBroadcastCheck", () => previewBroadcastCheck(FIELDS)],
+    ["setInboxTick", () => setInboxTick("bcast_x", "gmail-web", true)],
   ])("%s refuses a person without it, and does nothing", async (_name, call) => {
     auth.result = { ok: false, error: "Not authorized" };
     expect(await call()).toEqual({ error: "Not authorized" });
@@ -70,7 +72,7 @@ describe("saving a draft", () => {
   it("creates it, then replaces it on the next save, trimming the subject", async () => {
     const id = await saved();
     expect(dataset.emailBroadcasts).toMatchObject([{ id, subject: "We saved you a seat", preheader: "Come back any time", created_by: "user-staff" }]);
-    expect(await saveBroadcast(id, { ...FIELDS, text: "Changed" })).toEqual({ id });
+    expect(await saveBroadcast(id, { ...FIELDS, text: "Changed" })).toMatchObject({ id });
     expect(dataset.emailBroadcasts).toHaveLength(1);
     expect(dataset.emailBroadcasts[0].text).toBe("Changed");
   });
@@ -112,7 +114,7 @@ describe("previewing and testing", () => {
 
   it("sends a test only to the signed-in person's own address", async () => {
     const id = await saved();
-    expect(await sendTestBroadcastToMe(id)).toEqual({ sentTo: "staff@example.com" });
+    expect(await sendTestBroadcastToMe(id)).toMatchObject({ sentTo: "staff@example.com" });
     expect(sendEmail).toHaveBeenCalledTimes(1);
     expect(sendEmail.mock.calls[0][0]).toMatchObject({ to: "staff@example.com", subject: "[Test] We saved you a seat" });
     expect(dataset.notificationLog).toHaveLength(0);
@@ -214,6 +216,100 @@ describe("the real send", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     dataset.members = undefined as never;
     expect(await sendBroadcast(id, 3)).toEqual({ error: expect.stringContaining("nobody is sent twice") });
+    error.mockRestore();
+  });
+});
+
+describe("the compatibility check", () => {
+  const BROKEN = { html: '<html lang="en"><body><div style="display:flex"><p>Hello</p></div></body></html>' };
+
+  it("is saved with the draft, for exactly what was saved, and never blocks a save", async () => {
+    const result = await saveBroadcast(null, { ...FIELDS, ...BROKEN });
+    if ("error" in result) throw new Error(result.error);
+    expect(result.check.errors).toBeGreaterThan(0);
+    expect(result.check.issues.map((i) => i.id)).toContain("rule:layout-flex-grid");
+    expect(dataset.emailBroadcasts[0].compat_check).toMatchObject({ hash: result.check.hash, errors: result.check.errors, checkedAt: expect.any(String), dataVersion: expect.stringContaining("caniemail") });
+  });
+
+  it("checks the final render, with the footer the server adds", async () => {
+    const { check } = (await saveBroadcast(null, FIELDS)) as { check: { issues: Array<{ id: string }> } };
+    expect(check.issues.map((i) => i.id)).not.toContain("rule:footer-unsubscribe");
+    expect(check.issues.map((i) => i.id)).not.toContain("rule:footer-address");
+  });
+
+  it("checks what is on screen without saving anything", async () => {
+    const result = await previewBroadcastCheck({ ...FIELDS, ...BROKEN });
+    expect(result).toMatchObject({ check: { errors: expect.any(Number) } });
+    expect(dataset.emailBroadcasts).toHaveLength(0);
+    expect(await previewBroadcastCheck({ ...FIELDS, html: "x".repeat(1_000_001) })).toEqual({ error: expect.stringContaining("too long") });
+  });
+
+  it("a test send is allowed with errors, and brings a stale check up to date", async () => {
+    const id = (await saveBroadcast(null, { ...FIELDS, ...BROKEN })) as { id: string };
+    expect(await sendTestBroadcastToMe(id.id)).toMatchObject({ sentTo: "staff@example.com", check: { errors: expect.any(Number) } });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+
+    dataset.emailBroadcasts[0].compat_check = { ...(dataset.emailBroadcasts[0].compat_check as object), hash: "stale", errors: 0, issues: [] };
+    const result = (await sendTestBroadcastToMe(id.id)) as { check: { hash: string; errors: number } };
+    expect(result.check.errors).toBeGreaterThan(0);
+    expect((dataset.emailBroadcasts[0].compat_check as { hash: string }).hash).toBe(result.check.hash);
+    expect(result.check.hash).not.toBe("stale");
+  });
+
+  it("refuses the real send while the saved email has errors, and sends nothing", async () => {
+    const saved = (await saveBroadcast(null, { ...FIELDS, ...BROKEN })) as { id: string };
+    const result = await sendBroadcast(saved.id, 3);
+    expect(result).toEqual({ error: expect.stringContaining("problem") });
+    expect(JSON.stringify(result)).toContain("flexbox");
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(dataset.notificationLog).toHaveLength(0);
+  });
+
+  it("does not trust a stored result that is for other content: it checks again", async () => {
+    const id = await saved();
+    // A stored all-clear that belongs to an older version of the email.
+    dataset.emailBroadcasts[0].compat_check = { hash: "old", checkedAt: "2026-01-01T00:00:00Z", dataVersion: "x", errors: 0, warnings: 0, issues: [] };
+    dataset.emailBroadcasts[0].html = BROKEN.html;
+    expect(await sendBroadcast(id, 3)).toEqual({ error: expect.stringContaining("problem") });
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("uses the stored result without checking again when the content is the same", async () => {
+    const id = await saved();
+    const stored = dataset.emailBroadcasts[0].compat_check as { hash: string };
+    expect(await sendBroadcast(id, 3)).toMatchObject({ sent: 3 });
+    expect((dataset.emailBroadcasts[0].compat_check as { hash: string }).hash).toBe(stored.hash);
+  });
+
+  it("warnings do not stop a real send", async () => {
+    const id = (await saveBroadcast(null, { ...FIELDS, subject: "COME BACK TO US TODAY!!", preheader: "" })) as { id: string; check: { errors: number; warnings: number } };
+    expect(id.check.errors).toBe(0);
+    expect(id.check.warnings).toBeGreaterThan(0);
+    expect(await sendBroadcast(id.id, 3)).toMatchObject({ sent: 3 });
+  });
+});
+
+describe("the real-inbox checklist", () => {
+  it("saves who ticked and when, and unticks", async () => {
+    const id = await saved();
+    const ticked = await setInboxTick(id, "gmail-web", true);
+    expect(ticked).toEqual({ ticks: [{ id: "gmail-web", by: "staff@example.com", at: "2026-12-28T15:00:00.000Z" }] });
+    expect(dataset.emailBroadcasts[0].compat_checklist).toEqual((ticked as { ticks: unknown[] }).ticks);
+    expect(await setInboxTick(id, "gmail-web", false)).toEqual({ ticks: [] });
+  });
+
+  it("refuses an unknown app or a draft that is not saved, and never blocks a send", async () => {
+    const id = await saved();
+    expect(await setInboxTick(id, "netscape", true)).toMatchObject({ error: expect.stringContaining("Unknown mail app") });
+    expect(await setInboxTick("bcast_gone", "gmail-web", true)).toEqual({ error: "Save the email first." });
+    expect(await sendBroadcast(id, 3)).toMatchObject({ sent: 3 });
+  });
+
+  it("reports a failed save plainly", async () => {
+    const id = await saved();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    dataset.emailBroadcasts = undefined as never;
+    expect(await setInboxTick(id, "gmail-web", true)).toEqual({ error: "Could not save that. Try again." });
     error.mockRestore();
   });
 });
