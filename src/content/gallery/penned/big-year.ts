@@ -166,7 +166,7 @@ const fixture = {
         "headline": "Every one of them counts",
         "big": "154,200",
         "unit": "words",
-        "text": "Over 12 days, all of it went into The Lighthouse Letters. All told, that is a long novel's worth of words.",
+        "text": "Over 12 days, all of it went into The Lighthouse Letters. That is a long novel's worth of words.",
         "tone": "cream"
       },
       {

@@ -634,7 +634,7 @@ describe("word-count cheers", () => {
 
   it("puts the cheer after the days in the writing slide", () => {
     const slide = buildSlides({ ...computePenned(input()), writing: { words: 60_000, days: 3, projects: 1, topProject: null } }, "Ada").find((s) => s.kind === "writing")!;
-    expect(slide.text).toBe("All told, that is a whole novel's worth.");
+    expect(slide.text).toBe("That is a whole novel's worth.");
   });
 });
 
@@ -704,27 +704,27 @@ describe("the writing line: the total first, the cheer about the total", () => {
     buildSlides({ ...computePenned(input()), writing }, "Ada").find((s) => s.kind === "writing")!.text;
 
   it("says the days and the projects, then the cheer, then the biggest share", () => {
-    expect(text({ words: 60_000, days: 41, projects: 3, topProject: "Ada's Novel" })).toBe("Over 41 days, across 3 projects. All told, that is a whole novel's worth. Your biggest share went into Ada's Novel.");
+    expect(text({ words: 60_000, days: 41, projects: 3, topProject: "Ada's Novel" })).toBe("Over 41 days, across 3 projects. That is a whole novel's worth. Your biggest share went into Ada's Novel.");
   });
 
   it("puts the biggest share after the cheer, so the cheer cannot read as about that one project", () => {
     const line = text({ words: 60_000, days: 41, projects: 3, topProject: "Ada's Novel" });
     expect(line.indexOf("whole novel")).toBeLessThan(line.indexOf("Ada's Novel"));
-    expect(line).toMatch(/projects\. All told/);
+    expect(line).toMatch(/projects\. That is/);
   });
 
   it("says all of it went into the one project, then the cheer", () => {
-    expect(text({ words: 60_000, days: 41, projects: 1, topProject: "Ada's Novel" })).toBe("Over 41 days, all of it went into Ada's Novel. All told, that is a whole novel's worth.");
+    expect(text({ words: 60_000, days: 41, projects: 1, topProject: "Ada's Novel" })).toBe("Over 41 days, all of it went into Ada's Novel. That is a whole novel's worth.");
     // A total entered on one day is not "on 1 day": the words are the news.
     expect(text({ words: 500, days: 1, projects: 1, topProject: "Ada's Novel" })).toBe("All of it went into Ada's Novel. Every one of those words was a choice to keep going.");
-    expect(text({ words: 81_000, days: 1, projects: 1, topProject: "The Howl of War" })).toBe("All of it went into The Howl of War. All told, that is a long novel's worth of words.");
+    expect(text({ words: 81_000, days: 1, projects: 1, topProject: "The Howl of War" })).toBe("All of it went into The Howl of War. That is a long novel's worth of words.");
     expect(text({ words: 60_000, days: 4, projects: 1, topProject: "Ada's Novel" })).not.toMatch(/day/);
   });
 
   it("leaves the title out when it is not known, for one project and for several", () => {
-    expect(text({ words: 6_000, days: 12, projects: 1, topProject: null })).toBe("Over 12 days. All told, that is a short story's worth of words.");
-    expect(text({ words: 6_000, days: 12, projects: 2, topProject: null })).toBe("Over 12 days, across 2 projects. All told, that is a short story's worth of words.");
-    expect(text({ words: 6_000, days: 3, projects: 2, topProject: null })).toBe("Across 2 projects. All told, that is a short story's worth of words.");
+    expect(text({ words: 6_000, days: 12, projects: 1, topProject: null })).toBe("Over 12 days. That is a short story's worth of words.");
+    expect(text({ words: 6_000, days: 12, projects: 2, topProject: null })).toBe("Over 12 days, across 2 projects. That is a short story's worth of words.");
+    expect(text({ words: 6_000, days: 3, projects: 2, topProject: null })).toBe("Across 2 projects. That is a short story's worth of words.");
   });
 });
 

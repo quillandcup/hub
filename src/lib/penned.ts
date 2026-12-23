@@ -762,11 +762,11 @@ const STREAK_SO_FAR = "And the year is not over yet, so this can still grow.";
 export const WRITING_CHEERS: readonly { from: number; line: string }[] = [
   { from: 0, line: "Every one of those words was a choice to keep going." },
   { from: 1_000, line: "Those are words that did not exist before you wrote them." },
-  { from: 5_000, line: "All told, that is a short story's worth of words." },
+  { from: 5_000, line: "That is a short story's worth of words." },
   { from: 10_000, line: "Those are real pages." },
-  { from: 25_000, line: "All told, that is novella length, a whole story you built word by word." },
-  { from: 50_000, line: "All told, that is a whole novel's worth." },
-  { from: 80_000, line: "All told, that is a long novel's worth of words." },
+  { from: 25_000, line: "That is novella length, a whole story you built word by word." },
+  { from: 50_000, line: "That is a whole novel's worth." },
+  { from: 80_000, line: "That is a long novel's worth of words." },
 ];
 
 /** The cheer for a number of words: the line of the highest tier it reaches. */
@@ -781,7 +781,7 @@ const MIN_DAYS_TO_MENTION = 5;
 
 /**
  * The line under the word count. The total comes first (the days, and the projects it is spread over) and the cheer is about that
- * total ("All told, that is a whole novel's worth"), so it can never read as being about one project; the project that got the most
+ * total ("That is a whole novel's worth"), so it can never read as being about one project; the project that got the most
  * words comes after. With one project the line says all of it went there.
  */
 function writingCopy(words: number, days: number, projects: number, topProject: string | null): string {
