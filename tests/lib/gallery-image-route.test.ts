@@ -5,7 +5,7 @@ const { requireApiPermission } = vi.hoisted(() => ({ requireApiPermission: vi.fn
 vi.mock("@/lib/supabase/api-auth", () => ({ requireApiPermission }));
 
 import { GET } from "@/app/(admin-bare)/admin/gallery/image/[name]/route";
-import { PENNED_PICTURE_SAMPLES, PLACEHOLDER_IMAGES, pennedPictureName } from "@/lib/gallery/link-preview-images";
+import { PENNED_PICTURE_SAMPLES, PLACEHOLDER_IMAGES, pennedPictureName, pennedPortraitName } from "@/lib/gallery/link-preview-images";
 
 const ask = (name: string) => GET(new NextRequest(`http://localhost/admin/gallery/image/${name}`), { params: Promise.resolve({ name }) });
 
@@ -29,6 +29,7 @@ describe("GET /admin/gallery/image/[name]", () => {
   it("is 404 for a name the gallery does not draw", async () => {
     expect((await ask("nothing")).status).toBe(404);
     expect((await ask("penned-nothing")).status).toBe(404);
+    expect((await ask("penned-portrait-nothing")).status).toBe(404);
   });
 
   it("draws each stand-in as a PNG for staff, kept briefly and privately", async () => {
@@ -46,6 +47,17 @@ describe("GET /admin/gallery/image/[name]", () => {
       expect(res.status, sample.id).toBe(200);
       expect(res.headers.get("content-type"), sample.id).toBe("image/png");
       expect((await res.arrayBuffer()).byteLength, sample.id).toBeGreaterThan(1000);
+    }
+  });
+
+  it("draws every sample's Instagram portrait (3:4, 1200 x 1600) with the real portrait renderer", async () => {
+    for (const sample of PENNED_PICTURE_SAMPLES) {
+      const res = await ask(pennedPortraitName(sample.id));
+      expect(res.status, sample.id).toBe(200);
+      expect(res.headers.get("content-type"), sample.id).toBe("image/png");
+      const png = Buffer.from(await res.arrayBuffer());
+      expect(png.readUInt32BE(16), `${sample.id} width`).toBe(1200);
+      expect(png.readUInt32BE(20), `${sample.id} height`).toBe(1600);
     }
   });
 });

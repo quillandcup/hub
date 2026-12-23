@@ -7,6 +7,7 @@ import type { ChatTextContext } from "@/components/chat/ChatText";
 import { hubLinkPath } from "@/lib/chat/hub-links";
 import { APP_URL, ORG_TIMEZONE } from "@/lib/config";
 import { chatCardFor } from "@/lib/gallery/link-preview-chat";
+import { GALLERY_IMAGE_PATH, pennedPortraitName } from "@/lib/gallery/link-preview-images";
 import { cardContent, cardPicture } from "@/lib/gallery/link-preview-layout";
 import { platformById } from "@/lib/gallery/link-preview-platforms";
 import { linkPreviewDef, linkPreviewSample, type LinkPreviewSample } from "@/lib/gallery/link-preview-samples";
@@ -14,7 +15,7 @@ import type { GalleryDevice, GalleryTheme } from "@/lib/gallery/view-state";
 import { linkChecks } from "@/lib/link-previews/checks";
 import { headHtml, shareView, type ShareView } from "@/lib/link-previews/resolve";
 import FrameInert from "../FrameInert";
-import { FacebookCard, IMessageCard, InstagramCaption, InstagramDm, InstagramStory, LinkedInCard, SlackLink, XCard } from "./LinkCards";
+import { FacebookCard, IMessageCard, InstagramCaption, InstagramDm, InstagramPostPicture, InstagramStory, LinkedInCard, SlackLink, XCard } from "./LinkCards";
 
 const NO_NAMES: ChatTextContext = { userNames: {}, userMembers: {}, channelIds: {}, channelNames: {}, customEmoji: {} };
 
@@ -50,6 +51,8 @@ function PageCards({ view, step, sample, theme, phone }: { view: ShareView; step
       return <InstagramStory card={card} theme={theme} />;
     case "instagram-caption":
       return <InstagramCaption url={view.pageUrl} theme={theme} />;
+    case "instagram-post":
+      return <InstagramPostPicture src={`${GALLERY_IMAGE_PATH}/${pennedPortraitName(sample.id)}`} theme={theme} />;
     case "facebook":
       return <FacebookCard card={card} theme={theme} />;
     case "linkedin":

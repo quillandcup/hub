@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APP_URL } from "@/lib/config";
-import { GALLERY_IMAGE_PATH, PENNED_PICTURE_SAMPLES, PLACEHOLDER_IMAGES, galleryImageUrl, galleryPicture, gallerySrc, pennedPictureName, siteImageUrl } from "@/lib/gallery/link-preview-images";
+import { GALLERY_IMAGE_PATH, PENNED_PICTURE_SAMPLES, PLACEHOLDER_IMAGES, galleryImageUrl, galleryPicture, gallerySrc, pennedPictureName, pennedPortraitName, siteImageUrl } from "@/lib/gallery/link-preview-images";
 import { chatCardFor } from "@/lib/gallery/link-preview-chat";
 import { LARGE_RATIO_MIN, cardContent, cardPicture } from "@/lib/gallery/link-preview-layout";
 import { shareView } from "@/lib/link-previews/resolve";
@@ -9,8 +9,10 @@ describe("gallery pictures", () => {
   it("names each stand-in and each year-card sample, and nothing else", () => {
     for (const name of Object.keys(PLACEHOLDER_IMAGES)) expect(galleryPicture(name)).toEqual({ kind: "placeholder", name });
     for (const sample of PENNED_PICTURE_SAMPLES) expect(galleryPicture(pennedPictureName(sample.id))).toEqual({ kind: "penned", sample });
+    for (const sample of PENNED_PICTURE_SAMPLES) expect(galleryPicture(pennedPortraitName(sample.id))).toEqual({ kind: "penned", sample, portrait: true });
     expect(galleryPicture("nothing")).toBeNull();
     expect(galleryPicture("penned-nothing")).toBeNull();
+    expect(galleryPicture("penned-portrait-nothing")).toBeNull();
   });
 
   it("gives a picture an absolute address on the app, and the frame loads it by its path", () => {

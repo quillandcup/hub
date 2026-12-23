@@ -6,7 +6,7 @@
 export type LinkFidelity = "real" | "approximation";
 
 export interface SharePlatform {
-  id: "slack" | "imessage" | "instagram-dm" | "instagram-story" | "instagram-caption" | "facebook" | "linkedin" | "x" | "chat";
+  id: "slack" | "imessage" | "instagram-dm" | "instagram-story" | "instagram-caption" | "facebook" | "linkedin" | "x" | "chat" | "instagram-post";
   label: string;
   fidelity: LinkFidelity;
   /** The line under the card: what it shows and how much of it is checked. */
@@ -70,9 +70,15 @@ export const SHARE_PLATFORMS: readonly SharePlatform[] = [
     fidelity: "real",
     caption: "The real chat card (MessageUnfurls), given what the Hub's own reader makes of the tags. In the app its picture is fetched by the Hub and served from /api/chat/unfurl-image, and the Hub never reads its own pages (Slack's card for a Hub link is what chat mirrors); here the picture loads from the gallery.",
   },
+  {
+    id: "instagram-post",
+    label: "Instagram post (the picture the Share step saves)",
+    fidelity: "approximation",
+    caption: "The picture is the real one: the 3:4 portrait the Instagram button saves, drawn by the card renderer from invented numbers. Next to it, what a feed post (4:5, 50 px off the top and the foot) and a centre square (1:1) would keep of it. The crops are drawn by cutting the picture, not by Instagram, whose own cropping is not checked.",
+  },
 ];
 
-/** The platform steps of an entry about a page: every platform. */
-export const PAGE_PLATFORM_IDS = SHARE_PLATFORMS.map((p) => p.id);
+/** The platform steps of an entry about a page: every platform that shows a link (the Instagram post picture is not one, and only the year card offers it). */
+export const PAGE_PLATFORM_IDS = SHARE_PLATFORMS.map((p) => p.id).filter((id) => id !== "instagram-post");
 
 export const platformById = (id: string): SharePlatform | undefined => SHARE_PLATFORMS.find((p) => p.id === id);
