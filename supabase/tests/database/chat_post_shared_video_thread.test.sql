@@ -1,5 +1,5 @@
 -- pgTAP tests for 20270531000000_chat_post_shared_video_thread.sql:
---  * a lesson video can be shared as a reply in a thread, and in a Hub direct message;
+--  * a lesson video can be shared as a reply in a thread, and in a (bridged) direct message;
 --  * a bad thread refuses the share and leaves neither a message nor a video row;
 --  * the four-argument form (dropped by 20270604000000) is gone;
 --  * the same sharer checks apply (no access, not in the conversation).
@@ -22,8 +22,8 @@ INSERT INTO public.members (id, name, email, joined_at, status, user_id) VALUES
 INSERT INTO public.chat_channels (id, kind, visibility, restricted, name, slack_channel_id, bridge_mode) VALUES
   ('chn_PGTAPCTHR001', 'channel', 'private', false, 'cthread', 'PGTAP_CT_CHAN', 'bridged'),
   ('chn_PGTAPCTHR002', 'channel', 'private', false, 'cthread-out', 'PGTAP_CT_OUT', 'bridged');
-INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode) VALUES
-  ('chn_PGTAPCTHR003', 'dm', 'private', true, 'app_only');
+INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode, slack_channel_id) VALUES
+  ('chn_PGTAPCTHR003', 'dm', 'private', true, 'bridged', 'PGTAP_CT_DM');
 INSERT INTO public.chat_channel_members (channel_id, member_id) VALUES
   ('chn_PGTAPCTHR001', 'mbr_PGTAPCTHR001'), ('chn_PGTAPCTHR003', 'mbr_PGTAPCTHR001'), ('chn_PGTAPCTHR003', 'mbr_PGTAPCTHR002');
 
@@ -96,9 +96,9 @@ SELECT is(
   'and every message that was posted has its video row'
 );
 SELECT is(
-  (SELECT m.slack_sync_status IS NULL FROM chat_messages m WHERE m.id = (SELECT substr(value, 4) FROM result WHERE label = 'direct message')),
-  true,
-  'a share in a direct message is Hub-only: nothing is queued for Slack'
+  (SELECT m.slack_sync_status FROM chat_messages m WHERE m.id = (SELECT substr(value, 4) FROM result WHERE label = 'direct message')),
+  'pending',
+  'a share in a direct message is queued for Slack like any other'
 );
 SELECT ok((SELECT value LIKE 'ok:%' FROM result WHERE label = 'top level'), 'a top-level share passes a null thread root');
 SELECT hasnt_function('public', 'chat_post_shared_video', ARRAY['text', 'text', 'text', 'boolean'], 'and the old four-argument form is gone');
