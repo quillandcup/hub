@@ -34,8 +34,6 @@ export function pennedReadyMessage(year: number): OutboundMessage {
 export interface PennedReadyResult {
   /** Members it reached on at least one channel. */
   sent: number;
-  /** Members who would have got it had this been live for them (logged, nothing sent or recorded). */
-  dryRun: number;
   /** Members already told for this year. */
   alreadySent: number;
   /** Members whose year has nothing to show beyond the quiet slide: not told, nothing logged or recorded. They can still open the page. */
@@ -62,12 +60,10 @@ export const MAX_LISTED_FAILURES = 200;
 
 export interface PennedReadyOptions {
   year: number;
-  /** Which of these members can open the page (the `penned` flag): the others get nothing, since the link would not work. */
+  /** Which of these members can open the page (they have a Hub account): the others get nothing, since the link would not work. */
   canOpen: (memberIds: string[]) => Promise<Set<string>>;
   /** Which of these members have something in their year (`hasAnythingToShow`): the rest are skipped, since "your year is ready" would only lead to the quiet slide. */
   withSomething: (memberIds: string[]) => Promise<Set<string>>;
-  /** Which of these members get it for real (the `penned_notifications` flag); the rest are logged only. */
-  liveFor: (memberIds: string[]) => Promise<Set<string>>;
   /**
    * Limit this run to these channels (the member's own choices still apply inside them). A member not reachable on any of them is not
    * claimed, so a later run with other channels can still tell them; one reached on them is claimed and counts as told.
@@ -81,8 +77,8 @@ export interface PennedReadyOptions {
  * reachable somewhere, so a second run sends only what the first did not, and a member who turns a channel on later is still told.
  * Members this isn't live for are logged, with the message, and nothing else is written, so switching it on starts from a clean slate.
  */
-export async function sendPennedReady(repos: NotifyRepos, { year, canOpen, withSomething, liveFor, channels }: PennedReadyOptions): Promise<PennedReadyResult> {
-  const result: PennedReadyResult = { sent: 0, dryRun: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false };
+export async function sendPennedReady(repos: NotifyRepos, { year, canOpen, withSomething, channels }: PennedReadyOptions): Promise<PennedReadyResult> {
+  const result: PennedReadyResult = { sent: 0, alreadySent: 0, nothingToShow: 0, channelFailures: {}, partiallyDelivered: 0, failures: [], failuresTruncated: false };
   const everyone = (await repos.members.list({ status: "active" })).map((m) => m.id);
   const canOpenIds = [...(await canOpen(everyone))];
   if (canOpenIds.length === 0) return result;
@@ -93,18 +89,12 @@ export async function sendPennedReady(repos: NotifyRepos, { year, canOpen, withS
   if (memberIds.length === 0) return result;
 
   const dedupKey = String(year);
-  const [live, notifier, sent] = await Promise.all([liveFor(memberIds), createNotifier(repos, PENNED_READY_KIND, memberIds, { restrictTo: channels }), repos.notificationLog.sentKeys(PENNED_READY_KIND, memberIds.map((memberId) => ({ memberId })))]);
+  const [notifier, sent] = await Promise.all([createNotifier(repos, PENNED_READY_KIND, memberIds, { restrictTo: channels }), repos.notificationLog.sentKeys(PENNED_READY_KIND, memberIds.map((memberId) => ({ memberId })))]);
   const message = pennedReadyMessage(year);
 
   const sendTo = async (memberId: string) => {
     if (sent.get(memberId)?.has(dedupKey)) {
       result.alreadySent++;
-      return;
-    }
-    if (!live.has(memberId)) {
-      const wouldUse = notifier.channelsFor(memberId);
-      if (wouldUse.length > 0) result.dryRun++;
-      console.log("[penned-ready] DRY RUN", JSON.stringify({ memberId, wouldSend: wouldUse.length > 0, channels: wouldUse, year, text: message.text, url: message.url ?? null }));
       return;
     }
     // Opted out everywhere, or no address: no claim, so turning a channel on later still sends it.

@@ -1,6 +1,6 @@
 # Changelog
 
-> **Status:** living. **Last reviewed:** 2026-12-22. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 How changelog entries are written and published: one typed list feeds the member pages, the admin Changelog, a weekly digest and a Slack post. What's new and fixed in the Hedgie Hub, for members. One source, three readers.
 
@@ -75,6 +75,6 @@ A draft is a starting point. Before it goes in: check every claim against the PR
 - **Product entries only**, and none dated before `changelogDigestStartsOn` (see "Two audiences").
 - **One message**, not one per entry: a single new entry reads as that entry; several are a roundup of up to **three**, most valuable first (new, then improved, then fixed), with a link to the rest. A busy reader skims three and mutes five.
 - **A week of only fixes sends nothing.** No claim is taken, so those fixes ride along with the next entry that has something new (within the 30-day window).
-- **Dry run first** (`.claude/rules/member-notifications.md`, "A new automated sender starts in dry run"): the `changelog_digest` feature flag says who gets it for real (an admin's own preview, a segment, or everyone). For the others the job only logs the member id, channels, entries and text. The channel post goes out only when the flag is on for everyone. Read the logs of the first run or two (`node_modules/.bin/vercel logs ... --query "changelog-digest"`) before widening.
+- **Everyone gets it, for real.** The job has no dry run and no feature flag (the `changelog_digest` flag that gated the rollout was retired on 2026-12-23): every active member gets the entries they have not had, on the channels they chose, and the announcements channel gets the post. What a member did not want, they turn off in Settings → Notifications. To check what a run did, read its logs (`node_modules/.bin/vercel logs ... --query "changelog-digest"`) and the counts the route returns (`members.sent`, `channel.posted`).
 - **Run it by hand** by opening `/api/internal/changelog-digest` as an admin; it is idempotent.
 - **Why Vercel Cron, not pg_cron:** a weekly job belongs in `vercel.json` with the other daily and weekly jobs; pg_cron only runs the 5-minute check-ins and the hourly reminders.

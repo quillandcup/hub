@@ -6,7 +6,7 @@ import { useFakeClock } from "@/tests/helpers/fake-clock";
 import { PENNED_BAR_UNTIL } from "@/lib/config";
 
 const identity = vi.hoisted(() => ({ memberId: "m1", memberName: "Member", memberEmail: "m@example.test", isSudo: false }));
-const previews = vi.hoisted(() => ({ list: ["penned"] as string[] }));
+const previews = vi.hoisted(() => ({ list: [] as string[] }));
 const route = vi.hoisted(() => ({ path: "/dashboard" }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), usePathname: () => route.path }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
@@ -38,26 +38,19 @@ const settled = () => act(async () => { await new Promise((r) => setTimeout(r, 2
 
 beforeEach(() => {
   localStorage.clear();
-  previews.list = ["penned"];
+  previews.list = [];
   identity.isSudo = false;
   route.path = "/dashboard";
 });
 afterEach(cleanup);
 
-it("shows the bar to a member with Penned, linking to the year", async () => {
+it("shows the bar to every member, linking to the year", async () => {
   await mount();
   const link = await screen.findByRole("link", { name: "Open Penned" });
   expect(link).toHaveAttribute("href", "/penned/2026");
   expect(screen.getByText("Your 2026, Penned is ready. Take a look back at your year.")).toBeInTheDocument();
   // The strong plum strip, so it is noticed: the quiet tint of the other bars is easy to miss.
   expect(link.closest("section")).toHaveClass("bg-plum-600", "text-white");
-});
-
-it("does not show it without the flag", async () => {
-  previews.list = [];
-  await mount();
-  await settled();
-  expect(screen.queryByRole("link", { name: "Open Penned" })).not.toBeInTheDocument();
 });
 
 it("does not show it on the Penned pages", async () => {

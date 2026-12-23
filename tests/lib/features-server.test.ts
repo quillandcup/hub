@@ -19,9 +19,7 @@ import { InMemoryFeatureFlagRepository } from "@/lib/data/feature-flags";
 import {
   effectiveMemberHasFeature,
   getUserFeaturePreviews,
-  isFeatureOnForEveryone,
   membersWithFeature,
-  membersWithFeatureForOutreach,
 } from "@/lib/features.server";
 import type { FeatureKey } from "@/lib/features";
 
@@ -145,26 +143,6 @@ describe("membersWithFeature", () => {
   });
 });
 
-describe("membersWithFeatureForOutreach", () => {
-  const KEY = "browser_notifications" as FeatureKey;
-
-  it("covers every member given, signed in or not, when the flag is on globally", async () => {
-    dataset.featureFlags = [flag(KEY, true)];
-
-    expect(await membersWithFeatureForOutreach(repos(), KEY, ["m1", "m3"])).toEqual(new Set(["m1", "m3"]));
-  });
-
-  it("otherwise needs a segment or a preview, which need an account", async () => {
-    dataset.members = [
-      { id: "m1", name: "Ada Example", userId: "u1" },
-      { id: "m3", name: "Cy Example", userId: null },
-    ];
-    dataset.userFeaturePreviews = [preview("u1", KEY)];
-
-    expect(await membersWithFeatureForOutreach(repos(), KEY, ["m1", "m3"])).toEqual(new Set(["m1"]));
-  });
-});
-
 describe("effectiveMemberHasFeature", () => {
   const KEY = "events" as FeatureKey;
 
@@ -179,22 +157,5 @@ describe("effectiveMemberHasFeature", () => {
 
     expect(await effectiveMemberHasFeature(KEY, { memberId: "m1", isSudo: true }, [])).toBe(true);
     expect(await effectiveMemberHasFeature(KEY, { memberId: "m2", isSudo: true }, [KEY])).toBe(false);
-  });
-});
-
-describe("isFeatureOnForEveryone", () => {
-  it("is the global switch only, not segments or previews", async () => {
-    dataset.featureFlags = [flag("courses", true), flag("events")];
-    dataset.userFeaturePreviews = [preview("u1", "events")];
-
-    expect(await isFeatureOnForEveryone(repos(), "courses" as FeatureKey)).toBe(true);
-    expect(await isFeatureOnForEveryone(repos(), "events" as FeatureKey)).toBe(false);
-    expect(await isFeatureOnForEveryone(repos(), "work_queue" as FeatureKey)).toBe(false);
-  });
-
-  it("names the flags table when it can't be read", async () => {
-    vi.spyOn(InMemoryFeatureFlagRepository.prototype, "isGloballyEnabled").mockRejectedValueOnce(new Error("db down"));
-
-    await expect(isFeatureOnForEveryone(repos(), "courses" as FeatureKey)).rejects.toThrow("feature_flags read failed: db down");
   });
 });

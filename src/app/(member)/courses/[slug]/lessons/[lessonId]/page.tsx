@@ -5,8 +5,7 @@ import { requireCoursesPage } from "@/lib/courses/caller";
 import { loadLessonView } from "@/lib/courses/member";
 import { redirectOldCourseAddress } from "@/lib/courses/address-redirect";
 import { lessonContext, lessonSection, nextModuleLesson, type OutlineLesson } from "@/lib/courses/outline";
-import { createMuxClient, signPlaybackTokens } from "@/lib/mux";
-import { restrictionIdForViewer } from "@/lib/mux-restriction.server";
+import { createMuxClient, playbackRestrictionId, signPlaybackTokens } from "@/lib/mux";
 import { muxDataConsentFor } from "@/lib/mux-data.server";
 import { startSeconds } from "@/lib/courses/watch";
 import { createServiceRoleClient } from "@/lib/supabase/service";
@@ -184,7 +183,7 @@ export default async function LessonPage({
 
   let player: React.ReactNode = null;
   if (video) {
-    const restrictionId = video.status === "ready" && video.playbackId ? await restrictionIdForViewer(caller.userId, caller.identity) : null;
+    const restrictionId = video.status === "ready" && video.playbackId ? playbackRestrictionId() : null;
     const tokens = video.status === "ready" && video.playbackId ? await mintTokens(video.playbackId, restrictionId) : null;
     const muxData = tokens ? await muxDataConsentFor(caller.userId, caller.identity) : null;
     player =

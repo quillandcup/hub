@@ -198,13 +198,12 @@ export function defaultPennedYear(now: Date): number {
 }
 
 /**
- * The year the Penned bar links to, or null when the bar does not show: not for a member without the `penned` flag, not while an
- * admin views as another member (sudo), and not once `until` (config/app.ts `pennedBarUntil`, an instant; null or unparseable = no bar)
- * has passed. The same flag check as the page, so the bar never leads to a 404.
+ * The year the Penned bar links to, or null when the bar does not show: not while an admin views as another member (sudo), and
+ * not once `until` (config/app.ts `pennedBarUntil`, an instant; null or unparseable = no bar) has passed.
  */
-export function pennedBarYear(args: { now: Date; until: string | null; hasFeature: boolean; isSudo: boolean }): number | null {
-  const { now, until, hasFeature, isSudo } = args;
-  if (!hasFeature || isSudo || until === null) return null;
+export function pennedBarYear(args: { now: Date; until: string | null; isSudo: boolean }): number | null {
+  const { now, until, isSudo } = args;
+  if (isSudo || until === null) return null;
   const end = Date.parse(until);
   if (Number.isNaN(end) || now.getTime() > end) return null;
   return defaultPennedYear(now);

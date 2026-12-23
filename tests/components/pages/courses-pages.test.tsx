@@ -29,9 +29,8 @@ const redirectOldCourseAddress = vi.fn();
 vi.mock("@/lib/courses/address-redirect", () => ({ redirectOldCourseAddress: (...a: unknown[]) => redirectOldCourseAddress(...a) }));
 
 const signPlaybackTokens = vi.fn();
-vi.mock("@/lib/mux", () => ({ createMuxClient: () => ({}), signPlaybackTokens: (...a: unknown[]) => signPlaybackTokens(...a) }));
-const restrictionIdForViewer = vi.fn();
-vi.mock("@/lib/mux-restriction.server", () => ({ restrictionIdForViewer: (...a: unknown[]) => restrictionIdForViewer(...a) }));
+const playbackRestrictionId = vi.fn();
+vi.mock("@/lib/mux", () => ({ createMuxClient: () => ({}), playbackRestrictionId: () => playbackRestrictionId(), signPlaybackTokens: (...a: unknown[]) => signPlaybackTokens(...a) }));
 const muxDataConsentFor = vi.fn();
 vi.mock("@/lib/mux-data.server", () => ({ muxDataConsentFor: (...a: unknown[]) => muxDataConsentFor(...a) }));
 vi.mock("@/components/courses/LessonPlayer", () => ({
@@ -83,8 +82,8 @@ beforeEach(() => {
   loadLessonView.mockReset();
   redirectOldCourseAddress.mockReset();
   signPlaybackTokens.mockReset();
-  restrictionIdForViewer.mockReset();
-  restrictionIdForViewer.mockResolvedValue(null);
+  playbackRestrictionId.mockReset();
+  playbackRestrictionId.mockReturnValue(null);
   muxDataConsentFor.mockReset();
   muxDataConsentFor.mockResolvedValue(null);
   caller.identity.isSudo = false;
@@ -767,13 +766,12 @@ describe("/courses/[slug]/lessons/[lessonId]", () => {
     expect(signPlaybackTokens).toHaveBeenCalledWith({}, "pb-1", undefined, null);
   });
 
-  it("passes the viewer's restriction id to the token signing, asking for the effective viewer", async () => {
-    restrictionIdForViewer.mockResolvedValue("res-1");
+  it("passes the environment's playback restriction id to the token signing", async () => {
+    playbackRestrictionId.mockReturnValue("res-1");
     signPlaybackTokens.mockResolvedValue({ playback: "p", poster: "t", storyboard: "s" });
     loadLessonView.mockResolvedValue(ok({ video: { status: "ready", playbackId: "pb-1" } }));
     await renderServerPage(LessonPage, params());
 
-    expect(restrictionIdForViewer).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ memberId: expect.any(String) }));
     expect(signPlaybackTokens).toHaveBeenCalledWith({}, "pb-1", undefined, "res-1");
   });
 

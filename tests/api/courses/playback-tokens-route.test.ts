@@ -12,17 +12,12 @@ const SLUG = `playback-tokens-${ts}`
 const emailOf = (who: string) => `playback-tokens-${who}-${ts}@example.com`
 
 const caller = vi.hoisted(() => ({ current: null as null | { userId: string; identity: { memberId: string; isSudo: boolean }; scope: { memberId: string; isAdminActing: boolean } } }))
-const restriction = vi.hoisted(() => ({ id: null as string | null, calls: [] as unknown[] }))
+const restriction = vi.hoisted(() => ({ id: null as string | null }))
 const signed = vi.hoisted(() => ({ calls: [] as unknown[][], fail: false }))
 vi.mock('@/lib/courses/caller', () => ({ getCoursesCaller: async () => caller.current }))
-vi.mock('@/lib/mux-restriction.server', () => ({
-  restrictionIdForViewer: async (userId: string, identity: unknown) => {
-    restriction.calls.push({ userId, identity })
-    return restriction.id
-  },
-}))
 vi.mock('@/lib/mux', () => ({
   createMuxClient: () => ({}),
+  playbackRestrictionId: () => restriction.id,
   signPlaybackTokens: async (...args: unknown[]) => {
     signed.calls.push(args.slice(1))
     if (signed.fail) throw new Error('mux down')
@@ -80,7 +75,6 @@ describe('/api/courses/playback-tokens', () => {
     await supabase.from('rate_limit_counters').delete().eq('bucket', `course_playback_tokens:user:${userId}`)
     signed.fail = false
     restriction.id = null
-    restriction.calls = []
     signed.calls = []
     actAs('current')
   })
@@ -108,13 +102,11 @@ describe('/api/courses/playback-tokens', () => {
     expect(signed.calls).toEqual([['pb-ready', undefined, null]])
   })
 
-  it('adds the restriction claim by the same rule as the page, for the effective member in sudo', async () => {
+  it('adds the restriction claim when the environment has a playback restriction', async () => {
     restriction.id = 'restriction-1'
-    actAs('current', { isSudo: true })
     const response = await post({ lessonId: ids.lessonA })
     expect(await response.json()).toMatchObject({ restricted: true })
     expect(signed.calls).toEqual([['pb-ready', undefined, 'restriction-1']])
-    expect(restriction.calls).toEqual([{ userId, identity: { memberId: ids.current, isSudo: true } }])
   })
 
   it('answers the same generic 404 for an unknown lesson, one without a ready video, or one the member cannot open yet', async () => {
