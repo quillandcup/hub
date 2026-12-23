@@ -4,6 +4,7 @@ import { AWARD_BAND, BESIDE_WIDTH, CARD_MAX_AWARDS, PORTRAIT, PORTRAIT_CONTENT, 
 import { titleLines, type ShareBookView } from "@/lib/penned-share-books";
 import { shareLines, type ShareAwardView, type ShareCard } from "@/lib/penned-share";
 import { awardText } from "@/lib/penned-card-awards";
+import { CARD_BACKGROUND, CARD_BAND_FILL, CARD_CREAM, CARD_GOLD, CARD_GOLD_GLOW, CARD_PANEL_STOPS, CARD_ROSE_GLOW, CARD_TILE_FILL, CARD_WHITE, cardRgba } from "@/lib/penned-card-colors";
 
 /**
  * What the shared year-in-review picture shows (`src/app/api/penned/card/route.ts` draws it with `next/og`), in the same family as
@@ -17,17 +18,17 @@ import { awardText } from "@/lib/penned-card-awards";
  * no numbers. Built-in font, no emoji (the default emoji set is fetched from a CDN while drawing), and the mascot is inlined
  * (`penned-card-art.ts`), so nothing is fetched.
  */
-const GOLD = "#ffd34d";
-const CREAM = "#f4ece8";
-const BACKGROUND = "linear-gradient(135deg, #3a1628 0%, #613048 55%, #8b3e64 100%)";
+const GOLD = CARD_GOLD;
+const CREAM = CARD_CREAM;
+const BACKGROUND = CARD_BACKGROUND;
 
 type Line = { value: string; label: string };
 
 function Backdrop({ padding, direction = "row", band = 0, awards = [], children }: { padding: string; direction?: "row" | "column"; band?: number; awards?: readonly ShareAwardView[]; children: ReactNode }) {
   return (
-    <div style={{ position: "relative", width: "100%", height: "100%", display: "flex", flexDirection: direction, padding, ...(band > 0 ? { paddingBottom: band } : {}), background: BACKGROUND, color: "#ffffff", overflow: "hidden" }}>
-      <div style={{ position: "absolute", top: -170, right: -130, width: 520, height: 520, borderRadius: 260, background: "rgba(213,138,153,0.28)", display: "flex" }} />
-      <div style={{ position: "absolute", bottom: -200, left: -140, width: 460, height: 460, borderRadius: 230, background: "rgba(255,211,77,0.12)", display: "flex" }} />
+    <div style={{ position: "relative", width: "100%", height: "100%", display: "flex", flexDirection: direction, padding, ...(band > 0 ? { paddingBottom: band } : {}), background: BACKGROUND, color: CARD_WHITE, overflow: "hidden" }}>
+      <div style={{ position: "absolute", top: -170, right: -130, width: 520, height: 520, borderRadius: 260, background: cardRgba(CARD_ROSE_GLOW), display: "flex" }} />
+      <div style={{ position: "absolute", bottom: -200, left: -140, width: 460, height: 460, borderRadius: 230, background: cardRgba(CARD_GOLD_GLOW), display: "flex" }} />
       {children}
       {band > 0 && awards.length > 0 ? <AwardBand names={awards} /> : null}
     </div>
@@ -52,7 +53,7 @@ function Medal({ size }: { size: number }) {
 function AwardBand({ names }: { names: readonly ShareAwardView[] }) {
   const style = awardBandStyle(names.length);
   return (
-    <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: AWARD_BAND.height, display: "flex", alignItems: "center", padding: "0 64px", background: "rgba(20,4,12,0.34)", borderTop: "2px solid rgba(255,211,77,0.6)" }}>
+    <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: AWARD_BAND.height, display: "flex", alignItems: "center", padding: "0 64px", background: cardRgba(CARD_BAND_FILL), borderTop: "2px solid rgba(255,211,77,0.6)" }}>
       {names.map((name, i) => (
         <div key={i} style={{ display: "flex", alignItems: "center", flex: 1, marginLeft: i === 0 ? 0 : 24, minWidth: 0 }}>
           <div style={{ display: "flex", marginRight: 14 }}>
@@ -87,7 +88,7 @@ function AwardStack({ names }: { names: readonly ShareAwardView[] }) {
           <div style={{ display: "flex", marginRight: 24 }}>
             <Medal size={style.medal} />
           </div>
-          <AwardLines award={name} style={style} color="#ffffff" lineHeight={1.1} />
+          <AwardLines award={name} style={style} color={CARD_WHITE} lineHeight={1.1} />
         </div>
       ))}
     </div>
@@ -115,8 +116,8 @@ function Mascot({ size, border }: { size: number; border: number }) {
 
 function Tile({ line, style, goldValue }: { line: Line; style: ReturnType<typeof tileStyle>; goldValue?: boolean }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", padding: style.padding, borderRadius: 20, background: "rgba(255,255,255,0.13)", border: "2px solid rgba(255,211,77,0.45)" }}>
-      <div style={{ display: "flex", fontSize: style.value, fontWeight: 800, lineHeight: 1.1, color: goldValue ? GOLD : "#ffffff", marginRight: 10 }}>{line.value}</div>
+    <div style={{ display: "flex", alignItems: "center", padding: style.padding, borderRadius: 20, background: cardRgba(CARD_TILE_FILL), border: "2px solid rgba(255,211,77,0.45)" }}>
+      <div style={{ display: "flex", fontSize: style.value, fontWeight: 800, lineHeight: 1.1, color: goldValue ? GOLD : CARD_WHITE, marginRight: 10 }}>{line.value}</div>
       <div style={{ display: "flex", fontSize: style.label, color: CREAM }}>{line.label}</div>
     </div>
   );
@@ -140,9 +141,9 @@ function Cover({ book, layout }: { book: ShareBookView; layout: Pick<CardLayout,
   }
   const t = layout.panelTitle;
   return (
-    <div style={{ ...frame, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 14px", background: "linear-gradient(160deg, #8b3e64 0%, #3a1628 100%)", overflow: "hidden" }}>
+    <div style={{ ...frame, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 14px", background: `linear-gradient(160deg, ${CARD_PANEL_STOPS[0]} 0%, ${CARD_PANEL_STOPS[1]} 100%)`, overflow: "hidden" }}>
       <div style={{ display: "flex", width: Math.round(w * 0.3), height: 4, borderRadius: 2, background: GOLD, marginBottom: 16 }} />
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", fontSize: t.size, fontWeight: 800, lineHeight: 1.15, color: "#ffffff" }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", fontSize: t.size, fontWeight: 800, lineHeight: 1.15, color: CARD_WHITE }}>
         {lineDivs(titleLines(book.title, t.perLine, t.lines))}
       </div>
       <div style={{ display: "flex", width: Math.round(w * 0.3), height: 4, borderRadius: 2, background: GOLD, marginTop: 16 }} />
@@ -159,7 +160,7 @@ function Caption({ book, layout, align }: { book: ShareBookView; layout: Pick<Ca
   if (!book.cover) return null;
   const t = layout.title;
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: align, textAlign: align === "center" ? "center" : "left", fontSize: t.size, fontWeight: 800, lineHeight: 1.12, color: "#ffffff" }}>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: align, textAlign: align === "center" ? "center" : "left", fontSize: t.size, fontWeight: 800, lineHeight: 1.12, color: CARD_WHITE }}>
       {lineDivs(titleLines(book.title, t.perLine, t.lines))}
     </div>
   );
@@ -205,7 +206,7 @@ export function PennedCardImage({ card, books: bookViews = [], awards: awardName
             {book.cover ? (
               <div style={{ display: "flex", flexDirection: "column", width: BESIDE_WIDTH }}>
                 <Label>My book</Label>
-                <div style={{ display: "flex", flexDirection: "column", marginTop: 12, fontSize: layout.title.size, fontWeight: 800, lineHeight: 1.1, color: "#ffffff" }}>
+                <div style={{ display: "flex", flexDirection: "column", marginTop: 12, fontSize: layout.title.size, fontWeight: 800, lineHeight: 1.1, color: CARD_WHITE }}>
                   {lineDivs(titleLines(book.title, layout.title.perLine, layout.title.lines))}
                 </div>
               </div>
@@ -322,7 +323,7 @@ function NumbersCard({ card, lines, awards = [], band = 0 }: { card: ShareCard |
         {tiles.length > 0 && !withAwards && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: ts.gap, marginTop: 14 }}>
             {tiles.map((line) => (
-              <div key={line.label} style={{ display: "flex", flexDirection: "column", padding: ts.padding, borderRadius: 20, background: "rgba(255,255,255,0.13)", border: "2px solid rgba(255,211,77,0.45)" }}>
+              <div key={line.label} style={{ display: "flex", flexDirection: "column", padding: ts.padding, borderRadius: 20, background: cardRgba(CARD_TILE_FILL), border: "2px solid rgba(255,211,77,0.45)" }}>
                 <div style={{ display: "flex", fontSize: ts.value, fontWeight: 800, lineHeight: 1.1 }}>{line.value}</div>
                 <div style={{ display: "flex", fontSize: ts.label, color: CREAM }}>{line.label}</div>
               </div>
@@ -447,7 +448,7 @@ export function PennedPortraitCardImage({ card, books: bookViews = [], awards: a
         ) : null}
       </div>
       {layout.band > 0 ? (
-        <div style={{ position: "absolute", left: PORTRAIT.marginX, right: PORTRAIT.marginX, bottom: PORTRAIT.bottom, height: layout.band, display: "flex", flexDirection: "column", justifyContent: "center", padding: "0 28px", background: "rgba(20,4,12,0.34)", border: "2px solid rgba(255,211,77,0.6)", borderRadius: 24 }}>
+        <div style={{ position: "absolute", left: PORTRAIT.marginX, right: PORTRAIT.marginX, bottom: PORTRAIT.bottom, height: layout.band, display: "flex", flexDirection: "column", justifyContent: "center", padding: "0 28px", background: cardRgba(CARD_BAND_FILL), border: "2px solid rgba(255,211,77,0.6)", borderRadius: 24 }}>
           {awards.map((name, i) => (
             <div key={i} style={{ display: "flex", alignItems: "center", height: bandStyle.rowHeight }}>
               <div style={{ display: "flex", marginRight: 20 }}>
@@ -474,7 +475,7 @@ function PortraitAwardStack({ names, mascot }: { names: readonly ShareAwardView[
             <div style={{ display: "flex", marginRight: 30 }}>
               <Medal size={style.medal} />
             </div>
-            <AwardLines award={name} style={style} color="#ffffff" lineHeight={1.1} maxWidth={PORTRAIT_CONTENT - style.medal - 30} />
+            <AwardLines award={name} style={style} color={CARD_WHITE} lineHeight={1.1} maxWidth={PORTRAIT_CONTENT - style.medal - 30} />
           </div>
         ))}
       </div>

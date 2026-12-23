@@ -103,6 +103,20 @@ describe("the cards", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it("the year card's last step is its Instagram portrait, whole and cut to 4:5 and 1:1, and no other entry has it", () => {
+    const def = linkPreviewDef("link-preview-penned")!;
+    expect(def.platforms.at(-1)).toBe("instagram-post");
+    const { container, unmount } = frame("link-preview-penned", "real", def.platforms.length - 1);
+    const pictures = [...container.querySelectorAll("img")];
+    expect(pictures).toHaveLength(3);
+    for (const img of pictures) expect(img.getAttribute("src")).toBe("/admin/gallery/image/penned-portrait-real");
+    expect(screen.getByText("3:4 (grid, composer)")).toBeInTheDocument();
+    expect(screen.getByText("4:5 (feed post)")).toBeInTheDocument();
+    expect(screen.getByText("1:1 (centre square)")).toBeInTheDocument();
+    unmount();
+    for (const other of LINK_PREVIEW_DEFS.filter((d) => d.entry.id !== "link-preview-penned")) expect(other.platforms).not.toContain("instagram-post");
+  });
+
   it("X is the large card for a card with a picture and the small one without", () => {
     const { unmount } = frame("link-preview-course", "thumbnail", 7);
     expect(document.querySelector("img")!.className).toContain("aspect-[2/1]");

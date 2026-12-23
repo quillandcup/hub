@@ -69,16 +69,18 @@ const SITE: LinkPreviewSample[] = [
 // ---- the shared year card ----------------------------------------------------------------------------------------------
 
 const PENNED_NOTES: Record<string, { label: string; description: string }> = {
+  real: { label: "A book, numbers and an award", description: "A member with one book, several numbers and an award with its placement and work (the case the Instagram picture was designed around)." },
   numbers: { label: "Numbers only", description: "A member's card with six numbers ticked and their name." },
   books: { label: "Two books", description: "A card of two public books alone; the titles are in the picture's description." },
-  long: { label: "Long name and titles", description: "A name at the longest a card carries and three long titles." },
+  long: { label: "Long name, titles and awards", description: "A name at the longest a card carries, three long titles and three awards with long names, placements and works." },
   "no-name": { label: "No name", description: "A card that carries no name: \"My 2026 at Quill & Cup\"." },
   generic: { label: "No or a bad token", description: "The generic card a link without a valid token gets, never an error." },
 };
 
 const PENNED: LinkPreviewSample[] = PENNED_PICTURE_SAMPLES.map((p) => {
   const titles = p.books.map((b) => b.title);
-  const metadata = S.penned.builder({ card: p.card, titles, pageUrl: `${APP_URL}/penned/share?c=sample`, imageUrl: galleryImageUrl(pennedPictureName(p.id)) });
+  const awards = (p.awards ?? []).map((a) => a.name);
+  const metadata = S.penned.builder({ card: p.card, titles, awards, pageUrl: `${APP_URL}/penned/share?c=sample`, imageUrl: galleryImageUrl(pennedPictureName(p.id)) });
   return page(p.id, PENNED_NOTES[p.id].label, `${PENNED_NOTES[p.id].description} The picture is the real card, drawn from invented numbers (the token in the address is a placeholder).`, `${APP_URL}/penned/share?c=sample`, metadata);
 });
 
@@ -180,17 +182,17 @@ const PAGE_NOTE = "Drawings of what each platform shows from the page's tags, no
 const personasOf = (samples: readonly LinkPreviewSample[], steps: string[]) => samples.map((s) => ({ id: s.id, label: s.label, description: s.description, now: LINK_PREVIEW_NOW, steps }));
 const labelsOf = (ids: readonly SharePlatform["id"][]) => ids.map((id) => platformById(id)!.label);
 
-function pageDef(key: keyof typeof S, title: string, keywords: string[], samples: LinkPreviewSample[], note = PAGE_NOTE): LinkPreviewSurfaceDef {
+function pageDef(key: keyof typeof S, title: string, keywords: string[], samples: LinkPreviewSample[], note = PAGE_NOTE, platforms: readonly SharePlatform["id"][] = PAGE_PLATFORM_IDS): LinkPreviewSurfaceDef {
   return {
-    entry: { id: S[key].entry, section: LINK_PREVIEW_SECTION, title, keywords: [...KEYWORDS, ...keywords], personaLabel: "Version", stepLabel: "Where it is shared", note, personas: personasOf(samples, labelsOf(PAGE_PLATFORM_IDS)) },
+    entry: { id: S[key].entry, section: LINK_PREVIEW_SECTION, title, keywords: [...KEYWORDS, ...keywords], personaLabel: "Version", stepLabel: "Where it is shared", note, personas: personasOf(samples, labelsOf(platforms)) },
     samples,
-    platforms: PAGE_PLATFORM_IDS,
+    platforms,
   };
 }
 
 export const LINK_PREVIEW_DEFS: readonly LinkPreviewSurfaceDef[] = [
   pageDef("site", "Any Hub page (the sign-in page)", ["login", "default", "site", "dashboard"], SITE, `${PAGE_NOTE} Most Hub links are to pages that need a sign-in, so this is what most pasted links look like.`),
-  pageDef("penned", "Shared year in review", ["penned", "year"], PENNED, `${PAGE_NOTE} The picture is the real card (the renderer behind /api/penned/card), drawn from invented numbers.`),
+  pageDef("penned", "Shared year in review", ["penned", "year"], PENNED, `${PAGE_NOTE} The picture is the real card (the renderer behind /api/penned/card), drawn from invented numbers. The last step is the 3:4 portrait the Instagram button saves, with what a 4:5 and a 1:1 crop of it keep.`, [...PAGE_PLATFORM_IDS, "instagram-post"]),
   pageDef("landing", "Landing page", ["page", "landing", "seo", "social image"], LANDING),
   pageDef("course", "Course preview", ["course", "thumbnail"], COURSES),
   pageDef("lesson", "Lesson preview", ["lesson", "course", "thumbnail"], LESSONS),

@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { ImageResponse } from "next/og";
 import { NextRequest, NextResponse } from "next/server";
 import { galleryPicture, PLACEHOLDER_IMAGES, type PlaceholderName } from "@/lib/gallery/link-preview-images";
-import { PennedCardImage } from "@/lib/penned-card-image";
+import { PennedCardImage, PennedPortraitCardImage } from "@/lib/penned-card-image";
+import { PORTRAIT } from "@/lib/penned-card-layout";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 
 /** Staff look at a picture for a few minutes while they pick through the gallery; nothing here is worth keeping longer. */
@@ -37,5 +38,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const picture = galleryPicture((await params).name);
   if (!picture) return json("Not found", 404);
   if (picture.kind === "placeholder") return placeholder(picture.name);
-  return new ImageResponse(createElement(PennedCardImage, { card: picture.sample.card, books: picture.sample.books }), { width: 1200, height: 630, headers: { "Cache-Control": CACHE } });
+  const props = { card: picture.sample.card, books: picture.sample.books, awards: picture.sample.awards };
+  if (picture.portrait) return new ImageResponse(createElement(PennedPortraitCardImage, props), { width: PORTRAIT.width, height: PORTRAIT.height, headers: { "Cache-Control": CACHE } });
+  return new ImageResponse(createElement(PennedCardImage, props), { width: 1200, height: 630, headers: { "Cache-Control": CACHE } });
 }

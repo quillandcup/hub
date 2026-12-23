@@ -109,7 +109,9 @@ describe("the entries", () => {
       }
       expect(def.entry.stepLabel).toBe("Where it is shared");
       const embed = LINK_PREVIEW_EMBEDS.some((e) => e.entry === def.entry.id);
-      expect(def.platforms, def.entry.id).toEqual(embed || def.entry.id === "link-preview-chat-site" ? ["chat"] : PAGE_PLATFORM_IDS);
+      // Only the year card has a picture for the Instagram post (the 3:4 portrait its Share step saves), as the step after the page platforms.
+      const pages = def.entry.id === "link-preview-penned" ? [...PAGE_PLATFORM_IDS, "instagram-post"] : PAGE_PLATFORM_IDS;
+      expect(def.platforms, def.entry.id).toEqual(embed || def.entry.id === "link-preview-chat-site" ? ["chat"] : pages);
     }
   });
 

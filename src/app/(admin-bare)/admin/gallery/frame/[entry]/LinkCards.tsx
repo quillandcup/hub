@@ -127,6 +127,30 @@ export function InstagramCaption({ url, theme }: { url: string; theme: GalleryTh
   );
 }
 
+/**
+ * The 3:4 picture the year card's Instagram button saves, whole, and what a 4:5 feed crop (50 px off the top and the foot of the
+ * 1200 x 1600) and a 1:1 crop of its centre keep: the same picture cut by CSS (`object-cover` on a 4:5 and a 1:1 box centres it, which trims exactly 50 px and 200 px off each end), so the cut is what the picture really loses.
+ */
+export function InstagramPostPicture({ src, theme }: { src: string; theme: GalleryTheme }) {
+  const dark = theme === "dark";
+  const frame = (label: string, shape: string, className: string) => (
+    <figure key={label} className="flex flex-col items-center gap-1">
+      <div className={`overflow-hidden rounded-md border ${dark ? "border-[#3e4042]" : "border-[#ced0d4]"} ${shape}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt="" className={className} />
+      </div>
+      <figcaption className="text-xs">{label}</figcaption>
+    </figure>
+  );
+  return (
+    <div className="flex items-start justify-center gap-4">
+      {frame("3:4 (grid, composer)", "aspect-[3/4] w-48", "h-full w-full object-cover")}
+      {frame("4:5 (feed post)", "aspect-[4/5] w-48", "h-full w-full object-cover")}
+      {frame("1:1 (centre square)", "aspect-square w-48", "h-full w-full object-cover")}
+    </div>
+  );
+}
+
 /** The large-image card of Facebook, Messenger and WhatsApp (Open Graph). */
 export function FacebookCard({ card, theme }: { card: CardContent; theme: GalleryTheme }) {
   const dark = theme === "dark";

@@ -1,5 +1,5 @@
 import { APP_URL } from "@/lib/config";
-import type { ShareCard } from "@/lib/penned-share";
+import type { ShareAwardView, ShareCard } from "@/lib/penned-share";
 import type { ShareBookView } from "@/lib/penned-share-books";
 import { SITE_SHARE_IMAGE } from "@/lib/link-previews/site";
 
@@ -26,17 +26,23 @@ export const PLACEHOLDER_IMAGES: Record<PlaceholderName, { width: number; height
   portrait: { width: 600, height: 600, label: "Profile photo" },
 };
 
-/** One shared year card the route can draw: the numbers on it, and the public books with their (absent) covers. */
+/** One shared year card the route can draw: the numbers on it, the public books with their (absent) covers and the public awards. */
 export interface PennedPictureSample {
   id: string;
   card: ShareCard | null;
   books: ShareBookView[];
+  awards?: ShareAwardView[];
 }
 
 export const PENNED_PICTURE_SAMPLES: readonly PennedPictureSample[] = [
   { id: "numbers", card: { year: 2026, name: "Ada Example", stats: { prickles: 142, streak: 12, hosted: 18, words: 54300, badges: 29, finished: 2 } }, books: [] },
   { id: "books", card: { year: 2026, name: "Ada Example", stats: {}, bookIds: ["book_sample_1", "book_sample_2"] }, books: [{ title: "The Lighthouse Bakery Murders", cover: null }, { title: "A Quiet Sort of Mischief", cover: null }] },
-  { id: "long", card: { year: 2026, name: "Wilhelmina Featherstonehaugh", stats: { prickles: 1204, streak: 52, words: 412000 }, bookIds: ["book_sample_1", "book_sample_2", "book_sample_3"] }, books: [{ title: "The Extraordinarily Long Title of a Very Patient Mystery", cover: null }, { title: "Second Helpings", cover: null }, { title: "Last Orders at the Lighthouse Bakery", cover: null }] },
+  { id: "long", card: { year: 2026, name: "Wilhelmina Featherstonehaugh", stats: { prickles: 1204, streak: 52, words: 412000 }, bookIds: ["book_sample_1", "book_sample_2", "book_sample_3"] }, books: [{ title: "The Extraordinarily Long Title of a Very Patient Mystery", cover: null }, { title: "Second Helpings", cover: null }, { title: "Last Orders at the Lighthouse Bakery", cover: null }], awards: [
+    { name: "Seaside Cozy Mystery Society Award for Outstanding Debut", placement: "Honorable Mention in a Category With a Very Long Name", work: "The Extraordinarily Long Title of a Very Patient Mystery" },
+    { name: "Golden Whisk", placement: "Winner", work: "Second Helpings" },
+    { name: "Reader's Pick of the Year for Warm and Gently Funny Fiction", placement: "Finalist", work: "Last Orders at the Lighthouse Bakery" },
+  ] },
+  { id: "real", card: { year: 2026, name: "Ada Example", stats: { prickles: 276, streak: 51, hosted: 95, words: 69412, badges: 33 }, bookIds: ["book_sample_1"] }, books: [{ title: "Safe in Sound", cover: null }], awards: [{ name: "Military Writers Society of America", placement: "Finalist", work: "Whispers of War" }] },
   { id: "no-name", card: { year: 2026, stats: { prickles: 3, streak: 1 } }, books: [] },
   { id: "generic", card: null, books: [] },
 ];
@@ -44,13 +50,18 @@ export const PENNED_PICTURE_SAMPLES: readonly PennedPictureSample[] = [
 /** The name a picture is asked for by: a stand-in's, or `penned-<sample>`. */
 export const pennedPictureName = (id: string) => `penned-${id}`;
 
-export type GalleryPicture = { kind: "placeholder"; name: PlaceholderName } | { kind: "penned"; sample: PennedPictureSample };
+/** The name of a sample's Instagram picture (the 3:4 portrait the share step saves): `penned-portrait-<sample>`. */
+export const pennedPortraitName = (id: string) => `penned-portrait-${id}`;
+
+export type GalleryPicture = { kind: "placeholder"; name: PlaceholderName } | { kind: "penned"; sample: PennedPictureSample; portrait?: boolean };
 
 /** What a name stands for, or null for one the gallery does not draw. */
 export function galleryPicture(name: string): GalleryPicture | null {
   if (name in PLACEHOLDER_IMAGES) return { kind: "placeholder", name: name as PlaceholderName };
   const sample = PENNED_PICTURE_SAMPLES.find((s) => pennedPictureName(s.id) === name);
-  return sample ? { kind: "penned", sample } : null;
+  if (sample) return { kind: "penned", sample };
+  const portrait = PENNED_PICTURE_SAMPLES.find((s) => pennedPortraitName(s.id) === name);
+  return portrait ? { kind: "penned", sample: portrait, portrait: true } : null;
 }
 
 /** The address a sample's metadata gives its picture: absolute, as a real page's is. */
