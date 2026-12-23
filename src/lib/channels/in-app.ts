@@ -205,9 +205,9 @@ export async function markInAppNotificationsUnread(repos: InAppRepos, memberId: 
   return attempt(() => repos.notifications.markInAppUnread(memberId, ids));
 }
 
-/** Marks every one of the member's notifications read. */
-export async function markAllInAppNotificationsRead(repos: InAppRepos, memberId: string) {
-  return attempt(() => repos.notifications.markAllInAppRead(memberId));
+/** Marks every one of the member's notifications read, or only those of `kind` when given. */
+export async function markAllInAppNotificationsRead(repos: InAppRepos, memberId: string, kind?: string | null) {
+  return attempt(() => repos.notifications.markAllInAppRead(memberId, kind));
 }
 
 /**

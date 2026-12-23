@@ -99,7 +99,7 @@ export default function NotificationInbox({
     const before = { items, unread };
     setItems((list) => list.map((m) => ({ ...m, read: true })));
     setUnread(0);
-    if (await markAllRead()) router.refresh();
+    if (await markAllRead(kind)) router.refresh();
     else {
       setItems(before.items);
       setUnread(before.unread);
