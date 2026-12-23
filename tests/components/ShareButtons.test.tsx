@@ -96,48 +96,51 @@ describe("ShareButtons", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Couldn't open sharing");
   });
 
-  it("offers Instagram only with a picture, and saves it and copies the text", async () => {
+  const PNG = { ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) };
+  const blobUrls = () => {
+    URL.createObjectURL = vi.fn().mockReturnValue("blob:x");
+    URL.revokeObjectURL = vi.fn();
+  };
+
+  it("offers Instagram only with a picture, and opens three steps with the text copied", async () => {
     const { unmount } = render(<ShareButtons url="/s/abc" text="Hello" />);
     expect(screen.queryByRole("button", { name: /instagram/i })).not.toBeInTheDocument();
     unmount();
 
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
-    URL.createObjectURL = vi.fn().mockReturnValue("blob:x");
-    URL.revokeObjectURL = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(PNG));
+    blobUrls();
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const open = vi.spyOn(window, "open").mockReturnValue({} as Window);
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
     await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture saved and text copied"));
-    expect(click).toHaveBeenCalled();
+    const steps = await screen.findByRole("group", { name: "Post on Instagram" });
     // A link in an Instagram caption can't be tapped, so the text goes without it.
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("Hello");
-    click.mockRestore();
-  });
-
-  it("opens Instagram beside the Hub on a wide screen when saving the picture, so Create is one click away", async () => {
-    const open = vi.spyOn(window, "open").mockReturnValue({} as Window);
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
-    URL.createObjectURL = vi.fn().mockReturnValue("blob:x");
-    URL.revokeObjectURL = vi.fn();
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
-    await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
-    expect(open).toHaveBeenCalledWith("https://www.instagram.com/", "share", expect.stringContaining("popup"));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("In Instagram, click Create"));
+    expect(steps).toHaveTextContent("Your text is copied");
+    // Saving is the member's own click on a link, never a download started after waiting (a browser blocks that), and no window covers the message.
+    const save = screen.getByRole("link", { name: "Save the picture" });
+    expect(save).toHaveAttribute("href", "blob:x");
+    expect(save).toHaveAttribute("download", "my-year.png");
+    expect(click).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    const instagram = screen.getByRole("link", { name: /Open Instagram/ });
+    expect(instagram).toHaveAttribute("href", "https://www.instagram.com/");
+    expect(instagram).toHaveAttribute("target", "_blank");
+    expect(steps).toHaveTextContent("Click Create");
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("group", { name: "Post on Instagram" })).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x");
     click.mockRestore();
   });
 
   it("saves the picture made for Instagram when there is one", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) });
+    const fetchMock = vi.fn().mockResolvedValue(PNG);
     vi.stubGlobal("fetch", fetchMock);
-    URL.createObjectURL = vi.fn().mockReturnValue("blob:x");
-    URL.revokeObjectURL = vi.fn();
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    blobUrls();
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} instagramImage={{ src: "/square.png", fileName: "square.png" }} />);
     await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture saved"));
+    expect(await screen.findByRole("link", { name: "Save the picture" })).toHaveAttribute("download", "square.png");
     expect(fetchMock).toHaveBeenCalledWith("/square.png");
-    click.mockRestore();
   });
 
   it("tells a touch screen up front, in one line, that some buttons copy what the network can't take; a pointer gets it in the tooltips", () => {
@@ -245,31 +248,31 @@ describe("ShareButtons", () => {
     expect(screen.getByRole("status")).toHaveTextContent("");
   });
 
-  it("says what failed for Instagram when the picture cannot be fetched", async () => {
+  it("says so in the steps when the picture cannot be fetched, and still has the text and the link", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
     await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("picture couldn't be saved"));
+    const steps = await screen.findByRole("group", { name: "Post on Instagram" });
+    expect(steps).toHaveTextContent("The picture couldn't be loaded");
+    expect(screen.queryByRole("link", { name: "Save the picture" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open Instagram/ })).toBeInTheDocument();
   });
 
-  it("reports when neither the picture nor the text worked for Instagram", async () => {
-    setNavigator({ clipboard: { writeText: vi.fn().mockRejectedValue(new Error("no")) } });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+  it("offers to copy the text again when copying it failed, and says when that fails too", async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("no")).mockResolvedValueOnce(undefined);
+    setNavigator({ clipboard: { writeText } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(PNG));
+    blobUrls();
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
     await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Couldn't save the picture or copy the text"));
-  });
-
-  it("saves only the picture when the text cannot be copied", async () => {
+    await userEvent.click(await screen.findByRole("button", { name: "Copy the text" }));
+    await waitFor(() => expect(screen.getByRole("group", { name: "Post on Instagram" })).toHaveTextContent("Your text is copied"));
     setNavigator({ clipboard: { writeText: vi.fn().mockRejectedValue(new Error("no")) } });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
-    URL.createObjectURL = vi.fn().mockReturnValue("blob:x");
-    URL.revokeObjectURL = vi.fn();
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    cleanup();
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
     await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture saved. Open Instagram"));
-    click.mockRestore();
+    await userEvent.click(await screen.findByRole("button", { name: "Copy the text" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Couldn't copy"));
   });
 
   it("can be limited to some networks", () => {
