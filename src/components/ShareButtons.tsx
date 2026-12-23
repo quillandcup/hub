@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore, type MouseEvent } from "react";
 import Icon from "@/components/Icon";
 import Tooltip from "@/components/Tooltip";
 import { SocialMark } from "@/components/landing/social-marks";
-import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, linkedinComposeUrl, shareIntentUrl, shareMessage, type ShareNetwork } from "@/lib/share-links";
+import { SHARE_NETWORKS, SHARE_NETWORK_LABELS, absoluteShareUrl, linkedinComposeUrl, shareIntentUrl, xComposeUrl, type ShareNetwork } from "@/lib/share-links";
 
 /**
  * THE way to offer "share this" (docs/architecture/SHARING.md): a row of round buttons for the device's own share sheet (where there is
@@ -173,7 +173,9 @@ export default function ShareButtons({ url, text, plainText, title, image, insta
   /** Where a network's button goes: its share screen, or for LinkedIn with a picture its post box with the words in it. */
   const hrefFor = (network: ShareNetwork) => {
     if (!full) return undefined;
-    if (network === "linkedin" && image) return linkedinComposeUrl(shareMessage(text, full));
+    // With a picture that is pasted in, the link to the card would only repeat it (and turn into a small preview), so neither goes in the post.
+    if (network === "linkedin" && image) return linkedinComposeUrl(text);
+    if (network === "x" && image) return xComposeUrl(text);
     return shareIntentUrl(network, { url: full, text: intentText(network) });
   };
 

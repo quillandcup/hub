@@ -192,10 +192,21 @@ describe("ShareButtons", () => {
     const href = new URL(link.getAttribute("href")!);
     expect(href.pathname).toBe("/feed/");
     expect(href.searchParams.get("shareActive")).toBe("true");
-    expect(href.searchParams.get("text")).toBe(`Hello ${window.location.origin}/s/abc`);
+    // The picture is pasted in, so the link to the card is not in the post.
+    expect(href.searchParams.get("text")).toBe("Hello");
     await userEvent.click(link);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Picture copied. Click in your LinkedIn post"));
     expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives X the text without the card's link when the picture is pasted in, and the link when there is no picture", () => {
+    const { unmount } = render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    const withPicture = new URL(screen.getByRole("link", { name: /share on x/i }).getAttribute("href")!);
+    expect(withPicture.searchParams.get("text")).toBe("Hello");
+    expect(withPicture.searchParams.get("url")).toBeNull();
+    unmount();
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    expect(new URL(screen.getByRole("link", { name: /share on x/i }).getAttribute("href")!).searchParams.get("url")).toBe(`${window.location.origin}/s/abc`);
   });
 
   it("copies the picture for X, which takes no picture, and says to paste it", async () => {
