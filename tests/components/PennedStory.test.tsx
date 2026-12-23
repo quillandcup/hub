@@ -262,6 +262,19 @@ describe("PennedStory", () => {
         expect(navigator.clipboard.writeText).toHaveBeenCalledWith("I won the First Fake Prize, the Second Fake Prize and the Third Fake Prize! \u{1F389} Been meaning to write? Come write with us. #QuillAndCupPenned");
       });
 
+      it("saves the 3:4 portrait picture, with the same signed address, when Instagram is pressed", async () => {
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) });
+        vi.stubGlobal("fetch", fetchMock);
+        URL.createObjectURL = vi.fn().mockReturnValue("blob:x");
+        URL.revokeObjectURL = vi.fn();
+        const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+        await openAwards();
+        await userEvent.click(screen.getByRole("button", { name: "Instagram: save the picture and copy the text" }));
+        expect(fetchMock).toHaveBeenCalledWith(`/api/penned/card?c=${tokenFor([ID[0], ID[2], ID[3]])}&shape=portrait`);
+        click.mockRestore();
+        vi.unstubAllGlobals();
+      });
+
       it("tells a member who is missing an award how to get it on the card: make it public, with a link to My Awards", async () => {
         await openAwards();
         expect(screen.getByRole("button", { name: "Missing an award?" })).toBeInTheDocument();

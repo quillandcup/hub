@@ -6,7 +6,7 @@ import { badgeChipClass } from "@/components/BadgeChip";
 import { InfoTip } from "@/components/InfoTip";
 import ShareButtons from "@/components/ShareButtons";
 import { noOrphan } from "@/lib/no-orphan";
-import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_AWARDS, MAX_SHARE_BOOKS, SHARE_FIELDS, chosenCard, shareCardKey, shareImagePath, shareMessageText, sharePagePath, shareSquareImagePath, shareFieldDisplay, shareText, publicShareAwards, type ShareAward, type ShareBook, type ShareField } from "@/lib/penned-share";
+import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_AWARDS, MAX_SHARE_BOOKS, SHARE_FIELDS, chosenCard, shareCardKey, shareImagePath, shareMessageText, sharePagePath, shareInstagramImagePath, shareFieldDisplay, shareText, publicShareAwards, type ShareAward, type ShareBook, type ShareField } from "@/lib/penned-share";
 import { sentenceList, type Slide, type SlideBadges, type SlideChart, type SlideTitles } from "@/lib/penned";
 import { THEMES, type PennedTheme } from "./penned-themes";
 
@@ -524,7 +524,7 @@ export default function PennedStory({
                       plainText={shareMessageText(card, titles, true, awardNames)}
                       title={`My ${year} at Quill & Cup`}
                       image={{ src: shareImagePath(token), fileName: `my-${year}-at-quill-and-cup.png` }}
-                      instagramImage={{ src: shareSquareImagePath(token), fileName: `my-${year}-at-quill-and-cup-square.png` }}
+                      instagramImage={{ src: shareInstagramImagePath(token), fileName: `my-${year}-at-quill-and-cup-instagram.png` }}
                     />
                   </>
                 ) : (

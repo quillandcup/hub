@@ -29,8 +29,8 @@ export type AwardSearch = {
 };
 export type AwardHit = Pick<AwardRow, "id" | "award_name" | "category" | "work_title" | "award_date">;
 
-/** What a shared year-in-review card may know of an award: its id and the name the member typed. Never the work, notes, link or member. */
-export type PublicCardAward = Pick<AwardRow, "id" | "award_name">;
+/** What a shared year-in-review card may know of an award: its id, the name the member typed and the placement (`category`, free text) and work they typed. Never the date, notes, link or member. */
+export type PublicCardAward = Pick<AwardRow, "id" | "award_name" | "category" | "work_title">;
 
 /** How many ids {@link AwardRepository.publicCardAwards} looks at: a card has three, so more is never a card. */
 const PUBLIC_CARD_AWARDS_MAX_IDS = 10;
@@ -66,9 +66,9 @@ export interface AwardRepository {
   /** Awards matching the search, latest award date first (then id), one page. */
   search(query: AwardSearch): Promise<AwardHit[]>;
   /**
-   * The names of these awards, only those that are live and public right now (service role: its readers are not signed in; the year
+   * The names, placements and works of these awards, only those that are live and public right now (service role: its readers are not signed in; the year
    * in review's shared card). An id that is not a uuid, is private or community level, deleted or unknown is left out, silently. At
-   * most `PUBLIC_CARD_AWARDS_MAX_IDS` ids are looked at. Never the member, the work, the link or the notes.
+   * most `PUBLIC_CARD_AWARDS_MAX_IDS` ids are looked at. Never the member, the date, the link or the notes.
    */
   publicCardAwards(ids: readonly string[]): Promise<PublicCardAward[]>;
 }
@@ -125,7 +125,7 @@ export class SupabaseAwardRepository implements AwardRepository {
   async publicCardAwards(ids: readonly string[]) {
     const wanted = askedAwardIds(ids);
     if (wanted.length === 0) return [];
-    const { data, error } = await this.db.from("member_awards").select("id, award_name").in("id", wanted).eq("visibility", "public").is("deleted_at", null);
+    const { data, error } = await this.db.from("member_awards").select("id, award_name, category, work_title").in("id", wanted).eq("visibility", "public").is("deleted_at", null);
     if (error) throw new Error(error.message);
     return data ?? [];
   }
@@ -201,6 +201,6 @@ export class InMemoryAwardRepository implements AwardRepository {
     return this.live()
       .filter((a) => a.visibility === "public" && wanted.has(a.id))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-      .map(({ id, award_name }) => ({ id, award_name }));
+      .map(({ id, award_name, category, work_title }) => ({ id, award_name, category, work_title }));
   }
 }

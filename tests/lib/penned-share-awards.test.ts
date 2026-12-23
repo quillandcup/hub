@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { shareAwardNames } from "@/lib/penned-share-awards";
+import { shareAwardNames, shareAwards } from "@/lib/penned-share-awards";
 import type { ShareCard } from "@/lib/penned-share";
 import { pennedAwardSources } from "@/tests/helpers/penned-awards";
 
@@ -46,5 +46,30 @@ describe("shareAwardNames", () => {
         },
       }),
     ).rejects.toThrow("database is down");
+  });
+});
+
+describe("shareAwards", () => {
+  it("gives the name, placement and work of each public award, in the order signed in, the placement as typed", async () => {
+    const s = await pennedAwardSources([{ name: "First Fake Prize", placement: "Finalist", work: "A Fake Work" }, { name: "Second Fake Prize", placement: "winner (fiction)" }]);
+    expect(await shareAwards(card(s.ids[1], s.ids[0]), s.awards)).toEqual([
+      { name: "Second Fake Prize", placement: "winner (fiction)", work: "A Fake Work" },
+      { name: "First Fake Prize", placement: "Finalist", work: "A Fake Work" },
+    ]);
+  });
+
+  it("leaves the placement empty when there is none, and cleans and clips both like a title", async () => {
+    const s = await pennedAwardSources([{ name: "Plain Fake Prize" }, { name: "Odd Fake Prize", placement: "Fina\u{1F3C6}list  \n of all", work: "x".repeat(200) }]);
+    const [plain, odd] = await shareAwards(card(...s.ids), s.awards);
+    expect(plain.placement).toBe("");
+    expect(odd.placement).toBe("Finalist of all");
+    expect(odd.work.length).toBeLessThanOrEqual(80);
+    expect(odd.work.endsWith("…")).toBe(true);
+  });
+
+  it("drops an award that is not public or has no drawable name, like the names do", async () => {
+    const s = await pennedAwardSources([{ name: "Public Fake", placement: "Finalist" }, { name: "Private Fake", visibility: "private", placement: "Winner" }, { name: "\u{1F3C6}" }]);
+    expect(await shareAwards(card(...s.ids), s.awards)).toEqual([{ name: "Public Fake", placement: "Finalist", work: "A Fake Work" }]);
+    expect(await shareAwards(null, s.awards)).toEqual([]);
   });
 });

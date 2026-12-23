@@ -99,9 +99,9 @@ export function defineAwardsContract(name: string, setup: () => AwardsContractCo
     });
 
     describe("publicCardAwards (a shared card)", () => {
-      it("gives the names of public live awards only, and nothing else about them", async () => {
+      it("gives the name, placement and work of public live awards only, and nothing else about them", async () => {
         const repo = ctx.repo();
-        await repo.add(award(ada, { award_name: "Public Prize", work_title: "One", award_date: "2026-01-10" }));
+        await repo.add(award(ada, { award_name: "Public Prize", work_title: "One", award_date: "2026-01-10", category: "Finalist" }));
         await repo.add({ ...award(ada, { award_name: "Quiet Prize", work_title: "Two", award_date: "2026-01-11" }), visibility: "private" });
         await repo.add({ ...award(ada, { award_name: "House Prize", work_title: "Three", award_date: "2026-01-12" }), visibility: "community" });
         await repo.add(award(ada, { award_name: "Gone Prize", work_title: "Four", award_date: "2026-01-13" }));
@@ -112,7 +112,7 @@ export function defineAwardsContract(name: string, setup: () => AwardsContractCo
 
         const asked = ["Public Prize", "Quiet Prize", "House Prize", "Gone Prize"].map(byName);
         const found = await repo.publicCardAwards([...asked, ctx.missingId, "not an id", "x,y", byName("Public Prize")]);
-        expect(found).toEqual([{ id: byName("Public Prize"), award_name: "Public Prize" }]);
+        expect(found).toEqual([{ id: byName("Public Prize"), award_name: "Public Prize", category: "Finalist", work_title: "One" }]);
         expect(await repo.publicCardAwards([])).toEqual([]);
         expect(await repo.publicCardAwards(["not an id", "x,y"])).toEqual([]);
         // An award made private later is no longer given, and a public one is given to anyone who holds its id.
