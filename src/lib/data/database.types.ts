@@ -9359,10 +9359,6 @@ export type Database = {
         Args: { p_body: string; p_message_id: string }
         Returns: undefined
       }
-      chat_find_or_create_dm: {
-        Args: { p_other_member_id: string }
-        Returns: string
-      }
       chat_is_channel_member: {
         Args: { p_channel_id: string }
         Returns: boolean

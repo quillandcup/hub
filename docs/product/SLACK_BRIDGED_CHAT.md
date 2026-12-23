@@ -395,7 +395,7 @@ Chat access did not change: no chat policy, `restricted` flag or break-glass rul
 
 ## Hub direct messages (built 2026-11-02, never launched, removed 2026-12-23)
 
-Hub-only direct messages between two members (`bridge_mode = 'app_only'`) were built on 2026-11-02 and never launched: the Slack DM bridge went on for everyone first, so the profile Message button and the New message picker always open the member's Slack DM (`src/app/(member)/chat/dm-actions.ts`). Production held 0 conversations with `bridge_mode = 'app_only'` (of any kind) when the TypeScript, tests and docs for them were removed on 2026-12-23; git history keeps that code. What is left is SQL, until a follow-up migration: the function `chat_find_or_create_dm` (nothing calls it) and `chat_post_message`'s acceptance of an `app_only` conversation. See `docs/TODO.md`, "Hub direct messages: what is left".
+Hub-only direct messages between two members (`bridge_mode = 'app_only'`) were built on 2026-11-02 and never launched: the Slack DM bridge went on for everyone first, so the profile Message button and the New message picker always open the member's Slack DM (`src/app/(member)/chat/dm-actions.ts`). Production held 0 conversations with `bridge_mode = 'app_only'` (of any kind) when the TypeScript, tests and docs for them were removed on 2026-12-23; git history keeps that code. The SQL function `chat_find_or_create_dm` was dropped on 2026-12-23; what is left is `chat_post_message`'s acceptance of an `app_only` conversation. See `docs/TODO.md`, "Hub direct messages: what is left".
 
 ## Lesson videos in messages
 
