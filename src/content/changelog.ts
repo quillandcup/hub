@@ -62,6 +62,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "penned-your-year-in-review",
+    date: "2026-12-23",
+    audience: "product",
+    category: "new",
+    major: true,
+    title: "Penned: your year at Quill & Cup, step by step",
+    summary: "Open Penned to look back on your year, from the prickles you joined to the books you published, and share a picture of it if you want to.",
+    body: [
+      "Open [Penned](/penned) and tap through your year, one card at a time. The year runs on the calendar, in Eastern time, and a card only appears when you have something to look back on.\n\nPenned does not use AI, and it never reads what you write: for your writing it only uses the number of words you logged.",
+      "- The prickles you joined, and your favorite day and time to show up.",
+      "- Your longest run of weeks in a row.",
+      "- The words you logged, and the books you published.",
+      "- Your awards, the retreats you went on, and the programs and courses you signed up for.",
+      "The last card is a picture of your year that you can share. You choose what goes on it, and nothing is shared until you press a share button: Instagram, Facebook, X, LinkedIn, Bluesky, Threads, or your phone's own share menu.",
+      "A shared picture shows your name and the things you chose to include. Only books and awards you have made public can appear on it. If you make a book or an award private later, it drops off a picture you already shared.",
+    ].join("\n\n"),
+  },
+  {
     slug: "kajabi-email-import",
     date: "2026-12-22",
     audience: "engineering",
