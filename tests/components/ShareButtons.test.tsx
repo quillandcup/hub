@@ -114,6 +114,19 @@ describe("ShareButtons", () => {
     click.mockRestore();
   });
 
+  it("opens Instagram beside the Hub on a wide screen when saving the picture, so Create is one click away", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue({} as Window);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) }));
+    URL.createObjectURL = vi.fn().mockReturnValue("blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
+    await userEvent.click(screen.getByRole("button", { name: /instagram/i }));
+    expect(open).toHaveBeenCalledWith("https://www.instagram.com/", "share", expect.stringContaining("popup"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("In Instagram, click Create"));
+    click.mockRestore();
+  });
+
   it("saves the picture made for Instagram when there is one", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"], { type: "image/png" }) });
     vi.stubGlobal("fetch", fetchMock);
@@ -157,9 +170,10 @@ describe("ShareButtons", () => {
     await userEvent.click(screen.getByRole("link", { name: /share on facebook/i }));
     expect(open).toHaveBeenCalledWith(expect.stringContaining("facebook.com/sharer"), "share", expect.stringContaining("popup"));
     expect(popup.opener).toBeNull();
-    // Bluesky and Threads carry everything in the link, so they open as a link.
+    // Threads and Bluesky open the same way, so every network behaves alike.
     await userEvent.click(screen.getByRole("link", { name: /share on threads/i }));
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenLastCalledWith(expect.stringContaining("threads.com"), "share", expect.stringContaining("popup"));
   });
 
   it("falls back to the link when the window is blocked, and on a narrow screen", async () => {
