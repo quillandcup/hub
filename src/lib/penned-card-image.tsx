@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { PENNED_CARD_HEDGIE } from "@/lib/penned-card-art";
-import { AWARD_BAND, BESIDE_WIDTH, CARD_MAX_AWARDS, PORTRAIT, PORTRAIT_CONTENT, awardBandStyle, awardStackStyle, cardLayout, packTiles, portraitAwardBand, portraitAwardStack, portraitLayout, rowColumn, tileStyle, type CardLayout } from "@/lib/penned-card-layout";
+import { AWARD_BAND, BESIDE_WIDTH, CARD_MAX_AWARDS, PORTRAIT, PORTRAIT_CONTENT, SIDE_CAPTION_EXTRA, awardBandStyle, awardStackStyle, cardLayout, packTiles, portraitAwardBand, portraitAwardStack, portraitLayout, rowColumn, tileStyle, type CardLayout } from "@/lib/penned-card-layout";
 import { titleLines, type ShareBookView } from "@/lib/penned-share-books";
 import { shareLines, type ShareAwardView, type ShareCard } from "@/lib/penned-share";
 import { awardText } from "@/lib/penned-card-awards";
@@ -358,11 +358,23 @@ function AwardsCard({ card, awards }: { card: ShareCard; awards: readonly ShareA
   );
 }
 
+/** The brand line over a title: a gold rule, the wordmark, a gold rule. */
+function Wordmark() {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ display: "flex", width: 56, height: 4, borderRadius: 2, background: GOLD, marginRight: 20 }} />
+      <div style={{ display: "flex", fontSize: 30, letterSpacing: 6, textTransform: "uppercase", color: GOLD, fontWeight: 700 }}>Quill & Cup</div>
+      <div style={{ display: "flex", width: 56, height: 4, borderRadius: 2, background: GOLD, marginLeft: 20 }} />
+    </div>
+  );
+}
+
 /**
- * The card for Instagram (`?shape=portrait`, 1200 x 1600, 3:4): Instagram's grid and composer show a post as a 3:4 tile (a feed post
- * as 4:5, which trims 50 px off the top and the foot), and a wide picture in a square got cropped at the sides. This is a vertical
- * layout of the same family (berry gradient, gold numbers, tiles, gold-edged covers, the awards band, the mascot) with everything
- * inside the middle 1500 px and the hero number and the covers near the middle, so the 4:5 and even a 1:1 crop keep what matters.
+ * The card for Instagram (`?shape=portrait`, 1200 x 1600, 3:4): Instagram's grid and composer show a post as a 3:4 tile, a feed post
+ * as 4:5 (50 px off the top and the foot), and a member can pick a centre square 1:1 (200 px off each). So everything that matters (the
+ * title, the hero number, the tiles, the covers, the awards) sits in the centre square, y 200 to 1400, and the margins hold what is
+ * cheap to lose: the wordmark above, the mascot and the tagline below (the tiles too, on the fullest cards: `layout.spill`). This is a
+ * vertical layout of the same family (berry gradient, gold numbers, tiles, gold-edged covers, the awards band, the mascot).
  * What goes where, and how big, is `portraitLayout` (`src/lib/penned-card-layout.ts`).
  */
 export function PennedPortraitCardImage({ card, books: bookViews = [], awards: awardNames = [] }: { card: ShareCard | null; books?: readonly ShareBookView[]; awards?: readonly (string | ShareAwardView)[] }) {
@@ -372,59 +384,56 @@ export function PennedPortraitCardImage({ card, books: bookViews = [], awards: a
   const layout = portraitLayout(books.length, lines, awards.length);
   const [hero, ...tiles] = lines;
   const rows = hero ? packTiles(tiles, layout.tile) : [];
-  const bigMascot = layout.kind === "generic" || layout.mascot > 0;
   const title = card ? `My ${card.year}` : "A year of writing";
   const bandStyle = portraitAwardBand(awards.length);
-  const mascotBlock = (size: number, words: string) => (
-    <div style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-      <Mascot size={size} border={8} />
-      <div style={{ display: "flex", fontSize: 34, color: CREAM, marginTop: 28, textAlign: "center" }}>{words}</div>
-    </div>
-  );
   const heroBlock = hero ? (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
       <div style={{ display: "flex", fontSize: layout.heroSize, fontWeight: 800, lineHeight: 1, color: GOLD }}>{hero.value}</div>
       <div style={{ display: "flex", fontSize: layout.kind === "numbers" ? 54 : 46, fontWeight: 700, color: CREAM, marginTop: 8 }}>{hero.label}</div>
     </div>
   ) : null;
-  const tileBlock =
-    rows.length > 0 ? (
-      <div style={{ display: "flex", flexDirection: "column", gap: layout.tile.gap, marginTop: 30 }}>
-        {rows.map((row, i) => (
-          <div key={i} style={{ display: "flex", gap: layout.tile.gap, justifyContent: "center" }}>
-            {row.map((line) => (
-              <Tile key={line.label} line={line} style={layout.tile} />
-            ))}
-          </div>
-        ))}
-      </div>
-    ) : null;
+  const tileRows = (marginTop: number) => (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: layout.tile.gap, marginTop }}>
+      {rows.map((row, i) => (
+        <div key={i} style={{ display: "flex", gap: layout.tile.gap, justifyContent: "center" }}>
+          {row.map((line) => (
+            <Tile key={line.label} line={line} style={layout.tile} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+  const tileBlock = rows.length > 0 && !layout.spill && !layout.side ? tileRows(30) : null;
+  const sideTiles = (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: layout.tile.gap, marginLeft: 56 }}>
+      {tiles.map((line) => (
+        <Tile key={line.label} line={line} style={layout.tile} />
+      ))}
+    </div>
+  );
 
   return (
     <Backdrop padding={`${PORTRAIT.top}px ${PORTRAIT.marginX}px ${PORTRAIT.bottom}px`} direction="column">
-      <div style={{ position: "absolute", top: 330, right: 36, width: 14, height: 14, borderRadius: 7, background: GOLD, display: "flex" }} />
+      <div style={{ position: "absolute", top: 360, right: 36, width: 14, height: 14, borderRadius: 7, background: GOLD, display: "flex" }} />
       <div style={{ position: "absolute", top: 900, left: 30, width: 10, height: 10, borderRadius: 5, background: GOLD, display: "flex" }} />
       <div style={{ position: "absolute", top: 1250, right: 40, width: 12, height: 12, borderRadius: 6, background: GOLD, display: "flex" }} />
-      {!bigMascot ? (
-        <div style={{ position: "absolute", top: 90, right: PORTRAIT.marginX, display: "flex" }}>
-          <Mascot size={150} border={6} />
-        </div>
-      ) : null}
-      <Heading center title={title} size={84} marginTop={12} />
+      {/* The top margin: only the wordmark, which a square crop may lose. */}
+      <div style={{ position: "absolute", top: PORTRAIT.wordmarkTop, left: 0, right: 0, display: "flex", justifyContent: "center" }}>
+        <Wordmark />
+      </div>
+      <div style={{ display: "flex", justifyContent: "center", fontSize: 92, fontWeight: 700, color: CREAM }}>{title}</div>
       <div style={{ display: "flex", flexDirection: "column", flex: 1, paddingTop: 20, paddingBottom: layout.band > 0 ? layout.band + 30 : 0 }}>
         {layout.kind === "generic" ? (
           <div style={{ display: "flex", flexDirection: "column", flex: 1, alignItems: "center", justifyContent: "center" }}>
-            <Mascot size={420} border={10} />
+            <Mascot size={layout.mascot} border={10} />
             <div style={{ display: "flex", fontSize: 96, fontWeight: 800, lineHeight: 1.05, color: GOLD, marginTop: 56 }}>Writing together</div>
-            <div style={{ display: "flex", fontSize: 38, color: CREAM, marginTop: 20 }}>One prickle at a time</div>
           </div>
         ) : null}
-        {layout.kind === "awards-only" ? <PortraitAwardStack names={awards} mascot={layout.mascot} /> : null}
+        {layout.kind === "awards-only" ? <PortraitAwardStack names={awards} /> : null}
         {layout.kind === "numbers" ? (
-          <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+          <div style={{ display: "flex", flexDirection: "column", flex: 1, justifyContent: "center" }}>
             {heroBlock}
-            {tileBlock}
-            {layout.mascot > 0 ? mascotBlock(layout.mascot, "Writing together, one prickle at a time") : null}
+            {rows.length > 0 ? tileRows(80) : null}
           </div>
         ) : null}
         {layout.kind === "books" ? (
@@ -433,15 +442,16 @@ export function PennedPortraitCardImage({ card, books: bookViews = [], awards: a
             {tileBlock}
             <div style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", marginTop: hero ? 20 : 0 }}>
               <Label>{books.length > 1 ? "My books" : "My book"}</Label>
-              <div style={{ display: "flex", marginTop: 16, gap: books.length > 1 ? 30 : 0 }}>
+              <div style={{ display: "flex", marginTop: 16, gap: books.length > 1 ? 30 : 0, alignItems: "center" }}>
                 {books.map((book, i) => (
-                  <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", ...(books.length === 1 ? {} : { width: Math.floor((PORTRAIT_CONTENT - 30 * (books.length - 1)) / books.length) }) }}>
+                  <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", ...(layout.side ? { width: layout.cover.w + SIDE_CAPTION_EXTRA } : books.length === 1 ? {} : { width: Math.floor((PORTRAIT_CONTENT - 30 * (books.length - 1)) / books.length) }) }}>
                     <Cover book={book} layout={layout} />
                     <div style={{ display: "flex", marginTop: 14 }}>
                       <Caption book={book} layout={layout} align="center" />
                     </div>
                   </div>
                 ))}
+                {layout.side ? sideTiles : null}
               </div>
             </div>
           </div>
@@ -459,32 +469,37 @@ export function PennedPortraitCardImage({ card, books: bookViews = [], awards: a
           ))}
         </div>
       ) : null}
+      {/* The foot margin: the mascot and the tagline (the tiles instead, on the fullest cards), which a square crop may lose. */}
+      <div style={{ position: "absolute", top: PORTRAIT.footerTop, left: PORTRAIT.marginX, right: PORTRAIT.marginX, height: PORTRAIT.footerHeight, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        {layout.spill ? (
+          tileRows(0)
+        ) : layout.kind === "generic" ? (
+          <div style={{ display: "flex", fontSize: 40, color: CREAM }}>One prickle at a time</div>
+        ) : (
+          <div style={{ display: "flex", alignItems: "center" }}>
+            <Mascot size={104} border={5} />
+            <div style={{ display: "flex", fontSize: 34, color: CREAM, marginLeft: 28 }}>Writing together, one prickle at a time</div>
+          </div>
+        )}
+      </div>
     </Backdrop>
   );
 }
 
-/** Awards that are the whole portrait card: "I won", the awards large and stacked, and the mascot in the room under them. */
-function PortraitAwardStack({ names, mascot }: { names: readonly ShareAwardView[]; mascot: number }) {
+/** Awards that are the whole portrait card: "I won" and the awards large and stacked, spread over the centre square. */
+function PortraitAwardStack({ names }: { names: readonly ShareAwardView[] }) {
   const style = portraitAwardStack(names.length);
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-        <div style={{ display: "flex", fontSize: 32, letterSpacing: 6, textTransform: "uppercase", color: GOLD, fontWeight: 700 }}>I won</div>
-        {names.map((name, i) => (
-          <div key={i} style={{ display: "flex", alignItems: "center", marginTop: 40 }}>
-            <div style={{ display: "flex", marginRight: 30 }}>
-              <Medal size={style.medal} />
-            </div>
-            <AwardLines award={name} style={style} color={CARD_WHITE} lineHeight={1.1} maxWidth={PORTRAIT_CONTENT - style.medal - 30} />
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, alignItems: "center", justifyContent: "space-around" }}>
+      <div style={{ display: "flex", fontSize: 32, letterSpacing: 6, textTransform: "uppercase", color: GOLD, fontWeight: 700 }}>I won</div>
+      {names.map((name, i) => (
+        <div key={i} style={{ display: "flex", alignItems: "center" }}>
+          <div style={{ display: "flex", marginRight: 30 }}>
+            <Medal size={style.medal} />
           </div>
-        ))}
-      </div>
-      {mascot > 0 ? (
-        <div style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-          <Mascot size={mascot} border={8} />
-          <div style={{ display: "flex", fontSize: 34, color: CREAM, marginTop: 28 }}>Writing together, one prickle at a time</div>
+          <AwardLines award={name} style={style} color={CARD_WHITE} lineHeight={1.1} maxWidth={PORTRAIT_CONTENT - style.medal - 30} />
         </div>
-      ) : null}
+      ))}
     </div>
   );
 }

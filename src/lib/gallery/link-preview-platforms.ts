@@ -74,7 +74,7 @@ export const SHARE_PLATFORMS: readonly SharePlatform[] = [
     id: "instagram-post",
     label: "Instagram post (the picture the Share step saves)",
     fidelity: "approximation",
-    caption: "The picture is the real one: the 3:4 portrait the Instagram button saves, drawn by the card renderer from invented numbers. Next to it, what a feed post (4:5, 50 px off the top and the foot) and a centre square (1:1) would keep of it. The crops are drawn by cutting the picture, not by Instagram, whose own cropping is not checked.",
+    caption: "The picture is the real one: the 3:4 portrait the Instagram button saves, drawn by the card renderer from invented numbers. Next to it, what a feed post (4:5, 50 px off the top and the foot) and a centre square (1:1, 200 px off each) would keep of it: the card keeps its title, numbers, covers and awards inside the square, and only the wordmark, the mascot and the tagline sit in the margins. The crops are drawn by cutting the picture, not by Instagram, whose own cropping is not checked.",
   },
 ];
 

@@ -4,12 +4,23 @@ import { PORTRAIT, PORTRAIT_CONTENT, heroSize, packTiles, portraitAwardBand, por
 const line = (value: string, label: string) => ({ value, label });
 const SIX = [line("276", "prickles"), line("51", "weeks in a row"), line("95", "prickles hosted"), line("69,412", "words"), line("4", "retreats"), line("2", "finish lines")];
 
-describe("the portrait card is 3:4 and keeps to the 4:5 area", () => {
-  it("is 1200 by 1600, with the content inside the middle 1500 px", () => {
+describe("the portrait card is 3:4 and keeps what matters in the centre square", () => {
+  it("is 1200 by 1600, the centre square is 1200 by 1200 and the 4:5 crop is the middle 1500 px", () => {
     expect(PORTRAIT.width / PORTRAIT.height).toBe(0.75);
     expect(PORTRAIT.height - PORTRAIT.safeTop - (PORTRAIT.height - PORTRAIT.safeBottom)).toBe(1500);
-    expect(PORTRAIT.top).toBeGreaterThanOrEqual(PORTRAIT.safeTop);
-    expect(PORTRAIT.height - PORTRAIT.bottom).toBeLessThanOrEqual(PORTRAIT.safeBottom);
+    expect(PORTRAIT.squareBottom - PORTRAIT.squareTop).toBe(PORTRAIT.width);
+    expect(PORTRAIT.squareTop + PORTRAIT.squareBottom).toBe(PORTRAIT.height);
+  });
+  it("starts the content and ends it inside the square, with room before its edges", () => {
+    expect(PORTRAIT.top).toBeGreaterThan(PORTRAIT.squareTop);
+    expect(PORTRAIT.height - PORTRAIT.bottom).toBeLessThan(PORTRAIT.squareBottom);
+    expect(PORTRAIT.bodyTop).toBeGreaterThan(PORTRAIT.top);
+  });
+  it("puts the wordmark above the square and the foot below it, both inside the 4:5 crop", () => {
+    expect(PORTRAIT.wordmarkTop).toBeGreaterThanOrEqual(PORTRAIT.safeTop);
+    expect(PORTRAIT.wordmarkTop + 40).toBeLessThan(PORTRAIT.squareTop);
+    expect(PORTRAIT.footerTop).toBeGreaterThanOrEqual(PORTRAIT.squareBottom);
+    expect(PORTRAIT.footerTop + PORTRAIT.footerHeight).toBeLessThanOrEqual(PORTRAIT.safeBottom);
   });
 });
 
@@ -30,7 +41,7 @@ describe("portraitLayout", () => {
       for (let numbers = 0; numbers <= 6; numbers++)
         for (let awards = 0; awards <= 3; awards++) {
           const { cover } = portraitLayout(books, SIX.slice(0, numbers), awards);
-          expect(cover.h).toBeGreaterThanOrEqual(240);
+          expect(cover.h).toBeGreaterThanOrEqual(200);
           expect(cover.w * books + 30 * (books - 1)).toBeLessThanOrEqual(PORTRAIT_CONTENT);
           expect(cover.w).toBe(Math.round((cover.h * 2) / 3));
         }
@@ -47,11 +58,47 @@ describe("portraitLayout", () => {
         }
   });
 
-  it("gives a card with no books a big mascot (smaller with awards under it), and a card of books only the small one in the header", () => {
+  it("fits everything that matters in the centre square, for every mix of books, numbers and awards", () => {
+    for (let books = 0; books <= 3; books++)
+      for (let numbers = 0; numbers <= 6; numbers++)
+        for (let awards = 0; awards <= 3; awards++) {
+          const layout = portraitLayout(books, SIX.slice(0, numbers), awards);
+          expect(layout.used).toBeLessThanOrEqual(layout.room);
+          // The body starts below the title, and its band ends above the foot of the square.
+          expect(PORTRAIT.bodyTop + layout.room + (layout.band > 0 ? layout.band + 30 : 0)).toBeLessThanOrEqual(PORTRAIT.squareBottom);
+        }
+  });
+
+  it("has the big mascot only on the generic card; every other card has the small one in the foot margin", () => {
     expect(portraitLayout(0, [], 0).mascot).toBeGreaterThan(0);
-    expect(portraitLayout(0, SIX.slice(0, 2), 0).mascot).toBeGreaterThanOrEqual(200);
-    expect(portraitLayout(0, SIX, 3).mascot).toBeLessThan(portraitLayout(0, SIX, 0).mascot);
+    expect(portraitLayout(0, SIX.slice(0, 2), 0).mascot).toBe(0);
+    expect(portraitLayout(0, SIX, 3).mascot).toBe(0);
+    expect(portraitLayout(0, [], 2).mascot).toBe(0);
     expect(portraitLayout(2, SIX, 1).mascot).toBe(0);
+  });
+
+  it("stacks the numbers beside the cover for one book, so they cost no height", () => {
+    expect(portraitLayout(1, SIX, 1)).toMatchObject({ side: true, spill: false, tileRows: 5 });
+    expect(portraitLayout(1, SIX.slice(0, 1), 0).side).toBe(false);
+    expect(portraitLayout(1, [], 0).side).toBe(false);
+    expect(portraitLayout(2, SIX, 0).side).toBe(false);
+  });
+
+  it("moves the tiles to the foot margin, and keeps the hero, covers and awards, only when three books, six numbers and three awards compete", () => {
+    const dense = portraitLayout(3, SIX, 3);
+    expect(dense.spill).toBe(true);
+    expect(dense.cover.h).toBeGreaterThanOrEqual(240);
+    expect(dense.band).toBeGreaterThan(0);
+    expect(dense.tileRows).toBeLessThanOrEqual(2);
+    expect(dense.tileRows * (Math.round(dense.tile.value * 1.1) + 2 * dense.tile.padY + 4) + (dense.tileRows - 1) * dense.tile.gap).toBeLessThanOrEqual(PORTRAIT.footerHeight);
+    for (let books = 0; books <= 3; books++)
+      for (let numbers = 0; numbers <= 6; numbers++)
+        for (let awards = 0; awards <= 3; awards++) {
+          const layout = portraitLayout(books, SIX.slice(0, numbers), awards);
+          if (layout.spill) expect(books).toBeGreaterThan(1);
+          if (!layout.spill && layout.kind === "books") expect(layout.cover.h).toBeGreaterThanOrEqual(200);
+        }
+    expect(portraitLayout(3, SIX.slice(0, 3), 0).spill).toBe(false);
   });
 
   it("clamps books and awards that are out of range or not numbers", () => {
