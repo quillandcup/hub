@@ -112,7 +112,7 @@ export async function loadPenned(repos: PennedRepos, memberId: string, year: num
     programs,
     courses: purchasedCourses.map((c) => ({ title: c.title, startsAt: c.startsAt })),
     milestones: milestones.map((m) => ({ kind: m.kind, status: m.status, achievedOn: m.achievedOn })),
-    awards: awards.map((a) => ({ award_name: a.award_name, award_date: a.award_date })),
+    awards: awards.map((a) => ({ award_name: a.award_name, award_date: a.award_date, category: a.category, work_title: a.work_title })),
     books: books.map((b) => ({ title: b.title, publishedDate: b.published_date, coverUrl: bookCoverUrl(b.cover_url) })),
   });
   // The books of the year (already in its window, oldest first), for the share step: only a public one may be ticked, and its title

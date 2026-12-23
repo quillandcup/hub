@@ -259,24 +259,30 @@ const fixture = {
       },
       {
         "kind": "awards",
-        "eyebrow": "Recognition · 4 awards",
-        "headline": "Your work got noticed",
+        "eyebrow": "Awards · 4 in all",
+        "headline": "Look at that shelf",
         "titles": {
           "items": [
             {
-              "text": "Pen Prize"
+              "text": "Pen Prize",
+              "mark": "🏆",
+              "detail": "Finalist · for “The Lighthouse Letters” · March 2026"
             },
             {
-              "text": "Most Encouraging Hedgie"
+              "text": "Most Encouraging Hedgie",
+              "mark": "🏆",
+              "detail": "for “Salt and Ink” · April 2026"
             },
             {
-              "text": "Marathon Month"
+              "text": "Marathon Month",
+              "mark": "🏆",
+              "detail": "Gold Medal — Memoir · for “Salt and Ink” · May 2026"
             }
           ],
           "more": [
             "Cheerleader of the Year"
           ],
-          "step": 3
+          "step": 2
         },
         "text": "That is a whole shelf of proof that your writing lands. Take a bow, you earned every one!",
         "tone": "gilt"

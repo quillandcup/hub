@@ -25,19 +25,26 @@ const fixture = {
       },
       {
         "kind": "awards",
-        "eyebrow": "Recognition · 5 awards",
-        "headline": "Your work got noticed",
+        "eyebrow": "Awards · 5 in all",
+        "headline": "Look at that shelf",
         "titles": {
           "items": [
             {
-              "text": "Pen Prize"
+              "text": "Pen Prize",
+              "mark": "🏆",
+              "detail": "Finalist · for “Whispers of War” · February 2026"
             },
             {
               "text": "The Extraordinarily Dedicated and Wonderfully Generous Hedgie Who Cheered On Every Single…",
-              "fullText": "The Extraordinarily Dedicated and Wonderfully Generous Hedgie Who Cheered On Every Single Prickle All Year Long Award"
+              "fullText": "The Extraordinarily Dedicated and Wonderfully Generous Hedgie Who Cheered On Every Single Prickle All Year Long Award",
+              "mark": "🏆",
+              "detail": "Gold Medal — Historical Fiction… · for “The Remarkably Long Story of a Lighthou…” · March 2026",
+              "fullDetail": "Gold Medal — Historical Fiction, Adult Readers, Self-Published Division, Northern Region · for “The Remarkably Long Story of a Lighthouse Keeper Who Never Once Missed a Single Evening” · March 2026"
             },
             {
-              "text": "Most Encouraging Hedgie"
+              "text": "Most Encouraging Hedgie",
+              "mark": "🏆",
+              "detail": "for “Whispers of War” · May 2026"
             }
           ],
           "more": [

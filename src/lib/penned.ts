@@ -81,7 +81,11 @@ export type PennedYearProgram = {
 
 export type PennedMilestone = { kind: MilestoneKind; status: string; achievedOn: string | null };
 
-export type PennedAward = { award_name: string; award_date: string };
+/** One of the member's awards as `member_awards` holds it: the name, the free-text placement (a Finalist, a Gold Medal), the work that won and the day (YYYY-MM-DD, no zone). */
+export type PennedAward = { award_name: string; award_date: string; category?: string | null; work_title?: string | null };
+
+/** An award of the year as the slide tells it: the name, the placement and the work (null when blank) and the day it was given. */
+export type PennedYearAward = { name: string; category: string | null; work: string | null; date: string };
 
 /** One of the member's own live books, by the day it was published (a date with no zone, YYYY-MM-DD). */
 export type PennedBook = { title: string; publishedDate: string; coverUrl?: string | null };
@@ -165,7 +169,7 @@ export interface PennedYear {
   badges: PennedYearBadge[] | null;
   /** The programs of the year (joined in it, or ended in it), each once, by when they began. */
   programs: PennedYearProgram[] | null;
-  awards: string[] | null;
+  awards: PennedYearAward[] | null;
   /** The member's books published in the year, in publication order (same day: as read), with their covers. The member's own page only. */
   books: PennedYearBook[] | null;
   tenure: PennedTenure | null;
@@ -379,7 +383,7 @@ export function computePenned(input: PennedInput): PennedYear {
     .sort((a, b) => a.at - b.at)
     .map(({ badge: b }) => ({ name: b.name, icon: b.icon, category: b.category, setting: b.setting }));
   const programs = computePrograms(input, start, end);
-  const awards = input.awards.filter((a) => a.award_date.startsWith(`${input.year}-`)).map((a) => a.award_name);
+  const awards = input.awards.filter((a) => a.award_date.startsWith(`${input.year}-`)).map((a) => ({ name: a.award_name, category: a.category ?? null, work: a.work_title ?? null, date: a.award_date }));
   const window = publishedWindow(input.year, input.now);
   const books = window
     ? input.books
@@ -448,7 +452,7 @@ export type SlideChart =
  */
 export interface SlideTitles {
   /** The names shown, one per line (at most `MAX_STACKED`); a very long one is cut here and carries its whole `fullText` for screen readers. */
-  items: { text: string; fullText?: string; cover?: string | null }[];
+  items: { text: string; fullText?: string; cover?: string | null; detail?: string; fullDetail?: string; mark?: string }[];
   /** The names that did not fit, shown as "and N more" and read out in full to screen readers. */
   more: string[];
   /** How big the type is, 4 (a short name) down to 1 (a very long one), chosen from the longest name shown. */
@@ -574,6 +578,68 @@ export function titleStack(names: readonly string[], covers?: readonly (string |
   const byLength = longest <= 14 ? 4 : longest <= 28 ? 3 : longest <= 48 ? 2 : 1;
   const step = shown.length > 1 ? Math.min(byLength, 3) : byLength;
   return { items, more: names.slice(MAX_STACKED), step: step as SlideTitles["step"] };
+}
+
+/** An award's placement is cut to this many characters in its detail line, and its work title to `MAX_WORK_LENGTH` (the whole line is read out to screen readers). */
+const MAX_PLACEMENT_LENGTH = 32;
+const MAX_WORK_LENGTH = 40;
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "August 2026" from a plain date (YYYY-MM-DD), read as written: no zone, so no shift; "" for anything else. */
+export function monthAndYear(date: string): string {
+  const m = /^(\d{4})-(\d{2})-\d{2}/.exec(date);
+  const name = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  return m && name ? `${name} ${m[1]}` : "";
+}
+
+const clean = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ");
+
+/**
+ * The year's awards with blanks dropped and exact repeats removed: an award is its name, placement and work together (the same name
+ * for two works is two awards), compared ignoring case and spacing; the first spelling wins.
+ */
+export function uniqueAwards(awards: readonly PennedYearAward[]): PennedYearAward[] {
+  const seen = new Set<string>();
+  const out: PennedYearAward[] = [];
+  for (const a of awards) {
+    const name = clean(a.name);
+    if (name === "") continue;
+    const category = clean(a.category) || null;
+    const work = clean(a.work) || null;
+    const key = [name, category ?? "", work ?? ""].map((p) => p.toLowerCase()).join("\u0000");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, category, work, date: a.date });
+  }
+  return out;
+}
+
+/** The line under an award's name, in the Hub's own voice: `Finalist · for “Whispers of War” · August 2026` (each part only when there is one). */
+function awardDetail(a: PennedYearAward, cut: boolean): string {
+  const place = a.category === null ? null : cut ? shortenName(a.category, MAX_PLACEMENT_LENGTH) : a.category;
+  const work = a.work === null ? null : `for “${cut ? shortenName(a.work, MAX_WORK_LENGTH) : a.work}”`;
+  return [place, work, monthAndYear(a.date) || null].filter((p): p is string => p !== null).join(" · ");
+}
+
+/**
+ * Awards for the awards slide: the names stacked as `titleStack` does, each with a trophy mark and its detail line (the placement, the
+ * work and the month). The detail is cut for the page, with its whole text in `fullDetail` for screen readers. Each item carries a second
+ * line, so a stack of several sets its names a step smaller than names alone (at most step 2), and three still fit the card's one height.
+ */
+export function awardStack(awards: readonly PennedYearAward[]): SlideTitles {
+  const stack = titleStack(awards.map((a) => a.name));
+  const items = stack.items.map((item, i) => {
+    const a = awards[i] as PennedYearAward;
+    const detail = awardDetail(a, true);
+    const full = awardDetail(a, false);
+    const out: SlideTitles["items"][number] = { ...item, mark: "\u{1F3C6}" };
+    if (detail !== "") out.detail = detail;
+    if (full !== detail) out.fullDetail = full;
+    return out;
+  });
+  const step = (items.length > 1 ? Math.min(stack.step, 2) : stack.step) as SlideTitles["step"];
+  return { items, more: awards.slice(MAX_STACKED).map((a) => a.name), step };
 }
 
 /** A name's identity for de-duplication, as `uniqueNames` reads it. */
@@ -907,14 +973,17 @@ export function buildSlides(w: PennedYear, name: string): Slide[] {
   const bigThings = bigThingsSlide(retreats, uniquePrograms(w.programs ?? []));
   if (bigThings) add({ kind: "retreats", ...bigThings });
   if (others.length > 0) add({ kind: "badges", badges: badgeChips(others), ...badgesCopy(others) });
-  const awards = uniqueNames(w.awards ?? []);
+  const awards = uniqueAwards(w.awards ?? []);
   if (awards.length > 0) {
+    const lone = awards.length === 1 ? awards[0] : undefined;
     add({
       kind: "awards",
-      eyebrow: countedEyebrow("Recognition", awards.length, "awards"),
-      headline: "Your work got noticed",
-      titles: titleStack(awards),
-      text: awards.length === 1 ? "Somebody saw what you made and said so out loud. Take a bow, you earned it!" : "That is a whole shelf of proof that your writing lands. Take a bow, you earned every one!",
+      eyebrow: lone ? "Award" : countedEyebrow("Awards", awards.length, "in all"),
+      headline: lone ? "That is an award" : "Look at that shelf",
+      titles: awardStack(awards),
+      text: lone
+        ? `Somebody picked out ${lone.work ? `“${shortenName(lone.work, MAX_WORK_LENGTH)}”` : "what you made"} and gave it an award. Take a bow, you earned it!`
+        : "That is a whole shelf of proof that your writing lands. Take a bow, you earned every one!",
     });
   }
   if (w.tenure && (w.tenure.joinedThisYear || w.tenure.months >= 1)) {

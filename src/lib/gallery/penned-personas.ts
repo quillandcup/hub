@@ -74,7 +74,12 @@ export const PENNED_PERSONAS: PennedPersona[] = [
         { kind: "the_end", status: "confirmed", achievedOn: "2026-05-01" },
         { kind: "publish_ready", status: "confirmed", achievedOn: "2026-09-20" },
       ],
-      awards: ["Pen Prize", "Most Encouraging Hedgie", "Marathon Month", "Cheerleader of the Year"].map((award_name, i) => ({ award_name, award_date: month(i + 3) })),
+      awards: [
+        { award_name: "Pen Prize", category: "Finalist", work_title: "The Lighthouse Letters", award_date: month(3) },
+        { award_name: "Most Encouraging Hedgie", category: null, work_title: "Salt and Ink", award_date: month(4) },
+        { award_name: "Marathon Month", category: "Gold Medal \u2014 Memoir", work_title: "Salt and Ink", award_date: month(5) },
+        { award_name: "Cheerleader of the Year", category: "Grand Prize", work_title: "The Lighthouse Letters", award_date: month(6) },
+      ],
       books: [
         { title: "The Lighthouse Letters", publishedDate: "2026-03-05" },
         { title: "Salt and Ink", publishedDate: "2026-07-14" },
@@ -114,11 +119,16 @@ export const PENNED_PERSONAS: PennedPersona[] = [
     shareBooks: [],
     input: input({
       awards: [
-        { award_name: "Pen Prize", award_date: "2026-02-01" },
-        { award_name: "The Extraordinarily Dedicated and Wonderfully Generous Hedgie Who Cheered On Every Single Prickle All Year Long Award", award_date: "2026-03-01" },
-        { award_name: "Most Encouraging Hedgie", award_date: "2026-05-01" },
-        { award_name: "Marathon Month", award_date: "2026-08-01" },
-        { award_name: "Cheerleader of the Year", award_date: "2026-11-01" },
+        { award_name: "Pen Prize", category: "Finalist", work_title: "Whispers of War", award_date: "2026-02-01" },
+        {
+          award_name: "The Extraordinarily Dedicated and Wonderfully Generous Hedgie Who Cheered On Every Single Prickle All Year Long Award",
+          category: "Gold Medal \u2014 Historical Fiction, Adult Readers, Self-Published Division, Northern Region",
+          work_title: "The Remarkably Long Story of a Lighthouse Keeper Who Never Once Missed a Single Evening",
+          award_date: "2026-03-01",
+        },
+        { award_name: "Most Encouraging Hedgie", category: null, work_title: "Whispers of War", award_date: "2026-05-01" },
+        { award_name: "Marathon Month", category: "Grand Prize", work_title: "Salt and Ink", award_date: "2026-08-01" },
+        { award_name: "Cheerleader of the Year", category: "Finalist", work_title: "Salt and Ink", award_date: "2026-11-01" },
       ],
     }),
   },
