@@ -13,7 +13,7 @@ export default function PennedBar({ year }: { year: number }) {
   if (pathname === "/penned" || pathname?.startsWith("/penned/")) return null;
   return (
     <AnnouncementBar
-      tone="info"
+      tone="notice"
       aria-label="Penned"
       action={{ label: "Open Penned", track: "penned-bar-open", href: `/penned/${year}` }}
       dismiss={{ dismissKey: `penned-bar-dismissed-${year}`, scope: "device", label: "Dismiss", track: "penned-bar-dismiss" }}
