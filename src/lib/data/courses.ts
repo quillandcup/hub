@@ -45,7 +45,8 @@ export class CourseWriteError extends Error {
     this.name = "CourseWriteError";
   }
 }
-const writeError = (error: { message: string; code?: string }) => new CourseWriteError(error.message, error.code);
+/** A failed request has an empty message; name that, so a log line says more than "CourseWriteError". */
+const writeError = (error: { message: string; code?: string }) => new CourseWriteError(error.message || "request failed with no message", error.code);
 
 const ID_CHUNK = 200;
 const WRITE_CHUNK = 500;
@@ -585,18 +586,20 @@ export class SupabaseCourseRepository implements CourseRepository {
   }
 
   async memberDataOf(courseId: string) {
-    const count = async (query: PromiseLike<{ count: number | null; error: { message: string; code?: string } | null }>) => {
-      const { count: n, error } = await query;
+    // A failed request (no database code: the HTTP call itself failed or came back empty) gets one immediate retry; a SQL error has a code and is thrown at once.
+    const count = async (run: () => PromiseLike<{ count: number | null; error: { message: string; code?: string } | null }>) => {
+      let { count: n, error } = await run();
+      if (error && !error.code) ({ count: n, error } = await run());
       if (error) throw writeError(error);
       return n ?? 0;
     };
     const head = { count: "exact", head: true } as const;
     const [access, grants, progress, comments, chatLinks] = await Promise.all([
-      count(this.db.from("course_access").select("member_id", head).eq("course_id", courseId)),
-      count(this.db.from("course_access_grants").select("member_id", head).eq("course_id", courseId)),
-      count(this.db.from("lesson_progress").select("lesson_id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
-      count(this.db.from("lesson_comments").select("id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
-      count(this.db.from("chat_message_videos").select("lesson_id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
+      count(() => this.db.from("course_access").select("member_id", head).eq("course_id", courseId)),
+      count(() => this.db.from("course_access_grants").select("member_id", head).eq("course_id", courseId)),
+      count(() => this.db.from("lesson_progress").select("lesson_id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
+      count(() => this.db.from("lesson_comments").select("id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
+      count(() => this.db.from("chat_message_videos").select("lesson_id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
     ]);
     return { access, grants, progress, comments, chatVideos: chatLinks };
   }

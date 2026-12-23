@@ -24,9 +24,10 @@ export function membersBlockedReason(preview: Pick<DeletePreview, "access" | "gr
  * Why a course can't be deleted right now, or null when it can. Shown beside the menu item; the database checks the same things
  * (`delete_course`), so this is the explanation, not the guard. Progress, comments and chat links don't block: the dialog lists them.
  */
-export function deleteBlockedReason(preview: Pick<DeletePreview, "source" | "isDraft" | "access" | "grants">): string | null {
+export function deleteBlockedReason(preview: Pick<DeletePreview, "source" | "isDraft" | "access" | "grants" | "membersUnknown">): string | null {
   if (preview.source !== "hub") return "It comes from Kajabi, and the next import would bring it back. Remove it in Kajabi, then import again.";
   if (!preview.isDraft) return "It is published. Unpublish it first.";
+  if (preview.membersUnknown) return "Couldn't check whether members use this course. Refresh the page to try again.";
   if (preview.access + preview.grants > 0) return membersBlockedReason(preview);
   return null;
 }
