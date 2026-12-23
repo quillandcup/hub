@@ -23,7 +23,6 @@ export default function VideoActions({
   seconds = 0,
   thumbnailLink,
   thumbnailLinkBlocked,
-  chatShare = false,
   edit,
   staff,
 }: {
@@ -37,8 +36,6 @@ export default function VideoActions({
   thumbnailLink?: { url: string; imageUrl: string; title: string } | null;
   /** Why there is no thumbnail link, shown on hover. */
   thumbnailLinkBlocked?: string;
-  /** Offer the "open to everyone" link (the `chat_videos` feature is on for this admin). */
-  chatShare?: boolean;
   /** A Hub-owned lesson: the items that change the video are live. `onCaptions` is absent until the video is ready. */
   /** Staff-only watch-tracking items (record in a preview, clear my progress), for a lesson in the Hub. */
   staff?: StaffToolsProps;
@@ -71,7 +68,7 @@ export default function VideoActions({
     try {
       await navigator.clipboard.writeText(seconds > 0 ? `${lessonUrl}?t=${seconds}` : lessonUrl);
       const at = seconds > 0 ? ` at ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
-      setStatus(chatShare ? `Copied the link${at}. Paste it into Hub Chat to share the video there.` : `Copied the link${at}.`);
+      setStatus(`Copied the link${at}. Paste it into Hub Chat to share the video there.`);
     } catch {
       setStatus("Couldn't copy the link.");
     }
@@ -172,19 +169,17 @@ export default function VideoActions({
               Copy with thumbnail
             </button>
           </Tooltip>
-          {chatShare && (
-              <Tooltip content={lessonUrl ? "Everyone in the conversation can watch it, even without the course" : "This lesson isn't in the Hub yet"}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={copyOpenLink}
-                  disabled={!lessonUrl}
-                  className={lessonUrl ? `${ITEM} hover:bg-slate-50 dark:hover:bg-slate-800` : OFF}
-                >
-                  Copy link, open to everyone
-                </button>
-              </Tooltip>
-          )}
+          <Tooltip content={lessonUrl ? "Everyone in the conversation can watch it, even without the course" : "This lesson isn't in the Hub yet"}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={copyOpenLink}
+              disabled={!lessonUrl}
+              className={lessonUrl ? `${ITEM} hover:bg-slate-50 dark:hover:bg-slate-800` : OFF}
+            >
+              Copy link, open to everyone
+            </button>
+          </Tooltip>
           <Tooltip content="Needs downloadable (MP4) copies of the video turned on in Mux, which has a cost">
             <button type="button" role="menuitem" disabled className={OFF}>
               Download video

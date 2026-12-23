@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeClock } from "../helpers/fake-clock";
 
 const m = vi.hoisted(() => ({
-  hasFeature: vi.fn(),
   rpc: vi.fn(),
   record: vi.fn(),
   afterCallbacks: [] as (() => Promise<void> | void)[],
@@ -12,10 +11,6 @@ const m = vi.hoisted(() => ({
 vi.mock("next/server", () => ({ after: (cb: () => Promise<void> | void) => void m.afterCallbacks.push(cb) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => ({ id: "auth-1", email: "fern@example.test" }) }));
 vi.mock("@/lib/sudo", () => ({ getEffectiveIdentity: async () => ({ memberId: "member-fern", isSudo: false }) }));
-vi.mock("@/lib/features.server", () => ({
-  getUserFeaturePreviews: vi.fn(async () => []),
-  effectiveMemberHasFeature: (key: string) => m.hasFeature(key),
-}));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: m.rpc }) }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({}) }));
 vi.mock("@/lib/data/repos", async () => ({ ...(await vi.importActual<typeof import("@/lib/data/repos")>("@/lib/data/repos")), createRepos: () => m.repos }));
@@ -66,7 +61,6 @@ beforeEach(() => {
   setClock(new FakeClock(Date.now()));
   requested = [];
   m.afterCallbacks.length = 0;
-  m.hasFeature.mockReset().mockResolvedValue(true);
   m.record.mockReset();
   removeSlackUnfurl.mockReset().mockResolvedValue("not_needed");
   m.rpc.mockReset().mockResolvedValue({ data: MESSAGE, error: null });
@@ -92,13 +86,7 @@ describe("link previews after a message is sent", () => {
     expect(m.record).toHaveBeenCalledWith("chat_link_previews_built", { ok: true, detail: "image" });
   });
 
-  it("fetches nothing for a sender the feature is not on for, and nothing for a message without links", async () => {
-    m.hasFeature.mockResolvedValue(false);
-    await sendChatMessage(CHANNEL, "look https://example.test/post");
-    await flushAfter();
-    expect(requested).toEqual([]);
-
-    m.hasFeature.mockResolvedValue(true);
+  it("fetches nothing for a message without links", async () => {
     await sendChatMessage(CHANNEL, "no links here");
     await flushAfter();
     expect(requested).toEqual([]);
@@ -143,7 +131,7 @@ describe("link previews after a message is sent", () => {
 
   it("does not let a failure while previewing reach the sender", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    m.hasFeature.mockRejectedValue(new Error("flags down"));
+    vi.spyOn(repos().chatLinkPreviews, "looked").mockRejectedValue(new Error("db down"));
     await sendChatMessage(CHANNEL, "https://example.test/post");
     await expect(flushAfter()).resolves.toBeUndefined();
     expect(error).toHaveBeenCalled();

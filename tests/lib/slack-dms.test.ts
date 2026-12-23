@@ -6,7 +6,6 @@ const m = vi.hoisted(() => ({
   status: { connected: true, hasDmScopes: true, slackUserId: "USELF" } as Record<string, unknown>,
   token: { token: "xoxp-test", slackUserId: "USELF" } as { token: string; slackUserId: string } | null,
   claimed: true,
-  covered: new Set<string>(),
   list: vi.fn(),
   history: vi.fn(),
   open: vi.fn(),
@@ -23,9 +22,6 @@ vi.mock("@slack/web-api", () => ({
 }));
 vi.mock("@/lib/slack-capture", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/slack-capture")>()), ensureSlackFileCopied: m.ensureFile }));
 vi.mock("@/modules/chat/slack/post", () => ({ chatSlackWritesEnabled: () => m.writes }));
-vi.mock("@/lib/features.server", () => ({
-  membersWithFeatureForOutreach: async (_repos: unknown, _key: string, ids: string[]) => new Set(ids.filter((id) => m.covered.has(id))),
-}));
 vi.mock("@/lib/slack-connect", () => ({
   SLACK_DM_SCOPES: ["im:read", "im:history", "im:write", "mpim:history", "files:read"],
   getSlackConnectionStatus: async () => m.status,
@@ -612,10 +608,9 @@ describe("pullDmsForCoveredMembers", () => {
     m.dataset = new InMemoryDataset({
       slackConnections: [connection(MEMBER, DM_SCOPES), connection(GALE, DM_SCOPES), connection(OTHER, DM_SCOPES.slice(1)), connection("mbr_AAAAAAAAAAJ1", DM_SCOPES, "2026-11-02T00:00:00Z")],
     });
-    m.covered = new Set([MEMBER, GALE, OTHER, "mbr_AAAAAAAAAAJ1"]);
   });
 
-  it("pulls, ignoring the interval, the DMs of covered members with a working connection and the DM scopes", async () => {
+  it("pulls, ignoring the interval, the DMs of members with a working connection and the DM scopes", async () => {
     m.list.mockResolvedValue({ channels: [{ id: "D1", user: "UX" }] });
     m.history.mockResolvedValue({ messages: [{ ts: "1762170000.000100", user: "UX", text: "hi" }], has_more: false });
     const result = await pullDmsForCoveredMembers(service, { deadline: later() });
@@ -672,13 +667,6 @@ describe("pullDmsForCoveredMembers", () => {
     connections.find((c) => c.member_id === GALE)!.dms_completed_at = "2026-10-30T12:00:00Z";
     const result = await pullDmsForCoveredMembers(service, { deadline: fake.clock.now() + 100_000 });
     expect(result).toMatchObject({ members: 2, stale: 1 });
-  });
-
-  it("leaves out members the feature doesn't cover", async () => {
-    m.covered = new Set([GALE]);
-    const result = await pullDmsForCoveredMembers(service, { deadline: later() });
-    expect(result.members).toBe(1);
-    expect(m.list.mock.calls.filter(([a]) => a.types === "im")).toHaveLength(1);
   });
 
   it("stops starting members when the time is up, and says how many are left", async () => {

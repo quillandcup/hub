@@ -973,7 +973,7 @@ describe("tracking Slack DMs", () => {
   const memberships = (channel_id: string, ...users: string[]) => users.map((user_id) => ({ channel_id, user_id, left_at: null, imported_at: "2026-01-01T00:00:00.000Z" }));
   const dmMessage = (channel_id: string, user_id: string, occurred_at: string) => ({ channel_id, message_ts: `${Date.parse(occurred_at) / 1000}.000100`, user_id, occurred_at, text: SECRET_TEXT });
 
-  function world({ bridge = true, connected = true }: { bridge?: boolean; connected?: boolean } = {}) {
+  function world({ connected = true }: { connected?: boolean } = {}) {
     data = new InMemoryDataset({
       members: members(CM_USER.id),
       userProfiles: [
@@ -993,7 +993,6 @@ describe("tracking Slack DMs", () => {
       slackChannels: [D.ada, D.bo, D.staff, D.others].map((channel_id) => ({ channel_id, name: "", is_im: true, is_private: true })),
       slackChannelMembers: [...memberships(D.ada, U.cm, U.ada), ...memberships(D.bo, U.bo, U.cm), ...memberships(D.staff, U.cm, U.staff), ...memberships(D.others, U.ada, U.bo)],
       slackMessages: [dmMessage(D.ada, U.ada, new Date(Date.now() + 3600_000).toISOString())],
-      featureFlags: bridge ? [{ feature_key: "slack_dm_bridge", enabled_globally: true, created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" }] : [],
     });
     repos = createInMemoryRepos(data);
     signInAs(CM_USER);
@@ -1011,12 +1010,6 @@ describe("tracking Slack DMs", () => {
       expect(data.careTrackedDms).toHaveLength(1);
       expect(data.careTrackedDms[0]).toMatchObject({ tracked_by: CM_USER.id, slack_channel_id: D.ada, member_id: ADA });
       expect(onlyEngagement().last_member_message_at).not.toBeNull();
-    });
-
-    it("tracks it whatever the Slack DM bridge says: a DM is only in Bronze for a member whose DMs are pulled", async () => {
-      world({ bridge: false });
-      await start({ memberId: ADA });
-      expect(data.careTrackedDms).toHaveLength(1);
     });
 
     it("tracks it again when an earlier row of hers was soft deleted: tracking is restored whenever a plan exists", async () => {

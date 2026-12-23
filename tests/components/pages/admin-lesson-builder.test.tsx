@@ -300,8 +300,7 @@ describe("/admin/courses/[id]/lessons/[lessonId]", () => {
     const LESSON_URL = `${APP_URL}/courses/the-ready-writer/lessons/les_AAAAAAAAAAA1`;
     const writeText = vi.fn();
 
-    it("is offered once chat videos is on for the admin, and copy the lesson's address (the open one with its marker)", async () => {
-      features.on = ["chat_videos"];
+    it("is offered, and copy the lesson's address (the open one with its marker)", async () => {
       loadAdminLesson.mockResolvedValue(detail());
       const user = userEvent.setup();
       Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -315,17 +314,6 @@ describe("/admin/courses/[id]/lessons/[lessonId]", () => {
       await user.click(screen.getByRole("button", { name: /Video actions/ }));
       await user.click(screen.getByRole("menuitem", { name: "Copy link, open to everyone" }));
       expect(writeText).toHaveBeenLastCalledWith(`${LESSON_URL}?share=open`);
-    });
-
-    it("is not offered while chat videos is off for the admin", async () => {
-      loadAdminLesson.mockResolvedValue(detail());
-      const user = userEvent.setup();
-      await renderServerPage(AdminLessonPage, params);
-
-      await user.click(screen.getByRole("button", { name: /Video actions/ }));
-
-      
-      expect(screen.queryByRole("menuitem", { name: /open to everyone/ })).not.toBeInTheDocument();
     });
   });
 

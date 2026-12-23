@@ -41,11 +41,10 @@ vi.mock("@/components/courses/LessonPlayer", () => ({
     </div>
   ),
 }));
-const sharing = { on: false };
 // Lesson comments are off on these pages (tests/components/pages/lesson-comments-page.test.tsx covers them on).
 vi.mock("@/lib/features.server", () => ({
   getUserFeaturePreviews: async () => [],
-  effectiveMemberHasFeature: async (key: string) => key !== "lesson_comments" && sharing.on,
+  effectiveMemberHasFeature: async () => false,
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
 // A quiz lesson's questions come from the quiz tables (tests/lib/quiz-member.test.ts); these pages are plain lessons unless a test says otherwise.
@@ -90,7 +89,6 @@ beforeEach(() => {
   muxDataConsentFor.mockResolvedValue(null);
   caller.identity.isSudo = false;
   caller.scope.isAdminActing = false;
-  sharing.on = false;
 });
 
 describe("/courses", () => {
@@ -964,10 +962,9 @@ describe("/courses/[slug]/lessons/[lessonId]", () => {
     };
     const copyButton = () => screen.queryByRole("button", { name: "Copy link" });
 
-    it("copies this lesson's address when chat videos are on and the video is ready", async () => {
+    it("copies this lesson's address when the video is ready", async () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-      sharing.on = true;
       ready();
       await renderServerPage(LessonPage, params());
 
@@ -976,13 +973,8 @@ describe("/courses/[slug]/lessons/[lessonId]", () => {
       expect(writeText).toHaveBeenCalledWith(`${APP_URL}/courses/the-ready-writer/lessons/${LESSON_B}`);
     });
 
-    it("is not offered when the feature is off, in sudo, or before the video is ready", async () => {
+    it("is not offered in sudo, or before the video is ready", async () => {
       ready();
-      await renderServerPage(LessonPage, params());
-      expect(copyButton()).not.toBeInTheDocument();
-      cleanup();
-
-      sharing.on = true;
       caller.identity.isSudo = true;
       await renderServerPage(LessonPage, params());
       expect(copyButton()).not.toBeInTheDocument();

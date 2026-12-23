@@ -72,8 +72,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 }
 
 /**
- * Playback links for the lesson video a chat message shares, minted when the viewer presses play. Playing needs no
- * `chat_videos` flag (that decides who can share). Two checks, in this order: the viewer can read the message (the
+ * Playback links for the lesson video a chat message shares, minted when the viewer presses play. Two checks, in this order: the viewer can read the message (the
  * share row is read as them, so row-level security applies the channel rule); then the same course checks as the
  * lesson page and `/api/courses/playback-tokens` (course access, an open lesson, a ready video), unless an admin shared
  * it open to the channel (`open_to_channel`: any reader may play it, but still only an open lesson of a published

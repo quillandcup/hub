@@ -22,7 +22,7 @@ const pr = (number: number, files: string[], over: Partial<MergedPr> = {}): Merg
   ...over,
 });
 
-const options = { flagKeys: ["chat_videos", "hosting"], liveFlags: [] as string[], deployTimes: ["2026-11-03T13:00:00Z", "2026-11-02T13:00:00Z"] };
+const options = { flagKeys: ["lesson_comments", "hosting"], liveFlags: [] as string[], deployTimes: ["2026-11-03T13:00:00Z", "2026-11-02T13:00:00Z"] };
 
 describe("classifyPr", () => {
   it("skips docs, tests, demo and changelog-only changes", () => {
@@ -45,7 +45,7 @@ describe("classifyPr", () => {
 
 describe("flags and deployments", () => {
   it("finds the flag keys a PR names", () => {
-    expect(flagsMentioned({ title: "Chat videos", body: "behind `chat_videos`" }, ["chat_videos", "hosting"])).toEqual(["chat_videos"]);
+    expect(flagsMentioned({ title: "Chat videos", body: "behind `lesson_comments`" }, ["lesson_comments", "hosting"])).toEqual(["lesson_comments"]);
     expect(flagsMentioned({ title: "x", body: "y" }, ["hosting"])).toEqual([]);
     expect(flagsMentioned({ title: "Hosting: refresh in place", body: "the hosting page" }, ["hosting"])).toEqual([]);
   });
@@ -84,9 +84,9 @@ describe("buildDraftInput", () => {
   });
 
   it("holds back a PR that names a flag not on for everyone, and lets it through once it is", () => {
-    const flagged = pr(2, ["src/components/A.tsx"], { body: "behind `chat_videos`" });
-    expect(buildDraftInput("2026-11-01", [flagged], entries, options).held).toEqual([{ number: 2, title: "Change 2", flags: ["chat_videos"] }]);
-    const live = buildDraftInput("2026-11-01", [flagged], entries, { ...options, liveFlags: ["chat_videos"] });
+    const flagged = pr(2, ["src/components/A.tsx"], { body: "behind `lesson_comments`" });
+    expect(buildDraftInput("2026-11-01", [flagged], entries, options).held).toEqual([{ number: 2, title: "Change 2", flags: ["lesson_comments"] }]);
+    const live = buildDraftInput("2026-11-01", [flagged], entries, { ...options, liveFlags: ["lesson_comments"] });
     expect(live.held).toEqual([]);
     expect(live.prs.map((p) => p.number)).toEqual([2]);
   });

@@ -42,7 +42,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { tab: "preferences", id: "timezone", title: "Time zone", keywords: ["timezone", "clock", "local time"] },
 
   { tab: "preferences", id: "profile-whos-coming", title: "Who's coming", keywords: ["roster", "privacy", "hide", "list", "calendar", "committed", "prickle"] },
-  { tab: "preferences", id: "link-previews", title: "Blocked link previews", keywords: ["chat", "unfurl", "block", "website", "remove preview", "sites"], feature: "chat_link_previews" },
+  { tab: "preferences", id: "link-previews", title: "Blocked link previews", keywords: ["chat", "unfurl", "block", "website", "remove preview", "sites"] },
 
   { tab: "notifications", id: "browser-notifications", title: "Browser notifications", keywords: ["push", "devices", "test notification"] },
 

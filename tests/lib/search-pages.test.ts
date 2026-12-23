@@ -110,7 +110,7 @@ describe("settings sections in search", () => {
   });
 
   it("shows the Previews tab only to admins", () => {
-    expect(rows(["previews"])).toEqual([]);
+    expect(rows(["previews"]).filter((r) => r.includes("/settings/previews"))).toEqual([]);
     expect(rows(["previews"], { isActingAsAdmin: true, features: [] })).toContain("Previews / Settings / /settings/previews");
   });
 });

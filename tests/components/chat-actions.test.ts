@@ -25,10 +25,9 @@ const dms = vi.hoisted(() => ({ pull: vi.fn(async () => ({ conversations: 0, mes
 vi.mock("@/modules/chat/slack/dms", () => ({ pullMemberDms: dms.pull }));
 const chatNotify = vi.hoisted(() => ({ resolve: vi.fn(async () => {}), notify: vi.fn(async () => ({ sent: [], dryRun: [] })) }));
 vi.mock("@/lib/chat/notifications", () => ({ resolveChatNotifications: chatNotify.resolve, notifyChatMessage: chatNotify.notify }));
-let dmBridgeOn = false;
 vi.mock("@/lib/features.server", () => ({
   getUserFeaturePreviews: vi.fn(async () => []),
-  effectiveMemberHasFeature: async (key: string) => key === "slack_dm_bridge" && dmBridgeOn,
+  effectiveMemberHasFeature: async () => false,
 }));
 
 const { markChatRead, markChatUnread, syncChatReadFromSlack } = await import("@/app/(member)/chat/actions");
@@ -103,7 +102,6 @@ describe("markChatRead and Slack", () => {
 
 describe("syncChatReadFromSlack", () => {
   beforeEach(() => {
-    dmBridgeOn = false;
     dms.pull.mockClear();
     slackRead.after.length = 0;
     fake = useFakeSupabase({ "rpc:chat_unread_counts": () => ({ data: [{ channel_id: CHANNEL, unread: 3 }] }) });
@@ -130,11 +128,7 @@ describe("syncChatReadFromSlack", () => {
     expect(slackRead.pull).not.toHaveBeenCalled();
   });
 
-  it("pulls the member's Slack DMs after the response when the bridge is on for them, and not otherwise", async () => {
-    await syncChatReadFromSlack(null);
-    expect(slackRead.after).toHaveLength(0);
-
-    dmBridgeOn = true;
+  it("pulls the member's Slack DMs after the response", async () => {
     await syncChatReadFromSlack(null);
     expect(slackRead.after).toHaveLength(1);
     expect(dms.pull).not.toHaveBeenCalled(); // not before the response
@@ -143,7 +137,6 @@ describe("syncChatReadFromSlack", () => {
   });
 
   it("never lets a failing DM pull fail the action", async () => {
-    dmBridgeOn = true;
     dms.pull.mockRejectedValueOnce(new Error("slack down"));
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await syncChatReadFromSlack(null);
@@ -153,7 +146,6 @@ describe("syncChatReadFromSlack", () => {
   });
 
   it("doesn't pull DMs in sudo or signed out", async () => {
-    dmBridgeOn = true;
     signInAs(MEMBER_USER, { ...MEMBER_IDENTITY, isSudo: true });
     await syncChatReadFromSlack(null);
     signInAs(null);

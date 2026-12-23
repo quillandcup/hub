@@ -133,13 +133,10 @@ export default async function LessonPage({
   // Watching is recorded for members' open lessons, and nowhere else (sudo, a staff preview) unless staff turn it on for a preview.
   const watchRecorded = !caller.identity.isSudo && (!preview || (caller.scope.isAdminActing && trackPreview));
 
-  // "Copy link": the chat videos preview on, not in sudo (read-only), on a lesson whose video is ready. Pasted into a Hub Chat message, the address becomes the video card.
+  // "Copy link": not in sudo (read-only), on a lesson whose video is ready. Pasted into a Hub Chat message, the address becomes the video card.
   let shareButton: React.ReactNode = null;
   if (video?.status === "ready" && !caller.identity.isSudo) {
-    const own = await getUserFeaturePreviews(caller.userId);
-    if (await effectiveMemberHasFeature("chat_videos", caller.identity, own)) {
-      shareButton = <CopyLessonLink url={`${APP_URL}${lessonPath(view.course.slug, lesson.id)}`} />;
-    }
+    shareButton = <CopyLessonLink url={`${APP_URL}${lessonPath(view.course.slug, lesson.id)}`} />;
   }
 
   // Comments (flag `lesson_comments`): on a lesson members can open, and, read-only, on a staff preview of one that is not

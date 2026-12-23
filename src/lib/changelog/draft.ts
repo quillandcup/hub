@@ -36,7 +36,7 @@ export function classifyPr(pr: Pick<MergedPr, "files">): PrKind {
 }
 
 /**
- * The flag keys a pull request names in its title or body, quoted as code (`chat_videos`, "chat_videos") so a plain word
+ * The flag keys a pull request names in its title or body, quoted as code (`lesson_comments`, "lesson_comments") so a plain word
  * such as hosting is not taken for the flag. A feature behind a flag is not a product update yet.
  */
 export function flagsMentioned(pr: Pick<MergedPr, "title" | "body">, flagKeys: readonly string[]): string[] {

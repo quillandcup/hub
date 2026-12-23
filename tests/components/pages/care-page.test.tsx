@@ -1330,7 +1330,7 @@ const dmMessage = (channel_id: string, user_id: string, occurred_at: string) => 
 const inChannel = (channel_id: string, ...users: string[]) => users.map((user_id) => ({ channel_id, user_id, left_at: null, imported_at: ago(30) }));
 
 /** The seeded world plus Slack: Cam (the community manager) connected with DM permissions, DMs with Ada, Bo and a staff member, and one between Ada and Bo. */
-function seedSlack({ bridge = true, connection = "ok" }: { bridge?: boolean; connection?: "ok" | "none" | "no_scopes" } = {}) {
+function seedSlack({ connection = "ok" }: { connection?: "ok" | "none" | "no_scopes" } = {}) {
   dataset.members.push({ ...dataset.members[0], id: STAFF_MEMBER, name: "Sam Staffer", displayName: null, email: "sam@example.test", userId: null });
   dataset.staff.push({ id: "staff_AAAAAAAAAAA1", email: "sam@example.test", name: "Sam Staffer", member_id: STAFF_MEMBER, hire_date: null, notes: null, created_at: null, updated_at: null });
   dataset.chatSlackAuthors.push(
@@ -1363,7 +1363,6 @@ function seedSlack({ bridge = true, connection = "ok" }: { bridge?: boolean; con
     dmMessage(D.staff, U.staff, ago(0.5)),
     dmMessage(D.others, U.bo, ago(0.2))
   );
-  if (bridge) dataset.featureFlags.push({ feature_key: "slack_dm_bridge", enabled_globally: true, created_at: ago(30), updated_at: ago(30) });
 }
 
 describe("one member's care plans (?member=)", () => {
@@ -1504,14 +1503,6 @@ describe("Slack DMs on the engagement list", () => {
       only(row("care_AAAAAAAAAAA1", ADA, { period_ends_on: "2026-02-01", last_staff_message_at: ago(55) })); // lapsed: on Earlier
       await renderServerRoute(earlierPage, undefined as never);
       expect(screen.queryByText(/Connect Slack so your DM with each member/)).not.toBeInTheDocument();
-    });
-
-    it("asks to connect when the bridge is off for her: the same one calm message", async () => {
-      seedSlack({ bridge: false });
-      only(row("care_AAAAAAAAAAA1", CY, { last_staff_message_at: ago(1) }));
-      signInAs(CM_USER);
-      await renderServerRoute(activePage, undefined as never);
-      expect(screen.getAllByRole("link", { name: "Connect Slack" })).toHaveLength(2);
     });
 
     it("asks to connect when the connection lacks the DM permissions", async () => {

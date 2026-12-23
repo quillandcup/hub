@@ -2,13 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const m = vi.hoisted(() => ({
   caller: vi.fn(),
-  features: vi.fn(),
   rows: [] as { id: string; name: string; display_name: string | null }[],
   inactive: new Set<string>(),
   noLogin: new Set<string>(),
 }));
-vi.mock("@/lib/chat/caller", () => ({ postingCaller: m.caller, dmCaller: m.caller }));
-vi.mock("@/lib/features.server", () => ({ getUserFeaturePreviews: m.features, effectiveMemberHasFeature: vi.fn() }));
+vi.mock("@/lib/chat/caller", () => ({ postingCaller: m.caller }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({}) }));
 vi.mock("@/lib/analytics/server", () => ({ withAction: (_n: string, f: () => unknown) => f() }));
@@ -30,8 +28,6 @@ const ME = "mbr_AAAAAAAAAAF1";
 beforeEach(() => {
   m.caller.mockReset();
   m.caller.mockResolvedValue({ userId: "u1", identity: { memberId: ME, isSudo: false } });
-  m.features.mockReset();
-  m.features.mockResolvedValue(["chat_dms"]);
   m.rows = [
     { id: ME, name: "Ada Myself", display_name: null },
     { id: "mbr_AAAAAAAAAAF2", name: "Ada Example", display_name: "Booker" },
@@ -47,14 +43,9 @@ describe("searchDmCandidates", () => {
     expect(await searchDmCandidates("ada")).toEqual([{ id: "mbr_AAAAAAAAAAF2", name: "Booker", detail: "Ada Example" }]);
   });
 
-  it("finds nothing for an empty search, signed out, in sudo, or without a way to message", async () => {
+  it("finds nothing for an empty search, or signed out or in sudo (no posting caller)", async () => {
     expect(await searchDmCandidates("  ")).toEqual([]);
     m.caller.mockResolvedValue(null);
-    expect(await searchDmCandidates("ada")).toEqual([]);
-    m.caller.mockResolvedValue({ userId: "u1", identity: { memberId: ME, isSudo: true } });
-    expect(await searchDmCandidates("ada")).toEqual([]);
-    m.caller.mockResolvedValue({ userId: "u1", identity: { memberId: ME, isSudo: false } });
-    m.features.mockResolvedValue([]);
     expect(await searchDmCandidates("ada")).toEqual([]);
   });
 

@@ -2104,8 +2104,8 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     date: "2026-11-11",
     audience: "engineering",
     category: "new",
-    title: "Lesson videos in chat messages: the pieces behind the flag",
-    summary: "A chat message can share a course lesson's video, played in the message with the course's rules, from Hub Chat or a link pasted in Slack. It is behind a feature flag.",
+    title: "Lesson videos in chat messages: the building blocks",
+    summary: "A chat message can share a course lesson's video, played in the message with the course's rules, from Hub Chat or a link pasted in Slack.",
     body: "A chat message can share one course lesson's video. The share and its message are written together by a checked database function, and a repository (`ChatVideoRepository`) points one message at one lesson. Playback links are minted per viewer, after two checks: the viewer can read the message (read as them, so row-level security applies the channel rule) and may watch the lesson (`mayWatchSharedVideo`). Watching goes through the lesson player, tagged with the message so course stats keep chat views apart.\n\nA pasted lesson address becomes the card in Hub Chat (`extractLessonLink`) and in a message written in Slack (webhook, and the nightly chat import for what it missed). The Slack copy is then rewritten as its author through their own connected account (`rewriteInSlack`), and Hub Chat hides the link line and Slack's own preview (`stripSharedVideoLink`, `withoutLessonPreview`). Deleting a message ends its share at once.\n\nThe sign-in and connect-Slack detours use the gates standard (`src/lib/gates.ts`): the destination is carried through every step and each gate page offers \"Not now\". Detail: `docs/decisions/CHAT_VIDEOS_LAUNCH.md` and `docs/product/SLACK_BRIDGED_CHAT.md`, \"Lesson videos in messages\".",
   },
   {
@@ -2160,8 +2160,8 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     audience: "engineering",
     category: "new",
     title: "Hub Chat makes link previews for messages written in the Hub, and authors can remove any preview",
-    summary: "A link in a message sent from the Hub gets a preview card (or the picture itself, for a link to an image), behind a feature flag, and the author can remove a preview, Slack's included, with an X on the card.",
-    body: "Slack builds no preview for messages the Hub posts, so the Hub makes its own, once, on the server, when the message is sent and the sender has the feature flag. Previews are never made when someone views a message. The author can remove any preview, Hub's or Slack's, and the two sides stay in step.\n\n- **Fetch at send time only**, through the shared safe download; failures are remembered so a link is not asked for twice, and an edit only looks at links it added.\n- **One card per link:** where the Hub has its own preview, Slack's card for the same address is dropped; where it has none, Slack's is shown. A card already on screen is never swapped.\n- **Removal works both ways:** removing a card in the Hub removes it in Slack (best effort, with a visible note if it fails), and removing it in Slack hides the Hub's card.\n- **The one exception to the no-link-previews rule:** a member's own message is conversation, so it is posted with previews on. Automatic messages never unfurl.\n\nConfirmed in production in both directions on 2026-11-12. Detail: `docs/product/SLACK_BRIDGED_CHAT.md`, \"Link previews for messages written in the Hub\".",
+    summary: "A link in a message sent from the Hub gets a preview card (or the picture itself, for a link to an image), and the author can remove a preview, Slack's included, with an X on the card.",
+    body: "Slack builds no preview for messages the Hub posts, so the Hub makes its own, once, on the server, when the message is sent. Previews are never made when someone views a message. The author can remove any preview, Hub's or Slack's, and the two sides stay in step.\n\n- **Fetch at send time only**, through the shared safe download; failures are remembered so a link is not asked for twice, and an edit only looks at links it added.\n- **One card per link:** where the Hub has its own preview, Slack's card for the same address is dropped; where it has none, Slack's is shown. A card already on screen is never swapped.\n- **Removal works both ways:** removing a card in the Hub removes it in Slack (best effort, with a visible note if it fails), and removing it in Slack hides the Hub's card.\n- **The one exception to the no-link-previews rule:** a member's own message is conversation, so it is posted with previews on. Automatic messages never unfurl.\n\nConfirmed in production in both directions on 2026-11-12. Detail: `docs/product/SLACK_BRIDGED_CHAT.md`, \"Link previews for messages written in the Hub\".",
   },
   {
     slug: "outbound-user-agent",
@@ -4391,11 +4391,11 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     date: "2026-11-02",
     audience: "engineering",
     category: "new",
-    title: "Direct messages between members, behind a feature flag",
+    title: "Direct messages between members, Hub-only",
     summary:
-      "Members can start a Hub-only direct message from a profile's Message button, switched off for everyone until it is rolled out.",
+      "A Hub-only direct message between two members could be started from a profile's Message button. The button now opens the member's Slack direct message instead (see the Slack DM bridge entry).",
     body: [
-      "These conversations stay in the Hub and nothing goes to Slack. They are private and restricted, so staff can see that one exists but not its text. The chat_dms feature decides who can start one. It becomes a product entry when it is on for everyone.",
+      "These conversations stay in the Hub and nothing goes to Slack. They are private and restricted, so staff can see that one exists but not its text. Starting a conversation now opens the member's Slack direct message instead, so the Hub-only path is no longer offered.",
     ].join("\n\n"),
   },
   {
@@ -4403,11 +4403,11 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     date: "2026-11-03",
     audience: "engineering",
     category: "new",
-    title: "Slack DM bridge, switched off",
+    title: "Slack DM bridge",
     summary:
-      "One-on-one Slack DMs can be pulled into chat for the members a feature flag covers, read with each member's own Slack token.",
+      "One-on-one Slack DMs are pulled into chat for every member who connects Slack with the DM permissions, read with each member's own Slack token.",
     body: [
-      "It has live delivery of new messages, a nightly pull, and a way to start a Slack DM from a profile's Message button. The feature is off for everyone as of this entry. /privacy describes what is read and kept, and the choice is to disconnect Slack. It becomes a product entry when it is on for everyone.",
+      "It has live delivery of new messages, a nightly pull, and a way to start a Slack DM from a profile's Message button. /privacy describes what is read and kept, and the choice is to disconnect Slack.",
     ].join("\n\n"),
   },
   {

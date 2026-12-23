@@ -40,7 +40,6 @@ vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({}) }
 
 const { POST } = await import("@/app/api/internal/member-reminders/route");
 const { sendMemberReminders } = await import("@/lib/member-reminders");
-const { membersWithFeatureForOutreach } = await import("@/lib/features.server");
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -93,7 +92,6 @@ const introPost = (memberId: string): ActivityRow => ({
   data: { channel_name: SLACK_INTRO_CHANNEL },
 });
 
-const flag = (key: string, enabled: boolean) => ({ feature_key: key, enabled_globally: enabled, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" });
 
 type Seed = NonNullable<ConstructorParameters<typeof InMemoryDataset>[0]> & { log?: ReminderLogRow[] };
 
@@ -126,7 +124,7 @@ describe("intro reminders", () => {
     const now = sendTime("m1", "intro_nudge");
     setup({ members: [member("m1", joinedDaysBefore(now, 10))] });
 
-    expect(await sendMemberReminders(repos, now)).toEqual({ intro: 1, prickle: 0, dryRun: { intro: 0, prickle: 0 } });
+    expect(await sendMemberReminders(repos, now)).toEqual({ intro: 1, prickle: 0 });
 
     expect(slackTargets()).toEqual(["U-m1"]);
     expect(slackTexts()[0]).toContain(`#${SLACK_INTRO_CHANNEL}`);
@@ -139,7 +137,7 @@ describe("intro reminders", () => {
     const now = sendTime("m1", "intro_nudge");
     setup({ members: [member("m1", joinedDaysBefore(now, 10))], activities: [introPost("m1")] });
 
-    expect(await sendMemberReminders(repos, now)).toEqual({ intro: 0, prickle: 0, dryRun: { intro: 0, prickle: 0 } });
+    expect(await sendMemberReminders(repos, now)).toEqual({ intro: 0, prickle: 0 });
     expect(sendSlackDM).not.toHaveBeenCalled();
   });
 
@@ -166,7 +164,7 @@ describe("intro reminders", () => {
     // In-app notifications are on for everyone with an account, so the Hub can reach m1 even though Slack can't.
     setup({ members: [member("m1", joinedDaysBefore(now, 10), "u1")] });
 
-    expect(await sendMemberReminders(repos, now)).toEqual({ intro: 0, prickle: 0, dryRun: { intro: 0, prickle: 0 } });
+    expect(await sendMemberReminders(repos, now)).toEqual({ intro: 0, prickle: 0 });
     expect(sendSlackDM).not.toHaveBeenCalled();
     expect(dataset.reminderLog).toEqual([]);
     expect(dataset.inAppNotifications).toEqual([]);
@@ -194,8 +192,8 @@ describe("intro reminders", () => {
     const wrongHour = hour === 9 ? 10 : hour - 1;
     setup({ members: [member("m1", "2026-10-01")] });
 
-    expect(await sendMemberReminders(repos, atNewYorkHour(wrongHour))).toEqual({ intro: 0, prickle: 0, dryRun: { intro: 0, prickle: 0 } });
-    expect(await sendMemberReminders(repos, atNewYorkHour(hour))).toEqual({ intro: 1, prickle: 0, dryRun: { intro: 0, prickle: 0 } });
+    expect(await sendMemberReminders(repos, atNewYorkHour(wrongHour))).toEqual({ intro: 0, prickle: 0 });
+    expect(await sendMemberReminders(repos, atNewYorkHour(hour))).toEqual({ intro: 1, prickle: 0 });
   });
 
   it("spaces reminders out, and doesn't send twice in one day", async () => {
@@ -223,7 +221,7 @@ describe("intro reminders", () => {
       log: [60, 50, 40, 30].map((d) => loggedSent("m1", "intro_nudge", d, now)),
     });
 
-    expect(await sendMemberReminders(repos, now)).toEqual({ intro: 0, prickle: 0, dryRun: { intro: 0, prickle: 0 } });
+    expect(await sendMemberReminders(repos, now)).toEqual({ intro: 0, prickle: 0 });
   });
 
   it("doesn't remind someone past their first 90 days", async () => {
@@ -425,175 +423,59 @@ describe("prickle reminders", () => {
   });
 });
 
-describe("dry run", () => {
-  const nobodyLive = async () => new Set<string>();
-  // One entry per logged reminder: its kind plus the JSON the job printed.
-  const dryRunLines = (log: { mock: { calls: unknown[][] } }): Record<string, any>[] =>
-    log.mock.calls
-      .filter((c) => String(c[0]).includes("DRY RUN intro_nudge") || String(c[0]).includes("DRY RUN prickle_nudge"))
-      .map((c) => ({ kind: String(c[0]).split("DRY RUN ")[1], ...JSON.parse(String(c[1])) }));
-
-  it("logs who would get the intro reminder, why and what it says, and sends and records nothing", async () => {
-    const now = sendTime("m1", "intro_nudge");
-    setup({ members: [member("m1", joinedDaysBefore(now, 10))] });
-    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    const result = await sendMemberReminders(repos, now, { liveFor: nobodyLive });
-
-    expect(result).toEqual({ intro: 0, prickle: 0, dryRun: { intro: 1, prickle: 0 } });
-    expect(sendSlackDM).not.toHaveBeenCalled();
-    expect(dataset.reminderLog).toEqual([]);
-    expect(dataset.inAppNotifications).toEqual([]);
-    const [line] = dryRunLines(spy);
-    expect(line).toMatchObject({
-      kind: "intro_nudge",
-      memberId: "m1",
-      wouldSend: true,
-      channels: ["slack", "in_app"],
-      why: { daysSinceJoined: 10, remindersSentBefore: 0, postedInIntroChannel: false, matchedToSlackUser: true },
-    });
-    expect(line.text).toContain(`#${SLACK_INTRO_CHANNEL}`);
-    expect(line.url).toBe(`${SLACK_WORKSPACE_URL}/app_redirect?channel=C-START`);
-  });
-
-  it("doesn't mark earlier in-app reminders read", async () => {
-    const now = sendTime("m1", "intro_nudge", 1);
-    setup({
-      members: [member("m1", joinedDaysBefore(now, 20))],
-      activities: [introPost("m1")],
-      log: [loggedSent("m1", "intro_nudge", 8, now)],
-      inAppNotifications: [{ id: "n1", memberId: "m1", kind: "intro_nudge", ref: "intro", text: "t", url: null, bannerUntil: null, readAt: null, createdAt: "2026-10-05T00:00:00Z" }],
-    });
-    vi.spyOn(console, "log").mockImplementation(() => {});
-
-    await sendMemberReminders(repos, now, { liveFor: nobodyLive });
-
-    expect(dataset.inAppNotifications.map((n) => n.readAt)).toEqual([null]);
-  });
-
-  it("lists prickle reminders even for members who haven't opted in, marked as not sent", async () => {
-    const kind = "prickle_nudge";
-    const now = sendTime("m1", kind);
-    setup({
-      members: [member("m1", ATTENDANCE_DATA_STARTS_ON), member("m2", ATTENDANCE_DATA_STARTS_ON)],
-      notificationPreferences: [optIn("m2", kind)],
-    });
-    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    // Each member's reminder is due in their own hour; check m1's, who hasn't opted in.
-    const result = await sendMemberReminders(repos, now, { liveFor: nobodyLive });
-    const lines = dryRunLines(spy);
-
-    expect(sendSlackDM).not.toHaveBeenCalled();
-    const m1 = lines.find((l) => l.memberId === "m1");
-    expect(m1).toMatchObject({
-      kind,
-      wouldSend: false,
-      channels: [],
-      why: { variant: "first", nothingOnCalendar: true, lastAttended: null, remindersSinceLastAttended: 0 },
-    });
-    expect(m1?.text).toContain("first writing session");
-    expect(result.dryRun.prickle).toBe(0);
-  });
-
-  it("counts a would-be prickle reminder once the member has opted in, and still skips someone with a prickle coming up", async () => {
-    const kind = "prickle_nudge";
-    const now = sendTime("m1", kind);
-    setup({ members: [member("m1", "2022-03-01")], notificationPreferences: [optIn("m1", kind)] });
-    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    expect((await sendMemberReminders(repos, now, { liveFor: nobodyLive })).dryRun.prickle).toBe(1);
-    expect(dryRunLines(spy)[0]).toMatchObject({ wouldSend: true, channels: ["slack"], why: { variant: "next" } });
-
-    calendarPrickleIds.mockResolvedValue(new Set(["p1"]));
-    spy.mockClear();
-    expect((await sendMemberReminders(repos, now, { liveFor: nobodyLive })).dryRun.prickle).toBe(0);
-    expect(dryRunLines(spy)).toEqual([]);
-  });
-
-  it("sends for real to members it's live for and only logs the rest, in the same pass", async () => {
-    const now = sendTime("m1", "intro_nudge");
-    // Both are due at the same hour; m2's send hour is made to match m1's by choosing members that share it.
-    const sameHour = ["m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9"].find(
-      (id) => sendHourFor(`${id}:intro_nudge:0`) === sendHourFor("m1:intro_nudge:0")
-    )!;
-    setup({ members: [member("m1", joinedDaysBefore(now, 10)), member(sameHour, joinedDaysBefore(now, 10))] });
-    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    const result = await sendMemberReminders(repos, now, { liveFor: async () => new Set(["m1"]) });
-
-    expect(result).toEqual({ intro: 1, prickle: 0, dryRun: { intro: 1, prickle: 0 } });
-    expect(slackTargets()).toEqual(["U-m1"]);
-    expect(dataset.reminderLog.map((r) => r.memberId)).toEqual(["m1"]);
-    expect(dryRunLines(spy).map((l) => l.memberId)).toEqual([sameHour]);
-  });
-});
-
-describe("the reminder feature flags", () => {
+describe("the prickle reminder", () => {
   const request = () =>
     new NextRequest("http://localhost/api/internal/member-reminders", {
       method: "POST",
       headers: { authorization: "Bearer test-secret" },
     });
-  /** The prickle reminder flag, switched on globally or not (intro reminders have none: they go to everyone). */
-  const flagsOn = (...keys: string[]) => ["prickle_reminders"].map((k) => flag(k, keys.includes(k)));
 
-  async function runRoute(seed: Seed, memberKind: "intro" | "prickle" = "intro") {
-    const now = memberKind === "intro" ? sendTime("m1", "intro_nudge") : sendTime("m1", "prickle_nudge");
-    const joined = memberKind === "intro" ? joinedDaysBefore(now, 10) : "2022-03-01";
-    setup({ members: [member("m1", joined, "u1")], ...seed });
-    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+  async function runRoute(seed: Seed, kind: "intro_nudge" | "prickle_nudge", joined: (now: Date) => string) {
+    const now = sendTime("m1", kind);
+    setup({ members: [member("m1", joined(now), "u1")], ...seed });
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     try {
-      return { body: await (await POST(request())).json(), spy };
+      return await (await POST(request())).json();
     } finally {
       vi.useRealTimers();
     }
   }
 
-  it("sends intro reminders for real to everyone, whatever the flags", async () => {
-    const { body } = await runRoute({ featureFlags: flagsOn() });
+  it("sends the intro reminder to everyone", async () => {
+    const body = await runRoute({}, "intro_nudge", (now) => joinedDaysBefore(now, 10));
 
-    expect(body).toEqual({ intro: 1, prickle: 0, dryRun: { intro: 0, prickle: 0 } });
+    expect(body).toEqual({ intro: 1, prickle: 0 });
     expect(sendSlackDM).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps prickle reminders dry while prickle_reminders is off, and sends them once it's on", async () => {
-    const tables = { notificationPreferences: [optIn("m1", "prickle_nudge")] };
+  it("sends the prickle reminder to a member who has opted in, with no flag to turn on", async () => {
+    const body = await runRoute({ notificationPreferences: [optIn("m1", "prickle_nudge")] }, "prickle_nudge", () => "2022-03-01");
 
-    const dry = await runRoute({ ...tables, featureFlags: flagsOn() }, "prickle");
-    expect(dry.body).toEqual({ intro: 0, prickle: 0, dryRun: { intro: 0, prickle: 1 } });
+    expect(body).toEqual({ intro: 0, prickle: 1 });
+    expect(sendSlackDM).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing for the prickle reminder to a member who hasn't opted in", async () => {
+    const body = await runRoute({}, "prickle_nudge", () => "2022-03-01");
+
+    expect(body).toEqual({ intro: 0, prickle: 0 });
     expect(sendSlackDM).not.toHaveBeenCalled();
-    expect(dry.spy.mock.calls.some((c) => String(c[0]).includes("DRY RUN prickle_nudge"))).toBe(true);
-
-    const live = await runRoute({ ...tables, featureFlags: flagsOn("prickle_reminders") }, "prickle");
-    expect(live.body).toEqual({ intro: 0, prickle: 1, dryRun: { intro: 0, prickle: 0 } });
-    expect(sendSlackDM).toHaveBeenCalledTimes(1);
   });
 
-  it("covers a member with their own prickle_reminders preview even while it's off globally", async () => {
-    const { body } = await runRoute(
-      {
-        notificationPreferences: [optIn("m1", "prickle_nudge")],
-        featureFlags: flagsOn(),
-        userFeaturePreviews: [{ user_id: "u1", feature_key: "prickle_reminders", enabled_at: "2026-10-01T00:00:00Z" }],
-      },
-      "prickle"
-    );
+  it("still skips someone with a prickle coming up", async () => {
+    calendarPrickleIds.mockResolvedValue(new Set(["p1"]));
+    const body = await runRoute({ notificationPreferences: [optIn("m1", "prickle_nudge")] }, "prickle_nudge", () => "2022-03-01");
 
-    expect(body.prickle).toBe(1);
-    expect(sendSlackDM).toHaveBeenCalledTimes(1);
+    expect(body.prickle).toBe(0);
+    expect(sendSlackDM).not.toHaveBeenCalled();
   });
 
-  it("covers a member without a Hub account when prickle_reminders is on globally (Slack needs none)", async () => {
+  it("reaches a member without a Hub account (Slack needs none)", async () => {
     const now = sendTime("m1", "prickle_nudge");
-    setup({ members: [member("m1", "2022-03-01", null)], notificationPreferences: [optIn("m1", "prickle_nudge")], featureFlags: flagsOn("prickle_reminders") });
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    setup({ members: [member("m1", "2022-03-01", null)], notificationPreferences: [optIn("m1", "prickle_nudge")] });
 
-    expect((await sendMemberReminders(repos, now, {
-      liveFor: (_kind, ids) => membersWithFeatureForOutreach(repos, "prickle_reminders", ids),
-    })).prickle).toBe(1);
+    expect((await sendMemberReminders(repos, now)).prickle).toBe(1);
   });
 });
 
@@ -614,6 +496,6 @@ describe("the route", () => {
     const res = await POST(request({ authorization: "Bearer test-secret" }));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ intro: 0, prickle: 0, dryRun: { intro: 0, prickle: 0 } });
+    expect(await res.json()).toEqual({ intro: 0, prickle: 0 });
   });
 });

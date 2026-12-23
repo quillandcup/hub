@@ -70,9 +70,9 @@ export default async function SettingsPage({ tab }: { tab: SettingsTabId }) {
   const timezonePreference = profile?.timezone_preference || "browser";
 
   // The previews this member blocked in chat: only for their own account (not in sudo, where row-level security would show the admin's), and
-  // only once chat link previews are on for them. A failed read just leaves the list empty.
+  // A failed read just leaves the list empty.
   const blockedPreviews =
-    enabledFeatures.includes("chat_link_previews") && effectiveIdentity && !effectiveIdentity.isSudo
+    effectiveIdentity && !effectiveIdentity.isSudo
       ? await createRepos(supabase).chatLinkPreviews.blocksOf(effectiveIdentity.memberId).catch(() => [])
       : null;
 

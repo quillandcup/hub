@@ -1,16 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const m = vi.hoisted(() => ({
-  covered: new Set<string>(),
   scopes: new Map<string, boolean>(),
 }));
 
-vi.mock("@/lib/features.server", () => ({
-  membersWithFeatureForOutreach: async (_repos: unknown, key: string, ids: string[]) => {
-    expect(key).toBe("slack_dm_bridge");
-    return new Set(ids.filter((id) => m.covered.has(id)));
-  },
-}));
 vi.mock("@/lib/slack-connect", () => ({
   getSlackConnectionStatus: async (_service: unknown, memberId: string) => ({ hasDmScopes: m.scopes.get(memberId) ?? false }),
 }));
@@ -35,7 +28,6 @@ const dm = (extra: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
-  m.covered = new Set([FERN]);
   m.scopes = new Map([[FERN, true]]);
   dataset = new InMemoryDataset({
     chatSlackAuthors: [
@@ -62,14 +54,11 @@ describe("decideDmEvent", () => {
   });
 
   it("recognizes a DM by its channel id when the event doesn't say its type", async () => {
-    m.covered = new Set();
+    m.scopes = new Map([[FERN, false]]);
     await expect(decideDmEvent(service, dm({ event: { channel: "D1", ts: "1.1" } }))).resolves.toEqual({ kind: "drop" });
   });
 
-  it("drops a DM no covered member with the DM permissions can see", async () => {
-    m.covered = new Set();
-    await expect(decideDmEvent(service, dm())).resolves.toEqual({ kind: "drop" });
-    m.covered = new Set([FERN]);
+  it("drops a DM no member with the DM permissions can see", async () => {
     m.scopes = new Map([[FERN, false]]);
     await expect(decideDmEvent(service, dm())).resolves.toEqual({ kind: "drop" });
     // Someone who isn't a member at all (no known Slack id) is dropped too.
@@ -91,10 +80,7 @@ describe("decideDmEvent", () => {
       await expect(decideDmEvent(service, { ...reaction("D1"), event: { ...reaction("D1").event, type: "reaction_removed" } })).resolves.toEqual({ kind: "keep" });
     });
 
-    it("is dropped when no covered member with the DM permissions can see the DM", async () => {
-      m.covered = new Set();
-      await expect(decideDmEvent(service, reaction("D1"))).resolves.toEqual({ kind: "drop" });
-      m.covered = new Set([FERN]);
+    it("is dropped when no member with the DM permissions can see the DM", async () => {
       m.scopes = new Map([[FERN, false]]);
       await expect(decideDmEvent(service, reaction("D1"))).resolves.toEqual({ kind: "drop" });
     });
@@ -108,7 +94,7 @@ describe("decideDmEvent", () => {
     });
   });
 
-  it("keeps a message in a DM the chat already has, for a covered member", async () => {
+  it("keeps a message in a DM the chat already has, for a member with the DM permissions", async () => {
     dataset.slackChannels.push({ channel_id: "D1", name: "", is_im: true } as never);
     inChat("D1");
     await expect(decideDmEvent(service, dm())).resolves.toEqual({ kind: "keep" });
@@ -134,14 +120,11 @@ describe("decideDmEvent: group DMs", () => {
     ...extra,
   });
 
-  it("pulls the member's DMs when the group is new to us, keeps one the chat has, and drops it for nobody covered", async () => {
+  it("pulls the member's DMs when the group is new to us, keeps one the chat has, and drops it for nobody with the DM permissions", async () => {
     await expect(decideDmEvent(service, group())).resolves.toEqual({ kind: "pull", memberId: FERN, channelId: "G1" });
     dataset.slackChannels.push({ channel_id: "G1", name: "", is_mpim: true, token_only: true } as never);
     inChat("G1");
     await expect(decideDmEvent(service, group())).resolves.toEqual({ kind: "keep" });
-    m.covered = new Set();
-    await expect(decideDmEvent(service, group())).resolves.toEqual({ kind: "drop" });
-    m.covered = new Set([FERN]);
     m.scopes = new Map([[FERN, false]]);
     await expect(decideDmEvent(service, group())).resolves.toEqual({ kind: "drop" });
   });
@@ -150,7 +133,7 @@ describe("decideDmEvent: group DMs", () => {
     await expect(decideDmEvent(service, group({ authorizations: [{ user_id: "UBOT", is_bot: true }] }))).resolves.toEqual({ kind: "not_dm" });
   });
 
-  it("keeps a user event of a group the bot reads, for a covered member", async () => {
+  it("keeps a user event of a group the bot reads, for a member with the DM permissions", async () => {
     dataset.slackChannels.push({ channel_id: "G1", name: "x", is_mpim: true, token_only: false } as never);
     inChat("G1");
     await expect(decideDmEvent(service, group())).resolves.toEqual({ kind: "keep" });

@@ -202,24 +202,14 @@ describe("member profile page: Message button", () => {
   };
   const button = () => screen.queryByRole("button", { name: "Message" });
 
-  it("is there with either Hub direct messages or the Slack DM bridge", async () => {
-    withFeatures("chat_dms");
-    await renderServerPage(MemberProfilePage, params);
-    expect(button()).toBeInTheDocument();
-    document.body.innerHTML = "";
-
-    withFeatures("slack_dm_bridge");
+  it("is there on another member's profile", async () => {
+    withFeatures();
     await renderServerPage(MemberProfilePage, params);
     expect(button()).toBeInTheDocument();
   });
 
-  it("is missing without a direct message feature, on your own profile and in sudo", async () => {
+  it("is missing on your own profile and in sudo", async () => {
     withFeatures();
-    await renderServerPage(MemberProfilePage, params);
-    expect(button()).not.toBeInTheDocument();
-    document.body.innerHTML = "";
-
-    withFeatures("chat_dms");
     signInAs(MEMBER_USER, { ...MEMBER_IDENTITY, memberId: PROFILE_ID });
     await renderServerPage(MemberProfilePage, params);
     expect(button()).not.toBeInTheDocument();

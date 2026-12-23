@@ -3,7 +3,6 @@ import { createServiceRoleClient } from "@/lib/supabase/service";
 import { bearerMatches } from "@/lib/webhook-auth";
 import { joinAt, loadPrickleJoinSettings } from "@/lib/prickle-join";
 import { createNotifier } from "@/lib/notifications/notify";
-import { membersWithFeatureForOutreach } from "@/lib/features.server";
 import { toWindow, type PrickleWindow } from "@/lib/zoom-presence";
 import { withCronHeartbeat } from "@/lib/cron-heartbeats";
 import { prickleTitle } from "@/lib/domain/prickle";
@@ -44,8 +43,7 @@ export const maxDuration = 60;
  *   (hosting, a commitment, or added by hand), how they're feeling coming in and their intention for it.
  *   See planCheckinDMs.
  * - Check-ins for members who joined: the Zoom room of a prickle that started in the last 18 minutes,
- *   without it on their calendar (live presence), behind the `checkin_dropins` flag: a dry run
- *   (logged, nothing sent or recorded) for members it does not cover. See sendDropInCheckins.
+ *   without it on their calendar (live presence). See sendDropInCheckins.
  * - Check-outs: 5-10 minutes before a writing prickle ends, or 10 minutes after an early leaver
  *   leaves, from live Zoom presence; failing that, once its attendance is imported (after the
  *   Zoom meeting ends). Did they get what they came for, mood, the feeling, and progress. See sendCheckoutDMs.
@@ -132,7 +130,6 @@ async function sendDropIns(repos: RouteRepos, activeMemberIds: string[], now: nu
     running,
     activeMemberIds,
     now,
-    (memberIds) => membersWithFeatureForOutreach(repos, "checkin_dropins", memberIds),
     recent.map(toWindow)
   );
   return sent;
