@@ -38,13 +38,6 @@ export const SLACK_HOME_VERSIONS: readonly SlackHomeVersion[] = [
     resolution: { status: "no_account" },
     signedIn: false,
   },
-  {
-    id: "admin",
-    label: "Admin (email sign-in)",
-    description: "Admins sign in by email unless they turn on Slack Sign-In for Admins in their feature previews.",
-    resolution: { status: "admin" },
-    signedIn: false,
-  },
 ];
 
 export const SLACK_HOME_GALLERY_ENTRY: GalleryEntry = {

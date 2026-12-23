@@ -39,24 +39,24 @@ beforeEach(() => {
 
 describe("getUserFeaturePreviews", () => {
   it("enables a flag that is on globally, even with no per-user or segment grant", async () => {
-    dataset.featureFlags = [flag("work_queue", true), flag("events")];
+    dataset.featureFlags = [flag("big_sisters", true), flag("events")];
 
-    expect(await getUserFeaturePreviews("user-1")).toEqual(["work_queue"]);
+    expect(await getUserFeaturePreviews("user-1")).toEqual(["big_sisters"]);
   });
 
   it("enables a flag via the per-user opt-in override, independent of global/segment state", async () => {
-    dataset.userFeaturePreviews = [preview("user-1", "program_cohorts"), preview("user-2", "events")];
+    dataset.userFeaturePreviews = [preview("user-1", "hosting"), preview("user-2", "events")];
 
-    expect(await getUserFeaturePreviews("user-1")).toEqual(["program_cohorts"]);
+    expect(await getUserFeaturePreviews("user-1")).toEqual(["hosting"]);
   });
 
   it("enables a flag when the user's member is in a segment linked to that key", async () => {
     dataset.members = [{ id: "member-1", name: "Fern Quillsby", userId: "user-1" }];
     dataset.segments = [segment("seg-1"), segment("seg-2")];
-    dataset.featureFlags = [flag("events"), flag("hedgieversaries")];
+    dataset.featureFlags = [flag("events"), flag("writing_journey")];
     dataset.featureFlagSegments = [
       link("events", "seg-1"),
-      link("hedgieversaries", "seg-2"), // different segment: should NOT enable
+      link("writing_journey", "seg-2"), // different segment: should NOT enable
     ];
     dataset.segmentMembers = [inSegment("seg-1", "member-1")];
 
@@ -75,13 +75,13 @@ describe("getUserFeaturePreviews", () => {
   it("de-duplicates and combines all three enablement paths", async () => {
     dataset.members = [{ id: "member-1", name: "Fern Quillsby", userId: "user-1" }];
     dataset.segments = [segment("seg-1")];
-    dataset.featureFlags = [flag("work_queue", true), flag("events")];
-    dataset.userFeaturePreviews = [preview("user-1", "work_queue"), preview("user-1", "program_cohorts")];
+    dataset.featureFlags = [flag("big_sisters", true), flag("events")];
+    dataset.userFeaturePreviews = [preview("user-1", "big_sisters"), preview("user-1", "hosting")];
     dataset.featureFlagSegments = [link("events", "seg-1")];
     dataset.segmentMembers = [inSegment("seg-1", "member-1")];
 
     const result = await getUserFeaturePreviews("user-1");
-    expect(new Set(result)).toEqual(new Set(["work_queue", "program_cohorts", "events"]));
+    expect(new Set(result)).toEqual(new Set(["big_sisters", "hosting", "events"]));
     expect(result).toHaveLength(3);
   });
 

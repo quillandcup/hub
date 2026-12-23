@@ -34,6 +34,18 @@ describe("the requirement date (config/app.ts staffMfaRequiredFrom)", () => {
   });
 });
 
+describe("a session made by a Slack sign-in link (an ordinary aal1 session)", () => {
+  // The link signs an admin in without a code, so the two-step sign-in has to be asked afterwards
+  // (docs/trust/STAFF_MFA.md). With the requirement as configured today, now.
+  const enforced = isStaffMfaEnforced(Date.now());
+
+  it("sends an admin with an authenticator to the code challenge, and one without to set one up", () => {
+    expect(staffMfaState({ aal: "aal1", hasFactor: true, enforced })).toBe("challenge");
+    expect(staffMfaState({ aal: "aal1", hasFactor: false, enforced })).toBe("enrol");
+    expect(blocksStaff("challenge") && blocksStaff("enrol")).toBe(true);
+  });
+});
+
 describe("hasVerifiedTotp", () => {
   it("counts a verified TOTP only", () => {
     expect(hasVerifiedTotp([TOTP])).toBe(true);

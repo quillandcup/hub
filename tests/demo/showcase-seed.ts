@@ -174,7 +174,7 @@ export async function seedMemberHistory(admin: Admin, now: Date) {
 
 /** Staff features that are previews in production and that the showcase screens need switched on. */
 export async function seedShowcaseFlags(admin: Admin) {
-  const rows = ["work_queue", "hedgieversaries", "big_sisters", "program_cohorts"].map((feature_key) => ({ feature_key, enabled_globally: true }));
+  const rows = ["big_sisters"].map((feature_key) => ({ feature_key, enabled_globally: true }));
   const { error } = await admin.from("feature_flags").upsert(rows, { onConflict: "feature_key" });
   if (error) throw new Error(`feature_flags: ${error.message}`);
 }
