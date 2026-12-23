@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import AwardFormModal from "@/components/awards/AwardFormModal";
-import { deleteAward, type MyAwardRow } from "@/app/(member)/awards/actions";
+import { deleteAward, setAwardVisibility, type MyAwardRow } from "@/app/(member)/awards/actions";
+import VisibilityControl from "@/components/writing/VisibilityControl";
+import { describeAwardLevel } from "@/lib/award-visibility";
+import type { Visibility } from "@/lib/writing-visibility";
 import type { MyBookRow } from "@/app/(member)/bookshelf/actions";
 
 interface MyAwardsPanelProps {
@@ -27,8 +30,26 @@ export default function MyAwardsPanel({ initialAwards, myBooks }: MyAwardsPanelP
   const [showAdd, setShowAdd] = useState(false);
   const [editingAward, setEditingAward] = useState<MyAwardRow | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [levels, setLevels] = useState<Record<string, Visibility>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   function handleSaved() {
+    router.refresh();
+  }
+
+  /** One click on the control: shown at once, saved, and put back with the reason when it could not be saved. */
+  async function changeLevel(award: MyAwardRow, next: Visibility) {
+    setSavingId(award.id);
+    setErrors((e) => ({ ...e, [award.id]: "" }));
+    setLevels((l) => ({ ...l, [award.id]: next }));
+    const result = await setAwardVisibility(award.id, next);
+    setSavingId(null);
+    if ("error" in result) {
+      setLevels((l) => ({ ...l, [award.id]: award.visibility }));
+      setErrors((e) => ({ ...e, [award.id]: result.error }));
+      return;
+    }
     router.refresh();
   }
 
@@ -75,8 +96,18 @@ export default function MyAwardsPanel({ initialAwards, myBooks }: MyAwardsPanelP
                 <p className="text-xs text-slate-600 dark:text-slate-400 truncate">
                   for &ldquo;{award.workTitle}&rdquo; · {formatDate(award.awardDate)}
                 </p>
+                {errors[award.id] && <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">{errors[award.id]}</p>}
               </div>
               <div className="flex items-center gap-3 flex-shrink-0">
+                <VisibilityControl
+                  visibility={levels[award.id] ?? award.visibility}
+                  onChange={(next) => changeLevel(award, next)}
+                  disabled={savingId === award.id}
+                  noun="award"
+                  describe={describeAwardLevel}
+                  withText
+                  className="text-xs text-slate-700 dark:text-slate-300"
+                />
                 <button data-track="project-awards-edit"
                   type="button"
                   onClick={() => setEditingAward(award)}
