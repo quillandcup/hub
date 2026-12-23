@@ -1,6 +1,6 @@
 # SECURITY DEFINER function review
 
-> **Status:** living. **Last reviewed:** 2026-11-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Review of every SECURITY DEFINER function that signed-in users can call, checking each for a caller check and for dynamic SQL. Done 2026-11-21 for the second half of item 3 of "Threat model follow-ups" in `docs/TODO.md` ("is each `SECURITY DEFINER` function correct, and does any build SQL dynamically"), the A03 and A01 rows of `docs/trust/THREAT_MODEL.md`. It goes past the 2026-11-18 review and the guard in `supabase/tests/database/security_guards.test.sql` (PR #1467, described in `docs/trust/RLS_SECURITY.md`, "Security definer functions and the guard"), which prove each callable function has a recognizable caller check and a pinned `search_path`, but not that the check is right, and say nothing about dynamic SQL.
 
@@ -39,7 +39,7 @@ Columns: **Dyn.** is dynamic SQL; **Path** is the pinned `search_path` (`public`
 | `chat_dm_counterparts(text)` | The other people in the caller's own DMs | no | public | own id or service | OK | Same gate; bronze tables are reached only through the caller's own channels |
 | `chat_dm_in_care_plan(text)` | Whether a DM the caller can see is tracked in a care plan (for the notice in the DM) | no | public | caller must see the channel, or service | OK | By design a DM participant learns that the conversation is tracked (the notice's purpose); cannot be used on a DM the caller cannot see |
 | `chat_edit_message(text, text)` | Edit the caller's own message | no | public | own (author) | OK | Author, deleted, system, archived, length checks |
-| `chat_find_or_create_dm(text)` | Find or create the Hub DM with another member | no | public | caller must be a member; target is an id | OK (tightened 2026-11-22) | See D1: the other person must be an active member, and a DM they left is not reopened; pins `public, pg_temp` |
+| `chat_find_or_create_dm(text)` | Find or create the Hub DM with another member (no longer called by the app; to be dropped, see `docs/TODO.md`) | no | public | caller must be a member; target is an id | OK (tightened 2026-11-22) | See D1: the other person must be an active member, and a DM they left is not reopened; pins `public, pg_temp` |
 | `chat_is_channel_member(text)` | RLS helper: is the caller in a channel | no | public | own | OK | Reads `current_member_id()`, left members excluded |
 | `chat_mark_read(text, timestamptz)` | Move the caller's own read marker | no | public | own | OK | The update is filtered to the caller's membership row; the time is capped at now |
 | `chat_mark_unread(text, text)` | Move the caller's own read marker back | no | public | own | OK | Reads a message time but writes and returns only the caller's own membership row (null for a non-member) |

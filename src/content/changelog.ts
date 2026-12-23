@@ -4444,18 +4444,6 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     ].join("\n"),
   },
   {
-    slug: "hub-chat-direct-messages",
-    date: "2026-11-02",
-    audience: "engineering",
-    category: "new",
-    title: "Direct messages between members, Hub-only",
-    summary:
-      "A Hub-only direct message between two members could be started from a profile's Message button. The button now opens the member's Slack direct message instead (see the Slack DM bridge entry).",
-    body: [
-      "These conversations stay in the Hub and nothing goes to Slack. They are private and restricted, so staff can see that one exists but not its text. Starting a conversation now opens the member's Slack direct message instead, so the Hub-only path is no longer offered.",
-    ].join("\n\n"),
-  },
-  {
     slug: "slack-dm-bridge",
     date: "2026-11-03",
     audience: "engineering",

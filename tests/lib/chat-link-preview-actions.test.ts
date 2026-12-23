@@ -64,7 +64,7 @@ beforeEach(() => {
   m.record.mockReset();
   removeSlackUnfurl.mockReset().mockResolvedValue("not_needed");
   m.rpc.mockReset().mockResolvedValue({ data: MESSAGE, error: null });
-  m.repos = createInMemoryRepos(new InMemoryDataset({ chatChannels: [{ id: CHANNEL, slack_channel_id: "C1", bridge_mode: "app_only" } as never], chatMessages: [{ id: MESSAGE, channel_id: CHANNEL, deleted_at: null }] }));
+  m.repos = createInMemoryRepos(new InMemoryDataset({ chatChannels: [{ id: CHANNEL, slack_channel_id: "C1", bridge_mode: "bridged" } as never], chatMessages: [{ id: MESSAGE, channel_id: CHANNEL, deleted_at: null }] }));
   setNetHooks({ resolve: async () => [{ address: "93.184.216.34" }], transport });
 });
 afterEach(() => {

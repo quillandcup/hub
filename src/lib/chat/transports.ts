@@ -1,7 +1,7 @@
 import type { ChatTransport } from "@/lib/chat/transport";
 import { installedChatTransports } from "@/modules/chat-transport";
 
-/** Used when no transport is installed: every call is a polite no-op, so chat works as Hub-only conversations. */
+/** Used when no transport is installed: every call is a polite no-op, so chat works without Slack. */
 export const NO_TRANSPORT: ChatTransport = {
   id: "none",
   writesEnabled: () => false,
