@@ -19,6 +19,25 @@ import { safeGet } from "@/lib/net/safe-fetch";
 /** A countdown block in the export: where it is (section and block keys, which Kajabi also writes into its page's HTML) and the event it names. */
 export type CountdownRef = { key: string; sectionKey: string; blockKey: string; eventId: string };
 
+/**
+ * A video the export plays, for the import to move to Mux (kajabi-videos.ts): a section's background (`blockId` is the Section's id) or a Video block
+ * (`blockId` is the block's). The export has only Kajabi's id of it; the page's HTML has the Wistia id, found by where the video sits (`sectionKey`, and `blockKey`
+ * for a block, which Kajabi also writes into its HTML).
+ */
+export type VideoRef = {
+  blockId: string;
+  kind: "background" | "block";
+  kajabiId: string;
+  sectionKey: string;
+  blockKey?: string;
+  /** For the report: the section's or the block's name in Kajabi. */
+  name: string;
+  /** The section already has a still picture, so the clip's own still is not needed. */
+  hasStill: boolean;
+  /** A Video block is imported as its poster picture (an Image block holding this picture) until the live page shows there is a video to play; the placeholder of that picture. */
+  posterPlaceholder?: string;
+};
+
 export type KajabiReferences = { landingPageIds: string[]; offerCodes: string[]; countdowns: CountdownRef[] };
 
 export type CountdownLookup = { ok: true; at: string; path: string; readOn: string; past: boolean } | { ok: false; problem: string };

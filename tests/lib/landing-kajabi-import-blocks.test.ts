@@ -240,11 +240,19 @@ describe("countdown", () => {
 });
 
 describe("video", () => {
-  it("is an empty Video block with the Kajabi id in the to-do, never a made-up address", () => {
-    const { inner, notes, json } = more({ v1: block("video", { video: "VIDEO1", image: "assets/photo.png" }) });
+  it("with a poster is its poster picture, as on the original page, never a made-up address", () => {
+    const { inner, notes, json, result } = more({ v1: block("video", { video: "VIDEO1", image: "assets/photo.png", width: "6" }) });
+    expect(inner[0]).toMatchObject({ type: "Image", props: { alt: "", decorative: false, size: "medium", align: "center" } });
+    expect(result.videos).toEqual([expect.objectContaining({ kind: "block", kajabiId: "VIDEO1", posterPlaceholder: inner[0].props.imageAssetId })]);
+    expect(note(notes, "approximated", "Kajabi video VIDEO1")).toBe(true);
+    expect(note(notes, "todo", "no description")).toBe(true);
+    expect(json).not.toContain("VIDEO1");
+  });
+
+  it("with no poster is an empty Video block with the Kajabi id in the to-do", () => {
+    const { inner, notes } = more({ v1: block("video", { video: "VIDEO1" }) });
     expect(inner[0]).toMatchObject({ type: "Video", props: { url: "", title: "" } });
     expect(note(notes, "todo", "Kajabi video VIDEO1")).toBe(true);
-    expect(json).not.toContain("VIDEO1");
   });
 });
 

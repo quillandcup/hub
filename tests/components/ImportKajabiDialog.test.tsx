@@ -25,7 +25,7 @@ const imported = (over: Record<string, unknown> = {}) => ({
     { kind: "left_out", text: "Footer block is not imported." },
   ],
   issues: [{ severity: "error", block: "Image", message: "A picture has no description." }],
-  counts: { blocks: 5, hidden: 1, pictures: 2, picturesFailed: 0 },
+  counts: { blocks: 5, hidden: 1, pictures: 2, picturesFailed: 0, videos: { moved: 0, kept: 0 } },
   ...over,
 });
 const inspected = (over: Record<string, unknown> = {}) => ({
@@ -34,6 +34,7 @@ const inspected = (over: Record<string, unknown> = {}) => ({
   suggestedTitle: "Write a little, every day",
   blocks: 5,
   countdowns: 0,
+  videos: 0,
   pictures: [],
   matches: [],
   pages: [],
@@ -245,6 +246,22 @@ describe("the page address for a countdown's date", () => {
     await user.click(screen.getByRole("button", { name: /^Import/ }));
     await screen.findByRole("status");
     expect(sent(1).get("originalPath")).toBeNull();
+  });
+
+  it("is asked for when the page has videos, which are moved to Mux, and says what happens without it", async () => {
+    server(inspected({ videos: 1 }), imported());
+    await openDialog();
+    await screen.findByLabelText(/Address of the page on the Kajabi site/);
+    expect(screen.getByText(/has a video/)).toBeInTheDocument();
+    expect(screen.getByText(/move it to Mux/)).toBeInTheDocument();
+    expect(screen.queryByText(/has a countdown/)).toBeNull();
+  });
+
+  it("tells how many videos were moved to Mux", async () => {
+    server(inspected(), imported({ counts: { blocks: 5, hidden: 0, pictures: 1, picturesFailed: 0, videos: { moved: 2, kept: 0 } } }));
+    const user = await openDialog();
+    await user.click(await screen.findByRole("button", { name: /^Import/ }));
+    expect(await screen.findByText(/2 videos moved to Mux/)).toBeInTheDocument();
   });
 
   it("sends the typed path, trimmed", async () => {

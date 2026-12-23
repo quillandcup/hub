@@ -66,7 +66,7 @@ describe("importKajabiExport: a new page", () => {
     const outcome = await run();
     if (outcome.status !== "imported") throw new Error("expected an import");
     expect(outcome.notes.map((n) => n.kind)).toEqual(expect.arrayContaining(["todo", "hidden", "approximated"]));
-    expect(outcome.counts).toEqual({ blocks: 10, hidden: 1, pictures: 2, picturesFailed: 0 });
+    expect(outcome.counts).toEqual({ blocks: 10, hidden: 1, pictures: 2, picturesFailed: 0, videos: { moved: 0, kept: 0 } });
     expect(outcome.issues.some((i) => i.severity === "error")).toBe(true); // pictures with no description
   });
 
@@ -302,6 +302,7 @@ describe("inspectKajabiExport", () => {
       suggestedTitle: "Write a little, every day",
       blocks: 10,
       countdowns: 0,
+      videos: 0,
       pictures: expect.any(Array),
       matches: [],
       pages: [],

@@ -17,7 +17,7 @@ vi.mock("@sentry/nextjs", () => ({ captureException }));
 vi.mock("@/lib/operations-alerts", () => ({ sendOperationsAlert }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({}) }));
 vi.mock("@/lib/data/repos", () => ({ createRepos: () => ({ courses }) }));
-vi.mock("@/lib/mux", () => ({ createMuxClient: () => ({}), unwrapWebhook, uploadAssetFromEvent, assetUpdateFromEvent }));
+vi.mock("@/lib/mux", () => ({ createMuxClient: () => ({}), unwrapWebhook, uploadAssetFromEvent, assetUpdateFromEvent, isLandingClipEvent: (e: { data?: { passthrough?: string } }) => Boolean(e.data?.passthrough?.startsWith("landing-import:")) }));
 
 import { POST } from "@/app/api/webhooks/mux/route";
 
