@@ -275,7 +275,7 @@ The app sends an enforcing `Content-Security-Policy` on every response, with `X-
 
 ## Link previews for messages written in the Hub
 
-The `chat_link_previews` flag was on for everyone from 2026-11-12 and was retired on 2026-12-22 (code only; the flag's rows are removed by a follow-up migration, `docs/TODO.md`, "Retired feature flags: what is left").
+The `chat_link_previews` flag was on for everyone from 2026-11-12 and was retired on 2026-12-22 (its rows were removed by `20280102100000_delete_retired_feature_flag_rows.sql`).
 
 A message **sent from the Hub** is posted to Slack as the member, and a message a member wrote is conversation, so Slack readers see it like any Slack message: `sendChatMessageToSlack` posts with `unfurl_links: true` and `unfurl_media: true` (`src/modules/chat/slack/post.ts`), unless the author blocked every link in it or it shares a lesson video. This is the one exception to "no link previews" for Slack sends (.claude/rules/member-notifications.md, "Notification Messages"): everything the app sends on its own (DMs, notifications, staff posts) stays unfurl-free. Chat is always the member's own token, so there is no bot branch. The Hub also makes its own card, fetched at send time (below), so the reader is not at the mercy of Slack's unfurler. Messages that come from Slack carry Slack's own unfurls (`attachments`, drawn since "Pictures under messages") and get nothing extra.
 
@@ -367,7 +367,7 @@ Unsent text is kept per member per place, so leaving a conversation, closing the
 
 ## Slack 1:1 DMs through members' own tokens (decided 2026-11-03)
 
-The bridge was behind the `slack_dm_bridge` flag, which was on for everyone from 2026-11-13 and was retired on 2026-12-22: every member who connected Slack with the DM scopes is bridged, with no switch (code only; the flag's rows are removed by a follow-up migration, `docs/TODO.md`, "Retired feature flags: what is left").
+The bridge was behind the `slack_dm_bridge` flag, which was on for everyone from 2026-11-13 and was retired on 2026-12-22: every member who connected Slack with the DM scopes is bridged, with no switch (its rows were removed by `20280102100000_delete_retired_feature_flag_rows.sql`).
 
 The bot can't be in a 1:1 DM, but a member's own token can read and post in their DMs: user scopes `im:read`, `im:history`, `im:write` (opening one), `mpim:history` and `files:read` (DM files), with `chat:write` as now. The user scopes are asked for since 2026-11-03 (`SLACK_DM_SCOPES`, `src/lib/slack-connect.ts`; `config/slack-app-manifest.yml`) so members reconnect once, ahead of the feature. **Nothing uses them:** no code reads a DM, the manifest has no `user_events`, and `/privacy` states the intent (the Hub plans to read and keep them, restricted, with a contact to object) and that it isn't happening yet. Chat's gate stays on the older read-sync scopes; a member without the new ones gets a "Reconnect Slack" bar (`permissions`) and a note in Settings.
 
@@ -395,7 +395,7 @@ Chat access did not change: no chat policy, `restricted` flag or break-glass rul
 
 ## Hub direct messages (built 2026-11-02, never launched, removed 2026-12-23)
 
-Hub-only direct messages between two members (`bridge_mode = 'app_only'`) were built on 2026-11-02 and never launched: the Slack DM bridge went on for everyone first, so the profile Message button and the New message picker always open the member's Slack DM (`src/app/(member)/chat/dm-actions.ts`). Production held 0 conversations with `bridge_mode = 'app_only'` (of any kind) when the TypeScript, tests and docs for them were removed on 2026-12-23; git history keeps that code. The SQL function `chat_find_or_create_dm` was dropped on 2026-12-23; what is left is `chat_post_message`'s acceptance of an `app_only` conversation. See `docs/TODO.md`, "Hub direct messages: what is left".
+Hub-only direct messages between two members (`bridge_mode = 'app_only'`) were built on 2026-11-02 and never launched: the Slack DM bridge went on for everyone first, so the profile Message button and the New message picker always open the member's Slack DM (`src/app/(member)/chat/dm-actions.ts`). Production held 0 conversations with `bridge_mode = 'app_only'` (of any kind) when the TypeScript, tests and docs for them were removed on 2026-12-23; git history keeps that code. The SQL went with it on 2026-12-23: `chat_find_or_create_dm` (`20280102200000_drop_chat_find_or_create_dm.sql`), and the `app_only` handling in `chat_post_message` and the `chat_channels.dm_key` column (`20280102300000_remove_hub_only_dm_sql.sql`). The `app_only` value of `bridge_mode` stays, as part of the original chat design.
 
 ## Lesson videos in messages
 
