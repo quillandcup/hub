@@ -60,6 +60,13 @@ export const appConfig = {
   staffMfaRequiredFrom: "2026-12-23T00:00:00-05:00" as string | null,
 
   /**
+   * Until when the "Your year, Penned is ready" bar shows across the member area (src/components/announcements/PennedBar.tsx,
+   * docs/product/PENNED.md, "Announcement bar"). An ISO 8601 instant with an offset; from then on the bar is gone for everyone.
+   * `null` = no bar. A value that doesn't parse counts as no bar.
+   */
+  pennedBarUntil: "2027-01-31T23:59:59-05:00" as string | null,
+
+  /**
    * Hedgie Care (the community manager's reach-outs, src/lib/care.ts, docs/product/HEDGIE_CARE.md). These are starting points
    * for her to confirm, not settled numbers; change them here, never in code.
    *

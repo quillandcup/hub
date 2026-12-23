@@ -59,6 +59,9 @@ export const ADMIN_NOTE_EDIT_MINUTES: number = appConfig.adminNoteEditMinutes;
 /** When staff must use a second sign-in step; null = not required yet (config/app.ts `staffMfaRequiredFrom`, src/lib/staff-mfa.ts). */
 export const STAFF_MFA_REQUIRED_FROM: string | null = appConfig.staffMfaRequiredFrom;
 
+/** Until when the Penned bar shows in the member area; null = no bar (config/app.ts `pennedBarUntil`, src/lib/penned.ts `pennedBarYear`). */
+export const PENNED_BAR_UNTIL: string | null = appConfig.pennedBarUntil;
+
 /** Billing reconciliation: how far a paused membership's resume date may sit from the end of the member's program and still line up (config/app.ts `pauseVsProgram`). */
 export const PAUSE_VS_PROGRAM: { earlyToleranceDays: number; lateToleranceDays: number } = appConfig.pauseVsProgram;
 
