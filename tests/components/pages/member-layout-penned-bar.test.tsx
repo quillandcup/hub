@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, render as plainRender, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useFakeClock } from "@/tests/helpers/fake-clock";
@@ -30,6 +30,7 @@ vi.mock("@/components/onboarding/OnboardingGuide", () => ({ default: () => null 
 const render = (ui: React.ReactElement) => act(async () => { plainRender(ui); });
 import MemberLayout from "@/app/(member)/layout";
 
+describe("Penned bar in the member layout", () => {
 const end = Date.parse(PENNED_BAR_UNTIL as string);
 const clock = useFakeClock(() => Date.parse("2026-12-28T15:00:00Z"));
 const mount = async () => render(await MemberLayout({ children: <div>Member content</div> }));
@@ -92,4 +93,5 @@ it("stays closed on this device once dismissed", async () => {
   await mount();
   await settled();
   expect(screen.queryByRole("link", { name: "Open Penned" })).not.toBeInTheDocument();
+});
 });
