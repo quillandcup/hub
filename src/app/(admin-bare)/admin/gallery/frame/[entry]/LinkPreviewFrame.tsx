@@ -102,7 +102,10 @@ export default function LinkPreviewFrame({ entry, persona, step, theme, device }
         <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
           {platform.label} <span className="ml-1 rounded bg-slate-300 px-1.5 py-0.5 text-xs font-medium text-slate-800 dark:bg-slate-700 dark:text-slate-100">{platform.fidelity === "real" ? "Real component" : "Approximation"}</span>
         </p>
-        {body}
+        {/* `data-frame` is what the demo scenes screenshot (tests/demo/scenes/changelog/link-previews.spec.ts): the card alone. */}
+        <div data-frame className="flex max-w-full justify-center">
+          {body}
+        </div>
         {sample.kind !== "hub-link" && <p className="max-w-[30rem] text-xs text-slate-700 dark:text-slate-300">{platform.caption}</p>}
         {checks}
       </div>

@@ -39,6 +39,17 @@ describe("every entry, version and platform draws", () => {
   }
 });
 
+describe("the card the changelog scene screenshots", () => {
+  it("is wrapped in [data-frame], without the platform name or the checks", () => {
+    frame("link-preview-site", "login", 0);
+    const card = document.querySelector("[data-frame]")!;
+    expect(card).not.toBeNull();
+    expect(card.querySelector("img")).not.toBeNull();
+    expect(within(card as HTMLElement).queryByText("Checks on the tags")).toBeNull();
+    expect(within(card as HTMLElement).queryByText("Slack")).toBeNull();
+  });
+});
+
 describe("the cards", () => {
   it("Slack: the pasted address, the site name or domain, the title, the description and the picture", () => {
     frame("link-preview-landing", "full", 0);
