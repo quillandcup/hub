@@ -19,8 +19,6 @@ const TEXT = /\.(tsx?|mts|md|mdx|sql|json|toml|ya?ml)$/;
 const read = (file: string) => fs.readFileSync(file, "utf8");
 
 const WRITER_PAGE_WORDS = [/\bwriters?['’]?\s+(public\s+)?pages?\b/i, /writer[-_]pages?\b/i, /\bWriterPages?\b/, /\bwriterPages?\b/, /\bWRITER_PAGES?\b/];
-/** Lines that may keep the old words, by file, because they are about the rename itself: the old flag key still has rows to remove. */
-const WRITER_PAGE_ALLOWED: Record<string, RegExp> = { "docs/TODO.md": /writer_pages` (flag|to `writer_profiles`)|old writer_pages flag rows|`writer_pages` rows/ };
 
 describe("the feature is called writer profiles", () => {
   it("never says writer page (or writers' pages) in copy, code names or docs", () => {
@@ -29,7 +27,7 @@ describe("the feature is called writer profiles", () => {
       if (!TEXT.test(file) || file.startsWith("supabase/migrations/") || file === "tests/lib/naming-and-visibility-guards.test.ts") continue;
       const lines = read(file).split("\n");
       lines.forEach((line, i) => {
-        if (WRITER_PAGE_WORDS.some((word) => word.test(line)) && !WRITER_PAGE_ALLOWED[file]?.test(line)) offenders.push(`${file}:${i + 1}: ${line.trim().slice(0, 100)}`);
+        if (WRITER_PAGE_WORDS.some((word) => word.test(line))) offenders.push(`${file}:${i + 1}: ${line.trim().slice(0, 100)}`);
       });
     }
     expect(offenders).toEqual([]);

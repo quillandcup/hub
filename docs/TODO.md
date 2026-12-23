@@ -2372,9 +2372,6 @@ One book in production has more than one author on its cover, but a book has one
 ### Writer profiles: a photo for members who only have a Gravatar
 **Resolved:** choosing the globe for a Gravatar photo fetches the member's own Gravatar once (their address on the one configured Gravatar host, `d=404`), re-encodes it, stores it in `member-photos` and publishes that copy, so the public page never carries the email hash; a member with no Gravatar is pointed to the upload in Settings, Profile, Photo (`docs/product/WRITER_PROFILES.md`, "The photo").
 
-### Remove the old writer_pages flag rows _(Needs Scheduling)_
-The flag key was renamed from `writer_pages` to `writer_profiles`; the migration copied the rows (one member preview existed in production) and left the old ones, because the code live until that deploy still reads the old key. **Why deferred:** a migration never removes what live code uses (expand, then contract). **Where to start:** after the rename has deployed, a migration that deletes the `writer_pages` rows from `user_feature_previews`, `feature_flag_segments` and `feature_flags`.
-
 ### Writer profiles: a profile whose display name is removed while it is on _(Needs Scheduling)_
 A profile that shows the display name falls back to the name on the account if the member later clears their display name, which breaks the rule that the account name is only used when picked. **Why deferred:** found while building the explicit account-name choice; the profile is behind a flag and nobody is affected yet. **Where to start:** `toPublic` in `src/lib/data/writer-profiles.ts` (do not serve, or keep the last name) and the display-name action in `src/app/(member)/settings/identityActions.ts` (refuse clearing it while a profile is on without another choice).
 
