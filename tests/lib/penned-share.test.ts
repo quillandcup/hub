@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { bigThingsWords, packBadges, shareFieldDisplay, unpackBadges, DEFAULT_SHARE_FIELDS, MAX_SHARE_NAME_BYTES, cleanShareName, publicShareAwards, shareMessageText, shareSquareImagePath, shareTitle, SHARE_FIELDS, availableShareStats, chosenCard, clipTitle, shareCardKey, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/penned-share";
+import { bigThingsWords, packBadges, shareFieldDisplay, unpackBadges, DEFAULT_SHARE_FIELDS, MAX_SHARE_NAME_BYTES, cleanShareName, publicShareAwards, shareMessageText, shareInstagramImagePath, shareTitle, SHARE_FIELDS, availableShareStats, chosenCard, clipTitle, shareCardKey, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/penned-share";
 import { type PennedYear } from "@/lib/penned";
 
 const year = (overrides: Partial<PennedYear> = {}): PennedYear => ({
@@ -198,9 +198,9 @@ describe("the message that goes with a card", () => {
     expect(plain).toMatch(/^[\x20-\x7e]+$/);
     expect(plain).toBe("I showed up for my writing 51 weeks in a row this year! Been meaning to write? Come write with us. #QuillAndCupPenned");
   });
-  it("asks for the square picture with or without a token", () => {
-    expect(shareSquareImagePath("abc")).toBe("/api/penned/card?c=abc&shape=square");
-    expect(shareSquareImagePath()).toBe("/api/penned/card?shape=square");
+  it("asks for the portrait picture made for Instagram, with or without a token", () => {
+    expect(shareInstagramImagePath("abc")).toBe("/api/penned/card?c=abc&shape=portrait");
+    expect(shareInstagramImagePath()).toBe("/api/penned/card?shape=portrait");
   });
 });
 

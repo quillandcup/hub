@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
-import { SQUARE_SIZE, PennedCardImage, PennedSquareCardImage } from "@/lib/penned-card-image";
+import { PennedCardImage, PennedPortraitCardImage } from "@/lib/penned-card-image";
+import { PORTRAIT } from "@/lib/penned-card-layout";
 import { SHARE_TOKEN_PARAM } from "@/lib/penned-share";
 import { shareAwardNames } from "@/lib/penned-share-awards";
 import { shareBooks, type ShareBookView } from "@/lib/penned-share-books";
@@ -44,11 +45,11 @@ export async function GET(request: NextRequest) {
   }
   // A card of books and awards alone whose books and awards are no longer public has nothing left to show: it is the generic one.
   const shown = card && Object.keys(card.stats).length === 0 && books.length === 0 && awards.length === 0 ? null : card;
-  // `?shape=square` is the same card on a square, for Instagram (which crops a wide picture); it is not part of the signed token.
-  const square = request.nextUrl.searchParams.get("shape") === "square";
-  return new ImageResponse(createElement(square ? PennedSquareCardImage : PennedCardImage, { card: shown, books, awards }), {
-    width: 1200,
-    height: square ? SQUARE_SIZE : 630,
+  // `?shape=portrait` is a vertical 3:4 card made for Instagram's grid and composer, not the wide card cropped; it is not part of the signed token.
+  const portrait = request.nextUrl.searchParams.get("shape") === "portrait";
+  return new ImageResponse(createElement(portrait ? PennedPortraitCardImage : PennedCardImage, { card: shown, books, awards }), {
+    width: PORTRAIT.width,
+    height: portrait ? PORTRAIT.height : 630,
     headers: { "Cache-Control": wanted ? LOOKUP_CACHE : NUMBERS_CACHE },
   });
 }

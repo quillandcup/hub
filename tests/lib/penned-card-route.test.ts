@@ -92,21 +92,31 @@ describe("the badges tile", () => {
   ])("draws a card for %s", async (_name, badges) => {
     const t = signShareCard({ year: 2026, stats: { prickles: 142, badges } })!;
     await expectShareablePicture(await get(`?c=${t}`));
-    expect((await readPng(await get(`?c=${t}&shape=square`))).height).toBe(1200);
+    expect((await readPng(await get(`?c=${t}&shape=portrait`))).height).toBe(1600);
   });
 });
 
-describe("the square picture, for Instagram", () => {
-  it("is 1200 by 1200, a PNG, for a signed card and for the generic one", async () => {
-    for (const query of [`?c=${token()}&shape=square`, "?shape=square"]) {
+describe("the portrait picture, for Instagram", () => {
+  it("is 1200 by 1600 (3:4), a PNG under 1 MB, for a signed card, one with every number, one number and the generic one", async () => {
+    const all = signShareCard({ year: 2026, stats: { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 41, finished: 2 } })!;
+    const big = signShareCard({ year: 2026, stats: { prickles: 10_000_000 } })!;
+    for (const query of [`?c=${token()}&shape=portrait`, `?c=${all}&shape=portrait`, `?c=${big}&shape=portrait`, "?shape=portrait", "?c=AAAAAAAAAAAAAAAAAAAA&shape=portrait"]) {
       const res = await get(query);
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toBe("image/png");
       const png = await readPng(res);
-      expect([png.width, png.height]).toEqual([1200, 1200]);
+      expect(png.signature).toEqual(PNG_SIGNATURE);
+      expect([png.width, png.height]).toEqual([1200, 1600]);
+      expect(png.bytes.byteLength).toBeLessThan(1_000_000);
     }
   });
-  it("is the wide card when the shape is anything else", async () => {
-    expect((await readPng(await get(`?c=${token()}&shape=other`))).height).toBe(630);
+  it("is cached for a day like the wide card, and is a different picture from it", async () => {
+    const res = await get(`?c=${token()}&shape=portrait`);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=86400, s-maxage=86400");
+    const wide = await readPng(await get(`?c=${token()}`));
+    expect(Buffer.from((await readPng(res)).bytes).equals(Buffer.from(wide.bytes))).toBe(false);
+  });
+  it("is the wide card when the shape is anything else, including the old square", async () => {
+    for (const shape of ["other", "square"]) expect((await readPng(await get(`?c=${token()}&shape=${shape}`))).height).toBe(630);
   });
 });

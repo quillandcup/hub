@@ -250,5 +250,5 @@ export function shareMessageText(card: ShareCard, titles: readonly string[] = []
   return `${brag} Been meaning to write? Come write with us. ${SHARE_HASHTAG}`;
 }
 
-/** The path of the picture made for Instagram: square, so its crop shows all of the card. */
-export const shareSquareImagePath = (token?: string) => `${shareImagePath(token)}${token ? "&" : "?"}shape=square`;
+/** The path of the picture made for Instagram: a 3:4 portrait drawn for its grid and composer, not the wide card cropped. */
+export const shareInstagramImagePath = (token?: string) => `${shareImagePath(token)}${token ? "&" : "?"}shape=portrait`;

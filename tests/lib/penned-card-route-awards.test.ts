@@ -69,11 +69,11 @@ describe("GET /api/penned/card with awards", () => {
     ["1 award", 1],
     ["2 awards", 2],
     ["3 awards", 3],
-  ])("is a 1200 by 630 picture under 1 MB for %s, and a 1200 by 1200 square one", async (_name, n) => {
+  ])("is a 1200 by 630 picture under 1 MB for %s, and a 1200 by 1600 portrait one", async (_name, n) => {
     const ids = await withAwards(["One Fake Prize", "Two Fake Prize", "Three Fake Prize"].map((name) => ({ name })));
     const token = tokenFor(ids.slice(0, n));
     expectPicture(await draw(token));
-    expectPicture(await draw(token, "square"), 1200);
+    expectPicture(await draw(token, "portrait"), 1600);
   });
 
   it.each([
@@ -93,7 +93,7 @@ describe("GET /api/penned/card with awards", () => {
     const token = tokenFor(ids, stats as Record<string, number>, bookIds);
     const drawn = await draw(token);
     expectPicture(drawn);
-    expectPicture(await draw(token, "square"), 1200);
+    expectPicture(await draw(token, "portrait"), 1600);
     const without = await draw(signShareCard({ year: 2026, stats, ...(bookIds.length ? { bookIds } : {}), ...(Object.keys(stats).length || bookIds.length ? {} : { awardIds: [ids[0]] }) } as never) ?? undefined);
     expect(same(drawn, without)).toBe(false);
   });

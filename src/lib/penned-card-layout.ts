@@ -120,3 +120,157 @@ export function tileStyle(count: number, kind: CardLayoutKind, withAwards = fals
   if (kind === "book") return { value: 36, label: 22, padding: "8px 20px", gap: 12 };
   return { value: 32, label: 22, padding: "8px 18px", gap: 12 };
 }
+
+/**
+ * The portrait card, 3:4, for Instagram (`PennedPortraitCardImage` in `src/lib/penned-card-image.tsx`, `?shape=portrait` on the card
+ * route). Instagram's grid and composer show a post as a 3:4 tile, and a feed post as 4:5 (1200 x 1500 of it), so the card is drawn
+ * for that frame instead of being the wide card in a square: every piece of content stays inside the middle 1500 px (`PORTRAIT.safeTop`
+ * to `safeBottom`), and the hero number and the cover sit near the middle, so even a 1:1 crop of the centre keeps them.
+ *
+ * Everything is a plain function of how many books, numbers and awards there are, with the sizes worked out from the room that is
+ * left, so a card never overflows however much is on it: the header takes a fixed room at the top, the award band a room that depends
+ * on how many awards there are at the foot, and the hero, the tiles, the covers and the mascot share what is between.
+ *
+ * - `generic`: no numbers, books or awards (the unsigned card). The mascot big, with a line.
+ * - `awards-only`: awards stacked and large, the mascot below them.
+ * - `numbers`: no books. The hero number large, the tiles, then the mascot in the room that is left.
+ * - `books`: one to three books, with or without numbers. The hero and tiles above, the covers in a row below (one big cover, or a row
+ *   of two or three), the mascot small beside the header.
+ */
+export const PORTRAIT = { width: 1200, height: 1600, marginX: 72, top: 100, bottom: 80, bodyTop: 272, safeTop: 50, safeBottom: 1550 };
+/** The width the content has between the side margins. */
+export const PORTRAIT_CONTENT = PORTRAIT.width - 2 * PORTRAIT.marginX;
+/** The bottom of the content, above the foot margin. */
+const PORTRAIT_FLOOR = PORTRAIT.height - PORTRAIT.bottom;
+
+export type PortraitKind = "generic" | "awards-only" | "numbers" | "books";
+
+type PortraitLine = { value: string; label: string };
+
+export interface PortraitTileStyle extends TileStyle {
+  padX: number;
+  padY: number;
+}
+
+/** A tile for the portrait card: the fewer numbers, the bigger the tiles. */
+export function portraitTileStyle(count: number, kind: PortraitKind): PortraitTileStyle {
+  const few = count <= 2;
+  const [value, label, padX, padY] = kind === "numbers" ? (few ? [56, 32, 30, 14] : [48, 28, 26, 12]) : few ? [50, 32, 28, 12] : count >= 5 ? [42, 28, 22, 10] : [46, 30, 24, 11];
+  return { value, label, padX, padY, padding: `${padY}px ${padX}px`, gap: 14 };
+}
+
+const tileHeight = (s: PortraitTileStyle) => Math.round(s.value * 1.1) + 2 * s.padY + 4;
+/** About how wide a tile is: its two texts at the built-in font's widths (a little generous) plus its padding and border. */
+export const tileWidth = (line: PortraitLine, s: PortraitTileStyle) => Math.ceil(line.value.length * s.value * 0.6 + 10 + line.label.length * s.label * 0.56 + 2 * s.padX + 4);
+
+/** The tiles in rows that fit the width of the content, packed in order (a tile wider than a row has a row to itself). */
+export function packTiles<T extends PortraitLine>(lines: readonly T[], style: PortraitTileStyle, maxWidth = PORTRAIT_CONTENT): T[][] {
+  const rows: T[][] = [];
+  let used = 0;
+  for (const line of lines) {
+    const w = tileWidth(line, style);
+    if (rows.length === 0 || used + style.gap + w > maxWidth) {
+      rows.push([line]);
+      used = w;
+    } else {
+      rows[rows.length - 1].push(line);
+      used += style.gap + w;
+    }
+  }
+  return rows;
+}
+
+/** The size of the hero number: `base`, or smaller when the number is so long (up to "10,000,000") that it would not fit a line. */
+export const heroSize = (chars: number, base: number) => Math.min(base, Math.floor(PORTRAIT_CONTENT / (Math.max(chars, 1) * 0.62)));
+
+/** The band of awards along the foot of the portrait card: a row each (a medal, then the name over up to two lines), stacked. */
+export function portraitAwardBand(count: number): { rows: number; rowHeight: number; size: number; perLine: number; lines: number; medal: number; height: number } {
+  const rows = Math.min(Math.max(Math.trunc(Number.isFinite(count) ? count : 0), 0), CARD_MAX_AWARDS);
+  if (rows === 0) return { rows, rowHeight: 0, size: 0, perLine: 0, lines: 0, medal: 0, height: 0 };
+  const size = [40, 34, 30][rows - 1];
+  const medal = [56, 50, 44][rows - 1];
+  const rowHeight = [112, 100, 90][rows - 1];
+  // The band is the content wide, with 28 px of padding each side, the medal and a 20 px gap before the name.
+  const width = PORTRAIT_CONTENT - 56 - medal - 20;
+  return { rows, rowHeight, size, perLine: Math.max(4, Math.floor(width / (size * AWARD_CHAR))), lines: 2, medal, height: rows * rowHeight + 28 };
+}
+
+/** Awards that are the whole card, stacked and large: the fewer, the bigger. */
+export function portraitAwardStack(count: number): { size: number; perLine: number; lines: number; medal: number; height: number } {
+  const n = Math.min(Math.max(Math.trunc(Number.isFinite(count) ? count : 1), 1), CARD_MAX_AWARDS);
+  const size = [72, 58, 48][n - 1];
+  const medal = [120, 96, 80][n - 1];
+  const lines = [4, 3, 2][n - 1];
+  const gap = 40;
+  return { size, perLine: fitChars(PORTRAIT_CONTENT - medal - 30, size), lines, medal, height: n * (Math.max(lines * Math.round(size * 1.1), medal) + gap) };
+}
+
+export interface PortraitLayout {
+  kind: PortraitKind;
+  books: number;
+  awards: number;
+  /** The room the band of awards takes at the foot (0 when there are none, or they are the card). */
+  band: number;
+  heroSize: number;
+  tile: PortraitTileStyle;
+  tileRows: number;
+  /** The size of the cover (2:3), or of the placeholder panel in its place; the title under it, and the title inside a panel. */
+  cover: { w: number; h: number };
+  title: { size: number; perLine: number; lines: number };
+  panelTitle: { size: number; perLine: number; lines: number };
+  /** The large mascot of a card with no books (0 when it is not drawn there; the header carries a small one then). */
+  mascot: number;
+}
+
+const heroHeight = (size: number) => size + 58;
+const BOOK_LABEL = 48;
+const SECTION_GAP = 24;
+
+export function portraitLayout(books: number, lines: readonly PortraitLine[], awards: number): PortraitLayout {
+  const n = Number.isFinite(books) ? Math.min(Math.max(Math.trunc(books), 0), CARD_MAX_BOOKS) : 0;
+  const a = Number.isFinite(awards) ? Math.min(Math.max(Math.trunc(awards), 0), CARD_MAX_AWARDS) : 0;
+  const hasNumbers = lines.length > 0;
+  const kind: PortraitKind = n > 0 ? "books" : hasNumbers ? "numbers" : a > 0 ? "awards-only" : "generic";
+  const band = kind === "awards-only" ? 0 : portraitAwardBand(a).height;
+  // The room between the header and the foot (the band, with a gap above it).
+  const bodyHeight = PORTRAIT_FLOOR - (band > 0 ? band + 30 : 0) - PORTRAIT.bodyTop;
+  const [hero, ...rest] = lines;
+  const tile = portraitTileStyle(rest.length, kind);
+  const rows = rest.length > 0 ? packTiles(rest, tile).length : 0;
+  const tilesH = rows > 0 ? rows * tileHeight(tile) + (rows - 1) * tile.gap : 0;
+  const size = heroSize(hero?.value.length ?? 1, kind === "numbers" ? 290 : a > 0 || rows > 1 ? 190 : 215);
+  const above = hasNumbers ? heroHeight(size) + (rows > 0 ? 30 + tilesH : 0) : 0;
+  const none = { w: 0, h: 0 };
+  const noTitle = { size: 1, perLine: 1, lines: 1 };
+  const common = { books: n, awards: a, band, heroSize: size, tile, tileRows: rows, mascot: 0 };
+
+  if (kind === "books") {
+    const caption = [0, 46, 30, 26][n];
+    const captionH = Math.round(caption * 1.12 * 2) + 14;
+    const room = bodyHeight - above - (hasNumbers ? SECTION_GAP : 0) - BOOK_LABEL - captionH;
+    // A row of covers shares the width (a gap of 30 between), so each is at most a third or half of it.
+    const byWidth = Math.floor(((PORTRAIT_CONTENT - 30 * (n - 1)) / n) * 1.5);
+    const h = Math.max(240, Math.min(room, byWidth, hasNumbers ? [0, 700, 560, 480][n] : [0, 800, 640, 500][n]));
+    const w = Math.round((h * 2) / 3);
+    const column = n === 1 ? PORTRAIT_CONTENT : Math.floor((PORTRAIT_CONTENT - 30 * (n - 1)) / n);
+    const panel = Math.round(w * 0.12);
+    return {
+      ...common,
+      kind,
+      cover: { w, h },
+      title: { size: caption, perLine: fitChars(column - 10, caption), lines: 2 },
+      panelTitle: { size: panel, perLine: fitChars(w - 36, panel), lines: 6 },
+    };
+  }
+  if (kind === "numbers") {
+    // The mascot takes what is left under the numbers, a line of words under it; with too little room it is left to the header.
+    const room = bodyHeight - above - SECTION_GAP - 90;
+    return { ...common, kind, cover: none, title: noTitle, panelTitle: noTitle, mascot: room >= 200 ? Math.min(room, 440) : 0 };
+  }
+  if (kind === "awards-only") {
+    const stack = portraitAwardStack(a);
+    const room = bodyHeight - 60 - stack.height - SECTION_GAP - 90;
+    return { ...common, kind, cover: none, title: noTitle, panelTitle: noTitle, mascot: room >= 200 ? Math.min(room, 420) : 0 };
+  }
+  return { ...common, kind, cover: none, title: noTitle, panelTitle: noTitle, mascot: 420 };
+}
