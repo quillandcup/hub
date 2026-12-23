@@ -726,14 +726,13 @@ function badgesCopy(badges: readonly PennedYearBadge[]): Pick<Slide, "eyebrow" |
 }
 
 /** The headline and line under the prickle count. The big number already says how many, so the words say what it means; a bigger year gets a bigger cheer. */
-function pricklesCopy(count: number, days: number): Pick<Slide, "headline" | "text" | "unit"> {
-  const on = days === 1 ? "On 1 day" : `On ${days.toLocaleString("en-US")} different days`;
+function pricklesCopy(count: number): Pick<Slide, "headline" | "text" | "unit"> {
   const unit = count === 1 ? "prickle joined" : "prickles joined";
   if (count === 1) return { unit, headline: "You showed up", text: "One prickle, one real stretch of writing in good company. Every year of writing starts with one." };
-  if (count < 10) return { unit, headline: "You pulled up a chair", text: `${on}, you sat down with the community and wrote. Every prickle was time you gave your writing, and these ones are yours.` };
-  if (count < 50) return { unit, headline: "Showing up is most of the work", text: `${on}, you sat down with the community and wrote. You did the hard part, prickle after prickle.` };
-  if (count < 100) return { unit, headline: "You are a regular", text: `${on}, there you were. Your chair at the table is basically yours now.` };
-  return { unit, headline: "The table was lucky to have you!", text: `${on}, you showed up and wrote. That is a lot of coffee, and a lot of words in the world because of you.` };
+  if (count < 10) return { unit, headline: "You pulled up a chair", text: "You sat down with the community and wrote. Every prickle was time you gave your writing, and these ones are yours." };
+  if (count < 50) return { unit, headline: "Showing up is most of the work", text: "You sat down with the community and wrote. You did the hard part, prickle after prickle." };
+  if (count < 100) return { unit, headline: "You are a regular", text: "There you were, again and again. Your chair at the table is basically yours now." };
+  return { unit, headline: "The table was lucky to have you!", text: "You showed up and wrote. That is a lot of coffee, and a lot of words in the world because of you." };
 }
 
 /** What a streak of this many weeks means, without repeating the number the slide already shows big. */
@@ -808,7 +807,7 @@ export function buildSlides(w: PennedYear, name: string): Slide[] {
   add({ kind: "intro", eyebrow: "Your year at Quill & Cup", headline: `${name}, look what you did`, big: String(w.year), text: "Grab a coffee. Here is your writing year, one prickle at a time." });
 
   if (w.prickles) {
-    add({ kind: "prickles", eyebrow: "Showing up", big: w.prickles.count.toLocaleString("en-US"), ...pricklesCopy(w.prickles.count, w.prickles.days) });
+    add({ kind: "prickles", eyebrow: "Showing up", big: w.prickles.count.toLocaleString("en-US"), ...pricklesCopy(w.prickles.count) });
   }
   if (w.rhythm) {
     const { weekday, hour, weekdayCounts } = w.rhythm;

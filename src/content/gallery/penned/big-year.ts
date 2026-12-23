@@ -29,7 +29,7 @@ const fixture = {
         "big": "257",
         "unit": "prickles joined",
         "headline": "The table was lucky to have you!",
-        "text": "On 257 different days, you showed up and wrote. That is a lot of coffee, and a lot of words in the world because of you.",
+        "text": "You showed up and wrote. That is a lot of coffee, and a lot of words in the world because of you.",
         "tone": "gold"
       },
       {

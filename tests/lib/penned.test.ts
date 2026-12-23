@@ -480,8 +480,8 @@ describe("slide looks and copy that follows the numbers", () => {
     expect(headlines[4].big).toBe("150");
     expect(headlines.map((s) => s.unit)).toEqual(["prickle joined", ...Array(4).fill("prickles joined")]);
     expect(headlines[0].text).toMatch(/One prickle/);
-    expect(headlines[1].text).toContain("On 4 different days");
-    expect(slideFor({ prickles: { count: 3, days: 1 } }, "prickles").text).toContain("On 1 day,");
+    // The days are not said: 40 prickles on 30 days reads oddly, and the count is the news.
+    for (const s of headlines) expect(s.text).not.toMatch(/\bdays?\b/);
   });
 
   it("credits the writer, not the coffee, in the biggest cheer", () => {
