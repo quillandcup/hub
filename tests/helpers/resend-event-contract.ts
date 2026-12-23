@@ -76,6 +76,21 @@ export function defineResendEventContract(name: string, setup: () => ResendEvent
       expect(ids.filter((id) => [old, recent, twice].includes(id))).toEqual([recent, twice]);
     });
 
+    it("holds back an address that complained or bounced for good, lower-cased, and not one that only bounced for a while", async () => {
+      const [spam, hard, unknown, soft, fine] = ["spam", "hard", "unknown", "soft", "fine"].map((n) => `${ctx.unique(n)}@Example.com`);
+      const email = (n: string) => ctx.unique(`e-${n}`);
+      await ctx.repo().record([
+        event(email("spam"), "email.complained", "2097-04-01T10:00:00Z", { recipients: [spam] }),
+        event(email("hard"), "email.bounced", "2097-04-01T10:00:00Z", { recipients: [hard], bounce_type: "Permanent" }),
+        event(email("unknown"), "email.bounced", "2097-04-01T10:00:00Z", { recipients: [unknown], bounce_type: "Undetermined" }),
+        event(email("soft"), "email.bounced", "2097-04-01T10:00:00Z", { recipients: [soft], bounce_type: "Transient" }),
+        event(email("fine"), "email.delivered", "2097-04-01T10:00:00Z", { recipients: [fine] }),
+      ]);
+      const held = await ctx.repo().suppressedAddresses();
+      expect([spam, hard, unknown].map((a) => held.has(a.toLowerCase()))).toEqual([true, true, true]);
+      expect([soft, fine].map((a) => held.has(a.toLowerCase()))).toEqual([false, false]);
+    });
+
     it("does nothing for no events and no emails", async () => {
       await ctx.repo().record([]);
       expect(await ctx.repo().eventsForEmails([])).toEqual([]);

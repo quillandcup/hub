@@ -107,6 +107,7 @@ const TABLE: [() => Promise<Record<string, unknown>>, string, [string, string][]
   [() => import("@/app/api/media/route"), "src/app/api/media/route.ts", [["POST", "media_asset_uploaded"]]],
   [() => import("@/app/api/media/[id]/route"), "src/app/api/media/[id]/route.ts", [["PATCH", "media_asset_edited"], ["DELETE", "media_asset_deleted"]]],
   [() => import("@/app/api/media/from-event-photo/route"), "src/app/api/media/from-event-photo/route.ts", [["POST", "media_asset_copied_from_event"]]],
+  [() => import("@/app/(admin)/admin/email/actions"), "src/app/(admin)/admin/email/actions.ts", [["saveBroadcast", "broadcast_saved"], ["sendTestBroadcastToMe", "broadcast_test_sent"], ["sendBroadcast", "broadcast_sent"]]],
   [() => import("@/app/(admin)/admin/hygiene/zoom-meetings/actions"), "src/app/(admin)/admin/hygiene/zoom-meetings/actions.ts", [["decideZoomMeetings", "zoom_meetings_decided"]]],
   [() => import("@/app/(admin)/admin/prickles/[id]/actions"), "src/app/(admin)/admin/prickles/[id]/actions.ts", [["pinZoomLink", "zoom_link_pinned"], ["unpinZoomLink", "zoom_link_unpinned"]]],
   [() => import("@/app/(admin)/admin/hygiene/reconciliation/actions"), "src/app/(admin)/admin/hygiene/reconciliation/actions.ts", [["acknowledgeBillingRow", "billing_row_acknowledged"], ["revokeBillingAcknowledgement", "billing_acknowledgement_revoked"], ["confirmCatchUp", "billing_catch_up_confirmed"], ["removeCatchUpLink", "billing_catch_up_link_removed"]]],

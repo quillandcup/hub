@@ -1,23 +1,21 @@
 import { expect, shot, test } from "../../fixtures";
-import { botIdentity, slackHomePage } from "../../mockups/rest-frames";
-import { buildSlackSignInBlocks } from "@/lib/slack-sign-in";
-import { APP_URL } from "@/lib/config";
-import { persona } from "../../personas";
+import { SLACK_HOME_ENTRY_ID } from "@/lib/gallery/slack-home";
+import { frameUrl } from "@/lib/gallery/view-state";
 
 /**
- * Screenshot for the changelog entry "Sign in to the Hub from Slack". A MOCKUP frame: the demo stack has no Slack
- * workspace, so the app's Home tab is drawn (tests/demo/mockups/rest-frames.tsx) from the real blocks `buildSlackSignInBlocks()`
- * assembles, with a placeholder link and code. Not a page of the app, so the page checks are off.
+ * Screenshot for the changelog entry "Sign in to the Hub from Slack": the Demo gallery's own "Slack Home tab" frame
+ * (`/admin/gallery/frame/slack-home-tab`, docs/product/DEMO_AND_HELP.md, "The Demo gallery"), signed in as staff. The demo stack has no Slack
+ * workspace, so the gallery draws the app's real Home tab blocks (`buildSlackSignInBlocks()`) with an invented link and code. The
+ * gallery scene already checks this frame page at every size and colour scheme, so the checks are off here.
  */
-test("the Slack Home tab with the sign-in button @changelog", async ({ page }, testInfo) => {
-  const { name, logo } = botIdentity();
-  const blocks = buildSlackSignInBlocks(
-    { status: "ok", userId: "demo-user", email: persona("member").email },
-    { url: `${APP_URL}/auth/slack?token=demo`, code: "DEMO000000", expiresAt: new Date(Date.now() + 3_600_000), ttlMinutes: 60 },
-    APP_URL,
-    { withRefresh: true },
-  );
-  await page.setContent(slackHomePage(blocks, name, logo));
+test.use({ autoPageChecks: false });
+test.use({ viewport: { width: 1000, height: 800 }, isMobile: false, hasTouch: false });
+
+test("the Slack Home tab with the sign-in button @changelog", async ({ page, signInAs }, testInfo) => {
+  await signInAs("admin");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const theme = testInfo.project.use.colorScheme === "dark" ? "dark" : "light";
+  await page.goto(frameUrl({ entry: SLACK_HOME_ENTRY_ID, persona: "signed-in", step: "0", theme, device: "desktop" }));
   await expect(page.locator("[data-frame]")).toBeVisible();
   await expect(page.getByText("Open Hedgie Hub").first()).toBeVisible();
   await shot(page, testInfo, "slack-home-sign-in", { element: page.locator("[data-frame]"), checks: false });

@@ -454,6 +454,7 @@ const ENTITY_LABELS: Record<string, string> = {
   care_engagement: "care plan",
   billing_acknowledgement: "billing acknowledgement",
   billing_settlement: "billing invoice link",
+  email_broadcast: "email",
   sponsored_access: "sponsored access",
   stripe_customer_decision: "Stripe customer decision",
   landing_page: "page",
@@ -672,6 +673,13 @@ function specialAuditPhrase(row: ActivityFeedRow): string | null {
       return `dismissed ${who} billing row`;
     }
     if (row.event_type === "update" && fields.revoked_at) return `undid the dismissal of ${who} billing row`;
+  }
+  // A marketing email staff wrote and sent. What they wrote (subject, preview text, body) is redacted and never in the sentence.
+  if (row.entity_type === "email_broadcast") {
+    if (row.event_type === "insert") return "started writing a marketing email";
+    const sent = Number(fields.sent_count?.new ?? 0) - Number(fields.sent_count?.old ?? 0);
+    if (row.event_type === "update" && fields.sent_count && sent > 0) return `sent a marketing email to ${sent} ${sent === 1 ? "person" : "people"}`;
+    if (row.event_type === "update") return "edited a marketing email";
   }
   // A hand-made invoice confirmed as collecting an earlier invoice, or the link removed. One entry per collected invoice; no invoice id or amount in the sentence.
   if (row.entity_type === "billing_settlement") {

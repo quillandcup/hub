@@ -3,6 +3,7 @@ import type { GalleryEntry } from "./entry-types";
 import { AUTH_EMAIL_GALLERY_ENTRIES } from "./auth-emails";
 import { LINK_PREVIEW_GALLERY_ENTRIES } from "./link-preview-samples";
 import { NOTIFICATION_GALLERY_ENTRIES } from "./notification-entries";
+import { SLACK_HOME_GALLERY_ENTRY } from "./slack-home";
 
 export { filterGalleryEntries, type GalleryEntry, type GalleryPersona } from "./entry-types";
 
@@ -29,6 +30,7 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     })),
   },
   ...NOTIFICATION_GALLERY_ENTRIES,
+  SLACK_HOME_GALLERY_ENTRY,
   ...AUTH_EMAIL_GALLERY_ENTRIES,
   ...LINK_PREVIEW_GALLERY_ENTRIES,
 ];

@@ -1,4 +1,4 @@
-import { ArrowUpDown, Ban, Braces, Check, ChevronDown, Copy, Download, Equal, EllipsisVertical, Eye, ExternalLink, Folder, Globe, GripVertical, History, House, LayoutTemplate, Link, ListChecks, ListTree, Lock, Minus, MessageSquare, PanelLeft, Pencil, Plus, RotateCcw, Save, SeparatorHorizontal, Settings2, Share2, TextCursorInput, Trash2, Video, X, type LucideIcon } from "lucide-react";
+import { ArrowUpDown, Ban, Braces, Check, ChevronDown, Copy, Download, Equal, EllipsisVertical, Eye, ExternalLink, Folder, Globe, GripVertical, History, House, Image as ImageIcon, LayoutTemplate, Link, ListChecks, ListTree, Lock, Minus, MessageSquare, PanelLeft, Pencil, Plus, RotateCcw, Save, Send, SeparatorHorizontal, Settings2, Share2, TextCursorInput, Trash2, Video, X, type LucideIcon } from "lucide-react";
 
 /**
  * THE icon set: one name per meaning, drawn by `lucide-react`. Every admin list, builder and editor uses the same icon for
@@ -68,6 +68,10 @@ export const ICONS = {
   share: Share2,
   /** Save a file or picture to the device. */
   download: Download,
+  /** A picture placed in a document or an email. */
+  image: ImageIcon,
+  /** Send an email to its recipients (broadcasts). Not `share` (the device's share sheet). */
+  send: Send,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

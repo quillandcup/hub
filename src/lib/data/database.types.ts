@@ -3772,6 +3772,51 @@ export type Database = {
         }
         Relationships: []
       }
+      email_broadcasts: {
+        Row: {
+          content: Json
+          created_at: string
+          created_by: string | null
+          html: string
+          id: string
+          last_sent_at: string | null
+          last_sent_by: string | null
+          preheader: string
+          sent_count: number
+          subject: string
+          text: string
+          updated_at: string
+        }
+        Insert: {
+          content: Json
+          created_at?: string
+          created_by?: string | null
+          html: string
+          id?: string
+          last_sent_at?: string | null
+          last_sent_by?: string | null
+          preheader?: string
+          sent_count?: number
+          subject: string
+          text: string
+          updated_at?: string
+        }
+        Update: {
+          content?: Json
+          created_at?: string
+          created_by?: string | null
+          html?: string
+          id?: string
+          last_sent_at?: string | null
+          last_sent_by?: string | null
+          preheader?: string
+          sent_count?: number
+          subject?: string
+          text?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       event_attendees: {
         Row: {
           created_at: string

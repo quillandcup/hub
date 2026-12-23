@@ -11,6 +11,7 @@ import type { ReactElement } from "react";
 vi.mock("next/navigation", () => import("@/tests/helpers/server-page").then((m) => m.nextNavigationModule));
 
 import NotificationFrame from "@/app/(admin-bare)/admin/gallery/frame/[entry]/NotificationFrame";
+import SlackFrame from "@/app/(admin-bare)/admin/gallery/frame/[entry]/SlackFrame";
 import FrameInert from "@/app/(admin-bare)/admin/gallery/frame/FrameInert";
 import { NOTIFICATION_FIXTURES } from "@/content/gallery/notifications";
 import type { PushStyle } from "@/app/(admin)/admin/pages/[slug]/devices";
@@ -252,5 +253,23 @@ describe("relative time", () => {
     const at = new Date("2026-12-28T15:05:00.000Z");
     expect(formatRelativeTime("2026-12-28T15:00:00.000Z", "America/New_York", at)).toBe("5m ago");
     expect(formatRelativeTime("2026-12-28T12:00:00.000Z", "America/New_York", at)).toBe("3h ago");
+  });
+});
+
+describe("the Slack frame as the app's Home tab", () => {
+  const blocks = [{ type: "section", text: { type: "mrkdwn", text: "*Hedgie Hub* home" } }];
+
+  it("draws the window with its Home, Messages and About tabs and no direct-message label", async () => {
+    render(<SlackFrame blocks={blocks} name="Billie" logo="" sentAt="2026-12-28T15:00:00.000Z" theme="light" phone={false} home />);
+    expect(await screen.findByText("Hedgie Hub")).toBeInTheDocument();
+    for (const tab of ["Home", "Messages", "About"]) expect(screen.getByText(tab)).toBeInTheDocument();
+    expect(screen.queryByText("Direct message")).not.toBeInTheDocument();
+  });
+
+  it("draws the phone app with the tabs and without the message box, in the dark theme too", async () => {
+    render(<SlackFrame blocks={blocks} name="Billie" logo="" sentAt="2026-12-28T15:00:00.000Z" theme="dark" phone home />);
+    expect(await screen.findByText("Hedgie Hub")).toBeInTheDocument();
+    expect(screen.getByText("About")).toBeInTheDocument();
+    expect(screen.queryByText("Message Billie")).not.toBeInTheDocument();
   });
 });

@@ -39,3 +39,15 @@ describe("SlackWindow", () => {
     expect(screen.getByText("Message # general")).toBeInTheDocument();
   });
 });
+
+describe("SlackFrame as the app's Home tab", () => {
+  it("has the Home, Messages and About tabs and no message box, on a computer and a phone", () => {
+    const { unmount } = render(<SlackFrame blocks={blocks} name="Billie" logo="data:," sentAt="2026-12-22T15:00:00.000Z" theme="light" phone={false} home />);
+    expect(screen.getByText("Messages")).toBeInTheDocument();
+    expect(screen.queryByText("Direct message")).toBeNull();
+    unmount();
+    render(<SlackFrame blocks={blocks} name="Billie" logo="data:," sentAt="2026-12-22T15:00:00.000Z" theme="dark" phone home />);
+    expect(screen.getByText("About")).toBeInTheDocument();
+    expect(screen.queryByText("Message Billie")).toBeNull();
+  });
+});

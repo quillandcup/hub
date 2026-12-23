@@ -7,6 +7,7 @@ import { InMemoryAliasRepository, SupabaseAliasRepository, type AliasRepository 
 import { InMemoryPushSubscriptionRepository, SupabasePushSubscriptionRepository, type PushSubscriptionRepository } from "./push-subscriptions";
 import { InMemoryNotificationLogRepository, SupabaseNotificationLogRepository, type NotificationLogRepository } from "./notification-log";
 import { InMemoryReminderLogRepository, SupabaseReminderLogRepository, type ReminderLogRepository } from "./reminder-log";
+import { InMemoryBroadcastRepository, SupabaseBroadcastRepository, type BroadcastRepository } from "./broadcasts";
 import { InMemoryNotificationRepository, SupabaseNotificationRepository, type NotificationRepository } from "./notifications";
 import { InMemoryPrickleRepository, SupabasePrickleRepository, type PrickleRepository } from "./prickles";
 import { InMemoryMemberDirectoryRepository, SupabaseMemberDirectoryRepository, type MemberDirectoryRepository } from "./member-directory";
@@ -83,6 +84,8 @@ export interface Repos {
   pushSubscriptions: PushSubscriptionRepository;
   reminderLog: ReminderLogRepository;
   notificationLog: NotificationLogRepository;
+  /** Marketing emails staff write and send, and the former members they start from. */
+  broadcasts: BroadcastRepository;
   aliases: AliasRepository;
   writing: WritingRepository;
   events: EventRepository;
@@ -157,6 +160,7 @@ export function createRepos(db: Db): Repos {
     pushSubscriptions: new SupabasePushSubscriptionRepository(db),
     reminderLog: new SupabaseReminderLogRepository(db),
     notificationLog: new SupabaseNotificationLogRepository(db),
+    broadcasts: new SupabaseBroadcastRepository(db),
     aliases: new SupabaseAliasRepository(db),
     writing: new SupabaseWritingRepository(db),
     events: new SupabaseEventRepository(db),
@@ -234,6 +238,7 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     pushSubscriptions: new InMemoryPushSubscriptionRepository(dataset),
     reminderLog: new InMemoryReminderLogRepository(dataset),
     notificationLog: new InMemoryNotificationLogRepository(dataset),
+    broadcasts: new InMemoryBroadcastRepository(dataset),
     aliases: new InMemoryAliasRepository(dataset),
     writing: new InMemoryWritingRepository(dataset),
     events: new InMemoryEventRepository(dataset),

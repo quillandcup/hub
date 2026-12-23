@@ -89,6 +89,19 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     ].join("\n\n"),
   },
   {
+    slug: "email-broadcasts",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "new",
+    title: "Marketing email broadcasts: write once, send to a list, never twice",
+    summary: "Staff can write one email in a visual editor, test it and send it to former members who are subscribed, with a daily cap and each person's own unsubscribe link.",
+    body:
+      "A broadcast (`/admin/email`, `email.send`) is the first slice of the newsletter. It is written in `@react-email/editor` behind a small interface (`BroadcastEditor`: a document in; the document, HTML and plain text out), so the editor can be swapped for a free one (GrapesJS) without touching the page. The saved row keeps the editor's document and the rendered email, and that rendered pair is what is sent.\n\n" +
+      "- **Rule:** a send is claimed per person in `notification_log` (kind `marketing`, key `broadcast:<id>`) before the email goes, and the claim is given back on failure, so a run is idempotent and resumable. Marketing email is a registered notification kind (email only, on by default), so the signed unsubscribe link, one-click header and member settings work for it; the audience also requires Kajabi consent to be true, and leaves out bounced or complained addresses.\n" +
+      "- **Hooks:** `resolveAudience`, `runBroadcast` (dry run by default) and `renderBroadcastEmail` in `src/lib/email-broadcasts.ts`; the daily cap and send pause in `config/app.ts` (`broadcast`); `BroadcastRepository` and the `marketing` kind.\n\n" +
+      "Rules, the pre-send checklist and how staff run it: `docs/product/EMAIL_BROADCASTS.md`.",
+  },
+  {
     slug: "demo-gallery",
     date: "2026-12-21",
     audience: "staff",
