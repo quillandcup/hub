@@ -73,6 +73,9 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "- **Rule:** a time Kajabi does not give is `time_approximate`, says so in the row, and is never shown as exact; a row names the subject, never the body.",
       "- **Hook:** `src/lib/kajabi/email-broadcasts*.ts` (reading and Bronze rows), `KajabiEmailRepository`, `src/lib/kajabi-email-timeline.ts` (Silver) and `pnpm emails:layouts` (aggregate layout report, terminal only).",
       "Design, what each page gives and what is unverified: `docs/product/KAJABI_EMAIL_IMPORT.md`.",
+    ].join("\n\n"),
+  },
+  {
     slug: "email-compatibility-check",
     date: "2026-12-22",
     audience: "engineering",
