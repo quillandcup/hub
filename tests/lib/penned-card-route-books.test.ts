@@ -69,12 +69,12 @@ describe("GET /api/penned/card with books", () => {
   it("stays under 1 MB with the busiest covers: three full-colour noisy ones and six numbers", async () => {
     const noise = await sharp(Buffer.from(Array.from({ length: 290 * 430 * 3 }, (_, i) => (i * 2654435761) % 251)), { raw: { width: 290, height: 430, channels: 3 } }).webp({ quality: 90 }).toBuffer();
     await withBooks([A, B, C].map((id, i) => ({ id, title: `Noisy Fake ${i}`, file: { bytes: noise, type: "image/webp" } })));
-    const all = { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 5, finished: 2 };
+    const all = { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 41, finished: 2 };
     expectPicture(await draw(tokenFor([A, B, C], all)));
   });
 
   it.each([
-    ["one book, no cover, six numbers", [A], { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 5, finished: 2 }],
+    ["one book, no cover, six numbers", [A], { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 41, finished: 2 }],
     ["three books, none with a cover, one number", [A, B, C], { prickles: 142 }],
     ["three books and no numbers", [A, B, C], {}],
     ["one book and no numbers", [A], {}],

@@ -19,7 +19,7 @@ const cards = fc
   .map(({ year, values }): ShareCard => {
     const stats: Partial<Record<ShareField, number>> = {};
     SHARE_FIELDS.forEach((field, i) => {
-      if (values[i] !== undefined) stats[field] = values[i];
+      if (values[i] !== undefined) stats[field] = field === "badges" ? Math.min(Math.max(values[i], 31), MAX_SHARE_NUMBER - 8) | 7 : values[i];
     });
     return { year, stats };
   })
@@ -39,7 +39,7 @@ const richCards = fc
   .map(({ year, values, books, awards, name }): ShareCard => {
     const stats: Partial<Record<ShareField, number>> = {};
     SHARE_FIELDS.forEach((field, i) => {
-      if (values[i] !== undefined) stats[field] = values[i];
+      if (values[i] !== undefined) stats[field] = field === "badges" ? Math.min(Math.max(values[i], 31), MAX_SHARE_NUMBER - 8) | 7 : values[i];
     });
     return { year, stats, ...(books.length ? { bookIds: books } : {}), ...(awards.length ? { awardIds: awards } : {}), ...(name ? { name } : {}) };
   })

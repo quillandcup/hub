@@ -34,7 +34,7 @@ export interface PennedPictureSample {
 }
 
 export const PENNED_PICTURE_SAMPLES: readonly PennedPictureSample[] = [
-  { id: "numbers", card: { year: 2026, name: "Ada Example", stats: { prickles: 142, streak: 12, hosted: 18, words: 54300, badges: 9, finished: 2 } }, books: [] },
+  { id: "numbers", card: { year: 2026, name: "Ada Example", stats: { prickles: 142, streak: 12, hosted: 18, words: 54300, badges: 29, finished: 2 } }, books: [] },
   { id: "books", card: { year: 2026, name: "Ada Example", stats: {}, bookIds: ["book_sample_1", "book_sample_2"] }, books: [{ title: "The Lighthouse Bakery Murders", cover: null }, { title: "A Quiet Sort of Mischief", cover: null }] },
   { id: "long", card: { year: 2026, name: "Wilhelmina Featherstonehaugh", stats: { prickles: 1204, streak: 52, words: 412000 }, bookIds: ["book_sample_1", "book_sample_2", "book_sample_3"] }, books: [{ title: "The Extraordinarily Long Title of a Very Patient Mystery", cover: null }, { title: "Second Helpings", cover: null }, { title: "Last Orders at the Lighthouse Bakery", cover: null }] },
   { id: "no-name", card: { year: 2026, stats: { prickles: 3, streak: 1 } }, books: [] },

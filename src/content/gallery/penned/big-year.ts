@@ -313,7 +313,7 @@ const fixture = {
       "streak": 52,
       "hosted": 52,
       "words": 154200,
-      "badges": 5,
+      "badges": 39,
       "finished": 2
     },
     "shareBooks": [

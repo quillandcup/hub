@@ -19,7 +19,7 @@ const A = "book_AAAAAAAAAAA1";
 const B = "book_BBBBBBBBBBB2";
 const C = "book_CCCCCCCCCCC3";
 const STATS = { prickles: 142, streak: 12 };
-const ALL = { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 5, finished: 2 };
+const ALL = { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 41, finished: 2 };
 const LONG = "The Extraordinarily Long Award For Outstanding Achievement In Speculative Fiction Writing By A Debut Author In The Year";
 
 beforeEach(() => {

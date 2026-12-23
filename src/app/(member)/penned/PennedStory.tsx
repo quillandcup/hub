@@ -6,7 +6,7 @@ import { badgeChipClass } from "@/components/BadgeChip";
 import { InfoTip } from "@/components/InfoTip";
 import ShareButtons from "@/components/ShareButtons";
 import { noOrphan } from "@/lib/no-orphan";
-import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_AWARDS, MAX_SHARE_BOOKS, SHARE_FIELDS, SHARE_FIELD_LABELS, chosenCard, shareCardKey, shareImagePath, shareMessageText, sharePagePath, shareSquareImagePath, shareText, publicShareAwards, type ShareAward, type ShareBook, type ShareField } from "@/lib/penned-share";
+import { DEFAULT_SHARE_FIELDS, MAX_OFFERED_BOOKS, MAX_SHARE_AWARDS, MAX_SHARE_BOOKS, SHARE_FIELDS, chosenCard, shareCardKey, shareImagePath, shareMessageText, sharePagePath, shareSquareImagePath, shareFieldDisplay, shareText, publicShareAwards, type ShareAward, type ShareBook, type ShareField } from "@/lib/penned-share";
 import { sentenceList, type Slide, type SlideBadges, type SlideChart, type SlideTitles } from "@/lib/penned";
 import { THEMES, type PennedTheme } from "./penned-themes";
 
@@ -407,7 +407,9 @@ export default function PennedStory({
                 <fieldset>
                   <legend className="text-sm font-semibold">What goes on your card</legend>
                   <div className="mt-2 flex flex-col gap-2">
-                    {SHARE_FIELDS.filter((f) => available[f] !== undefined).map((field) => (
+                    {SHARE_FIELDS.filter((f) => available[f] !== undefined).map((field) => {
+                      const shown = shareFieldDisplay(field, available[field] ?? 0);
+                      return (
                       <label key={field} className="flex min-h-9 items-center gap-3 text-sm">
                         <input
                           type="checkbox"
@@ -416,10 +418,11 @@ export default function PennedStory({
                           className="h-5 w-5 rounded border-slate-400 text-plum-600 focus:ring-plum-600"
                         />
                         <span>
-                          {SHARE_FIELD_LABELS[field].choice}: <strong>{available[field]?.toLocaleString("en-US")}</strong>
+                          {shown.choice}: <strong>{shown.count.toLocaleString("en-US")}</strong>
                         </span>
                       </label>
-                    ))}
+                      );
+                    })}
                   </div>
                 </fieldset>
                 {(offeredBooks.length > 0 || notPublic > 0) && (

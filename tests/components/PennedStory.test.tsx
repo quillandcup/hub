@@ -676,3 +676,19 @@ describe("the retreats slide and the last line of a paragraph", () => {
     expect(screen.getByText(slides.find((s) => s.kind === "retreats")!.text)).toBeInTheDocument();
   });
 });
+
+describe("the share step's big things tick", () => {
+  it("says what the number counts, with the unpacked count, and puts it on the chosen card", async () => {
+    vi.stubEnv("PENNED_SHARE_SECRET", "story-test-secret");
+    const badges = 3 * 8 + 5;
+    const withBadges = { prickles: 3, badges };
+    render(<PennedStory year={2026} slides={slides} available={withBadges} cards={signAllCards(2026, withBadges)} />);
+    screen.getByRole("region", { name: "Your 2026, Penned" }).focus();
+    await userEvent.keyboard("{End}");
+    const tick = screen.getByRole("checkbox", { name: /Retreats and courses I joined: 3/ });
+    expect(tick).toBeChecked();
+    expect(screen.queryByText(/Badges I earned/)).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("alt")).toContain("3 retreats and courses");
+    expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/penned/card?c=${signShareCard({ year: 2026, stats: withBadges })!}`);
+  });
+});

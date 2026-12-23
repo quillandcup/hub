@@ -25,7 +25,7 @@ const bookIds = fc.uniqueArray(bookId, { minLength: 0, maxLength: 3 });
 const numbers = fc.array(fc.option(fc.integer({ min: 1, max: MAX_SHARE_NUMBER }), { nil: undefined }), { minLength: SHARE_FIELDS.length, maxLength: SHARE_FIELDS.length }).map((values) => {
   const stats: Partial<Record<ShareField, number>> = {};
   SHARE_FIELDS.forEach((field, i) => {
-    if (values[i] !== undefined) stats[field] = values[i];
+    if (values[i] !== undefined) stats[field] = field === "badges" ? Math.min(Math.max(values[i], 31), MAX_SHARE_NUMBER - 8) | 7 : values[i];
   });
   return stats;
 });

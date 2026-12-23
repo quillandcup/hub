@@ -1,4 +1,4 @@
-import { badgesEarnedCount, type PennedYear } from "@/lib/penned";
+import { bigThingsCounts, type PennedYear } from "@/lib/penned";
 
 /**
  * What a member can put on a shared year-in-review card (docs/product/PENNED.md, "Sharing"). Nothing about a member is stored: the
@@ -25,12 +25,59 @@ export const SHARE_FIELD_LABELS: Record<ShareField, { choice: string; one: strin
   streak: { choice: "My longest streak", one: "week in a row", many: "weeks in a row" },
   hosted: { choice: "Prickles I hosted", one: "prickle hosted", many: "prickles hosted" },
   words: { choice: "Words I logged", one: "word", many: "words" },
-  badges: { choice: "Badges I earned", one: "badge", many: "badges" },
+  badges: { choice: "Retreats, programs and courses", one: "retreat", many: "retreats" },
   finished: { choice: "Finish lines I reached", one: "finish line", many: "finish lines" },
 };
 
-/** The largest number a card will show: anything above is refused, not trimmed. */
+/** The largest number a card will show: anything above is refused, not trimmed. For `badges` it is the packed value (below), so a count up to a quarter of it. */
 export const MAX_SHARE_NUMBER = 10_000_000;
+
+/**
+ * What the `badges` number is made of. The tile counts only the big things of the year: retreats, programs and courses (the retreats
+ * slide's own list). General badges are never counted: they are an inside motivator, not a brag without context. The card has no field
+ * for the sort (every field doubles the table of signed cards), so the signed value is `count * 8 + mask`, the mask having a bit for
+ * each sort in the count: 1 retreats, 2 programs, 4 courses. The field is still named `badges` (its bit in the token is fixed).
+ */
+export const BIG_THING_RETREATS = 1;
+export const BIG_THING_PROGRAMS = 2;
+export const BIG_THING_COURSES = 4;
+const BADGE_MASKS = 8;
+
+const popcount = (mask: number) => (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1);
+const joinWords = (parts: readonly string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : (parts[0] ?? ""));
+
+/** The words for a mask: the tick ("Retreats and courses I joined", "Courses I took" alone), the singular for one (only possible with a single sort) and the plural. A program or a course is a yes, never a completion. */
+export function bigThingsWords(mask: number): { choice: string; one: string; many: string } {
+  const sorts = [
+    mask & BIG_THING_RETREATS ? { one: "retreat", many: "retreats" } : null,
+    mask & BIG_THING_PROGRAMS ? { one: "program", many: "programs" } : null,
+    mask & BIG_THING_COURSES ? { one: "course", many: "courses" } : null,
+  ].filter((x): x is { one: string; many: string } => x !== null);
+  const many = joinWords(sorts.map((x) => x.many));
+  const verb = mask === BIG_THING_COURSES ? "took" : "joined";
+  return { choice: `${many.charAt(0).toUpperCase()}${many.slice(1)} I ${verb}`, one: sorts[0]?.one ?? "", many };
+}
+
+/** The packed `badges` value for a count and a mask of the sorts in it. */
+export const packBadges = (count: number, mask: number): number => count * BADGE_MASKS + mask;
+
+/** The count and mask inside a packed value, or null when `packBadges` could not have made it (no sort, a count of 0, or fewer than one per sort). */
+export function unpackBadges(value: number): { count: number; mask: number } | null {
+  if (!Number.isInteger(value) || value < BADGE_MASKS) return null;
+  const count = Math.floor(value / BADGE_MASKS);
+  const mask = value % BADGE_MASKS;
+  if (mask === 0 || count < popcount(mask)) return null;
+  return { count, mask };
+}
+
+/** The count a field shows and the words that go with it: for `badges` the unpacked count and its kind's words, for the others the number as it is. */
+export function shareFieldDisplay(field: ShareField, value: number): { count: number; choice: string; one: string; many: string } {
+  if (field === "badges") {
+    const unpacked = unpackBadges(value);
+    if (unpacked) return { count: unpacked.count, ...bigThingsWords(unpacked.mask) };
+  }
+  return { count: value, ...SHARE_FIELD_LABELS[field] };
+}
 
 /** Most books on a card, and most books the member is offered a tick for (every choice of up to 3 of them is signed ahead). */
 export const MAX_SHARE_BOOKS = 3;
@@ -80,6 +127,17 @@ export function cleanShareName(name: string | null | undefined): string {
   return out;
 }
 
+/**
+ * The packed `badges` number of a year (null when there is no retreat, program or course): their count and which sorts are in it.
+ * General badges are never counted.
+ */
+export function badgesStat(w: PennedYear): number | null {
+  const { retreats, programs, courses } = bigThingsCounts(w);
+  const count = retreats + programs + courses;
+  if (count === 0) return null;
+  return packBadges(count, (retreats ? BIG_THING_RETREATS : 0) | (programs ? BIG_THING_PROGRAMS : 0) | (courses ? BIG_THING_COURSES : 0));
+}
+
 /** The numbers of a year that could go on a card, for the ones the member has something to show for. */
 export function availableShareStats(w: PennedYear): Partial<Record<ShareField, number>> {
   const stats: Partial<Record<ShareField, number>> = {};
@@ -87,8 +145,8 @@ export function availableShareStats(w: PennedYear): Partial<Record<ShareField, n
   if (w.streakWeeks) stats.streak = w.streakWeeks;
   if (w.hosted) stats.hosted = w.hosted;
   if (w.writing) stats.words = w.writing.words;
-  const badges = badgesEarnedCount(w);
-  if (badges > 0) stats.badges = badges;
+  const badges = badgesStat(w);
+  if (badges !== null) stats.badges = badges;
   if (w.finished) stats.finished = w.finished.length;
   return stats;
 }
@@ -119,8 +177,8 @@ export function shareLines(card: ShareCard): { value: string; label: string }[] 
   for (const field of SHARE_FIELDS) {
     const n = card.stats[field];
     if (n === undefined) continue;
-    const label = SHARE_FIELD_LABELS[field];
-    lines.push({ value: n.toLocaleString("en-US"), label: n === 1 ? label.one : label.many });
+    const { count, one, many } = shareFieldDisplay(field, n);
+    lines.push({ value: count.toLocaleString("en-US"), label: count === 1 ? one : many });
   }
   return lines;
 }

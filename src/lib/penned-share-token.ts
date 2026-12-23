@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isId } from "@/lib/ids";
-import { MAX_OFFERED_BOOKS, MAX_SHARE_AWARDS, MAX_SHARE_BOOKS, MAX_SHARE_NAME_BYTES, MAX_SHARE_NUMBER, SHARE_FIELDS, cleanShareName, shareCardKey, type ShareCard, type ShareField } from "@/lib/penned-share";
+import { MAX_OFFERED_BOOKS, MAX_SHARE_AWARDS, MAX_SHARE_BOOKS, MAX_SHARE_NAME_BYTES, MAX_SHARE_NUMBER, SHARE_FIELDS, cleanShareName, shareCardKey, unpackBadges, type ShareCard, type ShareField } from "@/lib/penned-share";
 import { PENNED_FIRST_YEAR } from "@/lib/penned";
 
 /**
@@ -13,6 +13,11 @@ import { PENNED_FIRST_YEAR } from "@/lib/penned";
  * varint (7 bits per byte), then the books, then the first 10 bytes of HMAC-SHA256 over a fixed label and all of those bytes, the
  * first one included, so neither the version nor the key index can be altered. A card of two numbers is 16 bytes, 22 characters. A
  * token is accepted only if it decodes and encodes back to the very same bytes, so there is exactly one spelling of a card.
+ *
+ * The `badges` number is packed: `count * 8 + mask` (`packBadges`, `src/lib/penned-share.ts`), the mask saying which of retreats, programs and
+ * courses the count is made of (never general badges), so the card can name what it counts without another field. A value that does
+ * not unpack (no sort, or fewer than one per sort) is refused both ways, so there is one meaning of it. The 10,000,000 ceiling applies to the packed
+ * value and still fits 4 varint bytes.
  *
  * Books: mask bit 6 says book ids follow the numbers, as one count byte (1 to 3) and then each `book_` id as 9 bytes (its 12 base58
  * characters read as one 72-bit number). They are signed with the numbers, so an id cannot be swapped or added without the Hub's
@@ -192,6 +197,7 @@ function decodePayload(payload: Buffer, now: Date): ShareCard | null {
       if (!(byte & 0x80)) break;
     }
     if (value < 1 || value > MAX_SHARE_NUMBER) return null;
+    if (field === "badges" && !unpackBadges(value)) return null;
     stats[field] = value;
   }
   const bookIds: string[] = [];
@@ -231,6 +237,7 @@ export function signShareCard(card: ShareCard): string | null {
   const values = Object.values(card.stats);
   if (values.length === 0 && !card.bookIds?.length && !card.awardIds?.length) return null;
   if (values.some((v) => !Number.isInteger(v) || v < 1 || v > MAX_SHARE_NUMBER)) return null;
+  if (card.stats.badges !== undefined && !unpackBadges(card.stats.badges)) return null;
   const payload = encodePayload(card, current.index);
   if (!payload) return null;
   return Buffer.concat([payload, tag(payload, current.key)]).toString("base64url");

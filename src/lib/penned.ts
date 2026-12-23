@@ -411,12 +411,14 @@ export function hasAnythingToShow(w: PennedYear): boolean {
 }
 
 /**
- * How many badges the member earned in the year: the one definition behind "Badges I earned" on the share step. It counts the distinct
- * badges of the year (the same list the slides draw, a repeated name once) plus the programs whose badge the member holds. A program
- * joined and still running has no badge yet, so it is on the slide but not in this count.
+ * What the retreats slide counts, split by sort: the year's retreat badges (a repeated name once), the programs and the courses (each
+ * name once). The one definition behind the share card's number (`src/lib/penned-share.ts`). General badges (Big Sister, Founding
+ * Hedgie, ...) are never in it: they are an inside motivator, not something to show off without context.
  */
-export function badgesEarnedCount(w: PennedYear): number {
-  return uniqueBadges(w.badges ?? []).length + (w.programs ?? []).filter((p) => p.badge).length;
+export function bigThingsCounts(w: PennedYear): { retreats: number; programs: number; courses: number } {
+  const { retreats } = splitBadges(w.badges ?? []);
+  const others = uniquePrograms(w.programs ?? []);
+  return { retreats: retreats.length, programs: others.filter((p) => p.kind === "program").length, courses: others.filter((p) => p.kind === "course").length };
 }
 
 
@@ -628,7 +630,7 @@ export function splitBadges(badges: readonly PennedYearBadge[]): { retreats: Pen
 }
 
 /** Programs with repeats removed (the same name once, the first one wins), in their order. */
-function uniquePrograms(programs: readonly PennedYearProgram[]): PennedYearProgram[] {
+export function uniquePrograms(programs: readonly PennedYearProgram[]): PennedYearProgram[] {
   const names = new Set(uniqueNames(programs.map((p) => p.name)).map(nameKey));
   return programs.filter((p) => names.delete(nameKey(p.name)));
 }

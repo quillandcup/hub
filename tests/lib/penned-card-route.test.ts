@@ -49,7 +49,7 @@ describe("GET /api/penned/card", () => {
   });
 
   it("still fits and stays small with every number ticked, one number, or none at all", async () => {
-    const all = signShareCard({ year: 2026, stats: { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 5, finished: 2 } })!;
+    const all = signShareCard({ year: 2026, stats: { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 41, finished: 2 } })!;
     const one = signShareCard({ year: 2026, stats: { prickles: 1 } })!;
     for (const query of [`?c=${all}`, `?c=${one}`, ""]) await expectShareablePicture(await get(query));
   });
@@ -79,6 +79,20 @@ describe("GET /api/penned/card", () => {
     vi.stubEnv("PENNED_SHARE_SECRET", "");
     const noSecret = await readPng(await get(`?c=${t}`));
     expect(Buffer.from(noSecret.bytes).equals(Buffer.from(generic.bytes))).toBe(true);
+  });
+});
+
+describe("the badges tile", () => {
+  it.each([
+    ["one retreat", 1 * 8 + 1],
+    ["two programs", 2 * 8 + 2],
+    ["one course", 1 * 8 + 4],
+    ["retreats and courses", 3 * 8 + 5],
+    ["retreats, programs and courses", 12 * 8 + 7],
+  ])("draws a card for %s", async (_name, badges) => {
+    const t = signShareCard({ year: 2026, stats: { prickles: 142, badges } })!;
+    await expectShareablePicture(await get(`?c=${t}`));
+    expect((await readPng(await get(`?c=${t}&shape=square`))).height).toBe(1200);
   });
 });
 
