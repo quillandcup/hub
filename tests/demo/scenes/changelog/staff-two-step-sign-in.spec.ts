@@ -10,7 +10,7 @@ import { totp } from "../../totp";
 
 test("staff set up two-step sign-in and enter a code @changelog", async ({ page, context, signInAs }, testInfo) => {
   test.setTimeout(180_000);
-  await signInAs("admin");
+  await signInAs("admin", { twoStep: false });
 
   // Set it up on the Account tab of Settings.
   await page.goto("/settings");
