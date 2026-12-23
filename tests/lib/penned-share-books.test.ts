@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
-import { COVER_TIMEOUT_MS, MAX_COVER_BYTES, drawableTitle, shareBooks, shareTitles, titleLines } from "@/lib/penned-share-books";
+import { COVER_TIMEOUT_MS, MAX_COVER_BYTES, drawableTitle, shareBooks, fitTitle, shareTitles, titleLines } from "@/lib/penned-share-books";
 import type { ShareCard } from "@/lib/penned-share";
 import { fakeCover, pennedBookSources } from "@/tests/helpers/penned-books";
 
@@ -187,8 +187,7 @@ describe("titleLines", () => {
 
   it("cuts a single word longer than a line", () => {
     const lines = titleLines("A".repeat(100), 40, 2);
-    expect(lines).toHaveLength(2);
-    expect(lines[1].endsWith("…")).toBe(true);
+    expect(lines).toEqual([`${"A".repeat(39)}…`]);
   });
 
   it("never gives more lines than asked, or lines far past the width, for any text", () => {
@@ -200,5 +199,38 @@ describe("titleLines", () => {
       }),
       { numRuns: 300 },
     );
+  });
+
+  it("cuts a word longer than a line at the end of its own line, and does not carry the rest of it over", () => {
+    expect(titleLines("Extraordinarily Long Title", 12, 3)).toEqual(["Extraordina…", "Long Title"]);
+    expect(titleLines("Extraordinarily", 12, 3)).toEqual(["Extraordina…"]);
+  });
+
+  it("gives up whole words, not pieces of one, when the title runs past its last line", () => {
+    expect(titleLines("One Two Three Four Five Six", 10, 2)).toEqual(["One Two", "Three…"]);
+    expect(titleLines("Alpha Beta Gamma Delta", 10, 1)).toEqual(["Alpha…"]);
+  });
+});
+
+describe("fitTitle", () => {
+  it("keeps the size the layout gives when every word fits", () => {
+    expect(fitTitle("A Fake Title", { size: 40, perLine: 20, lines: 3 })).toEqual({ size: 40, lines: ["A Fake Title"] });
+  });
+
+  it("steps the size down until the longest word fits a line whole", () => {
+    const fit = fitTitle("Extraordinarily Long Title", { size: 40, perLine: 10, lines: 4 });
+    expect(fit.size).toBeLessThan(40);
+    expect(fit.lines).toEqual(["Extraordinarily", "Long Title"]);
+  });
+
+  it("stops at a readable minimum and cuts the word with an ellipsis there", () => {
+    const fit = fitTitle("Abcdefghijklmnopqrstuvwxyzabcd Next", { size: 40, perLine: 10, lines: 3 });
+    expect(fit.size).toBe(22);
+    expect(fit.lines[0].endsWith("…")).toBe(true);
+    expect(fit.lines[1]).toBe("Next");
+  });
+
+  it("is empty for a title with nothing in it", () => {
+    expect(fitTitle("", { size: 40, perLine: 10, lines: 3 }).lines).toEqual([]);
   });
 });

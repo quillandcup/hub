@@ -110,25 +110,48 @@ export function drawableTitle(title: string): string {
   return title.replace(NOT_DRAWABLE, "").replace(/\p{Extended_Pictographic}/gu, "").replace(/\s+/g, " ").trim();
 }
 
-/** A title split into at most `maxLines` lines of about `perLine` characters, on spaces, the last one ending in an ellipsis when it was cut. */
+/** A word cut to at most `max` characters, the last of them an ellipsis. */
+const cutWord = (word: string, max: number) => (word.length <= max ? word : `${word.slice(0, Math.max(1, max - 1))}…`);
+
+/**
+ * A title split into at most `maxLines` lines of about `perLine` characters, on spaces only, the last one ending in an ellipsis when
+ * the title was cut. A word is never split in two: one longer than a line is cut at the end of its own line with an ellipsis and the
+ * rest of it is dropped (`fitTitle` first tries a smaller size so that it fits whole).
+ */
 export function titleLines(title: string, perLine: number, maxLines: number): string[] {
+  const words = title.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   const lines: string[] = [];
-  let rest = title.replace(/\s+/g, " ").trim();
-  while (rest.length > 0 && lines.length < maxLines) {
-    if (rest.length <= perLine) {
-      lines.push(rest);
-      rest = "";
-      break;
+  let i = 0;
+  while (i < words.length && lines.length < maxLines) {
+    let line = cutWord(words[i], perLine);
+    i++;
+    while (i < words.length && !line.endsWith("…") && line.length + 1 + words[i].length <= perLine) {
+      line += ` ${words[i]}`;
+      i++;
     }
-    const cut = rest.lastIndexOf(" ", perLine);
-    // A word longer than a line is cut in the word.
-    const at = cut > 0 ? cut : perLine;
-    lines.push(rest.slice(0, at).trimEnd());
-    rest = rest.slice(at).trimStart();
+    lines.push(line);
   }
-  if (rest.length > 0) {
-    const last = lines[lines.length - 1];
-    lines[lines.length - 1] = `${last.length >= perLine ? last.slice(0, perLine - 1) : last}…`.replace(/[\s.,;:]+…$/, "…");
+  if (i < words.length) {
+    // More title than lines: the last line gives up whole words until its ellipsis fits, or a single word is cut.
+    let last = lines[lines.length - 1].replace(/…$/, "");
+    while (last.length + 1 > perLine && last.includes(" ")) last = last.slice(0, last.lastIndexOf(" "));
+    lines[lines.length - 1] = `${last.length + 1 > perLine ? last.slice(0, Math.max(1, perLine - 1)) : last}…`.replace(/[\s.,;:]+…$/, "…");
   }
   return lines;
+}
+
+/** The smallest a title is drawn, as a share of the size the layout gives it. */
+const MIN_TITLE_SHARE = 0.55;
+
+/**
+ * A title for a space `size` px, `perLine` characters and `lines` lines large (`CardLayout`): the size is stepped down, as far as
+ * a readable minimum, until its longest word fits a line whole (a line holds `perLine * size / s` characters at size `s`), then
+ * `titleLines` breaks it on spaces. A word still too long at the minimum is cut with an ellipsis, never in the middle.
+ */
+export function fitTitle(title: string, { size, perLine, lines }: { size: number; perLine: number; lines: number }): { size: number; lines: string[] } {
+  const longest = Math.max(0, ...title.split(/\s+/).map((w) => w.length));
+  const min = Math.max(1, Math.round(size * MIN_TITLE_SHARE));
+  let s = size;
+  while (s > min && Math.floor((perLine * size) / s) < longest) s--;
+  return { size: s, lines: titleLines(title, Math.floor((perLine * size) / s), lines) };
 }

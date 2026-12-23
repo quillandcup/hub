@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { PENNED_CARD_HEDGIE } from "@/lib/penned-card-art";
 import { AWARD_BAND, BESIDE_WIDTH, CARD_MAX_AWARDS, PORTRAIT, PORTRAIT_CONTENT, awardBandStyle, awardStackStyle, cardLayout, packTiles, portraitAwardBand, portraitAwardStack, portraitLayout, rowColumn, tileStyle, type CardLayout } from "@/lib/penned-card-layout";
-import { titleLines, type ShareBookView } from "@/lib/penned-share-books";
+import { fitTitle, type ShareBookView } from "@/lib/penned-share-books";
 import { shareLines, type ShareAwardView, type ShareCard } from "@/lib/penned-share";
 import { awardText } from "@/lib/penned-card-awards";
 import { CARD_BACKGROUND, CARD_BAND_FILL, CARD_CREAM, CARD_GOLD, CARD_GOLD_GLOW, CARD_PANEL_STOPS, CARD_ROSE_GLOW, CARD_TILE_FILL, CARD_WHITE, cardRgba } from "@/lib/penned-card-colors";
@@ -140,11 +140,12 @@ function Cover({ book, layout }: { book: ShareBookView; layout: Pick<CardLayout,
     return <img src={book.cover} alt="" width={w} height={h} style={{ ...frame, objectFit: "cover" }} />;
   }
   const t = layout.panelTitle;
+  const panelFit = fitTitle(book.title, t);
   return (
     <div style={{ ...frame, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 14px", background: `linear-gradient(160deg, ${CARD_PANEL_STOPS[0]} 0%, ${CARD_PANEL_STOPS[1]} 100%)`, overflow: "hidden" }}>
       <div style={{ display: "flex", width: Math.round(w * 0.3), height: 4, borderRadius: 2, background: GOLD, marginBottom: 16 }} />
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", fontSize: t.size, fontWeight: 800, lineHeight: 1.15, color: CARD_WHITE }}>
-        {lineDivs(titleLines(book.title, t.perLine, t.lines))}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", fontSize: panelFit.size, fontWeight: 800, lineHeight: 1.15, color: CARD_WHITE }}>
+        {lineDivs(panelFit.lines)}
       </div>
       <div style={{ display: "flex", width: Math.round(w * 0.3), height: 4, borderRadius: 2, background: GOLD, marginTop: 16 }} />
     </div>
@@ -159,9 +160,10 @@ const Label = ({ children }: { children: string }) => (
 function Caption({ book, layout, align }: { book: ShareBookView; layout: Pick<CardLayout, "title">; align: "center" | "flex-start" }) {
   if (!book.cover) return null;
   const t = layout.title;
+  const fit = fitTitle(book.title, t);
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: align, textAlign: align === "center" ? "center" : "left", fontSize: t.size, fontWeight: 800, lineHeight: 1.12, color: CARD_WHITE }}>
-      {lineDivs(titleLines(book.title, t.perLine, t.lines))}
+    <div style={{ display: "flex", flexDirection: "column", alignItems: align, textAlign: align === "center" ? "center" : "left", fontSize: fit.size, fontWeight: 800, lineHeight: 1.12, color: CARD_WHITE }}>
+      {lineDivs(fit.lines)}
     </div>
   );
 }
@@ -186,6 +188,7 @@ export function PennedCardImage({ card, books: bookViews = [], awards: awardName
     const book = books[0];
     const { w } = layout.cover;
     const only = layout.kind === "book-only";
+    const besideFit = fitTitle(book.title, layout.title);
     const [hero, ...tiles] = lines;
     const ts = tileStyle(tiles.length, "book");
     const art = (
@@ -206,8 +209,8 @@ export function PennedCardImage({ card, books: bookViews = [], awards: awardName
             {book.cover ? (
               <div style={{ display: "flex", flexDirection: "column", width: BESIDE_WIDTH }}>
                 <Label>My book</Label>
-                <div style={{ display: "flex", flexDirection: "column", marginTop: 12, fontSize: layout.title.size, fontWeight: 800, lineHeight: 1.1, color: CARD_WHITE }}>
-                  {lineDivs(titleLines(book.title, layout.title.perLine, layout.title.lines))}
+                <div style={{ display: "flex", flexDirection: "column", marginTop: 12, fontSize: besideFit.size, fontWeight: 800, lineHeight: 1.1, color: CARD_WHITE }}>
+                  {lineDivs(besideFit.lines)}
                 </div>
               </div>
             ) : (
