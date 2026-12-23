@@ -4,7 +4,6 @@ import { chatTransport } from "@/lib/chat/transports";
 import { parseUnfurls, unfurlTexts, withoutLessonPreview, type Unfurl } from "@/lib/chat/unfurls";
 import { proxyUnfurlImages } from "@/lib/chat/unfurl-images";
 import { withLinkPreviews } from "@/lib/chat/link-preview-cards";
-import { hubLinksIn } from "@/lib/chat/hub-links";
 import { hubLinkUnfurls, withHubLinks } from "@/lib/chat/hub-link-cards";
 import type { LinkPreview } from "@/lib/data/chat-link-previews";
 import { parseSharedMessage, sharedMessageSource, type SharedSourceLookup } from "@/lib/chat/shared-message";
@@ -484,22 +483,13 @@ export function withShareSource(u: Extract<Unfurl, { kind: "share" }>, sources: 
   return { ...u, shared, source: sharedMessageSource(lookup) };
 }
 
-export interface ViewOptions {
-  /**
-   * Whether this viewer gets cards for links to the Hub (the `chat_link_cards` feature, per viewer). Asked only when a message has such
-   * a link, so a conversation without one never pays for the flag lookup. Absent: no cards, and Slack's own card for the link stays.
-   */
-  hubLinkCards?: () => Promise<boolean>;
-}
-
 /** Messages with their authors' names, reactions and body state, ready to render. */
 export async function buildMessageViews(
   repos: ChatLoadRepos,
   channel: Pick<ChannelSummary, "slackChannelId">,
   allRows: MessageRow[],
   viewerMemberId: string,
-  timer?: StageTimer,
-  opts: ViewOptions = {}
+  timer?: StageTimer
 ): Promise<ChatMessages> {
   // A deleted message is not shown at all. Exception: a deleted thread root that still has
   // live replies stays as a row with no content (the UI shows a tombstone), so its replies link
@@ -538,10 +528,6 @@ export async function buildMessageViews(
       return s?.slackChannelId && s.ts ? [{ slackChannelId: s.slackChannelId, slackTs: s.ts }] : [];
     })
   );
-
-  // Links to the Hub in the messages: cards for them are the viewer's own flag, asked once and only when there is one to draw.
-  const hasHubLink = opts.hubLinkCards ? rows.some((r) => hubLinksIn(bodyOf(r), APP_URL).length > 0) : false;
-  const hubCardsOn = hasHubLink && opts.hubLinkCards ? opts.hubLinkCards().catch(() => false) : Promise.resolve(false);
 
   const [profiles, slackAuthorByTs, reactionRows, replies, userMembers, hubNames, channelNames, sharedVideos, linkPreviews, hiddenCards, sharedSources] = await Promise.all([
     t("b1.profiles", memberProfiles(repos, matched)),
@@ -590,7 +576,6 @@ export async function buildMessageViews(
           })
     ),
   ]);
-  const hubCards = await hubCardsOn;
   timer?.mark("views.batch1");
 
   const replyList = [...replies.values()].flat();
@@ -666,7 +651,7 @@ export async function buildMessageViews(
     const withPreviews = (parsed: { unfurls: Unfurl[] }) =>
       withLinkPreviews(withoutLessonPreview(parsed.unfurls, sharedLesson, row.id).map((u) => (u.kind === "share" ? withShareSource(u, sharedSources, channelNames) : u)), hiddenCards ? linkPreviews.get(row.id) : undefined, hiddenCards?.get(row.id));
     // Links to the Hub get a card of their own (decided per viewer when it draws), and Slack's card for the same link, the sign-in page, goes.
-    const hubLinks = hubCards && parsed && body ? hubLinkUnfurls(body, APP_URL) : [];
+    const hubLinks = parsed && body ? hubLinkUnfurls(body, APP_URL) : [];
     const proxied = parsed
       ? proxyUnfurlImages(row.id, withHubLinks(withPreviews(parsed), hubLinks, hiddenCards ? (hiddenCards.get(row.id) ?? new Set<string>()) : null), bot?.icon ?? null)
       : null;

@@ -1,4 +1,4 @@
-export type FeatureKey = 'hedgieversaries' | 'work_queue' | 'program_cohorts' | 'slack_admin_sign_in' | 'browser_notifications' | 'big_sisters' | 'hosting' | 'writing_journey' | 'mux_playback_restriction' | 'changelog_digest' | 'chat_notifications' | 'chat_link_cards' | 'lesson_comments' | 'lesson_comment_notifications' | 'writer_profiles' | 'penned' | 'penned_notifications';
+export type FeatureKey = 'hedgieversaries' | 'work_queue' | 'program_cohorts' | 'slack_admin_sign_in' | 'browser_notifications' | 'big_sisters' | 'hosting' | 'writing_journey' | 'mux_playback_restriction' | 'changelog_digest' | 'chat_notifications' | 'lesson_comments' | 'lesson_comment_notifications' | 'writer_profiles' | 'penned' | 'penned_notifications';
 
 export interface FeaturePreview {
   key: FeatureKey;
@@ -31,11 +31,6 @@ export const FEATURE_PREVIEWS: FeaturePreview[] = [
     key: 'browser_notifications',
     name: 'Browser Notifications',
     description: 'Desktop and phone notifications from your browser, even when the Hub is closed (Web Push). Adds a "Browser" switch and a per-device "Turn on for this device" button to Settings → Notifications; a device only receives them once it has turned them on',
-  },
-  {
-    key: 'chat_link_cards',
-    name: 'Chat cards for links to the Hub',
-    description: 'A link to a Hub page in a chat message (a message in Hub Chat, a prickle, a member\'s profile) is drawn as a card under the message instead of Slack\'s "Login | Hedgie Hub" preview. This is decided for each reader: a card shows what that reader may see (a quoted message only to someone who can read it, otherwise a plain "Link to the Hub"). It changes what the reader sees, so it covers the members it is on for; for everyone else the link stays as it is today. Nothing is fetched from the Hub\'s own address',
   },
   {
     key: 'big_sisters',

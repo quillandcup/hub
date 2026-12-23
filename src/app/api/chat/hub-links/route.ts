@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { chatCaller } from "@/lib/chat/caller";
-import { hubLinkCardsFor } from "@/lib/chat/hub-link-flag";
 import { loadHubLinkCard } from "@/lib/chat/hub-link-card";
 import { parseHubLink } from "@/lib/chat/hub-links";
 import { APP_URL } from "@/lib/config";
@@ -18,8 +17,7 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 /**
  * What the card for a link to the Hub shows the signed-in viewer (`?url=<the address as written>`; docs/product/SLACK_BRIDGED_CHAT.md, "Hub links").
  * Every read is made as the viewer, so row-level security applies the rule of the page the link goes to: a quoted message is read only by
- * someone who can read it, and what they may not see is the same `stub` as a message that is not there. Behind the viewer's own
- * `chat_link_cards` flag (404 without it, as if there were no such route). An address that is not one of the Hub's card links is a 404 too.
+ * someone who can read it, and what they may not see is the same `stub` as a message that is not there. An address that is not one of the Hub's card links is a 404 too.
  */
 export async function GET(request: NextRequest) {
   const address = request.nextUrl.searchParams.get("url");
@@ -28,7 +26,6 @@ export async function GET(request: NextRequest) {
 
   const caller = await chatCaller();
   if (!caller) return NextResponse.json({ error: "Not available" }, { status: 401, headers: NO_STORE });
-  if (!(await hubLinkCardsFor(caller)())) return notFound();
 
   if (!(await hitRateLimits(createRepos(createServiceRoleClient()), [{ bucket: `chat_hub_cards:user:${caller.userId}`, ...LIMIT }]))) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { ...NO_STORE, "Retry-After": String(LIMIT.windowSeconds) } });

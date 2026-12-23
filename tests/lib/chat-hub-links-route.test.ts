@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch } from "../helpers/api-fetch";
 
 vi.mock("@/lib/chat/caller", () => ({ chatCaller: vi.fn() }));
-vi.mock("@/lib/features.server", () => ({ effectiveMemberHasFeature: vi.fn(), getUserFeaturePreviews: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("@/lib/rate-limit", () => ({ hitRateLimits: vi.fn() }));
@@ -16,7 +15,6 @@ import { APP_URL } from "@/lib/config";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
 import { chatCaller } from "@/lib/chat/caller";
-import { effectiveMemberHasFeature, getUserFeaturePreviews } from "@/lib/features.server";
 import { hitRateLimits } from "@/lib/rate-limit";
 
 const VIEWER = "mbr_AAAAAAAAAAV1";
@@ -88,8 +86,6 @@ beforeEach(() => {
   sudo = false;
   world();
   vi.mocked(chatCaller).mockImplementation(async () => ({ userId: "user-1", identity: { memberId: VIEWER, memberName: "Vera Viewer", memberEmail: "v@example.test", isSudo: sudo } }));
-  vi.mocked(getUserFeaturePreviews).mockResolvedValue(["chat_link_cards"]);
-  vi.mocked(effectiveMemberHasFeature).mockResolvedValue(true);
   vi.mocked(hitRateLimits).mockResolvedValue(true);
 });
 
@@ -98,13 +94,6 @@ describe("GET /api/chat/hub-links", () => {
     it("is 401 when signed out", async () => {
       vi.mocked(chatCaller).mockResolvedValue(null);
       expect((await get(link(`/chat/${PUBLIC}?m=${MSG}`))).status).toBe(401);
-    });
-
-    it("is 404 without the viewer's flag, as if the route did not exist", async () => {
-      vi.mocked(effectiveMemberHasFeature).mockResolvedValue(false);
-      const res = await get(link(`/chat/${PUBLIC}?m=${MSG}`));
-      expect(res.status).toBe(404);
-      expect(vi.mocked(effectiveMemberHasFeature)).toHaveBeenCalledWith("chat_link_cards", expect.objectContaining({ memberId: VIEWER }), ["chat_link_cards"]);
     });
 
     it("is 404 for an address that is not one of the Hub's card links", async () => {
