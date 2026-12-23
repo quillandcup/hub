@@ -247,6 +247,7 @@ export const OUTCOME_ACTIONS = [
   "email_layout_saved",
   "email_layout_renamed",
   "email_layout_deleted",
+  "broadcast_inbox_ticked",
 ] as const;
 
 export type OutcomeAction = (typeof OUTCOME_ACTIONS)[number];

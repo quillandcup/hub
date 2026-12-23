@@ -49,7 +49,7 @@ export default async function EmailPage({ searchParams }: PageProps<"/admin/emai
       <BroadcastCompose
         // A different email is a fresh editor.
         key={broadcast?.id ?? "new"}
-        broadcast={broadcast && { id: broadcast.id, subject: broadcast.subject, preheader: broadcast.preheader, content: broadcast.content, sentCount: broadcast.sentCount }}
+        broadcast={broadcast && { id: broadcast.id, subject: broadcast.subject, preheader: broadcast.preheader, content: broadcast.content, sentCount: broadcast.sentCount, compatCheck: broadcast.compatCheck, compatChecklist: broadcast.compatChecklist }}
         appUrl={APP_URL}
         savedLayouts={savedLayouts.map((layout) => ({ id: layout.id, name: layout.name, description: layout.description, content: layout.content }))}
         dailyCap={BROADCAST.dailySendCap}

@@ -76,6 +76,20 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     ].join("\n\n"),
   },
   {
+    slug: "email-compatibility-check",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "improved",
+    title: "Marketing emails are checked for mail-app compatibility, and errors stop a real send",
+    summary: "Staff writing a marketing email see, as they write, what Gmail, Apple Mail, Outlook, Yahoo and Samsung Email will do with it, in plain words, and a real send refuses an email that would break.",
+    body: [
+      "`src/lib/email-compat/` checks the exact final render (the editor's HTML and text plus the per-recipient footer) with three free, offline pieces: `caniemail` (the pinned caniemail.com support data, sorted into errors that break an email and warnings about looks), our own small rules (size under Gmail's clipping point, pictures, links, footer, plain text, subject), and `html-validate` for markup. `src/lib/email-broadcast-compat.ts` applies it to a broadcast.",
+      "- **Rule:** the result is stored on the draft with a hash of what was checked. A save never blocks; a test send never blocks; a real send re-checks only when the hash is stale and refuses on errors. The panel and the server read the same function, so what staff see is what a send uses.",
+      "- **Hooks:** a rule is one function in `RULES` (`rules.ts`); the error and warning sorting lists are at the top of `linter.ts`; limits come from `BROADCAST.compat` in `config/app.ts`. Staff also tick the real inboxes they looked at, saved with the draft.",
+      "Real browser renderings (WebKit, Chromium, Firefox, phone and desktop, light and dark) run as the non-required `Email previews` workflow and `pnpm email:previews`. Outlook for Windows cannot be imitated by any free tool. Detail and how to refresh the data: `docs/product/EMAIL_BROADCASTS.md`, \"Compatibility check\".",
+    ].join("\n\n"),
+  },
+  {
     slug: "bookshelf-link-shows-a-picture",
     date: "2026-12-22",
     audience: "product",

@@ -62,6 +62,30 @@ export function defineBroadcastContract(name: string, setup: () => BroadcastCont
       expect(new Date(read!.lastSentAt!).toISOString()).toBe("2026-12-29T15:00:00.000Z");
     });
 
+    it("keeps the compatibility check with the draft, replaces it with each save, and keeps it when only the check is refreshed", async () => {
+      const check = { hash: "h1", checkedAt: "2026-12-28T15:00:00.000Z", dataVersion: "caniemail 2.0.2, data of 2026-05-13", errors: 1, warnings: 0, issues: [{ id: "rule:image-alt", severity: "error" as const, source: "rule" as const, title: "A picture has no description", detail: "d", clients: [] }] };
+      const created = await ctx.repo().create(input(ctx.unique("Checked")), ctx.userId, check);
+      expect(created.compatCheck).toEqual(check);
+      expect((await ctx.repo().byId(created.id))?.compatCheck).toEqual(check);
+      expect((await ctx.repo().create(input(ctx.unique("Unchecked")), ctx.userId)).compatCheck).toBeNull();
+
+      const newer = { ...check, hash: "h2", errors: 0, issues: [] };
+      expect((await ctx.repo().update(created.id, input(ctx.unique("Edited")), newer))?.compatCheck).toEqual(newer);
+      await ctx.repo().saveCompatCheck(created.id, check);
+      expect(await ctx.repo().byId(created.id)).toMatchObject({ compatCheck: check, html: "<p>Hello</p>" });
+    });
+
+    it("keeps the real-inbox ticks with the draft, and a save of the written parts leaves them alone", async () => {
+      const saved = await ctx.repo().create(input(ctx.unique("Ticks")), ctx.userId);
+      expect(saved.compatChecklist).toEqual([]);
+      const ticks = [{ id: "gmail-web" as const, by: "ada@example.com", at: "2026-12-28T15:00:00.000Z" }];
+      await ctx.repo().saveChecklist(saved.id, ticks);
+      await ctx.repo().update(saved.id, input(ctx.unique("Ticks, edited")));
+      expect((await ctx.repo().byId(saved.id))?.compatChecklist).toEqual(ticks);
+      await ctx.repo().saveChecklist(saved.id, []);
+      expect((await ctx.repo().byId(saved.id))?.compatChecklist).toEqual([]);
+    });
+
     it("reads only former members with an address, with what Kajabi says about consent", async () => {
       const [yes, no, unknown, noAddress, active] = await ctx.seedMembers([
         { status: "cancelled", email: `${ctx.unique("yes")}@example.com`, kajabiSubscribed: true },

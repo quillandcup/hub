@@ -1,12 +1,16 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Icon from "@/components/Icon";
 import LifecycleButton from "@/components/LifecycleButton";
 import Modal from "@/components/Modal";
 import type { BroadcastEditorHandle } from "@/components/email-editor/BroadcastEditor";
+import CompatibilityPanel from "@/components/email-editor/CompatibilityPanel";
+import PreviewFrame from "@/components/email-editor/PreviewFrame";
+import { untickedLabels, type ChecklistTick } from "@/lib/email-compat/checklist";
+import type { CompatCheck } from "@/lib/email-compat/types";
 import LayoutPicker, { LayoutDetailsDialog, type PickerLayout } from "@/components/email-editor/LayoutPicker";
 import { BUILT_IN_LAYOUTS } from "@/components/email-editor/layouts";
 import { deleteEmailLayout, renameEmailLayout, saveEmailLayout } from "./layout-actions";
@@ -25,7 +29,7 @@ const BroadcastEditor = dynamic(() => import("@/components/email-editor/Broadcas
 export type SavedLayout = { id: string; name: string; description: string; content: Json };
 
 type Props = {
-  broadcast: { id: string; subject: string; preheader: string; content: Json; sentCount: number } | null;
+  broadcast: { id: string; subject: string; preheader: string; content: Json; sentCount: number; compatCheck: CompatCheck | null; compatChecklist: ChecklistTick[] } | null;
   /** The Hub's address: where the built-in layouts' buttons lead and where their sample picture is served from. */
   appUrl: string;
   /** The team's own layouts. */
@@ -53,6 +57,12 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
   const [audience, setAudience] = useState<AudienceSummary | null>(null);
   const [limit, setLimit] = useState("");
   const [confirming, setConfirming] = useState(false);
+  // The compatibility check (CompatibilityPanel): the saved result, how many times the writer changed the email, the real-inbox ticks.
+  const [check, setCheck] = useState<CompatCheck | null>(broadcast?.compatCheck ?? null);
+  const [changes, setChanges] = useState(0);
+  const [ticks, setTicks] = useState<ChecklistTick[]>(broadcast?.compatChecklist ?? []);
+  const [errors, setErrors] = useState(broadcast?.compatCheck?.errors ?? 0);
+  const onErrors = useCallback((n: number) => setErrors(n), []);
 
   // Layouts: a new email starts by choosing one; "Layouts" later replaces the body of a draft, after asking when there is something to lose.
   const builtIn = useMemo<PickerLayout[]>(
@@ -73,8 +83,8 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
   const say = (kind: "ok" | "error", text: string) => setNotice({ kind, text });
   const parsedLimit = limit.trim() ? Math.max(1, Math.floor(Number(limit))) : undefined;
 
-  /** Saves what is on screen and answers the saved email's id, or says why it could not. */
-  async function persist(allowSamplePictures = false): Promise<string | null> {
+  /** Saves what is on screen and answers the saved email's id and its compatibility check, or says why it could not. */
+  async function persist(allowSamplePictures = false): Promise<{ id: string; check: CompatCheck } | null> {
     if (startContent === null) {
       say("error", "Choose a layout to start from first.");
       return null;
@@ -94,9 +104,10 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
       return null;
     }
     setId(saved.id);
+    setCheck(saved.check);
     // Keep the address in step so a reload opens this email.
     window.history.replaceState(null, "", `/admin/email?id=${saved.id}`);
-    return saved.id;
+    return saved;
   }
 
   async function run<T>(label: string, work: () => Promise<T>): Promise<T | undefined> {
@@ -112,7 +123,9 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
   const save = () =>
     run("save", async () => {
       // A draft may still hold a layout's sample picture; a preview, a test and a send may not.
-      if (await persist(true)) say("ok", "Saved.");
+      const done = await persist(true);
+      if (!done) return;
+      say("ok", done.check.errors > 0 ? `Saved. ${done.check.errors} ${done.check.errors === 1 ? "problem" : "problems"} to fix before it can be sent to everyone: see "Check compatibility".` : "Saved.");
     });
 
   /** Puts a layout's document in the editor: a fresh editor, so nothing of the old body is left. */
@@ -158,7 +171,7 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
 
   const showPreview = () =>
     run("preview", async () => {
-      const savedId = await persist();
+      const savedId = (await persist())?.id;
       if (!savedId) return;
       const result = await previewBroadcast(savedId);
       if ("error" in result) return say("error", result.error);
@@ -167,10 +180,11 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
 
   const sendTest = () =>
     run("test", async () => {
-      const savedId = await persist();
+      const savedId = (await persist())?.id;
       if (!savedId) return;
       const result = await sendTestBroadcastToMe(savedId);
       if ("error" in result) return say("error", result.error);
+      setCheck(result.check);
       say("ok", `Test sent to ${result.sentTo}. Open it in Gmail, Apple Mail and Outlook before the real send.`);
     });
 
@@ -183,8 +197,11 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
 
   const askToSend = () =>
     run("send", async () => {
-      const savedId = await persist();
-      if (!savedId) return;
+      const done = await persist();
+      if (!done) return;
+      // The save checked what was saved. Problems hold the real send back (the server checks again); a test still works.
+      if (done.check.errors > 0) return say("error", `Fix the ${done.check.errors} ${done.check.errors === 1 ? "problem" : "problems"} listed under "Check compatibility" first. A test to yourself still works.`);
+      const savedId = done.id;
       const result = await getBroadcastAudience(savedId, parsedLimit);
       if ("error" in result) return say("error", result.error);
       setAudience(result);
@@ -210,11 +227,17 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
       <div className="grid gap-4 @pair:grid-cols-2">
         <label className="block text-sm font-medium">
           Subject
-          <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} className={FIELD} {...NO_AUTOFILL} />
+          <input value={subject} onChange={(e) => {
+              setSubject(e.target.value);
+              setChanges((n) => n + 1);
+            }} maxLength={200} className={FIELD} {...NO_AUTOFILL} />
         </label>
         <label className="block text-sm font-medium">
           Preview text
-          <input value={preheader} onChange={(e) => setPreheader(e.target.value)} maxLength={300} className={FIELD} {...NO_AUTOFILL} />
+          <input value={preheader} onChange={(e) => {
+              setPreheader(e.target.value);
+              setChanges((n) => n + 1);
+            }} maxLength={300} className={FIELD} {...NO_AUTOFILL} />
           <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-300">The line mail apps show beside the subject.</span>
         </label>
       </div>
@@ -239,7 +262,8 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
             </button>
             <LifecycleButton action="saveAsLayout" withIcon disabled={busy !== null} onRun={() => setSavingLayout(true)} className={BUTTON} noun="email" />
           </div>
-          <BroadcastEditor key={editorKey} initialContent={startContent} onChange={() => { setEdited(true); setNotice(null); }} handleRef={editor} />
+          <BroadcastEditor key={editorKey} initialContent={startContent} onChange={() => { setEdited(true); setNotice(null); setChanges((n) => n + 1); }} handleRef={editor} />
+          <CompatibilityPanel editor={editor} subject={subject} preheader={preheader} changes={changes} saved={check} broadcastId={id} ticks={ticks} onTicks={setTicks} onErrors={onErrors} />
         </>
       )}
 
@@ -296,14 +320,7 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
         </p>
       )}
 
-      {preview && (
-        <section aria-label="Preview">
-          <h2 className="text-lg font-semibold">Preview</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300">Subject: {preview.subject}</p>
-          {/* An empty sandbox: the email's own markup can't run anything here. */}
-          <iframe title="Email preview" sandbox="" srcDoc={preview.html} className="mt-2 h-[32rem] w-full rounded border border-slate-300 bg-white dark:border-slate-600" />
-        </section>
-      )}
+      {preview && <PreviewFrame subject={preview.subject} html={preview.html} />}
 
       <section aria-label="Audience" className="rounded border border-slate-300 p-4 dark:border-slate-600">
         <h2 className="text-lg font-semibold">Who gets it</h2>
@@ -351,9 +368,14 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
           <input value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ""))} inputMode="numeric" className={`${FIELD} mt-0 max-w-40`} {...NO_AUTOFILL} />
           <span className="text-xs font-normal text-slate-600 dark:text-slate-300">Leave empty to send as many as today&rsquo;s limit allows. Run it again tomorrow for the rest.</span>
         </label>
-        <button type="button" className={`${BUTTON} mt-4 border-plum-600 bg-plum-600 text-white hover:bg-plum-700 dark:hover:bg-plum-700`} disabled={busy !== null} onClick={askToSend}>
+        <button type="button" className={`${BUTTON} mt-4 border-plum-600 bg-plum-600 text-white hover:bg-plum-700 dark:hover:bg-plum-700`} disabled={busy !== null || errors > 0} onClick={askToSend}>
           <Icon name="send" /> Send to former members…
         </button>
+        {errors > 0 && (
+          <p className="mt-2 text-sm text-red-700 dark:text-red-400">
+            Fix the {errors === 1 ? "problem" : `${errors} problems`} listed under &ldquo;Check compatibility&rdquo; to send this to everyone. A test to yourself still works.
+          </p>
+        )}
       </section>
 
       <ConfirmDialog
@@ -364,6 +386,9 @@ export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dail
         body={
           <>
             This emails {audience?.batchSize ?? 0} former members now. It can&rsquo;t be undone. If some are left over, running it again sends only to those who have not got it yet.
+            {untickedLabels(ticks).length > 0 && (
+              <span className="mt-2 block">Not looked at in a real inbox yet: {untickedLabels(ticks).join("; ")}. This does not stop the send.</span>
+            )}
           </>
         }
         confirmLabel="Send email"

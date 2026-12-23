@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import type { BroadcastEditorHandle, RenderResult } from "@/components/email-editor/BroadcastEditor";
 import type { AudienceSummary } from "@/app/(admin)/admin/email/actions";
+import type { CompatCheck } from "@/lib/email-compat/types";
 
 const editor = vi.hoisted(() => ({ result: null as unknown, empty: false, mounted: [] as unknown[], lastRenderOptions: undefined as unknown }));
 const actions = vi.hoisted(() => ({
@@ -13,6 +14,8 @@ const actions = vi.hoisted(() => ({
   sendTestBroadcastToMe: vi.fn(),
   getBroadcastAudience: vi.fn(),
   sendBroadcast: vi.fn(),
+  previewBroadcastCheck: vi.fn(),
+  setInboxTick: vi.fn(),
 }));
 const layoutActions = vi.hoisted(() => ({
   saveEmailLayout: vi.fn(),
@@ -50,6 +53,12 @@ vi.mock("@/app/(admin)/admin/email/layout-actions", () => layoutActions);
 import BroadcastCompose from "@/app/(admin)/admin/email/BroadcastCompose";
 
 const RENDERED: RenderResult = { ok: true, json: { type: "doc" }, html: "<p>Hi</p>", text: "Hi" };
+const CLEAR: CompatCheck = { hash: "h", checkedAt: "2026-12-28T15:00:00.000Z", dataVersion: "caniemail 2.0.2, data of 2026-05-13", errors: 0, warnings: 0, issues: [] };
+const BROKEN: CompatCheck = {
+  ...CLEAR,
+  errors: 1,
+  issues: [{ id: "rule:layout-flex-grid", severity: "error", source: "rule", title: "A flexbox or grid layout", detail: "Outlook ignores it.", clients: ["Outlook for Windows (classic)"], fix: "Use the Columns block." }],
+};
 const AUDIENCE: AudienceSummary = {
   total: 183,
   eligible: 83,
@@ -83,9 +92,10 @@ beforeEach(() => {
   layoutActions.saveEmailLayout.mockResolvedValue({ layout: { id: "blay_AAAAAAAAAA02", name: "Our offer", description: "For the spring", } });
   layoutActions.renameEmailLayout.mockResolvedValue({ layout: { id: TEAM_LAYOUT.id, name: "Renamed", description: "Our usual note" } });
   layoutActions.deleteEmailLayout.mockResolvedValue({ ok: true });
-  actions.saveBroadcast.mockResolvedValue({ id: "bcast_AAAAAAAAAA01" });
+  actions.saveBroadcast.mockResolvedValue({ id: "bcast_AAAAAAAAAA01", check: CLEAR });
   actions.previewBroadcast.mockResolvedValue({ subject: "We saved you a seat", html: "<p>Preview body</p>" });
-  actions.sendTestBroadcastToMe.mockResolvedValue({ sentTo: "staff@example.com" });
+  actions.sendTestBroadcastToMe.mockResolvedValue({ sentTo: "staff@example.com", check: CLEAR });
+  actions.previewBroadcastCheck.mockResolvedValue({ check: CLEAR });
   actions.getBroadcastAudience.mockResolvedValue(AUDIENCE);
   actions.sendBroadcast.mockResolvedValue({ sent: 83, failed: 0, remaining: 0, stoppedBecause: null });
   window.history.replaceState(null, "", "/admin/email");
@@ -105,7 +115,7 @@ describe("the compose screen", () => {
 
   it("saves over the same email the second time", async () => {
     const user = userEvent.setup();
-    setup({ id: "bcast_AAAAAAAAAA09", subject: "Old", preheader: "", content: { type: "doc" }, sentCount: 0 });
+    setup({ id: "bcast_AAAAAAAAAA09", subject: "Old", preheader: "", content: { type: "doc" }, sentCount: 0, compatCheck: null, compatChecklist: [] });
     await user.click(screen.getByRole("button", { name: /Save draft/ }));
     await waitFor(() => expect(actions.saveBroadcast).toHaveBeenCalledWith("bcast_AAAAAAAAAA09", expect.objectContaining({ subject: "Old" })));
   });
@@ -251,7 +261,7 @@ describe("the compose screen", () => {
 });
 
 const mountedText = (index: number) => JSON.stringify(editor.mounted[index]);
-const SAVED_DRAFT = { id: "bcast_AAAAAAAAAA09", subject: "Old", preheader: "", content: { type: "doc", content: [{ type: "container", content: [{ type: "paragraph", content: [{ type: "text", text: "Saved words" }] }] }] }, sentCount: 0 };
+const SAVED_DRAFT = { id: "bcast_AAAAAAAAAA09", subject: "Old", preheader: "", content: { type: "doc", content: [{ type: "container", content: [{ type: "paragraph", content: [{ type: "text", text: "Saved words" }] }] }] }, sentCount: 0, compatCheck: null, compatChecklist: [] };
 
 describe("starting a new email from a layout", () => {
   it("opens at the picker: the six starter layouts and the team's own, with no editor and nothing to save yet", () => {
@@ -475,5 +485,49 @@ describe("the team's own layouts", () => {
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete layout" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("That layout no longer exists.");
     expect(screen.getByRole("button", { name: "Use this layout: Monthly letter" })).toBeInTheDocument();
+  });
+
+  it("shows what the last save found when a draft opens, and holds the real send back while it has problems", async () => {
+    const user = userEvent.setup();
+    setup({ id: "bcast_AAAAAAAAAA09", subject: "Old", preheader: "", content: { type: "doc" }, sentCount: 0, compatCheck: BROKEN, compatChecklist: [] });
+    expect(screen.getByRole("region", { name: "Check compatibility" })).toHaveTextContent("A flexbox or grid layout");
+    expect(screen.getByRole("button", { name: /Send to former members/ })).toBeDisabled();
+    expect(screen.getByText(/to send this to everyone. A test to yourself still works/)).toBeInTheDocument();
+    // A test to yourself is never held back.
+    await user.click(screen.getByRole("button", { name: /Send a test to me/ }));
+    expect(actions.sendTestBroadcastToMe).toHaveBeenCalled();
+  });
+
+  it("saving is never blocked by problems, and says how many there are", async () => {
+    const user = userEvent.setup();
+    actions.saveBroadcast.mockResolvedValue({ id: "bcast_AAAAAAAAAA01", check: BROKEN });
+    setup();
+    await user.click(screen.getByRole("button", { name: /Save draft/ }));
+    await waitFor(() => expect(document.body.textContent).toContain('Saved. 1 problem to fix before it can be sent to everyone'));
+    expect(screen.getByRole("button", { name: /Send to former members/ })).toBeDisabled();
+  });
+
+  it("the confirmation names the real inboxes not looked at yet, without blocking", async () => {
+    const user = userEvent.setup();
+    setup({ id: "bcast_AAAAAAAAAA09", subject: "Old", preheader: "", content: { type: "doc" }, sentCount: 0, compatCheck: CLEAR, compatChecklist: [{ id: "gmail-web", by: "ada@example.com", at: "2026-12-28T15:00:00.000Z" }] });
+    await user.click(screen.getByRole("button", { name: /Send to former members/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Not looked at in a real inbox yet");
+    expect(dialog).toHaveTextContent("Outlook for Windows");
+    expect(dialog).not.toHaveTextContent("Gmail on the web, light and dark");
+    expect(dialog).toHaveTextContent("This does not stop the send");
+  });
+
+  it("the preview shows at a phone width and in dark mode on request", async () => {
+    const user = userEvent.setup();
+    setup();
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: /Preview/ }));
+    const frame = await screen.findByTitle("Email preview");
+    await user.click(screen.getByRole("button", { name: "Phone" }));
+    expect(frame).toHaveStyle({ width: "375px" });
+    await user.click(screen.getByRole("button", { name: "Dark, colors flipped" }));
+    expect(frame.getAttribute("srcdoc")).toContain("invert(1)");
+    expect(screen.getByText(/Simulation/)).toBeInTheDocument();
   });
 });

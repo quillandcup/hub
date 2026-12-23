@@ -4,6 +4,7 @@ import { slackBlocks } from "@/lib/channels/slack";
 import { inAppRow, type InAppNotification } from "@/lib/channels/in-app";
 import { pushPayload } from "@/lib/channels/web-push";
 import type { OutboundMessage } from "@/lib/channels/types";
+import { withStyleNonce } from "@/lib/email-compat/preview";
 import { unsubscribePageUrl } from "@/lib/email-unsubscribe";
 import { notificationKind, type NotificationKindId } from "@/lib/notifications/registry";
 
@@ -23,14 +24,8 @@ export async function emailView(kind: NotificationKindId, message: OutboundMessa
   return { subject, from: EMAIL_FROM, html: nonce ? withStyleNonce(html, nonce) : html };
 }
 
-/**
- * The email's `<style>` elements with the page's nonce. The email is shown in an iframe's `srcdoc`, which holds the page's policy
- * (src/lib/csp.ts: `style-src` takes nonced `<style>` tags only), so without it the browser blocks the email's own rule and logs a
- * violation. Only for the gallery's preview; a real email goes out as it is rendered.
- */
-export function withStyleNonce(html: string, nonce: string): string {
-  return html.replace(/<style(?![^>]*\snonce=)/g, `<style nonce="${nonce}"`);
-}
+/** Moved to `@/lib/email-compat/preview` (the compose screen's preview needs it too); kept here for the gallery's callers. */
+export { withStyleNonce };
 
 /** The Slack blocks of the message, as the Slack channel posts them. */
 export function slackView(message: OutboundMessage): { blocks: unknown[] } {

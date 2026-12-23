@@ -4,9 +4,13 @@ import { revalidatePath } from "next/cache";
 import { requireActionPermission, type ActionAuth } from "@/lib/admin-auth";
 import { withAction } from "@/lib/analytics/server";
 import type { Json } from "@/lib/data/database.types";
-import type { BroadcastInput } from "@/lib/data/broadcasts";
+import type { Broadcast, BroadcastInput } from "@/lib/data/broadcasts";
 import { createRepos } from "@/lib/data/repos";
+import { checkBroadcast, currentCheck } from "@/lib/email-broadcast-compat";
+import { INBOX_CHECKLIST, isChecklistId, toggleTick, type ChecklistTick } from "@/lib/email-compat/checklist";
+import type { CompatCheck } from "@/lib/email-compat/types";
 import { renderBroadcastEmail, runBroadcast, sendTestBroadcast, TEST_MEMBER_ID, type Audience } from "@/lib/email-broadcasts";
+import { clock } from "@/lib/clock";
 import { ORG_TIMEZONE } from "@/lib/config";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 
@@ -49,31 +53,69 @@ function validate(fields: BroadcastFields): BroadcastInput | Failure {
 }
 
 // Usage analytics: each action records whether it worked (src/lib/analytics/server.ts).
-/** Saves the draft (a new one when `id` is null) and returns its id. */
-export async function saveBroadcast(id: string | null, fields: BroadcastFields): Promise<{ id: string } | Failure> {
+/**
+ * Saves the draft (a new one when `id` is null) and returns its id and the compatibility check of what was saved. The check never
+ * blocks a save: a draft may be incomplete, and the result is there to be read.
+ */
+export async function saveBroadcast(id: string | null, fields: BroadcastFields): Promise<{ id: string; check: CompatCheck } | Failure> {
   const auth = await requireActionPermission("email.send");
   if (!auth.ok) return { error: auth.error };
   return withAction("broadcast_saved", () => saveBroadcastImpl(auth, id, fields));
 }
 
-async function saveBroadcastImpl(auth: Auth, id: string | null, fields: BroadcastFields): Promise<{ id: string } | Failure> {
+async function saveBroadcastImpl(auth: Auth, id: string | null, fields: BroadcastFields): Promise<{ id: string; check: CompatCheck } | Failure> {
   const input = validate(fields);
   if ("error" in input) return input;
 
   const repos = createRepos(auth.supabase);
   try {
+    const check = await checkBroadcast(input);
     if (id) {
-      const saved = await repos.broadcasts.update(id, input);
+      const saved = await repos.broadcasts.update(id, input, check);
       if (!saved) return { error: "That email no longer exists." };
       revalidatePath("/admin/email");
-      return { id: saved.id };
+      return { id: saved.id, check };
     }
-    const created = await repos.broadcasts.create(input, auth.user.id);
+    const created = await repos.broadcasts.create(input, auth.user.id, check);
     revalidatePath("/admin/email");
-    return { id: created.id };
+    return { id: created.id, check };
   } catch (error) {
     console.error("[broadcast] Saving failed", error);
     return { error: "Saving failed. Try again." };
+  }
+}
+
+/**
+ * The check on what is on screen, while writing: nothing is saved. It looks at the same final render a send would (the footer
+ * included), so the list a writer sees now is the list a send will use.
+ */
+export async function previewBroadcastCheck(fields: Pick<BroadcastFields, "subject" | "preheader" | "html" | "text">): Promise<{ check: CompatCheck } | Failure> {
+  const auth = await requireActionPermission("email.send");
+  if (!auth.ok) return { error: auth.error };
+  if (typeof fields.html !== "string" || typeof fields.text !== "string" || fields.html.length > MAX_HTML || fields.text.length > MAX_TEXT) return { error: "The email is too long to check." };
+  return { check: await checkBroadcast({ subject: String(fields.subject ?? ""), preheader: String(fields.preheader ?? ""), html: fields.html, text: fields.text }) };
+}
+
+/** Ticks or unticks one mail app on the real-inbox checklist, as the signed-in person. */
+export async function setInboxTick(id: string, item: string, on: boolean): Promise<{ ticks: ChecklistTick[] } | Failure> {
+  const auth = await requireActionPermission("email.send");
+  if (!auth.ok) return { error: auth.error };
+  return withAction("broadcast_inbox_ticked", () => setInboxTickImpl(auth, id, item, on));
+}
+
+async function setInboxTickImpl(auth: Auth, id: string, item: string, on: boolean): Promise<{ ticks: ChecklistTick[] } | Failure> {
+  if (!isChecklistId(item)) return { error: `Unknown mail app. Choose one of: ${INBOX_CHECKLIST.map((i) => i.label).join("; ")}.` };
+  const repos = createRepos(auth.supabase);
+  try {
+    const broadcast = await repos.broadcasts.byId(id);
+    if (!broadcast) return { error: "Save the email first." };
+    const by = auth.user.email ?? "someone on the team";
+    const ticks = toggleTick(broadcast.compatChecklist, item, on, by, new Date(clock.now()));
+    await repos.broadcasts.saveChecklist(id, ticks);
+    return { ticks };
+  } catch (error) {
+    console.error("[broadcast] Saving the checklist failed", error);
+    return { error: "Could not save that. Try again." };
   }
 }
 
@@ -88,24 +130,39 @@ export async function previewBroadcast(id: string): Promise<{ subject: string; h
 }
 
 /** Sends the saved email to the signed-in person's own address, marked "[Test]". Never to anyone else. */
-export async function sendTestBroadcastToMe(id: string): Promise<{ sentTo: string } | Failure> {
+export async function sendTestBroadcastToMe(id: string): Promise<{ sentTo: string; check: CompatCheck } | Failure> {
   const auth = await requireActionPermission("email.send");
   if (!auth.ok) return { error: auth.error };
   return withAction("broadcast_test_sent", () => sendTestImpl(auth, id));
 }
 
-async function sendTestImpl(auth: Auth, id: string): Promise<{ sentTo: string } | Failure> {
+async function sendTestImpl(auth: Auth, id: string): Promise<{ sentTo: string; check: CompatCheck } | Failure> {
   const to = auth.user.email;
   if (!to) return { error: "Your account has no email address." };
   const broadcast = await createRepos(auth.supabase).broadcasts.byId(id);
   if (!broadcast) return { error: "That email no longer exists." };
+  // A test is for looking at the email, problems included: it is never held back by the check. The check is only brought up to date.
+  const check = await refreshedCheck(auth, broadcast);
   try {
     await sendTestBroadcast(broadcast, to);
   } catch (error) {
     console.error("[broadcast] Test send failed", error);
     return { error: "The test email could not be sent. Check the sender setup and try again." };
   }
-  return { sentTo: to };
+  return { sentTo: to, check };
+}
+
+/** The saved check when it is for this very content; otherwise a fresh one, saved on the draft. */
+async function refreshedCheck(auth: Auth, broadcast: Broadcast): Promise<CompatCheck> {
+  const { check, fresh } = await currentCheck(broadcast);
+  if (fresh) {
+    try {
+      await createRepos(auth.supabase).broadcasts.saveCompatCheck(broadcast.id, check);
+    } catch (error) {
+      console.error("[broadcast] Saving the compatibility check failed", error);
+    }
+  }
+  return check;
 }
 
 export type AudienceSummary = {
@@ -166,6 +223,13 @@ async function sendBroadcastImpl(auth: Auth, id: string, expectedCount: number, 
   const userRepos = createRepos(auth.supabase);
   const broadcast = await userRepos.broadcasts.byId(id);
   if (!broadcast) return { error: "Save the email before sending it." };
+
+  // Never trust the screen: the saved email is checked here, and problems that would break it in mail apps stop a real send.
+  const check = await refreshedCheck(auth, broadcast);
+  if (check.errors > 0) {
+    const first = check.issues.find((i) => i.severity === "error");
+    return { error: `This email has ${check.errors} ${check.errors === 1 ? "problem" : "problems"} to fix before it can be sent to everyone, for example: ${first?.title ?? "see the compatibility check"}. Open "Check compatibility", fix them and save. A test to yourself still works.` };
+  }
 
   const repos = createRepos(createServiceRoleClient());
   try {

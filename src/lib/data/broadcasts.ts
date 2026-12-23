@@ -3,6 +3,8 @@ import type { Json } from "./database.types";
 import type { Db, Row } from "./db";
 import type { InMemoryDataset } from "./in-memory";
 import { compareText, must } from "./query";
+import { parseChecklist, type ChecklistTick } from "@/lib/email-compat/checklist";
+import type { CompatCheck } from "@/lib/email-compat/types";
 
 /** A marketing email as staff wrote it: the editor's document and what it rendered to. */
 export type Broadcast = {
@@ -19,6 +21,9 @@ export type Broadcast = {
   lastSentAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The compatibility check as of the last save or send, and the real-inbox ticks (docs/product/EMAIL_BROADCASTS.md). */
+  compatCheck: CompatCheck | null;
+  compatChecklist: ChecklistTick[];
 };
 
 export type BroadcastInput = Pick<Broadcast, "subject" | "preheader" | "content" | "html" | "text">;
@@ -42,16 +47,24 @@ export type FormerMember = {
 export interface BroadcastRepository {
   list(): Promise<BroadcastSummary[]>;
   byId(id: string): Promise<Broadcast | null>;
-  create(input: BroadcastInput, userId: string): Promise<Broadcast>;
-  /** Replaces the written parts; null when there is no such broadcast. */
-  update(id: string, input: BroadcastInput): Promise<Broadcast | null>;
+  /** `check` is the compatibility result for exactly what is written, saved in the same write. */
+  create(input: BroadcastInput, userId: string, check?: CompatCheck | null): Promise<Broadcast>;
+  /** Replaces the written parts (and the check of them); null when there is no such broadcast. */
+  update(id: string, input: BroadcastInput, check?: CompatCheck | null): Promise<Broadcast | null>;
+  /** Stores a fresh check without touching the written parts (a send found the saved one stale). */
+  saveCompatCheck(id: string, check: CompatCheck): Promise<void>;
+  /** Replaces the real-inbox ticks. */
+  saveChecklist(id: string, ticks: ChecklistTick[]): Promise<void>;
   /** Adds one real run to the record: `sent` more emails, now, by this person. One write, so one Activity Log entry. */
   recordRun(id: string, sent: number, userId: string, now: Date): Promise<void>;
   /** Every member with status `cancelled` that has an email address, paginated, ordered by id. */
   formerMembers(): Promise<FormerMember[]>;
 }
 
-const COLUMNS = "id, subject, preheader, content, html, text, sent_count, last_sent_at, created_at, updated_at";
+/** A plain-JSON copy of a value, typed for a `jsonb` column (the check and the ticks are plain data). */
+const toJson = (value: unknown): Json => JSON.parse(JSON.stringify(value));
+
+const COLUMNS = "id, subject, preheader, content, html, text, sent_count, last_sent_at, created_at, updated_at, compat_check, compat_checklist";
 const SUMMARY_COLUMNS = "id, subject, sent_count, last_sent_at, updated_at";
 
 const toBroadcast = (r: Row<"email_broadcasts">): Broadcast => ({
@@ -65,6 +78,8 @@ const toBroadcast = (r: Row<"email_broadcasts">): Broadcast => ({
   lastSentAt: r.last_sent_at,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
+  compatCheck: (r.compat_check as CompatCheck | null) ?? null,
+  compatChecklist: parseChecklist(r.compat_checklist),
 });
 
 const toSummary = (r: Pick<Row<"email_broadcasts">, "id" | "subject" | "sent_count" | "last_sent_at" | "updated_at">): BroadcastSummary => ({
@@ -90,16 +105,24 @@ export class SupabaseBroadcastRepository implements BroadcastRepository {
     return row ? toBroadcast(row as Row<"email_broadcasts">) : null;
   }
 
-  async create(input: BroadcastInput, userId: string) {
-    const row = must(await this.db.from("email_broadcasts").insert({ ...input, created_by: userId }).select(COLUMNS).single());
+  async create(input: BroadcastInput, userId: string, check: CompatCheck | null = null) {
+    const row = must(await this.db.from("email_broadcasts").insert({ ...input, compat_check: toJson(check), created_by: userId }).select(COLUMNS).single());
     return toBroadcast(row as Row<"email_broadcasts">);
   }
 
-  async update(id: string, input: BroadcastInput) {
+  async update(id: string, input: BroadcastInput, check: CompatCheck | null = null) {
     const row = must(
-      await this.db.from("email_broadcasts").update({ ...input, updated_at: new Date().toISOString() }).eq("id", id).select(COLUMNS).maybeSingle(),
+      await this.db.from("email_broadcasts").update({ ...input, compat_check: toJson(check), updated_at: new Date().toISOString() }).eq("id", id).select(COLUMNS).maybeSingle(),
     );
     return row ? toBroadcast(row as Row<"email_broadcasts">) : null;
+  }
+
+  async saveCompatCheck(id: string, check: CompatCheck) {
+    must(await this.db.from("email_broadcasts").update({ compat_check: toJson(check) }).eq("id", id));
+  }
+
+  async saveChecklist(id: string, ticks: ChecklistTick[]) {
+    must(await this.db.from("email_broadcasts").update({ compat_checklist: toJson(ticks) }).eq("id", id));
   }
 
   async recordRun(id: string, sent: number, userId: string, now: Date) {
@@ -142,11 +165,13 @@ export class InMemoryBroadcastRepository implements BroadcastRepository {
     return row ? toBroadcast(row) : null;
   }
 
-  async create(input: BroadcastInput, userId: string) {
+  async create(input: BroadcastInput, userId: string, check: CompatCheck | null = null) {
     const now = laterThan(latestUpdate(this.data.emailBroadcasts));
     const row: Row<"email_broadcasts"> = {
       id: `bcast_${String(this.data.emailBroadcasts.length + 1).padStart(12, "A")}`,
       ...input,
+      compat_check: toJson(check),
+      compat_checklist: [],
       sent_count: 0,
       last_sent_at: null,
       last_sent_by: null,
@@ -158,11 +183,21 @@ export class InMemoryBroadcastRepository implements BroadcastRepository {
     return toBroadcast(row);
   }
 
-  async update(id: string, input: BroadcastInput) {
+  async update(id: string, input: BroadcastInput, check: CompatCheck | null = null) {
     const row = this.data.emailBroadcasts.find((r) => r.id === id);
     if (!row) return null;
-    Object.assign(row, input, { updated_at: laterThan(latestUpdate(this.data.emailBroadcasts)) });
+    Object.assign(row, input, { compat_check: toJson(check), updated_at: laterThan(latestUpdate(this.data.emailBroadcasts)) });
     return toBroadcast(row);
+  }
+
+  async saveCompatCheck(id: string, check: CompatCheck) {
+    const row = this.data.emailBroadcasts.find((r) => r.id === id);
+    if (row) row.compat_check = toJson(check);
+  }
+
+  async saveChecklist(id: string, ticks: ChecklistTick[]) {
+    const row = this.data.emailBroadcasts.find((r) => r.id === id);
+    if (row) row.compat_checklist = toJson(ticks);
   }
 
   async recordRun(id: string, sent: number, userId: string, now: Date) {
