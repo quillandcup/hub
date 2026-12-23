@@ -147,6 +147,19 @@ describe("GET /api/penned/card with books", () => {
     expectPicture(await draw(tokenFor([A, B, C])));
   });
 
+  it("draws a cover-less title with a long word, on the wide and the portrait card, without an error", async () => {
+    await withBooks([
+      { id: A, title: "Extraordinarily Long Title" },
+      { id: B, title: `${"Abcdefghij".repeat(3)} Tail` },
+    ]);
+    for (const ids of [[A], [B], [A, B], [A, B, C]]) {
+      expectPicture(await draw(tokenFor(ids)));
+      const portrait = await GET(new NextRequest(`http://localhost/api/penned/card?c=${tokenFor(ids)}&shape=portrait`));
+      expect(portrait.status).toBe(200);
+      expect(Buffer.from(await portrait.arrayBuffer()).readUInt32BE(20)).toBe(1600);
+    }
+  });
+
   describe("a cover that cannot be used leaves the title alone, never an error", () => {
     const titleOnly = async () => {
       await withBooks([{ id: A, title: "Same Fake Title" }]);
