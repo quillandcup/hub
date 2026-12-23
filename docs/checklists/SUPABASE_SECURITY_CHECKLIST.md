@@ -1,6 +1,6 @@
 # Supabase production security checklist: where we stand
 
-> **Status:** living. **Last reviewed:** 2026-11-20. Review: quarterly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: quarterly. Kept up to date with the code; if it is wrong, fix it.
 
 Where the production Supabase project stands against Supabase's Production security checklist, with the evidence for each item. Evaluation of the production project against Supabase's [Production security checklist](https://supabase.com/docs/guides/security/production-checklist), done 2026-11-17. The general checklist (performance, availability, deployment, rate limits) is in `docs/checklists/SUPABASE_PRODUCTION_CHECKLIST.md`.
 
@@ -32,7 +32,7 @@ Sources: `supabase/config.toml`, the code in this repo, and read-only checks of 
 | Email confirmations | Done | `enable_confirmations = true` under `[remotes.prod.auth.email]` in `config.toml`. Sign-ups are also off (`enable_signup = false`; invite only). |
 | Remove test phone numbers | Done (by config) | SMS sign-in is off and no `[auth.sms.test_otp]` is declared. Whether the dashboard holds one that config doesn't mention is Unchecked. |
 | OTP expiry at 3600 s or lower | Done (2026-11-18) | `otp_expiry = 3600` in `config.toml`, lowered from 86400 once `/auth/confirm` gave a spent link a fallback (links work on any device and a scanner cannot spend them; the login page sends a new link, a code, or a fresh invitation). It is also the validity of the typed code, invitation and recovery links. The email copy says one hour. CI applies it to production on merge, so confirm it in the dashboard (Authentication, Providers, Email) after the `main` run. |
-| MFA for app users, if needed | Partial | TOTP enroll and verify are on in prod (`[remotes.prod.auth.mfa.totp]`). The Hub has an enrol screen (Settings, Account) and a code check for staff that holds the admin pages, actions and API routes to aal2 for anyone who has a factor (`docs/trust/STAFF_MFA.md`). Requiring a factor of every admin and community manager starts at `staffMfaRequiredFrom` in `config/app.ts`, unset today, so this stays Partial until the owner sets it. |
+| MFA for app users, if needed | Partial | TOTP enroll and verify are on in prod (`[remotes.prod.auth.mfa.totp]`). The Hub has an enrol screen (Settings, Account) and a code check for staff that holds the admin pages, actions and API routes to aal2 for anyone who has a factor (`docs/trust/STAFF_MFA.md`). A factor is required of every staff account since 2026-12-23 (`staffMfaRequiredFrom` in `config/app.ts`). It stays Partial because members are not required to have one and there are no recovery codes or hardware keys yet. |
 | Custom SMTP | Done | Resend, sender on our own domain (`[remotes.prod.auth.email.smtp]`). |
 
 ## 4. Threat review

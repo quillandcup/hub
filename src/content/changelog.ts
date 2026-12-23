@@ -1601,11 +1601,23 @@ Pages built before this are converted when they are opened; the starter homepage
 ![The set-up on the Settings page: a picture to scan, the key to type instead, and the box for the 6-digit code](/changelog/staff-two-step-sign-in/01-set-up.webp)
 
 - **After you turn it on**, opening the admin pages asks for the code from your app the first time in each sign-in. Your member pages are not affected.
-- **Until it is required of everyone**, a banner at the top of the admin pages reminds you to set it up. When the date is set, staff without it will be sent to the set-up screen first.
+- **It is required of everyone on the team**: if you have not set it up, the admin pages send you to the set-up screen first.
 - **Lost your phone?** Ask the owner to reset it; the steps are in \`docs/trust/STAFF_MFA.md\`.
 
 ![The screen that asks for your code the first time you open the admin pages in a sign-in](/changelog/staff-two-step-sign-in/02-enter-code.webp)`,
     image: { src: "/changelog/staff-two-step-sign-in/01-set-up.webp", alt: "The set-up on the Settings page: a picture to scan, the key to type instead, and the box for the 6-digit code" },
+  },
+  {
+    slug: "staff-two-step-sign-in-required",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "improved",
+    title: "Two-step sign-in is now required for the team",
+    summary: "If you have not set up two-step sign-in yet, the admin pages now send you to set it up before you can open them.",
+    body: [
+      "Set it up in **Settings**, on the Account tab, with any authenticator app on your phone. It takes a minute, and your member pages are not affected.",
+      "- **Already set up?** Nothing changes: you are asked for your code the first time you open the admin pages in a sign-in.\n- **Signing in from Slack?** Admins who use the Slack sign-in link get the same step: set up first, then the code.\n- **Lost your phone?** Ask the owner to reset it.",
+    ].join("\n\n"),
   },
   {
     slug: "database-roles-closed-by-default",
