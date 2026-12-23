@@ -159,6 +159,10 @@ export const ANTHROPIC = {
 export const MUX_STREAM_URL: string = appConfig.mux.streamUrl.replace(/\/+$/, "");
 export const MUX_BACKGROUND_RENDITION: string = appConfig.mux.backgroundRendition;
 
+/** Wistia's public embed host and the hosts its video files are served from (config/app.ts `wistia`): what the Kajabi video import may read. */
+export const WISTIA_EMBED_HOST: string = appConfig.wistia.embedHost;
+export const WISTIA_DELIVERY_HOSTS: readonly string[] = appConfig.wistia.deliveryHosts;
+
 export const ATTENDANCE_DATA_STARTS_ON = appConfig.attendanceDataStartsOn;
 
 /** The course the Courses page offers to members who have none, and its waitlist page (config/app.ts `featuredCourse`). */

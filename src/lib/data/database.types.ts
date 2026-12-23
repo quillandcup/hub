@@ -4629,6 +4629,39 @@ export type Database = {
           },
         ]
       }
+      landing_video_imports: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          duration_seconds: number | null
+          id: string
+          kajabi_video_id: string | null
+          mux_asset_id: string
+          mux_playback_id: string
+          wistia_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          duration_seconds?: number | null
+          id?: string
+          kajabi_video_id?: string | null
+          mux_asset_id: string
+          mux_playback_id: string
+          wistia_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          duration_seconds?: number | null
+          id?: string
+          kajabi_video_id?: string | null
+          mux_asset_id?: string
+          mux_playback_id?: string
+          wistia_id?: string
+        }
+        Relationships: []
+      }
       lesson_comment_follows: {
         Row: {
           created_at: string

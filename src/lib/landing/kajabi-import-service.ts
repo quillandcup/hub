@@ -1,6 +1,7 @@
-import { KAJABI_COURSES_URL, KAJABI_PHOTO_HOSTS, KAJABI_SITE_URL } from "@/lib/config";
+import { KAJABI_COURSES_URL, KAJABI_PHOTO_HOSTS, KAJABI_SITE_URL, WISTIA_DELIVERY_HOSTS } from "@/lib/config";
 import type { BillingRepository } from "@/lib/data/billing";
 import { LandingPageSlugTakenError, type LandingPage, type LandingPageRepository, type LandingPageSummary } from "@/lib/data/landing-pages";
+import type { LandingVideoImportRepository } from "@/lib/data/landing-video-imports";
 import type { MediaRepository } from "@/lib/data/media";
 import { checkLandingPage, type A11yIssue } from "@/lib/landing/a11y";
 import { mapAssetIds, normalizeLandingData, sameDocument, sameLandingPage } from "@/lib/landing/data";
@@ -10,6 +11,8 @@ import { freeImportKey, keyHasLayout, mapKajabiPage, pageStart, type ImportNote,
 import { applyAltEntries, defaultAltComplete, parseAltEntries, pictureSlots, suggestAltTexts, type AltSuggestion, type PictureSlot } from "@/lib/landing/kajabi-alt-text";
 import type { Complete } from "@/lib/landing/ai";
 import { resolveReferences, type KajabiLookups, type LookupFetchers } from "@/lib/landing/kajabi-lookups";
+import { migrateVideos, patchBlock, videoNote, type VideoFetchers, type VideoOutcome } from "@/lib/landing/kajabi-videos";
+import type { ClipMuxApi } from "@/lib/mux";
 import { readKajabiZip } from "@/lib/landing/kajabi-zip";
 import { sanitizeLandingData } from "@/lib/landing/sanitize";
 import { isValidSlug, slugify, SLUG_MAX } from "@/lib/landing/slug";
@@ -28,12 +31,14 @@ import { safeGet } from "@/lib/net/safe-fetch";
 const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
 const PICTURE_TIMEOUT_MS = 15_000;
 const MAX_PICTURES = 30;
+/** A clip's own still, a picture to import beside the export's (the placeholder is replaced by the media asset's id like the others). */
+const STILL_PREFIX = "kajabi-import-picture:video-";
 /** Where a Kajabi upload path such as `file-uploads/sites/...` lives on the CDN. */
 const CDN_PATH = "kajabi-storefronts-production";
 
 export type FetchPicture = (url: string) => Promise<{ bytes: Buffer } | { error: string }>;
 
-/** https only, and only the Kajabi CDN: an export must not make the server fetch from anywhere else. Public hosts only, 8 MB, 15 s. */
+/** https only, and only the Kajabi CDN (and Wistia's delivery host, for a video's still): an export must not make the server fetch from anywhere else. Public hosts only, 8 MB, 15 s. */
 export const fetchKajabiPicture: FetchPicture = async (address) => {
   let url: URL;
   try {
@@ -41,7 +46,7 @@ export const fetchKajabiPicture: FetchPicture = async (address) => {
   } catch {
     return { error: "not an address" };
   }
-  if (url.protocol !== "https:" || !KAJABI_PHOTO_HOSTS.includes(url.hostname)) return { error: "not on the Kajabi picture host" };
+  if (url.protocol !== "https:" || !(KAJABI_PHOTO_HOSTS.includes(url.hostname) || WISTIA_DELIVERY_HOSTS.includes(url.hostname))) return { error: "not on the Kajabi picture host" };
   const got = await safeGet(url, { maxBytes: MAX_PICTURE_BYTES, timeoutMs: PICTURE_TIMEOUT_MS, allowHttp: false, accept: "image/*" });
   return got.ok ? { bytes: got.bytes } : { error: got.reason === "too_large" ? "too large" : got.detail };
 };
@@ -56,6 +61,11 @@ export interface ImportDeps {
   billing?: Pick<BillingRepository, "kajabiOfferRows">;
   /** How the live Kajabi site is read for what the export only names (tests replace it; kajabi-lookups.ts). */
   lookupFetchers?: LookupFetchers;
+  /**
+   * What moves the page's videos to Mux (kajabi-videos.ts). Without it the videos stay as they were, each with its note. `mux` is null when Mux has no
+   * credentials here; `imports` remembers the asset made per Wistia media, so a second import makes none. `fetchers` is for tests.
+   */
+  videos?: { mux: ClipMuxApi | null; imports: LandingVideoImportRepository; fetchers?: VideoFetchers };
 }
 
 /** A page that looks like the export: it has the same layout (`layoutFingerprint` in kajabi-import.ts). Never proof that it is the same page. */
@@ -85,6 +95,8 @@ export type InspectOutcome =
       blocks: number;
       /** How many countdowns the page has: their dates are read from the live page when its address is given. */
       countdowns: number;
+      /** How many videos the page plays: they are moved to Mux when the live page's address is given. */
+      videos: number;
       /** The pictures that came without a description, with a first suggestion each (the dialog may ask the model for better ones). */
       pictures: PictureSlot[];
       /** Pages with the same layout: often none, several when pages were cloned from each other. */
@@ -112,7 +124,7 @@ export type ImportOutcome =
       keptBefore: boolean;
       notes: ImportNote[];
       issues: A11yIssue[];
-      counts: { blocks: number; hidden: number; pictures: number; picturesFailed: number };
+      counts: { blocks: number; hidden: number; pictures: number; picturesFailed: number; /** Videos moved to Mux (or already there) and videos left as they were. */ videos: { moved: number; kept: number } };
     };
 
 
@@ -196,7 +208,7 @@ export async function inspectKajabiExport(deps: Pick<ImportDeps, "pages">, input
   const read = readExport(input.archive, input.year);
   if (!read.ok) return { status: "error", error: read.error };
   const imported = await importedPages(deps.pages);
-  return { status: "inspected", start: read.mapped.start, suggestedTitle: read.mapped.suggestedTitle, blocks: read.mapped.counts.blocks, countdowns: read.mapped.references.countdowns.length, pictures: slotsOf(read.mapped), matches: await matchesFor(deps.pages, read.mapped, imported), pages: imported.map(replaceable) };
+  return { status: "inspected", start: read.mapped.start, suggestedTitle: read.mapped.suggestedTitle, blocks: read.mapped.counts.blocks, countdowns: read.mapped.references.countdowns.length, videos: read.mapped.videos.length, pictures: slotsOf(read.mapped), matches: await matchesFor(deps.pages, read.mapped, imported), pages: imported.map(replaceable) };
 }
 
 export async function importKajabiExport(
@@ -231,7 +243,7 @@ export async function importKajabiExport(
   if (!existing && !title) return { status: "error", error: "Give the page a title: the export doesn't have one." };
 
   // Pictures: the export's own files first, a Kajabi upload from the CDN otherwise. A picture that can't be had is left out, and said.
-  let notes = [...mapped.notes];
+  let notes: ImportNote[] = [...mapped.notes];
   let document = mapped.data;
   if (input.altTexts !== undefined) {
     const slots = slotsOf(mapped);
@@ -241,10 +253,32 @@ export async function importKajabiExport(
     notes = notes.filter((n) => !(n.kind === "todo" && /no description/i.test(n.text)));
     if (applied.remaining > 0) notes.push({ kind: "todo", text: `${applied.remaining} picture${applied.remaining === 1 ? " has" : "s have"} no description: add one in the editor (or mark it decorative) before publishing.` });
   }
+  // Videos: each one the page plays is moved to Mux when the live page says where it is (kajabi-videos.ts); a clip's own still is a picture to import when the section has none.
+  const videoOutcomes: Map<string, VideoOutcome> = deps.videos && mapped.videos.length > 0 ? await migrateVideos(mapped.videos, { originalPath: input.originalPath, userId: input.userId }, { mux: deps.videos.mux, imports: deps.videos.imports, fetchers: deps.videos.fetchers }) : new Map();
+  const stills: PictureSource[] = [];
+  const unusedPosters = new Set<string>();
+  mapped.videos.forEach((ref, index) => {
+    const outcome = videoOutcomes.get(ref.blockId);
+    if (!outcome?.ok) return;
+    if (ref.kind === "block") {
+      // The poster picture was standing in for the video: it is a Video block now, and the poster is not imported.
+      document = patchBlock(document, ref.blockId, { url: `https://player.mux.com/${outcome.playbackId}`, title: "" }, "Video");
+      if (ref.posterPlaceholder) unusedPosters.add(ref.posterPlaceholder);
+      return;
+    }
+    const patch: Record<string, unknown> = { backgroundVideoPlaybackId: outcome.playbackId };
+    if (outcome.stillUrl) {
+      const placeholder = `${STILL_PREFIX}${index + 1}`;
+      stills.push({ placeholder, url: outcome.stillUrl });
+      patch.backgroundImageAssetId = placeholder;
+    }
+    document = patchBlock(document, ref.blockId, patch);
+  });
+  const sourcePictures = [...mapped.pictures.filter((p) => !unusedPosters.has(p.placeholder)), ...stills];
   const ids = new Map<string, string>();
   let failed = 0;
-  const wanted = mapped.pictures.slice(0, MAX_PICTURES);
-  if (mapped.pictures.length > MAX_PICTURES) notes.push({ kind: "left_out", text: `The page has ${mapped.pictures.length} pictures; only the first ${MAX_PICTURES} were imported.` });
+  const wanted = sourcePictures.slice(0, MAX_PICTURES);
+  if (sourcePictures.length > MAX_PICTURES) notes.push({ kind: "left_out", text: `The page has ${sourcePictures.length} pictures; only the first ${MAX_PICTURES} were imported.` });
   const getPicture = deps.fetchPicture ?? fetchKajabiPicture;
   for (const [index, picture] of wanted.entries()) {
     const found = await pictureBytes(picture, zip.images, getPicture);
@@ -254,9 +288,20 @@ export async function importKajabiExport(
       notes.push({ kind: "left_out", text: `Picture ${index + 1} couldn't be imported (${stored.error}); add it in the editor.` });
     } else ids.set(picture.placeholder, stored.asset.id);
   }
+  // What happened to each video replaces the mapper's note about it (which is what stays when nothing was tried).
+  const refOf = new Map(mapped.videos.map((ref) => [ref.blockId, ref]));
+  notes = notes.map((note) => {
+    const { video, ...plain } = note;
+    const ref = video ? refOf.get(video) : undefined;
+    const outcome = video ? videoOutcomes.get(video) : undefined;
+    if (!ref || !outcome) return plain;
+    const still = stills.find((p) => p.placeholder === `${STILL_PREFIX}${mapped.videos.indexOf(ref) + 1}`);
+    return videoNote(ref, outcome, Boolean(still && ids.has(still.placeholder)));
+  });
+  const moved = [...videoOutcomes.values()].filter((o) => o.ok).length;
   const data = sanitizeLandingData(mapAssetIds(document, (value) => ids.get(value) ?? (value.startsWith("kajabi-import-picture:") ? "" : value)));
   const issues = checkLandingPage(data);
-  const counts = { blocks: mapped.counts.blocks, hidden: mapped.counts.hidden, pictures: ids.size, picturesFailed: failed + Math.max(0, mapped.pictures.length - MAX_PICTURES) };
+  const counts = { blocks: mapped.counts.blocks, hidden: mapped.counts.hidden, pictures: ids.size, picturesFailed: failed + Math.max(0, sourcePictures.length - MAX_PICTURES), videos: { moved, kept: mapped.videos.length - moved } };
 
   if (existing) {
     // The old draft stays restorable from the page's history, unless there was nothing in it.

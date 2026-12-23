@@ -5,7 +5,7 @@ import { ITEM_LIMITS } from "@/components/landing/item-limits";
 import type { SocialNetwork } from "@/components/landing/social-networks";
 import { safeHref, type LandingData } from "@/lib/landing/data";
 import { describeTarget } from "@/lib/landing/countdown";
-import type { KajabiLookups, KajabiReferences } from "@/lib/landing/kajabi-lookups";
+import type { KajabiLookups, KajabiReferences, VideoRef } from "@/lib/landing/kajabi-lookups";
 import { presetPadding } from "@/lib/landing/layout";
 import { sanitizeLandingData, sanitizeRichText } from "@/lib/landing/sanitize";
 
@@ -58,6 +58,8 @@ export type ImportNote = {
   /** "approximated": mapped to the nearest thing we have; "left_out": nothing to map it to; "hidden": hidden in Kajabi, not imported; "todo": to do in the editor. */
   kind: "approximated" | "left_out" | "hidden" | "todo";
   text: string;
+  /** Set on the note about a video (the id of the block that holds it): the import replaces it with what happened when it moves the video to Mux (kajabi-videos.ts). */
+  video?: string;
 };
 
 export type PictureSource = { placeholder: string; zipName?: string; url?: string };
@@ -77,7 +79,7 @@ export type KajabiMapOptions = {
 
 export type KajabiMapResult =
   | { ok: false; error: string }
-  | { ok: true; data: LandingData; layout: string; importKey: string; start: PageStart; suggestedTitle: string; pictures: PictureSource[]; notes: ImportNote[]; counts: { blocks: number; hidden: number }; references: KajabiReferences; /** The id of the header logo's Image block, if the page has one (its description is the brand name). */ logoBlockId: string | null };
+  | { ok: true; data: LandingData; layout: string; importKey: string; start: PageStart; suggestedTitle: string; pictures: PictureSource[]; notes: ImportNote[]; counts: { blocks: number; hidden: number }; references: KajabiReferences; /** The videos the export plays (a section background, a Video block), for the import to move to Mux (kajabi-videos.ts). */ videos: VideoRef[]; /** The id of the header logo's Image block, if the page has one (its description is the brand name). */ logoBlockId: string | null };
 
 type Settings = Record<string, unknown>;
 type Block = { type?: unknown; name?: unknown; hidden?: unknown; settings?: Settings };
@@ -283,6 +285,8 @@ type Ctx = {
   lookups: KajabiLookups | undefined;
   /** What the export refers to that only a lookup can answer (reported with the result). */
   refs: { landingPageIds: Set<string>; offerCodes: Set<string>; countdowns: KajabiReferences["countdowns"] };
+  /** The videos the page plays: each is moved to Mux by the import, or keeps its note. */
+  videos: VideoRef[];
   /** Links turned into addresses of their own, counted so the report says it once. */
   moved: { pages: Map<string, number>; knownOffers: number; otherOffers: number };
 };
@@ -594,11 +598,27 @@ function mapCountdown(ctx: Ctx, b: Settings, name: string, where: { sectionKey: 
   return { type: "Countdown", props: { id: ctx.id("Countdown"), ...BLOCK_DEFAULTS.Countdown, targetAt: found?.ok ? found.at : "", heading: "", whenExpired: flag(b.remove_section_on_complete) ? "hide" : "zeros" } };
 }
 
-/** A Kajabi-hosted video is an id in the export, with no address to play it from; the Hub plays YouTube, Vimeo and Mux. */
-function mapVideo(ctx: Ctx, b: Settings): Puck {
+/**
+ * A Kajabi-hosted video is an id in the export, with no address to play it from; the Hub plays YouTube, Vimeo and Mux. The import moves it to
+ * Mux when it can (kajabi-videos.ts: it reads the live page for the video's Wistia id), and puts the Mux link in this block then; this note is
+ * what stays when it can't, and the import rewrites it to say why.
+ */
+function mapVideo(ctx: Ctx, b: Settings, where: { sectionKey: string; blockKey: string }, width: number | null): Puck {
   const video = clean(str(b.video));
-  ctx.notes.push({ kind: "todo", text: `A video${video ? ` (Kajabi video ${video})` : ""} can't be carried over: the export has only its Kajabi id, and Kajabi plays it from its own player, so there is no link to copy. Upload it to YouTube, Vimeo or Mux and paste that link into the Video block in the editor.` });
-  return { type: "Video", props: { id: ctx.id("Video"), url: "", title: "" } };
+  // Kajabi shows a Video block as its poster picture when the video can't be found on the site (the public page then has no player at all). A block
+  // with a poster is a picture here, as on the original, and becomes a Video block only if the live page shows a video there (kajabi-videos.ts).
+  const poster = ctx.pictures.add(b.image);
+  if (poster) {
+    const blockId = ctx.id("Image");
+    if (video) ctx.videos.push({ blockId, kind: "block", kajabiId: video, sectionKey: where.sectionKey, blockKey: where.blockKey, name: "Video", hasStill: false, posterPlaceholder: poster });
+    ctx.notes.push({ kind: "todo", text: NO_DESCRIPTION });
+    ctx.notes.push({ kind: "approximated", text: `A video${video ? ` (Kajabi video ${video})` : ""} is a picture here: its poster. The export has only the video's Kajabi id, and the Hub plays YouTube, Vimeo and Mux, so the poster is what is carried over. Give the live page's address to look for a video to move to Mux.`, ...(video ? { video: blockId } : {}) });
+    return { type: "Image", props: { id: blockId, imageAssetId: poster, alt: clean(str(b.image_alt)), decorative: false, size: width !== null && width <= 3 ? "small" : width !== null && width <= 8 ? "medium" : "full", rounded: false, align: "center" } };
+  }
+  const blockId = ctx.id("Video");
+  if (video) ctx.videos.push({ blockId, kind: "block", kajabiId: video, sectionKey: where.sectionKey, blockKey: where.blockKey, name: "Video", hasStill: false });
+  ctx.notes.push({ kind: "todo", text: `A video${video ? ` (Kajabi video ${video})` : ""} can't be carried over: the export has only its Kajabi id, and Kajabi plays it from its own player, so there is no link to copy. Upload it to YouTube, Vimeo or Mux and paste that link into the Video block in the editor.`, ...(video ? { video: blockId } : {}) });
+  return { type: "Video", props: { id: blockId, url: "", title: "" } };
 }
 
 /** Kajabi's networks that the Social icons block has (Kajabi's "twitter" is X); the rest are named in the report. */
@@ -732,6 +752,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
     themeRadius,
     lookups: options.lookups,
     refs: { landingPageIds: new Set(), offerCodes: new Set(), countdowns: [] },
+    videos: [],
     moved: { pages: new Map(), knownOffers: 0, otherOffers: 0 },
   };
   /** Embedded code that runs a script or loads another site: never imported, said once for the page. */
@@ -913,7 +934,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
       } else if (type === "countdown") {
         inner.push(mapCountdown(ctx, b, name, { sectionKey: sectionId, blockKey: key }));
       } else if (type === "video") {
-        inner.push(mapVideo(ctx, b));
+        inner.push(mapVideo(ctx, b, { sectionKey: sectionId, blockKey: key }, width));
       } else if (type === "link_list") {
         notes.push({ kind: "todo", text: `Link list "${name}": the export names the Kajabi menu${clean(str(b.menu)) ? ` (${clean(str(b.menu))})` : ""}, not its links. Add the links to this Link list in the editor.` });
         inner.push({ type: "LinkList", props: { id: id("LinkList"), items: [] } });
@@ -995,12 +1016,24 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
     const counts = new Map<number, number>();
     for (const w of widths) counts.set(w, (counts.get(w) ?? 0) + 1);
     const common = grid ? 12 : ([...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 12);
-    // A background video has a still (its poster) in `bg_image`: that is the picture here, and the video is not imported.
+    // A background video has a still (its poster) in `bg_image`: that is the picture here. The video itself is moved to Mux by the import (kajabi-videos.ts)
+    // and plays behind the section; this note is what stays when it can't. A `bg_video` left in the settings of a section whose background is a picture is not
+    // played by Kajabi (the theme includes the video only for "video"), so it is not reported.
     const bgIsVideo = str(s.bg_type).includes("video");
     const bgPicture = str(s.bg_type).includes("image") || (bgIsVideo && str(s.bg_image)) ? pictures.add(s.bg_image) : null;
-    if (str(s.bg_video) || bgIsVideo) {
-      notes.push({ kind: "left_out", text: bgPicture ? "A section background video is not imported; its still picture is the section's background picture here." : "A section background video is not imported, and it has no still picture: the section has a plain background." });
+    const bgVideoId = bgIsVideo ? clean(str(s.bg_video)) : "";
+    let bgVideoNote: ImportNote | null = null;
+    if (bgIsVideo) {
+      bgVideoNote = { kind: "left_out", text: bgPicture ? "A section background video is not imported; its still picture is the section's background picture here." : "A section background video is not imported, and it has no still picture: the section has a plain background." };
+      notes.push(bgVideoNote);
     }
+    // The band that carries the picture is the section the clip plays in: its id is known once it is made.
+    let bandId = "";
+    const registerBgVideo = () => {
+      if (!bgVideoNote || !bgVideoId || !bandId) return;
+      bgVideoNote.video = bandId;
+      ctx.videos.push({ blockId: bandId, kind: "background", kajabiId: bgVideoId, sectionKey: sectionId, name: "Section", hasStill: bgPicture !== null });
+    };
     const bgPosition = str(s.bg_position) === "top" ? "top" : str(s.bg_position) === "bottom" ? "bottom" : "center";
     const bgFixed = bgPicture !== null && flag(s.background_fixed);
     if (bgFixed) notes.push({ kind: "approximated", text: "The section's picture stays still while the page scrolls (as in Kajabi) on a computer; on a phone it scrolls with the section." });
@@ -1095,7 +1128,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
         type: "Section",
         props: {
           ...BLOCK_DEFAULTS.Section,
-          id: id("Section"),
+          id: (bandId = id("Section")),
           background: bgPick.key,
           backgroundImageAssetId: bgPicture ?? undefined,
           ...picture,
@@ -1108,6 +1141,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
           content: [...(logoInBand && headerLogo ? [headerLogo] : []), halfCard ? ({ type: "Columns", props: { id: id("Columns"), count: "2", gap: "small", verticalAlign: "top", col1: place === "left" ? [inside] : [], col2: place === "right" ? [inside] : [], col3: [] } } as Puck) : inside],
         },
       });
+      registerBgVideo();
       continue;
     }
     if (logoBand) content.push(logoBand);
@@ -1115,7 +1149,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
       type: "Section",
       props: {
         ...BLOCK_DEFAULTS.Section,
-        id: id("Section"),
+        id: (bandId = id("Section")),
         background: bgPick.key,
         backgroundImageAssetId: bgPicture ?? undefined,
         ...picture,
@@ -1131,6 +1165,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
         content: inner,
       },
     });
+    registerBgVideo();
   }
 
   if (textButtons > 0) notes.push({ kind: "approximated", text: `${textButtons} button${textButtons === 1 ? "" : "s"} inside text blocks ${textButtons === 1 ? "is" : "are"} now ${textButtons === 1 ? "a Button block" : "Button blocks"} right after ${textButtons === 1 ? "its" : "their"} text.` });
@@ -1166,7 +1201,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
   const data = sanitizeLandingData({ content, root: { props: root } });
   const layout = layoutFingerprint(order, sections);
   const start = pageStart(data);
-  return { ok: true, data, layout, importKey: layoutKeyOf(layout), start, suggestedTitle: suggestTitle(start), pictures: pictures.list, notes, counts: { blocks: blockCount, hidden: hiddenCount }, references: { landingPageIds: [...ctx.refs.landingPageIds], offerCodes: [...ctx.refs.offerCodes], countdowns: ctx.refs.countdowns }, logoBlockId: headerLogo ? String(headerLogo.props.id) : null };
+  return { ok: true, data, layout, importKey: layoutKeyOf(layout), start, suggestedTitle: suggestTitle(start), pictures: pictures.list, notes, counts: { blocks: blockCount, hidden: hiddenCount }, references: { landingPageIds: [...ctx.refs.landingPageIds], offerCodes: [...ctx.refs.offerCodes], countdowns: ctx.refs.countdowns }, videos: ctx.videos, logoBlockId: headerLogo ? String(headerLogo.props.id) : null };
 }
 
 /**

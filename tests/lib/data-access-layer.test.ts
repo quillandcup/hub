@@ -248,6 +248,8 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   calendar_watch_channels: [],
   // Landing pages (templates are pages of kind template) from the page builder (LandingPageRepository): every query is in the repository.
   landing_pages: [],
+  // The Mux asset made for each Wistia media by the Kajabi page import (LandingVideoImportRepository): every query is in the repository.
+  landing_video_imports: [],
   landing_page_versions: [],
   // The site template shared by website pages (LandingSiteTemplateRepository): every query is in the repository.
   landing_site_template: [],

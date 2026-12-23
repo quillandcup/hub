@@ -263,3 +263,55 @@ export function courseMuxApi(mux: Mux): CourseMuxApi {
     getAsset: (assetId) => getAssetStatus(mux, assetId),
   };
 }
+
+// ---- public marketing clips (landing pages) -----------------------------------------------------------------------------
+
+/** What a clip's `passthrough` starts with, so the webhook can tell a landing page's clip from a course video (which carries its `videos.id`). */
+export const LANDING_CLIP_PASSTHROUGH = "landing-import:";
+
+export interface PublicClipAsset {
+  assetId: string;
+  /** The PUBLIC playback id: it plays with no token, so only marketing clips are made this way. */
+  playbackId: string;
+}
+
+/**
+ * A clip for a public landing page (a section's looping background, or a Video block), ingested from a URL Mux can fetch. Unlike
+ * {@link createVideoAsset} (course video, signed) its playback is public: the page is public and the clip has nothing to protect.
+ * Basic quality capped at 1080p keeps the cost down, and the "highest" static rendition makes the MP4 file a background clip plays
+ * (src/lib/landing/background-video.ts). `passthrough` and `meta` name where it came from, so an asset in the Mux dashboard is traceable.
+ */
+export async function createPublicClipAsset(mux: Mux, opts: { url: string; source: string; title: string }): Promise<PublicClipAsset> {
+  const asset = await mux.video.assets.create({
+    inputs: [{ url: opts.url }],
+    playback_policies: ["public"],
+    video_quality: "basic",
+    max_resolution_tier: "1080p",
+    static_renditions: [{ resolution: "highest" }],
+    passthrough: `${LANDING_CLIP_PASSTHROUGH}${opts.source}`.slice(0, 255),
+    meta: { title: opts.title.slice(0, 512), external_id: opts.source.slice(0, 128) },
+  });
+  const playbackId = asset.playback_ids?.find((p) => p.policy === "public")?.id;
+  if (!playbackId) throw new Error("Mux made the asset with no public playback id");
+  return { assetId: asset.id, playbackId };
+}
+
+/** The one Mux call the Kajabi page import makes, over a real client (tests pass a fake). */
+export interface ClipMuxApi {
+  createClip(opts: { url: string; source: string; title: string }): Promise<PublicClipAsset>;
+}
+
+export function clipMuxApi(mux: Mux): ClipMuxApi {
+  return { createClip: (opts) => createPublicClipAsset(mux, opts) };
+}
+
+/** Whether Mux has the credentials to make an asset here (a preview or a local run may not). */
+export function muxConfigured(): boolean {
+  return Boolean(process.env.MUX_TOKEN_ID?.trim() && process.env.MUX_TOKEN_SECRET?.trim());
+}
+
+/** Whether a webhook event is about a landing page's clip (made by {@link createPublicClipAsset}), not a course video. */
+export function isLandingClipEvent(event: { type: string; data?: unknown }): boolean {
+  const passthrough = (event.data as { passthrough?: unknown } | undefined)?.passthrough;
+  return typeof passthrough === "string" && passthrough.startsWith(LANDING_CLIP_PASSTHROUGH);
+}

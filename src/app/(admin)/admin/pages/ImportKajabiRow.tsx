@@ -12,7 +12,7 @@ import ImportPictureDescriptions, { initialAlts, type PictureAlt } from "./Impor
 const INPUT = "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
 const PRIMARY = "rounded bg-plum-600 px-4 py-2 text-sm font-medium text-white hover:bg-plum-700 disabled:opacity-50";
 
-type Inspected = { status: "inspected"; start: PageStart; suggestedTitle: string; blocks: number; countdowns: number; pictures: PictureSlot[]; matches: PageMatch[]; pages: ReplaceablePage[] };
+type Inspected = { status: "inspected"; start: PageStart; suggestedTitle: string; blocks: number; countdowns: number; videos: number; pictures: PictureSlot[]; matches: PageMatch[]; pages: ReplaceablePage[] };
 type Imported = {
   status: "imported";
   action: "created" | "updated";
@@ -22,7 +22,7 @@ type Imported = {
   keptBefore: boolean;
   notes: ImportNote[];
   issues: A11yIssue[];
-  counts: { blocks: number; hidden: number; pictures: number; picturesFailed: number };
+  counts: { blocks: number; hidden: number; pictures: number; picturesFailed: number; videos: { moved: number; kept: number } };
 };
 /** What `POST /api/admin/landing-pages/import` answers (src/lib/landing/kajabi-import-service.ts: InspectOutcome, ImportOutcome). */
 type Answer = Inspected | Imported | { status: "choose"; matches: PageMatch[]; pages: ReplaceablePage[] } | { status: "error"; error: string };
@@ -92,7 +92,7 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
     if (!ready) return;
     setPending(true);
     setError(null);
-    const answer = await ask(file, { ...(choice === "new" ? { title, asNew: "true" } : { title, replacePageId: replaceId }), ...(info?.countdowns && originalPath.trim() ? { originalPath: originalPath.trim() } : {}), ...(info?.pictures?.length ? { altTexts: JSON.stringify(Object.fromEntries(Object.entries(alts).map(([id, a]) => [id, { alt: a.alt, decorative: a.decorative }]))) } : {}) });
+    const answer = await ask(file, { ...(choice === "new" ? { title, asNew: "true" } : { title, replacePageId: replaceId }), ...((info?.countdowns || info?.videos) && originalPath.trim() ? { originalPath: originalPath.trim() } : {}), ...(info?.pictures?.length ? { altTexts: JSON.stringify(Object.fromEntries(Object.entries(alts).map(([id, a]) => [id, { alt: a.alt, decorative: a.decorative }]))) } : {}) });
     setPending(false);
     if (answer.status === "imported") setDone(answer);
     else if (answer.status === "choose") {
@@ -124,6 +124,7 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
           <li>
             {done.counts.blocks} block{done.counts.blocks === 1 ? "" : "s"} imported, {done.counts.pictures} picture{done.counts.pictures === 1 ? "" : "s"} added to the media library (private until the page is published).
           </li>
+          {done.counts.videos.moved > 0 && <li>{done.counts.videos.moved} video{done.counts.videos.moved === 1 ? "" : "s"} moved to Mux (it takes Mux a few minutes to prepare {done.counts.videos.moved === 1 ? "it" : "them"}).</li>}
           {done.counts.hidden > 0 && <li>{done.counts.hidden} hidden in Kajabi, so not imported (listed below).</li>}
           {done.published && <li>The page is live. The live version has not changed; publish the draft to put this import live.</li>}
           {done.keptBefore && <li>Your previous draft is kept in the page&apos;s Version history (&ldquo;Your draft before an import&rdquo;), so you can bring it back.</li>}
@@ -264,12 +265,13 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
 
       {info.pictures?.length > 0 && <ImportPictureDescriptions file={file} slots={info.pictures} value={alts} onChange={(next) => setAlts(next)} />}
 
-      {info.countdowns > 0 && (
+      {(info.countdowns > 0 || info.videos > 0) && (
         <label className="block font-medium">
           Address of the page on the Kajabi site (optional)
           <input value={originalPath} onChange={(e) => setOriginalPath(e.target.value)} maxLength={120} placeholder="/bff-program" autoComplete="off" spellCheck={false} className={`${INPUT} mt-1`} />
           <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-400">
-            This page has {info.countdowns === 1 ? "a countdown" : `${info.countdowns} countdowns`}, and the export names its event but not its date. Give the page&apos;s path on the live Kajabi site and the date is copied from it, as it shows today. Leave it empty to set the date in the editor.
+            {info.countdowns > 0 && <>This page has {info.countdowns === 1 ? "a countdown" : `${info.countdowns} countdowns`}, and the export names its event but not its date. Give the page&apos;s path on the live Kajabi site and the date is copied from it, as it shows today. Leave it empty to set the date in the editor. </>}
+            {info.videos > 0 && <>This page has {info.videos === 1 ? "a video" : `${info.videos} videos`}, and the export has only Kajabi&apos;s id for {info.videos === 1 ? "it" : "each"}, not where {info.videos === 1 ? "it is" : "they are"}. The same path lets the import find {info.videos === 1 ? "it" : "them"} on the live page and move {info.videos === 1 ? "it" : "them"} to Mux (a clip over 3 minutes or 150 MB is not moved). Without it, a video block keeps its poster picture and a background video keeps its still.</>}
           </span>
         </label>
       )}

@@ -117,6 +117,20 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     body: "Paste the public Bookshelf address into a message or a post and the preview now carries the Quill & Cup picture, the same one other shared Hub links show. The picture also has a short description for people who use a screen reader.",
   },
   {
+    slug: "kajabi-import-videos",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "improved",
+    title: "Importing a Kajabi page now moves its videos to Mux",
+    summary: "When you give the importer the page's address on the Kajabi site, a section's background video comes across as a looping video and a playable Video block plays from Mux.",
+    body: [
+      "In **Import from Kajabi**, fill in **Address of the page on the Kajabi site** (it is now asked for when the page has a video, as well as a countdown). The import finds each video on the live page, has Mux fetch the best file Kajabi has for it, and puts it in the page: a background video loops behind its section, and a video you can play plays from Mux.",
+      "- A Video block that Kajabi itself shows only as a picture (the video is gone from Kajabi) comes across as that picture, with a description to review, as it looks on the original.",
+      "- Mux takes a few minutes to prepare a clip. The section shows its picture until then, and a Video block's player may say the video is unavailable for a moment.",
+      "- Clips over 3 minutes or 150 MB are not moved, and a clip already moved by an earlier import is reused, so Mux is charged once. If anything can't be done, the page still imports as before and the report says exactly why.",
+    ].join("\n"),
+  },
+  {
     slug: "section-background-video",
     date: "2026-12-23",
     audience: "staff",

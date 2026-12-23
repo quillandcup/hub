@@ -331,6 +331,12 @@ export const appConfig = {
    */
   mux: { streamUrl: "https://stream.mux.com", backgroundRendition: "highest.mp4" },
 
+  /**
+   * Wistia, where Kajabi hosts the videos of its pages. The Kajabi page import (src/lib/landing/kajabi-videos.ts) reads a clip's public embed
+   * data from `embedHost` and hands one of its MP4 files to Mux; a file is only ever taken from one of `deliveryHosts`. Retire with Kajabi.
+   */
+  wistia: { embedHost: "fast.wistia.net", deliveryHosts: ["embed-ssl.wistia.com"] },
+
   csp: {
     imageHosts: [
       "https://image.mux.com", // lesson video stills
