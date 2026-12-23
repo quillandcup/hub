@@ -53,7 +53,7 @@ Status: **design agreed; groundwork, the chat_* mirror, the read-only chat UI, s
 - [Notifications (2026-11-10, dry run behind the `chat_notifications` feature)](#notifications-2026-11-10-dry-run-behind-the-chat_notifications-feature)
 - [Shared Slack messages (quoted-message cards)](#shared-slack-messages-quoted-message-cards)
 - [Message permalinks (`?m=`)](#message-permalinks-m)
-- [Hub links (cards for links to the Hub itself, behind the `chat_link_cards` feature)](#hub-links-cards-for-links-to-the-hub-itself-behind-the-chat_link_cards-feature)
+- [Hub links (cards for links to the Hub itself)](#hub-links-cards-for-links-to-the-hub-itself)
   - [Adding a kind of Hub link card](#adding-a-kind-of-hub-link-card)
 - [Migration path](#migration-path)
 - [Slack app configuration](#slack-app-configuration)
@@ -453,7 +453,9 @@ The Hub lookup (`ChatRepository.sharedSourcesBySlackRef`, as the viewer, by Slac
 
 A message's link is `/chat/<channel>?m=<message id>` (`src/lib/chat/focus.ts`; the "Copy link" on every message, the Slack "Watch it in Hub Chat" link). It is a query, not a `#m-` fragment, because a fragment never reaches the server: it is lost when a signed-out visitor is sent to sign in and back, and the server can't act on it. The chat page reads `m` (`resolveFocus`, as the viewer, so row-level security applies): the message must be in that conversation, else the link is just the conversation. A top-level message is passed to the list as `focusId`, which `MessageList` and `ChatLive` treat like a `#m-` link (they load older pages until it shows up, scroll to it and highlight it, and it wins over "where the reader left off"); a reply is not in the list, so the page opens its thread (`?thread=<root>` is implied) and `ThreadList` scrolls to the reply. An explicit `?thread=` is kept. A `#m-` link still works as it did, and chat search results keep `?thread=<root>#m-<message>`. Slack messages the Hub sent before this carry the earlier link shapes; the pattern that hides the Slack line from the Hub's copy of the text matches all three.
 
-## Hub links (cards for links to the Hub itself, behind the `chat_link_cards` feature)
+## Hub links (cards for links to the Hub itself)
+
+The `chat_link_cards` flag was on for everyone from 2026-12-23 and was retired the same day: every reader gets the cards, with no switch.
 
 A link to a page of the Hub, written in a Hub Chat message, is drawn as a card under the message. Before this, such a link got Slack's preview of the page its crawler was sent to (the sign-in page, "Login | Hedgie Hub"), and the server's own link-preview fetch would have read the same page, since neither is signed in.
 
@@ -465,13 +467,13 @@ A link to a page of the Hub, written in a Hub Chat message, is drawn as a card u
 
 Each id must be well formed for its table (`isId`), and every one is a Tier 1 id (`chn_`, `msg_`, `prkl_`, `mbr_`), already visible in these addresses. The card opens a path rebuilt from the ids (`hubLinkPath`), never the text that was written. Books, projects, events and course lessons have no card yet (`docs/TODO.md`, "Chat: more kinds of Hub link card").
 
-**Decided per reader, on the server.** The message's text carries only the address. The loader (`buildMessageViews`, `src/lib/chat/load.ts`) finds the links (`hubLinkUnfurls`), and if the reader has the flag (asked only when a message has such a link, `hubLinkCardsFor`) adds a `hub` unfurl and drops Slack's card for the same address (`withHubLinks`, `src/lib/chat/hub-link-cards.ts`, matched with `normalizeLinkForMatch`). The card (`src/components/chat/HubLinkCard.tsx`) then asks `GET /api/chat/hub-links?url=<address>`, which answers for the signed-in reader only (`loadHubLinkCard`, `src/lib/chat/hub-link-card.ts`):
+**Decided per reader, on the server.** The message's text carries only the address. The loader (`buildMessageViews`, `src/lib/chat/load.ts`) finds the links (`hubLinkUnfurls`) and adds a `hub` unfurl and drops Slack's card for the same address (`withHubLinks`, `src/lib/chat/hub-link-cards.ts`, matched with `normalizeLinkForMatch`). The card (`src/components/chat/HubLinkCard.tsx`) then asks `GET /api/chat/hub-links?url=<address>`, which answers for the signed-in reader only (`loadHubLinkCard`, `src/lib/chat/hub-link-card.ts`):
 
 - Every read runs with the reader's own client, so row-level security answers as it would on the page itself. A quoted message needs a conversation the reader may enter (`loadChannelForMember`: a private one only for its members, a direct message not while viewing as someone else, and a restricted one not in sudo) and a message whose content they can read (no content row means the same as unreadable) and that is not deleted. The channel's name is shown only for a channel, never for a direct or group message.
 - Anything the reader may not see, a target that is not there and a deleted message are **the same `stub`**: "Link to the Hub", which opens the link and lets the page decide. The card says nothing about what a private conversation holds.
 - The quote is plain text (Slack's escapes decoded, mentions as names, links as their label), cut to a short excerpt. The author is shown by display name (`getMemberDisplayName`), the time in the reader's own zone (`formatChatTime`, the same call as the message rows). No email, legal name or id other than the ones already in the link.
 - A prickle and a member profile are open to every signed-in member (the prickle page and the member directory are readable by any signed-in member), so their cards show the same title, date or name the page does.
-- Signed out is a 401 and a missing flag a 404; the card is then simply not drawn and the link in the text is all there is. Answers are `private, no-store` and the route is rate limited per reader.
+- Signed out is a 401 and an address that is not one of the Hub's card links a 404; the card is then simply not drawn and the link in the text is all there is. Answers are `private, no-store` and the route is rate limited per reader.
 
 **Never the Hub's own address from the server.** `buildPreview` and `refreshLinkPreviews` (`src/lib/chat/link-previews.ts`) refuse an address on `APP_URL`'s origin whatever the caller passes, so the server never produces a login-page card for a Hub link.
 
