@@ -343,11 +343,87 @@ describe("runMigration", () => {
       expect(result.summary.course?.published).toBe(false);
     });
 
+    describe("--keep-draft", () => {
+      for (const yes of [false, true]) {
+        it(`on a draft course asks nothing, never publishes and carries on to step D (${yes ? "with" : "without"} --yes)`, async () => {
+          const h = harness({
+            routes: baseRoutes({ "/api/process/courses": { courses: [draft] }, "/api/process/course-media:plan": { videos: [video("m1", "ready_to_upload")] }, "/api/process/course-media:upload": { upload: { uploaded: [], failed: [] } }, "/api/process/course-media:refresh": {} }),
+            content: content(),
+            confirms: [true, true, true],
+          });
+          const result = await runMigration(args(["--keep-draft", ...(yes ? ["--yes"] : [])]), ENV, h.io);
+          expect(h.asked).toEqual([]);
+          expect(h.confirmed.some((q) => /Publish/.test(q))).toBe(false);
+          expect(h.calls.filter((c) => c.path === "/api/process/courses")).toHaveLength(1);
+          expect(h.calls.some((c) => c.body.publish)).toBe(false);
+          expect(result.stopped).toBeNull();
+          expect(h.paths()).toContain("/api/process/course-files");
+          expect(h.paths()).toContain("/api/process/course-media:plan");
+          expect(result.summary.course).toEqual({ slug: "demo-course", published: false, justPublished: false, keptDraft: true });
+          expect(formatSummary(result).join("\n")).toContain('Course "demo-course": stays a draft (kept by --keep-draft).');
+          if (!yes) expect(h.confirmed.some((q) => /Upload 1 videos/.test(q))).toBe(true);
+        });
+      }
+
+      it("keeps the paid upload question: declining it still stops at D2", async () => {
+        const h = harness({
+          routes: baseRoutes({ "/api/process/courses": { courses: [draft] }, "/api/process/course-media:plan": { videos: [video("m1", "ready_to_upload")] } }),
+          content: content(),
+          confirms: [true, false],
+        });
+        const result = await runMigration(args(["--keep-draft"]), ENV, h.io);
+        expect(result.stopped).toMatchObject({ step: "D2", kind: "declined" });
+      });
+
+      it("changes nothing for a published course", async () => {
+        const h = harness({ routes: baseRoutes(), content: content() });
+        const result = await runMigration(args(["--keep-draft"]), ENV, h.io);
+        expect(result.summary.course).toEqual({ slug: "demo-course", published: true, justPublished: false });
+        expect(formatSummary(result).join("\n")).toContain('Course "demo-course": already published.');
+      });
+    });
+
+    it("without --keep-draft a declined publish still stops, and the summary says still a draft", async () => {
+      const h = harness({ routes: baseRoutes({ "/api/process/courses": { courses: [draft] } }), content: content(), answers: ["1 year", ""], confirms: [true, false] });
+      const result = await runMigration(args(), ENV, h.io);
+      expect(result.stopped).toMatchObject({ step: "C", kind: "declined" });
+      expect(h.paths()).not.toContain("/api/process/course-files");
+      expect(formatSummary(result).join("\n")).toContain("still a draft");
+    });
+
     it("gives up after three unreadable answers", async () => {
       const h = harness({ routes: baseRoutes({ "/api/process/courses": { courses: [draft] } }), content: content(), answers: ["?", "??", "???"] });
       const result = await runMigration(args(), ENV, h.io);
       expect(result.stopped).toMatchObject({ step: "C", kind: "failed" });
       expect(h.asked).toHaveLength(3);
+    });
+  });
+
+  describe("--headless", () => {
+    const everyCapture = ["--with-grant-dates", "--with-responses"];
+    const routes = () =>
+      baseRoutes({
+        "/api/process/course-progress": { success: true, courses: [{ slug: "demo-course", inserted: 0, alreadyCompleted: 0, leftAlone: 0 }] },
+        "/api/process/quiz-responses": { success: true, courses: [] },
+      });
+    const runWith = async (extra: string[]) => {
+      const h = harness({ routes: routes(), content: [] });
+      await runMigration(withOptional([...everyCapture, "--yes", ...extra]), ENV, h.io);
+      return h.contentRuns;
+    };
+
+    it("adds --headless to every capture it starts (content, grant dates, progress, responses, comments), dry run and apply", async () => {
+      const runs = await runWith(["--headless"]);
+      const flags = new Set(runs.flatMap((r) => r.filter((a) => ["--grant-dates", "--progress", "--responses", "--comments"].includes(a))));
+      expect(flags).toEqual(new Set(["--grant-dates", "--progress", "--responses", "--comments"]));
+      expect(runs.length).toBeGreaterThanOrEqual(5);
+      for (const run of runs) expect(run).toContain("--headless");
+    });
+
+    it("adds nothing without the flag", async () => {
+      const runs = await runWith([]);
+      expect(runs.length).toBeGreaterThanOrEqual(5);
+      for (const run of runs) expect(run).not.toContain("--headless");
     });
   });
 
