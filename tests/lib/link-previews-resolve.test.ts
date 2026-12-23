@@ -171,3 +171,18 @@ describe("shareView", () => {
     expect(view.head.robots).toBe("noindex, nofollow");
   });
 });
+
+describe("a page of another site (inheritSite: false)", () => {
+  it("has nothing of the Hub's layout: no template, no site description, no site picture", () => {
+    const head = resolvePageHead({ title: "Notes" }, { inheritSite: false });
+    expect(head.title).toBe("Notes");
+    expect(head.description).toBeNull();
+    expect(head.og.images).toEqual([]);
+    expect(resolvePageHead({}, { inheritSite: false }).title).toBe("");
+  });
+
+  it("reads the app's own address as https when it is served over http, so a local stack still shows pictures", () => {
+    const view = shareView({ openGraph: { images: [`${APP_URL}/a.png`] } }, "https://notes.example.com/a", { inheritSite: false });
+    expect(view.read.imageUrl).toBe(new URL(`${APP_URL}/a.png`).href.replace(/^http:/, "https:"));
+  });
+});

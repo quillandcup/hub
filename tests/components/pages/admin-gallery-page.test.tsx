@@ -146,7 +146,8 @@ describe("the registry and the address", () => {
     expect(galleryEntry("nope")).toBeUndefined();
     expect(filterGalleryEntries(GALLERY_ENTRIES, "")).toHaveLength(GALLERY_ENTRIES.length);
     // "Your year in review" is also the name of the notification about it, so these words find both.
-    for (const word of ["year in review", "penned"]) expect(filterGalleryEntries(GALLERY_ENTRIES, word).map((e) => e.id), word).toEqual(["penned", "notification-penned-ready"]);
+    // ... and the link preview of the shared card.
+    for (const word of ["year in review", "penned"]) expect(filterGalleryEntries(GALLERY_ENTRIES, word).map((e) => e.id), word).toEqual(["penned", "notification-penned-ready", "link-preview-penned"]);
     for (const word of ["share card", "five awards", "PENNED STORY"]) expect(filterGalleryEntries(GALLERY_ENTRIES, word).map((e) => e.id), word).toEqual(["penned"]);
     expect(filterGalleryEntries(GALLERY_ENTRIES, "penned nonsense")).toEqual([]);
   });

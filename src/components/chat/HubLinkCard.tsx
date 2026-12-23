@@ -47,15 +47,18 @@ export default function HubLinkCard({
   unfurl,
   timeZone,
   removable,
+  preview,
 }: {
   unfurl: HubLinkUnfurl;
+  /** What the server would answer for this reader, given up front: nothing is asked and nothing is recorded (the Demo gallery draws the card this way). */
+  preview?: HubCard;
   /** The viewer's zone, the one the message rows use, so the card and the row beside it agree. */
   timeZone?: string;
   /** Set only for the author of the message (and not in sudo): the X that removes the card. */
   removable?: { channelId: string; messageId: string };
 }) {
   const { url, link } = unfurl;
-  const [state, setState] = useState<State>(() => initial(url));
+  const [state, setState] = useState<State>(() => (preview ? { status: "ready", card: preview } : initial(url)));
 
   useEffect(() => {
     if (state.status !== "loading") return;
@@ -75,8 +78,8 @@ export default function HubLinkCard({
 
   const shownState = state.status === "ready" ? state.card.state : null;
   useEffect(() => {
-    if (shownState) track("chat_hub_link_card_shown", { kind: link.kind, state: shownState === "stub" ? "stub" : "card" });
-  }, [shownState, link.kind]);
+    if (shownState && !preview) track("chat_hub_link_card_shown", { kind: link.kind, state: shownState === "stub" ? "stub" : "card" });
+  }, [shownState, link.kind, preview]);
 
   if (state.status === "none") return null;
   if (state.status === "loading") {

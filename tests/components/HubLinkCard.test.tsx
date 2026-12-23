@@ -142,3 +142,17 @@ describe("MessageUnfurls with a Hub card", () => {
     expect(screen.getByRole("button", { name: "Remove preview" })).toBeInTheDocument();
   });
 });
+
+describe("HubLinkCard with a given answer (the Demo gallery)", () => {
+  it("draws the card at once, asks nothing and records nothing", async () => {
+    const fetcher = answer(MESSAGE_CARD);
+    vi.stubGlobal("fetch", fetcher);
+    render(<HubLinkCard unfurl={unfurl()} preview={MESSAGE_CARD} />);
+    expect(screen.getByTestId("hub-link-card")).toBeInTheDocument();
+    expect(screen.queryByTestId("hub-link-card-loading")).toBeNull();
+    expect(screen.getByText("Hello & welcome")).toBeInTheDocument();
+    await Promise.resolve();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+  });
+});
