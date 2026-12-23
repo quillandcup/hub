@@ -464,6 +464,45 @@ describe("importKajabiLessonComments", () => {
     expect(await course(w)).toMatchObject({ inserted: 0, updated: 0 });
   });
 
+  it("turns comments imported flat into replies once the capture knows their parents, updating the existing rows and leaving a person's delete alone", async () => {
+    // First capture: no parents found, so every comment is imported top-level.
+    const w = world([bronze("kl-1", "q1"), bronze("kl-1", "a1"), bronze("kl-1", "a2"), bronze("kl-1", "q2"), bronze("kl-1", "b1"), bronze("kl-1", "gone")]);
+    const flat = await course(w);
+    expect(flat).toMatchObject({ inserted: 6, replies: 0, orphanReplies: 0 });
+    expect(stored(w.data).every((r) => r.parent_id === null)).toBe(true);
+    const ids = new Map(stored(w.data).map((r) => [r.source_key, r.id]));
+    // Staff delete a2 in the Hub and edit nothing else.
+    await w.repos.courseComments.moderate(ids.get("kl-1/a2")!, "delete", SAM);
+
+    // Re-captured with the parents known. "gone" is a reply to a comment Kajabi removed before the Hub ever had it.
+    const set = (key: string, over: Partial<Bronze>) => Object.assign(w.data.kajabiLessonComments.find((c) => c.comment_key === key)!, over);
+    set("a1", { parent_comment_key: "q1" });
+    set("a2", { parent_comment_key: "q1" });
+    set("b1", { parent_comment_key: "q2" });
+    w.data.kajabiLessonComments.push(bronze("kl-1", "lost", { deleted_at: "2026-11-10T00:00:00Z" }));
+    set("gone", { parent_comment_key: "lost" });
+
+    const dry = await course(w, true);
+    expect(dry).toMatchObject({ replies: 4, orphanReplies: 1, updated: 3, inserted: 0 });
+    expect(stored(w.data).every((r) => r.parent_id === null)).toBe(true);
+
+    const linked = await course(w);
+    expect(linked).toMatchObject({ replies: 4, orphanReplies: 1, updated: 3, inserted: 0, restored: 0 });
+    const byKey = new Map(stored(w.data).map((r) => [r.source_key, r]));
+    expect(byKey.size).toBe(6);
+    expect(byKey.get("kl-1/a1")!.parent_id).toBe(ids.get("kl-1/q1"));
+    expect(byKey.get("kl-1/a2")!.parent_id).toBe(ids.get("kl-1/q1"));
+    expect(byKey.get("kl-1/b1")!.parent_id).toBe(ids.get("kl-1/q2"));
+    expect(byKey.get("kl-1/gone")!.parent_id).toBeNull();
+    expect(byKey.get("kl-1/q1")!.parent_id).toBeNull();
+    // The comment staff deleted is a reply now and is still deleted by them.
+    expect(byKey.get("kl-1/a2")).toMatchObject({ deleted_by: SAM });
+    expect(byKey.get("kl-1/a2")!.deleted_at).not.toBeNull();
+    // Same ids (rows updated, not recreated), and a second run changes nothing.
+    expect(new Map(stored(w.data).map((r) => [r.source_key, r.id]))).toEqual(ids);
+    expect(await course(w)).toMatchObject({ inserted: 0, updated: 0, orphanReplies: 1 });
+  });
+
   it("counts comments on lessons the Hub does not have, and does not import them", async () => {
     const w = world([bronze("kl-1", "c1"), bronze("kl-gone", "c2"), bronze("kl-gone", "c3")]);
 

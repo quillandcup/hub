@@ -26,6 +26,8 @@ export interface RawComment {
   index: number;
   /** The index of the comment this one is nested in, null for a top-level comment. */
   parentIndex: number | null;
+  /** The comment sits where a reply sits (nested in a comment, or in a reply container) whether or not its parent was found. Absent in older data. */
+  isReply?: boolean;
   name: string;
   datetime: string | null;
   /** Text with `\n` for line breaks and paragraph ends; whitespace not yet collapsed. */
@@ -67,8 +69,9 @@ export function isExpanderText(text: string): boolean {
  * `h4.media-heading` (its `span.time` holds the date, not the name), the text is the non-empty `p` children of
  * `div.media-body` (the empty `p[data-comment-body]` marker is skipped), and the reply link is `a.btn-comment-reply`,
  * whose `parent_comment` value is this comment's own id, read exactly like the other template's reply link. A reply
- * nested in a parent's `div.media-body` is assumed to be a nested `div.comment`; nested replies in the second
- * template have NOT been seen on the live site (unverified).
+ * is nested in its parent's `div.comment` (newer template), or, in the older template as seen live, sits in a
+ * `div.comment-reply` beside its parent inside the parent's `div.comment-listing`; deeper nesting is read by the same
+ * rule and has NOT been seen on the live site (unverified).
  */
 export function extractCommentsInPage(): PageComments {
   const own = (c: Element, selector: string): Element | null =>
@@ -94,7 +97,23 @@ export function extractCommentsInPage(): PageComments {
 
   const elements = Array.from(document.querySelectorAll("div.comment"));
   const comments: RawComment[] = elements.map((el, index) => {
-    const parentEl = el.parentElement ? el.parentElement.closest("div.comment") : null;
+    // The newer template nests a reply in its parent's `div.comment`. The older one does not: a reply sits in a
+    // `div.comment-reply` that is a sibling of its parent comment, inside the parent's `div.comment-listing`.
+    const nestedParent = el.parentElement ? el.parentElement.closest("div.comment") : null;
+    const replyBox = nestedParent ? null : el.closest("div.comment-reply");
+    let listingParent: Element | null = null;
+    if (replyBox && replyBox.parentElement) {
+      const listing = replyBox.parentElement.closest("div.comment-listing");
+      if (listing) {
+        listingParent =
+          Array.from(listing.querySelectorAll("div.comment")).find((c) => {
+            if (c === el || c.closest("div.comment-listing") !== listing) return false;
+            const box = c.closest("div.comment-reply");
+            return box === null || !listing.contains(box);
+          }) ?? null;
+      }
+    }
+    const parentEl = nestedParent ?? listingParent;
     const idCandidates: RawKeyCandidate[] = [];
 
     const reply = own(el, "a.comment__reply") ?? own(el, "a.btn-comment-reply");
@@ -139,6 +158,7 @@ export function extractCommentsInPage(): PageComments {
     return {
       index,
       parentIndex: parentEl ? elements.indexOf(parentEl) : null,
+      isReply: nestedParent !== null || replyBox !== null,
       name: nameEl ? (nameEl.textContent ?? "") : headingName,
       datetime: timeEl ? timeEl.getAttribute("datetime") : null,
       body: body.join(""),
@@ -200,6 +220,8 @@ export interface ParsedComments {
   keySources: Record<KeySource, number>;
   /** Comments whose page id repeated within the lesson (hashed instead) or whose hash repeated (suffixed). */
   duplicateKeys: number;
+  /** Written comments that sit where a reply sits but whose parent was not found or not written (blank): stored top-level, never guessed. */
+  orphanReplies: number;
 }
 
 function pageId(candidates: RawKeyCandidate[]): { key: string; source: Exclude<KeySource, "hash"> } | null {
@@ -231,6 +253,7 @@ export function parseComments(raw: readonly RawComment[], lessonKajabiId: string
   const keySources: Record<KeySource, number> = { "reply-link": 0, "reply-container": 0, "data-comment": 0, hash: 0 };
   const used = new Map<string, number>();
   let duplicateKeys = 0;
+  let orphanReplies = 0;
   const keyByIndex = new Map<number, string>();
   const comments: ParsedComment[] = [];
 
@@ -269,15 +292,17 @@ export function parseComments(raw: readonly RawComment[], lessonKajabiId: string
       key = `${key}~${seen}`;
     }
     keyByIndex.set(c.index, key);
+    const parentCommentKey = c.parentIndex === null ? null : (keyByIndex.get(c.parentIndex) ?? null);
+    if (parentCommentKey === null && (c.isReply === true || c.parentIndex !== null)) orphanReplies++;
     comments.push({
       commentKey: key,
-      parentCommentKey: c.parentIndex === null ? null : (keyByIndex.get(c.parentIndex) ?? null),
+      parentCommentKey,
       authorName: name,
       postedAt: parseKajabiInstant(c.datetime, timeZone),
       body,
     });
   });
-  return { comments, blank, partial, keySources, duplicateKeys };
+  return { comments, blank, partial, keySources, duplicateKeys, orphanReplies };
 }
 
 export interface PostLink {

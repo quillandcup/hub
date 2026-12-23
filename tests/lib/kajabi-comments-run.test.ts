@@ -127,6 +127,14 @@ describe("runCommentsCapture summary and warnings", () => {
     expect(summary.warnings.join("\n")).toContain("the page says 0 comments, read 1");
   });
 
+  it("counts replies in the lesson line and warns about a reply whose comment was not found", async () => {
+    const orphan: RawComment = { ...raw(1, "2"), isReply: true };
+    const { summary, logs } = await run({ L1: page([raw(0, "1"), raw(1, "2", 0), raw(2, "3", 0)]), L2: page([raw(0, "4"), orphan]) });
+    expect(summary.replies).toBe(2);
+    expect(logs.join("\n")).toContain("3 comments (2 replies)");
+    expect(summary.warnings.join("\n")).toContain("1 repl(ies) whose comment could not be found");
+  });
+
   it("warns when the page says more comments than were read, and when a Show More style control is still there", async () => {
     const { summary } = await run({ L1: page([raw(0, "1")], { total: 5, pendingControls: 2 }) });
     expect(summary).toMatchObject({ lessonsMismatched: 1, lessonsPendingControls: 1 });
