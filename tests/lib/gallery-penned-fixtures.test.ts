@@ -77,9 +77,11 @@ describe("the personas show the states they are named for", () => {
   it("five awards puts a name too long for a line among the ones the slide lists first", () => {
     const w = penned("five-awards");
     expect(w.awards).toHaveLength(5);
-    const long = w.awards!.find((a) => a.length > 100)!;
+    const long = w.awards!.find((a) => a.name.length > 100)!.name;
     const slide = buildSlides(w, "Eve").find((s) => s.kind === "awards")!;
     expect(slide.titles!.items.map((i) => i.text).some((t) => t.length > 40 && long.startsWith(t.slice(0, 40)))).toBe(true);
+    // The persona also carries a long placement and a long work, so the detail line is cut too, with the whole line kept for screen readers.
+    expect(slide.titles!.items.some((i) => i.detail?.includes("\u2026") && i.fullDetail)).toBe(true);
   });
 
   it("the share text of a persona is built from invented numbers only", () => {

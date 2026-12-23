@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, PENNED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computePenned, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueBadges, uniqueNames, MAX_BADGE_CHIPS, badgeChips, pennedYears, yearBounds, type PennedAttendance, type PennedCourseInput, type PennedInput, type PennedProgramInput, type PennedYear, type PennedYearBadge, type PennedYearProgram, bigThingsCounts } from "@/lib/penned";
+import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, PENNED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computePenned, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueAwards, monthAndYear, uniqueBadges, uniqueNames, MAX_BADGE_CHIPS, badgeChips, pennedYears, yearBounds, type PennedAttendance, type PennedCourseInput, type PennedInput, type PennedProgramInput, type PennedYear, type PennedYearAward, type PennedYearBadge, type PennedYearProgram, bigThingsCounts } from "@/lib/penned";
 
 // Eastern is UTC-5 in winter and UTC-4 in summer: 2026-01-01T05:00:00Z is the first instant of the Eastern year.
 const NOW = new Date("2026-12-28T15:00:00Z");
@@ -200,7 +200,7 @@ describe("milestones, badges, awards", () => {
 
   it("lists awards dated in the year", () => {
     const w = computePenned(input({ awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }, { award_name: "Old Prize", award_date: "2025-04-01" }] }));
-    expect(w.awards).toEqual(["Pen Prize"]);
+    expect(w.awards).toEqual([{ name: "Pen Prize", category: null, work: null, date: "2026-04-01" }]);
   });
 });
 
@@ -398,7 +398,7 @@ describe("slides", () => {
   it("has a headline for a single award and finish line", () => {
     const w = computePenned(input({ awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }], milestones: [{ kind: "publish_ready", status: "confirmed", achievedOn: "2026-05-01" }] }));
     const slides = buildSlides(w, "Ada");
-    expect(slides.find((s) => s.kind === "awards")?.headline).toBe("Your work got noticed");
+    expect(slides.find((s) => s.kind === "awards")?.headline).toBe("That is an award");
     expect(slides.find((s) => s.kind === "finished")?.headline).toBe("You finished something");
   });
 });
@@ -559,34 +559,67 @@ describe("the art files", () => {
 
 describe("awards as titles, and badges in a sentence", () => {
   const base = computePenned(input({ awards: [{ award_name: "Pen Prize", award_date: "2026-04-01" }] }));
-  const awardsSlide = (awards: string[]) => buildSlides({ ...base, awards }, "Ada").find((s) => s.kind === "awards");
+  const award = (name: string, extra: Partial<PennedYearAward> = {}): PennedYearAward => ({ name, category: null, work: null, date: "2026-04-01", ...extra });
+  const awardsSlide = (awards: (string | PennedYearAward)[]) => buildSlides({ ...base, awards: awards.map((a) => (typeof a === "string" ? award(a) : a)) }, "Ada").find((s) => s.kind === "awards");
   const names = ["A", "B", "C", "D", "E", "F"].map((n) => `${n} Prize`);
 
-  it("leads with the award's name: one is the hero with no count", () => {
-    const slide = awardsSlide(["Pen Prize"])!;
-    expect(slide).toMatchObject({ eyebrow: "Recognition", text: "Somebody saw what you made and said so out loud. Take a bow, you earned it!", titles: { items: [{ text: "Pen Prize" }], more: [] } });
+  it("tells a finalist award with its work the way the Hub records it", () => {
+    const slide = awardsSlide([award("Military Writers Society of America", { category: "Finalist", work: "Whispers of War", date: "2026-08-12" })])!;
+    expect(slide).toMatchObject({
+      eyebrow: "Award",
+      headline: "That is an award",
+      text: "Somebody picked out \u201cWhispers of War\u201d and gave it an award. Take a bow, you earned it!",
+      titles: { items: [{ text: "Military Writers Society of America", mark: "\u{1F3C6}", detail: "Finalist \u00b7 for \u201cWhispers of War\u201d \u00b7 August 2026" }], more: [] },
+    });
     expect(slide.big).toBeUndefined();
-    expect(slide.unit).toBeUndefined();
+    expect(slide.titles?.items[0].fullDetail).toBeUndefined();
+  });
+
+  it("never says who won or what place: the placement is the member's own free text", () => {
+    for (const c of [null, "Finalist", "Honorable Mention", "Gold Medal \u2014 Romance"]) {
+      const slide = awardsSlide([award("Pen Prize", { category: c, work: "Fake Book" })])!;
+      expect(`${slide.headline} ${slide.text}`).not.toMatch(/\b(won|win|winner|first place|small|little|only|just|wrapped|middle)\b/i);
+    }
+  });
+
+  it("leaves out what is missing: a work alone, a placement alone, neither", () => {
+    const detail = (a: PennedYearAward) => awardsSlide([a])?.titles?.items[0].detail;
+    expect(detail(award("Pen Prize", { work: "Fake Book" }))).toBe("for \u201cFake Book\u201d \u00b7 April 2026");
+    expect(detail(award("Pen Prize", { category: "Grand Prize" }))).toBe("Grand Prize \u00b7 April 2026");
+    expect(detail(award("Pen Prize", { date: "not a date" }))).toBeUndefined();
+    expect(awardsSlide([award("Pen Prize", { work: "Fake Book" })])?.text).toContain("\u201cFake Book\u201d");
+    expect(awardsSlide(["Pen Prize"])?.text).toBe("Somebody picked out what you made and gave it an award. Take a bow, you earned it!");
+  });
+
+  it("reads the day as written: no zone shifts a first or last day of a month", () => {
+    expect(monthAndYear("2026-01-01")).toBe("January 2026");
+    expect(monthAndYear("2026-12-31")).toBe("December 2026");
+    expect(monthAndYear("2026-08-12T00:00:00Z")).toBe("August 2026");
+    expect(monthAndYear("2026-13-01")).toBe("");
+    expect(monthAndYear("")).toBe("");
   });
 
   it("cheers one award and several awards in their own words", () => {
     expect(awardsSlide(["Pen Prize"])?.text).toMatch(/you earned it!$/);
-    expect(awardsSlide(["Pen Prize", "Quill Cup"])?.text).toBe("That is a whole shelf of proof that your writing lands. Take a bow, you earned every one!");
+    expect(awardsSlide(["Pen Prize", "Quill Cup"])).toMatchObject({ headline: "Look at that shelf", text: "That is a whole shelf of proof that your writing lands. Take a bow, you earned every one!" });
     // Two spellings of one award are one award, so the singular line.
     expect(awardsSlide(["Pen Prize", " pen prize "])?.text).toMatch(/you earned it!$/);
   });
 
   it("stacks up to three names, then and N more, with the count in the eyebrow", () => {
-    expect(awardsSlide(names.slice(0, 3))).toMatchObject({ eyebrow: "Recognition \u00b7 3 awards", titles: { items: names.slice(0, 3).map((text) => ({ text })), more: [] } });
-    expect(awardsSlide(names)).toMatchObject({ eyebrow: "Recognition \u00b7 6 awards", titles: { more: ["D Prize", "E Prize", "F Prize"] } });
+    expect(awardsSlide(names.slice(0, 3))).toMatchObject({ eyebrow: "Awards \u00b7 3 in all", titles: { items: names.slice(0, 3).map((text) => expect.objectContaining({ text })), more: [] } });
+    expect(awardsSlide(names)).toMatchObject({ eyebrow: "Awards \u00b7 6 in all", titles: { more: ["D Prize", "E Prize", "F Prize"] } });
     expect(MAX_LISTED).toBe(4);
   });
 
-  it("counts an award given twice once, ignoring case and spacing", () => {
+  it("counts an exact repeat once, ignoring case and spacing, but the same award for two works twice", () => {
     const slide = awardsSlide(["Pen Prize", "  pen prize ", "PEN  PRIZE", "Quill Cup"])!;
-    expect(slide.eyebrow).toBe("Recognition \u00b7 2 awards");
+    expect(slide.eyebrow).toBe("Awards \u00b7 2 in all");
     expect(slide.titles?.items.map((i) => i.text)).toEqual(["Pen Prize", "Quill Cup"]);
     expect(uniqueNames(["", "  ", "a", "A"])).toEqual(["a"]);
+    const works = awardsSlide([award("Pen Prize", { work: "Book One" }), award("Pen Prize", { work: "book  one" }), award("Pen Prize", { work: "Book Two" }), award("Pen Prize", { category: "Finalist", work: "Book One" })])!;
+    expect(works.titles?.items.map((i) => i.detail)).toEqual(["for \u201cBook One\u201d \u00b7 April 2026", "for \u201cBook Two\u201d \u00b7 April 2026", "Finalist \u00b7 for \u201cBook One\u201d \u00b7 April 2026"]);
+    expect(uniqueAwards([award("  "), award("A", { category: "  " })])).toEqual([award("A")]);
   });
 
   it("keeps a very long name's whole text for screen readers and cuts it for the page", () => {
@@ -594,8 +627,24 @@ describe("awards as titles, and badges in a sentence", () => {
     const slide = awardsSlide([long, "Pen Prize"])!;
     expect(slide.titles?.items[0].text).toBe(shortenName(long, MAX_TITLE_LENGTH));
     expect(slide.titles?.items[0].fullText).toBe(long);
-    expect(slide.titles?.items[1]).toEqual({ text: "Pen Prize" });
+    expect(slide.titles?.items[1]).toMatchObject({ text: "Pen Prize" });
     expect(shortenName("x".repeat(MAX_NAME_LENGTH))).toBe("x".repeat(MAX_NAME_LENGTH));
+  });
+
+  it("cuts a long placement and work title in the detail line and keeps the whole line for screen readers", () => {
+    const category = "Gold Medal \u2014 Historical Fiction, Adult Readers, Self-Published Division, Northern Region";
+    const work = "The Remarkably Long Story of a Lighthouse Keeper Who Never Once Missed a Single Evening";
+    const item = awardsSlide([award("Pen Prize", { category, work })])!.titles!.items[0];
+    expect(item.detail).toBe(`${shortenName(category, 32)} \u00b7 for \u201c${shortenName(work, 40)}\u201d \u00b7 April 2026`);
+    expect(item.detail).toContain("\u2026");
+    expect(item.fullDetail).toBe(`${category} \u00b7 for \u201c${work}\u201d \u00b7 April 2026`);
+  });
+
+  it("sets a stack of awards a step smaller than names alone, so the detail lines fit the card", () => {
+    // One award keeps the size a lone name has; two or three never go above step 2, even with short names.
+    expect(awardsSlide(["Pen Prize"])?.titles?.step).toBe(titleStack(["Pen Prize"]).step);
+    expect(awardsSlide(["Pen Prize", "Quill Cup"])?.titles?.step).toBe(2);
+    expect(awardsSlide([award("A".repeat(60)), award("B".repeat(60)), award("C".repeat(60))])?.titles?.step).toBe(1);
   });
 
   it("has no awards slide with no awards", () => {

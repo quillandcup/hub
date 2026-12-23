@@ -131,9 +131,9 @@ function Titles({ titles, theme }: { titles: SlideTitles; theme: PennedTheme }) 
   return (
     <div className={`penned-pop mt-4 flex flex-col ${covered ? "min-h-0 flex-1" : ""}`} style={delay(120)} data-titles="">
       <ul className={`flex flex-col ${covered ? "min-h-0 flex-1" : ""} gap-3`}>
-        {titles.items.map((item) => {
+        {titles.items.map((item, index) => {
           const name = (
-            <span className={`min-w-0 ${lone && item.cover ? "line-clamp-3 w-full flex-none text-center" : "line-clamp-2 flex-1"} font-display font-black leading-[1.08] tracking-tight [overflow-wrap:anywhere] ${theme.hero}`} style={{ fontSize }}>
+            <span className={`min-w-0 ${lone && item.cover ? "line-clamp-3 w-full flex-none text-center" : lone && item.mark ? "line-clamp-3 flex-1" : "line-clamp-2 flex-1"} font-display font-black leading-[1.08] tracking-tight [overflow-wrap:anywhere] ${theme.hero}`} style={{ fontSize }}>
               {item.fullText ? (
                 <>
                   <span aria-hidden="true">{item.text}</span>
@@ -144,6 +144,33 @@ function Titles({ titles, theme }: { titles: SlideTitles; theme: PennedTheme }) 
               )}
             </span>
           );
+          if (item.mark || item.detail) {
+            // An award: the trophy, the name, and under it the placement, the work and the month, in the Hub's own words for it.
+            return (
+              <li key={index} className="flex items-start gap-3" data-award-row="">
+                {item.mark && (
+                  <span aria-hidden="true" className="shrink-0 leading-none" style={{ fontSize: `calc(${fontSize} * 0.6)` }}>
+                    {item.mark}
+                  </span>
+                )}
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  {name}
+                  {item.detail && (
+                    <p className={`line-clamp-2 text-sm font-semibold leading-snug [overflow-wrap:anywhere]`}>
+                      {item.fullDetail ? (
+                        <>
+                          <span aria-hidden="true">{item.detail}</span>
+                          <span className="sr-only">{item.fullDetail}</span>
+                        </>
+                      ) : (
+                        item.detail
+                      )}
+                    </p>
+                  )}
+                </div>
+              </li>
+            );
+          }
           if (!item.cover) return <li key={item.text} className="flex">{name}</li>;
           const cover = <BookCover src={item.cover} title={item.fullText ?? item.text} large={lone} />;
           return (

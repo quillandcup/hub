@@ -40,9 +40,9 @@ function repos(overrides: Record<string, unknown> = {}) {
     milestones: { ofMember: vi.fn(async () => [{ kind: "the_end", status: "confirmed", achievedOn: "2026-06-01" }]) },
     awards: {
       ofMember: vi.fn(async () => [
-        { id: "11111111-1111-4111-8111-111111111111", award_name: "Pen Prize", award_date: "2026-04-01", visibility: "public" },
-        { id: "22222222-2222-4222-8222-222222222222", award_name: "Quiet Prize", award_date: "2026-02-01", visibility: "private" },
-        { id: "33333333-3333-4333-8333-333333333333", award_name: "Last Year Prize", award_date: "2025-12-31", visibility: "public" },
+        { id: "11111111-1111-4111-8111-111111111111", award_name: "Pen Prize", category: "Finalist", work_title: "Ada's Debut", award_date: "2026-04-01", visibility: "public" },
+        { id: "22222222-2222-4222-8222-222222222222", award_name: "Quiet Prize", category: null, work_title: "Ada's Draft", award_date: "2026-02-01", visibility: "private" },
+        { id: "33333333-3333-4333-8333-333333333333", award_name: "Last Year Prize", category: null, work_title: "Old Book", award_date: "2025-12-31", visibility: "public" },
       ]),
     },
     books: { publishedBetween: vi.fn(async () => [{ id: "book_AAAAAAAAAAA1", member_id: "m1", title: "Ada's Debut", published_date: "2026-03-05", visibility: "public", cover_url: "/api/media/media_AAAAAAAAAAA1/book_cover_shelf" }, { id: "book_AAAAAAAAAAA2", member_id: "m1", title: "Ada's Draft", published_date: "2026-03-06", visibility: "private", cover_url: "" }]) },
@@ -73,7 +73,10 @@ describe("loadPenned", () => {
     expect(result?.penned.finished).toEqual(["the_end"]);
     expect(result?.penned.badges).toEqual([{ name: "Steady", icon: "🏅", category: "community", setting: null }]);
     // On the member's own page every award of the year is named, whatever its level (the viewer is the member).
-    expect(result?.penned.awards).toEqual(["Pen Prize", "Quiet Prize"]);
+    expect(result?.penned.awards).toEqual([
+      { name: "Pen Prize", category: "Finalist", work: "Ada's Debut", date: "2026-04-01" },
+      { name: "Quiet Prize", category: null, work: "Ada's Draft", date: "2026-02-01" },
+    ]);
     // The cover is the address the member's own pages show, whatever the book's visibility; no cover (an empty address) is null, and an unsafe link is dropped.
     expect(result?.penned.books).toEqual([{ title: "Ada's Debut", coverUrl: "/api/media/media_AAAAAAAAAAA1/book_cover_shelf" }, { title: "Ada's Draft", coverUrl: null }]);
     // For the share step: the awards of the year only (by the slides' own rule), latest first, with whether each is public; never an award of another year.

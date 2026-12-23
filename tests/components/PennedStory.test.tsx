@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PennedStory from "@/app/(member)/penned/PennedStory";
-import { buildSlides, computePenned } from "@/lib/penned";
+import { buildSlides, computePenned, type PennedYearAward } from "@/lib/penned";
 import { availableShareStats } from "@/lib/penned-share";
 import { signAllCards, signShareCard } from "@/lib/penned-share-token";
 
@@ -542,38 +542,63 @@ describe("title-led slides (awards and published books)", () => {
   };
   const titlesOf = (container: HTMLElement) => container.querySelector("[data-titles]");
 
-  it("sets one award's name as the hero, with no number", () => {
-    const { container } = open("awards", { awards: ["Pen Prize"] });
-    expect(titlesOf(container)?.textContent).toBe("Pen Prize");
+  const award = (name: string, extra: Partial<PennedYearAward> = {}): PennedYearAward => ({ name, category: null, work: null, date: "2026-04-01", ...extra });
+
+  it("sets one award's name as the hero, with its placement, work and month under it, and no number", () => {
+    const { container } = open("awards", { awards: [award("Military Writers Society of America", { category: "Finalist", work: "Whispers of War", date: "2026-08-12" })] });
+    expect(titlesOf(container)?.textContent).toBe("\u{1F3C6}Military Writers Society of AmericaFinalist \u00b7 for \u201cWhispers of War\u201d \u00b7 August 2026");
     expect(heroOf(container)).toBeNull();
-    expect(screen.getByText("Somebody saw what you made and said so out loud. Take a bow, you earned it!")).toBeInTheDocument();
-    expect(screen.getByText("Recognition")).toBeInTheDocument();
+    expect(headline()).toBe("That is an award");
+    expect(screen.getByText("Somebody picked out \u201cWhispers of War\u201d and gave it an award. Take a bow, you earned it!")).toBeInTheDocument();
+    expect(screen.getByText("Award")).toBeInTheDocument();
+    // The trophy is decoration; the name and the detail are what is read out.
+    expect(screen.getByText("\u{1F3C6}")).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector("[title]")).toBeNull();
   });
 
-  it("stacks up to three names one per line as a list, and the count is the quiet eyebrow", () => {
-    open("awards", { awards: ["Pen Prize", "Quill Cup", "Coffee Crown"] });
-    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Pen Prize", "Quill Cup", "Coffee Crown"]);
-    expect(screen.getByText(/Recognition \u00b7 3 awards/)).toBeInTheDocument();
+  it("shows no detail line for an award with nothing to say under its name", () => {
+    const { container } = open("awards", { awards: [award("Pen Prize", { date: "" })] });
+    expect(container.querySelector("[data-award-row] p")).toBeNull();
+  });
+
+  it("stacks up to three awards one per line as a list, each with its detail, and the count is the quiet eyebrow", () => {
+    open("awards", { awards: [award("Pen Prize", { category: "Finalist", work: "Book One" }), award("Quill Cup", { work: "Book Two" }), award("Coffee Crown", { category: "Grand Prize", work: "Book Three" })] });
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "\u{1F3C6}Pen PrizeFinalist \u00b7 for \u201cBook One\u201d \u00b7 April 2026",
+      "\u{1F3C6}Quill Cupfor \u201cBook Two\u201d \u00b7 April 2026",
+      "\u{1F3C6}Coffee CrownGrand Prize \u00b7 for \u201cBook Three\u201d \u00b7 April 2026",
+    ]);
+    expect(screen.getByText(/Awards \u00b7 3 in all/)).toBeInTheDocument();
   });
 
   it("says and N more for a long list, and reads the hidden names out to screen readers", () => {
-    open("awards", { awards: ["A Prize", "B Prize", "C Prize", "D Prize", "E Prize"] });
+    open("awards", { awards: ["A Prize", "B Prize", "C Prize", "D Prize", "E Prize"].map((n) => award(n)) });
     expect(screen.getByText("and 2 more")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByText("and D Prize and E Prize", { selector: ".sr-only" })).toBeInTheDocument();
   });
 
-  it("reads a very long name out in full while showing it cut short, never with a title attribute", () => {
+  it("reads a very long name, placement and work out in full while showing them cut short, never with a title attribute", () => {
     const long = "The Extraordinarily Long Award For Showing Up Every Single Week Without Ever Missing One Of Them Not Even Once";
-    const { container } = open("awards", { awards: [long, "Pen Prize"] });
+    const category = "Gold Medal \u2014 Historical Fiction, Adult Readers, Self-Published Division, Northern Region";
+    const work = "The Remarkably Long Story of a Lighthouse Keeper Who Never Once Missed a Single Evening";
+    const { container } = open("awards", { awards: [award(long, { category, work }), award("Pen Prize")] });
     expect(screen.getByText(long, { selector: ".sr-only" })).toBeInTheDocument();
-    expect(screen.getByText(/\u2026$/)).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText(`${category} \u00b7 for \u201c${work}\u201d \u00b7 April 2026`, { selector: ".sr-only" })).toBeInTheDocument();
+    const cut = container.querySelectorAll('[aria-hidden="true"]');
+    expect(Array.from(cut).some((e) => e.textContent?.includes("\u2026") && e.textContent.includes("for \u201c"))).toBe(true);
     expect(container.querySelector("[title]")).toBeNull();
-    expect(container.querySelector("[data-titles] li > span")?.className).toContain("line-clamp-2");
+    expect(container.querySelector("[data-titles] li span.font-display")?.className).toContain("line-clamp-2");
+    expect(container.querySelector("[data-award-row] p")?.className).toContain("line-clamp-2");
   });
 
-  it("counts a repeated award once", () => {
-    open("awards", { awards: ["Pen Prize", "pen prize"] });
+  it("counts a repeated award once, but the same award for two works twice", () => {
+    open("awards", { awards: [award("Pen Prize"), award("pen prize")] });
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("lists the same award given for two works as two items", () => {
+    open("awards", { awards: [award("Pen Prize", { work: "Book One" }), award("Pen Prize", { work: "Book Two" })] });
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("shows the published books, in order, with a warm line and no number hero", () => {
