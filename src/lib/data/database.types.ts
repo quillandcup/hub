@@ -2715,7 +2715,6 @@ export type Database = {
           bridge_mode: string
           bridge_status: string
           created_at: string
-          dm_key: string | null
           id: string
           kind: string
           last_message_at: string | null
@@ -2732,7 +2731,6 @@ export type Database = {
           bridge_mode?: string
           bridge_status?: string
           created_at?: string
-          dm_key?: string | null
           id?: string
           kind: string
           last_message_at?: string | null
@@ -2749,7 +2747,6 @@ export type Database = {
           bridge_mode?: string
           bridge_status?: string
           created_at?: string
-          dm_key?: string | null
           id?: string
           kind?: string
           last_message_at?: string | null
