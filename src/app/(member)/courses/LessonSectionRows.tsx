@@ -96,7 +96,11 @@ export default function LessonSectionRows({ slug, rows, currentLessonId }: { slu
   // On expand, bring the current lesson into view inside the scrolling list (collapsed, it is already in the window).
   useEffect(() => {
     if (!expanded) return;
-    listRef.current?.querySelector("[data-current]")?.scrollIntoView?.({ block: "center" });
+    // Set the list's own scrollTop: scrollIntoView would also scroll the page and the app shell behind it.
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>("[data-current]");
+    if (!list || !row) return;
+    list.scrollTop = Math.max(0, row.offsetTop - (list.clientHeight - row.offsetHeight) / 2);
   }, [expanded]);
 
   return (
@@ -108,14 +112,18 @@ export default function LessonSectionRows({ slug, rows, currentLessonId }: { slu
             aria-expanded={expanded}
             aria-controls={listId}
             data-track="lesson-section-list-toggle"
-            onClick={() => setExpanded((e) => !e)}
+            onClick={(e) => {
+              // Keep focus on the toggle without letting a focus change scroll the page.
+              e.currentTarget.focus({ preventScroll: true });
+              setExpanded((x) => !x);
+            }}
             className="rounded text-sm font-semibold text-plum-400 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-400"
           >
             {expanded ? "Show fewer lessons" : `Show all ${rows.length} lessons`}
           </button>
         </div>
       )}
-      <ol id={listId} ref={listRef} className={expanded ? "max-h-96 overflow-y-auto overscroll-contain" : undefined}>
+      <ol id={listId} ref={listRef} className={expanded ? "relative max-h-96 overflow-y-auto overscroll-contain" : undefined}>
         {rows.slice(start, end).map((row, i) => (
           <Row key={row.id} slug={slug} row={row} number={start + i + 1} current={row.id === currentLessonId} />
         ))}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { render, screen } from "@testing-library/react";
 import LessonSectionList from "@/app/(member)/courses/LessonSectionList";
@@ -50,9 +50,7 @@ describe("LessonSectionList on a long section", () => {
     expect(numbers()).toEqual(["400", "401", "402", "403", "404", "▶"]);
   });
 
-  it("expands to every lesson in a scrolling list, scrolls the current one into view, and collapses again", async () => {
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
+  it("expands to every lesson in a bounded scrolling list and collapses again", async () => {
     renderAt(many(405), "l200");
     const user = userEvent.setup();
     const toggle = screen.getByRole("button", { name: "Show all 405 lessons" });
@@ -64,9 +62,8 @@ describe("LessonSectionList on a long section", () => {
     expect(toggle).toHaveTextContent("Show fewer lessons");
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(toggle).toHaveFocus();
-    expect(list).toHaveClass("max-h-96", "overflow-y-auto");
+    expect(list).toHaveClass("max-h-96", "overflow-y-auto", "overscroll-contain", "relative");
     expect(screen.getAllByRole("listitem")[199]).toHaveTextContent("▶");
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
 
     await user.click(toggle);
     expect(screen.getAllByRole("listitem")).toHaveLength(6);
@@ -103,12 +100,52 @@ describe("LessonSectionList on a long section", () => {
     expect(screen.getByRole("button", { name: "Show all 13 lessons" })).toBeInTheDocument();
   });
 
-  it("scrolls a dimmed current lesson (one that isn't openable) into view too", async () => {
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    const lessons = many(20).map((l) => (l.id === "l10" ? { ...l, state: "coming_soon" as const } : l));
-    renderAt(lessons, "l10");
-    await userEvent.click(screen.getByRole("button", { name: "Show all 20 lessons" }));
-    expect(scrollIntoView).toHaveBeenCalled();
+  describe("scrolling on expand", () => {
+    const restores: Array<() => void> = [];
+    const stub = (name: "offsetTop" | "clientHeight" | "offsetHeight", get: (el: HTMLElement) => number) => {
+      const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get() {
+          return get(this as HTMLElement);
+        },
+      });
+      restores.push(() => {
+        if (original) Object.defineProperty(HTMLElement.prototype, name, original);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+      });
+    };
+    afterEach(() => {
+      restores.splice(0).forEach((r) => r());
+      vi.restoreAllMocks();
+    });
+
+    it("sets the list's own scrollTop to center the current lesson, and never scrolls the page", async () => {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+      stub("offsetTop", (el) => (el.hasAttribute("data-current") ? 1000 : 0));
+      stub("clientHeight", () => 384);
+      stub("offsetHeight", () => 64);
+      renderAt(many(405), "l200");
+      await userEvent.click(screen.getByRole("button", { name: "Show all 405 lessons" }));
+      expect(screen.getByRole("list").scrollTop).toBe(1000 - (384 - 64) / 2);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it("scrolls a dimmed current lesson (one that isn't openable) too", async () => {
+      stub("offsetTop", (el) => (el.hasAttribute("data-current") ? 500 : 0));
+      const lessons = many(20).map((l) => (l.id === "l10" ? { ...l, state: "coming_soon" as const } : l));
+      renderAt(lessons, "l10");
+      await userEvent.click(screen.getByRole("button", { name: "Show all 20 lessons" }));
+      expect(screen.getByRole("list").scrollTop).toBe(500);
+    });
+
+    it("leaves the scroll alone when the current lesson is not in the section", async () => {
+      renderAt(many(20), "elsewhere");
+      await userEvent.click(screen.getByRole("button", { name: "Show all 20 lessons" }));
+      expect(screen.getByRole("list").scrollTop).toBe(0);
+    });
   });
 });

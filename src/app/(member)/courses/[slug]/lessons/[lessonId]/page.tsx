@@ -371,7 +371,8 @@ export default async function LessonPage({
             </div>
           )}
 
-          {comments && <div className="mt-6 @outline:col-start-1 @outline:mr-8">{comments}</div>}
+          {/* An explicit row (the card and downloads sit on row 3): without a video row 1 is free, and auto-placement would pull the comments above the lesson. */}
+          {comments && <div data-testid="lesson-comments" className="mt-6 @outline:col-start-1 @outline:row-start-4 @outline:mr-8">{comments}</div>}
         </div>
         </PlayerTimeProvider>
         </LessonCompletionProvider>
