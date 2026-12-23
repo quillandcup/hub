@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SHARE_FIELDS, MAX_SHARE_NAME_BYTES, cleanShareName, shareMessageText, shareSquareImagePath, shareTitle, SHARE_FIELDS, availableShareStats, chosenCard, clipTitle, shareCardKey, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/penned-share";
+import { DEFAULT_SHARE_FIELDS, MAX_SHARE_NAME_BYTES, cleanShareName, publicShareAwards, shareMessageText, shareSquareImagePath, shareTitle, SHARE_FIELDS, availableShareStats, chosenCard, clipTitle, shareCardKey, shareFieldsKey, shareImagePath, shareLines, sharePagePath, shareText } from "@/lib/penned-share";
 import { badgesEarnedCount, type PennedYear } from "@/lib/penned";
 
 const year = (overrides: Partial<PennedYear> = {}): PennedYear => ({
@@ -154,5 +154,49 @@ describe("the message that goes with a card", () => {
   it("asks for the square picture with or without a token", () => {
     expect(shareSquareImagePath("abc")).toBe("/api/penned/card?c=abc&shape=square");
     expect(shareSquareImagePath()).toBe("/api/penned/card?shape=square");
+  });
+});
+
+describe("awards in the text", () => {
+  const card = { year: 2026, stats: { prickles: 274, streak: 51 } };
+  const tail = "Been meaning to write? Come write with us. #QuillAndCupPenned";
+  it("leads with the book, then what they won, in one sentence with the party after it", () => {
+    expect(shareMessageText(card, ["Safe in Sound"], false, ["Golden Quill"])).toBe(`My book, Safe in Sound, is out in the world, and I won the Golden Quill! \u{1F389} ${tail}`);
+    expect(shareMessageText(card, ["One", "Two"], false, ["Golden Quill"])).toContain("My books, One and Two, are out in the world, and I won the Golden Quill! \u{1F389}");
+  });
+  it("is the award alone when there is no book, and never the numbers", () => {
+    expect(shareMessageText(card, [], false, ["Golden Quill"])).toBe(`I won the Golden Quill! \u{1F389} ${tail}`);
+    expect(shareMessageText({ year: 2026, stats: {} }, [], false, ["Golden Quill"])).not.toMatch(/274|51|weeks/);
+  });
+  it("joins several awards the way several books are joined", () => {
+    expect(shareMessageText(card, [], false, ["A Prize", "B Prize"])).toContain("I won the A Prize and the B Prize!");
+    expect(shareMessageText(card, [], false, ["A Prize", "B Prize", "C Prize"])).toContain("I won the A Prize, the B Prize and the C Prize!");
+  });
+  it("cuts a very long award name", () => {
+    const text = shareMessageText(card, [], false, ["Long ".repeat(60)]);
+    expect(text).toContain("…");
+    expect(text.length).toBeLessThan(200);
+  });
+  it("has no emoji in the plain variant, and still ends with the invitation and the hashtag", () => {
+    const plain = shareMessageText(card, ["Safe in Sound"], true, ["Golden Quill"]);
+    expect(plain).toBe(`My book, Safe in Sound, is out in the world, and I won the Golden Quill! ${tail}`);
+    expect(plain).toMatch(/^[\x20-\x7e]+$/);
+  });
+  it("never uses the words the owner ruled out", () => {
+    for (const text of [shareMessageText(card, ["A Book"], false, ["A Prize", "B Prize"]), shareMessageText(card, [], true, ["A Prize"]), shareText(card, ["A Book"], ["A Prize"])]) {
+      expect(text).not.toMatch(/\b(small|little|only|just|wrapped)\b/i);
+    }
+  });
+  it("lists the awards in the picture's description, before the books", () => {
+    expect(shareText(card, ["Safe in Sound"], ["Golden Quill", "Reader Pick"])).toBe("My 2026 at Quill & Cup: 274 prickles and 51 weeks in a row. My awards: Golden Quill and Reader Pick. My book: Safe in Sound.");
+    expect(shareText(card, [], ["Golden Quill"])).toBe("My 2026 at Quill & Cup: 274 prickles and 51 weeks in a row. My award: Golden Quill.");
+    expect(shareText({ year: 2026, stats: {} }, [], ["Golden Quill"])).toBe("My 2026 at Quill & Cup. My award: Golden Quill.");
+    expect(shareText(card)).toBe("My 2026 at Quill & Cup: 274 prickles and 51 weeks in a row.");
+  });
+  it("offers an award on a card only when it is public, the first three", () => {
+    const awards = ["a", "b", "c", "d", "e"].map((id, i) => ({ id, name: id, isPublic: i !== 1 }));
+    expect(publicShareAwards(awards).map((a) => a.id)).toEqual(["a", "c", "d"]);
+    expect(publicShareAwards([])).toEqual([]);
+    expect(publicShareAwards([{ id: "x", name: "x", isPublic: false }])).toEqual([]);
   });
 });

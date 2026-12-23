@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/ids";
 import { isVisibility, type Visibility } from "@/lib/writing-visibility";
 import { byKeyThenId } from "./query";
 import type { Db, Insert, Row } from "./db";
@@ -28,6 +29,15 @@ export type AwardSearch = {
 };
 export type AwardHit = Pick<AwardRow, "id" | "award_name" | "category" | "work_title" | "award_date">;
 
+/** What a shared year-in-review card may know of an award: its id and the name the member typed. Never the work, notes, link or member. */
+export type PublicCardAward = Pick<AwardRow, "id" | "award_name">;
+
+/** How many ids {@link AwardRepository.publicCardAwards} looks at: a card has three, so more is never a card. */
+const PUBLIC_CARD_AWARDS_MAX_IDS = 10;
+
+/** The distinct, well-formed (lowercase uuid) ids among those asked for, the first `PUBLIC_CARD_AWARDS_MAX_IDS`. */
+const askedAwardIds = (ids: readonly string[]) => [...new Set(ids.slice(0, PUBLIC_CARD_AWARDS_MAX_IDS).filter((id) => isUuid(id)).map((id) => id.toLowerCase()))];
+
 const AWARD_COLUMNS = "id, award_name, category, work_title, book_id, project_id, award_date, url, notes, visibility";
 const SEARCH_FIELDS = ["award_name", "category", "work_title"] as const;
 
@@ -55,6 +65,12 @@ export interface AwardRepository {
   remove(id: string): Promise<boolean>;
   /** Awards matching the search, latest award date first (then id), one page. */
   search(query: AwardSearch): Promise<AwardHit[]>;
+  /**
+   * The names of these awards, only those that are live and public right now (service role: its readers are not signed in; the year
+   * in review's shared card). An id that is not a uuid, is private or community level, deleted or unknown is left out, silently. At
+   * most `PUBLIC_CARD_AWARDS_MAX_IDS` ids are looked at. Never the member, the work, the link or the notes.
+   */
+  publicCardAwards(ids: readonly string[]): Promise<PublicCardAward[]>;
 }
 
 export class SupabaseAwardRepository implements AwardRepository {
@@ -102,6 +118,14 @@ export class SupabaseAwardRepository implements AwardRepository {
     if (q.after) query = query.gte("award_date", q.after.slice(0, 10));
     if (q.before) query = query.lt("award_date", q.before.slice(0, 10));
     const { data, error } = await query.order("award_date", { ascending: false }).order("id").range(q.offset, q.offset + q.limit - 1);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  }
+
+  async publicCardAwards(ids: readonly string[]) {
+    const wanted = askedAwardIds(ids);
+    if (wanted.length === 0) return [];
+    const { data, error } = await this.db.from("member_awards").select("id, award_name").in("id", wanted).eq("visibility", "public").is("deleted_at", null);
     if (error) throw new Error(error.message);
     return data ?? [];
   }
@@ -170,5 +194,13 @@ export class InMemoryAwardRepository implements AwardRepository {
       .sort(byKeyThenId<AwardRow>((a) => a.award_date, (a) => a.id, true))
       .slice(q.offset, q.offset + q.limit)
       .map(({ id, award_name, category, work_title, award_date }) => ({ id, award_name, category, work_title, award_date }));
+  }
+
+  async publicCardAwards(ids: readonly string[]) {
+    const wanted = new Set(askedAwardIds(ids));
+    return this.live()
+      .filter((a) => a.visibility === "public" && wanted.has(a.id))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(({ id, award_name }) => ({ id, award_name }));
   }
 }

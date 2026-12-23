@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PennedStory from "@/app/(member)/penned/PennedStory";
 import { buildSlides, computePenned } from "@/lib/penned";
@@ -221,6 +221,86 @@ describe("PennedStory", () => {
         await openBooks([{ id: "book_EEEEEEEEEEE5", title: "Hidden Fake", isPublic: false }]);
         expect(screen.getByText(/Books you have not made public/)).toBeInTheDocument();
         expect(screen.queryByText("Hidden Fake")).not.toBeInTheDocument();
+      });
+    });
+
+    describe("awards", () => {
+      const ID = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"];
+      const awards = [
+        { id: ID[0], name: "First Fake Prize", isPublic: true },
+        { id: ID[1], name: "Private Fake Prize", isPublic: false },
+        { id: ID[2], name: "Second Fake Prize", isPublic: true },
+        { id: ID[3], name: "Third Fake Prize", isPublic: true },
+        { id: ID[4], name: "Fourth Fake Prize", isPublic: true },
+      ];
+      const cardsFor = (list: typeof awards) =>
+        signAllCards(2026, available, [], undefined, list.filter((a) => a.isPublic).map((a) => a.id));
+      async function openAwards(list = awards) {
+        render(<PennedStory year={2026} slides={slides} available={available} cards={cardsFor(list)} shareAwards={list} />);
+        screen.getByRole("region", { name: "Your 2026, Penned" }).focus();
+        await userEvent.keyboard("{End}");
+      }
+      const tokenFor = (ids: string[], stats = { prickles: 3, streak: 3, words: 1200 }) => signShareCard({ year: 2026, stats, awardIds: ids })!;
+
+      it("puts the year's first three public awards on the card without a tick, and says so in one sentence with a link to My Awards", async () => {
+        await openAwards();
+        expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/penned/card?c=${tokenFor([ID[0], ID[2], ID[3]])}`);
+        expect(screen.queryByRole("checkbox", { name: /Fake Prize/ })).not.toBeInTheDocument();
+        const sentence = screen.getByText(/Your public awards from 2026 go on your card too/);
+        expect(sentence.textContent).toBe("Your public awards from 2026 go on your card too (up to 3, now First Fake Prize, Second Fake Prize and Third Fake Prize), and you choose them in My Awards.");
+        expect(sentence.textContent).not.toMatch(/Private|Fourth/);
+        expect(within(sentence).getByRole("link", { name: "My Awards" }).getAttribute("href")).toBe("/projects/awards");
+      });
+
+      it("keeps the award names out of the address and puts them in the card's description and the post text", async () => {
+        await openAwards();
+        const card = screen.getByRole("img", { name: /Your card/ });
+        expect(card.getAttribute("src")).not.toMatch(/Fake/);
+        expect(card.getAttribute("alt")).toContain("My awards: First Fake Prize, Second Fake Prize and Third Fake Prize.");
+        expect(card.getAttribute("alt")).not.toMatch(/Private|Fourth/);
+        await userEvent.click(screen.getByRole("button", { name: "Instagram: save the picture and copy the text" }));
+        expect(navigator.clipboard.writeText).toHaveBeenCalledWith("I won the First Fake Prize, the Second Fake Prize and the Third Fake Prize! \u{1F389} Been meaning to write? Come write with us. #QuillAndCupPenned");
+      });
+
+      it("tells a member who is missing an award how to get it on the card: make it public, with a link to My Awards", async () => {
+        await openAwards();
+        expect(screen.getByRole("button", { name: "Missing an award?" })).toBeInTheDocument();
+        const links = screen.getAllByRole("link", { name: "My Awards" });
+        const tip = links.map((l) => l.closest("[id]")).find(Boolean);
+        expect(tip?.textContent).toMatch(/set to private or members only/);
+        expect(tip?.textContent).toMatch(/change its visibility to public/);
+        expect(tip?.textContent).toMatch(/3 most recent public ones/);
+      });
+
+      it("keeps the awards on the card when every number is unticked, and the card is of awards alone", async () => {
+        await openAwards();
+        for (const name of [/Prickles I joined/, /My longest streak/, /Words I logged/]) await userEvent.click(screen.getByRole("checkbox", { name }));
+        expect(screen.getByRole("img", { name: /Your card/ }).getAttribute("src")).toBe(`/api/penned/card?c=${tokenFor([ID[0], ID[2], ID[3]], {} as never)}`);
+        expect(screen.queryByText(/Nothing is shared until/)).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+      });
+
+      it("says when none of the year's awards is public, and puts none on the card", async () => {
+        await openAwards([{ id: ID[1], name: "Private Fake Prize", isPublic: false }]);
+        expect(screen.getByText(/None of your awards from 2026 are public, so none go on your card/)).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Missing an award?" })).toBeInTheDocument();
+        const card = screen.getByRole("img", { name: /Your card/ });
+        expect(card.getAttribute("src")).toBe(`/api/penned/card?c=${cardsWith({ prickles: 3, streak: 3, words: 1200 })}`);
+        expect(card.getAttribute("alt")).not.toMatch(/award|Private/i);
+        expect(document.body.textContent).not.toMatch(/Private Fake Prize/);
+      });
+
+      it("says nothing about awards for a member with none this year", async () => {
+        await openAwards([]);
+        expect(screen.queryByText(/awards/i)).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Missing an award?" })).not.toBeInTheDocument();
+      });
+
+      it("offers no card when links cannot be signed, awards or not", async () => {
+        vi.stubEnv("PENNED_SHARE_SECRET", "");
+        await openAwards();
+        expect(screen.getByText(/not available right now/)).toBeInTheDocument();
+        expect(screen.queryByRole("img", { name: /Your card/ })).not.toBeInTheDocument();
       });
     });
 

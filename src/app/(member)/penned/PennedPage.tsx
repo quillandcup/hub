@@ -7,7 +7,7 @@ import { getEffectiveIdentity } from "@/lib/sudo";
 import { createClient } from "@/lib/supabase/server";
 import { buildSlides, pennedYears } from "@/lib/penned";
 import { loadPenned } from "@/lib/penned-data";
-import { availableShareStats } from "@/lib/penned-share";
+import { availableShareStats, publicShareAwards } from "@/lib/penned-share";
 import { signAllCards } from "@/lib/penned-share-token";
 import PennedView from "./PennedView";
 
@@ -41,7 +41,15 @@ export default async function PennedPage({ yearSegment }: { yearSegment: string 
   const available = availableShareStats(loaded.penned);
   // Only a book that is public on the Bookshelf may be ticked; its id goes into the signed link (never its title), and the title is
   // looked up when the card is drawn.
-  const cards = signAllCards(year, available, loaded.shareBooks.filter((b) => b.isPublic).map((b) => b.id), loaded.fullName);
+  // The year's public awards (up to 3) are on every card, so their ids are signed into all of them rather than ticked (the table of
+  // cards does not grow); the names are looked up when a card is drawn, only for awards that are still public then.
+  const cards = signAllCards(
+    year,
+    available,
+    loaded.shareBooks.filter((b) => b.isPublic).map((b) => b.id),
+    loaded.fullName,
+    publicShareAwards(loaded.shareAwards).map((a) => a.id),
+  );
 
-  return <PennedView years={pennedYears(now)} year={year} slides={slides} available={available} cards={cards} shareBooks={loaded.shareBooks} />;
+  return <PennedView years={pennedYears(now)} year={year} slides={slides} available={available} cards={cards} shareBooks={loaded.shareBooks} shareAwards={loaded.shareAwards} />;
 }

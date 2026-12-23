@@ -5,7 +5,7 @@ import type { MemberEnrollment } from "@/lib/data/programs";
 import type { Repos } from "@/lib/data/repos";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { chunk } from "@/lib/supabase/paginate";
-import type { ShareBook } from "@/lib/penned-share";
+import type { ShareAward, ShareBook } from "@/lib/penned-share";
 import { computePenned, hasAnythingToShow, publishedWindow, yearBounds, type BadgeSetting, type PennedProgramInput, type PennedYear } from "@/lib/penned";
 
 type PennedRepos = Pick<Repos, "attendance" | "awards" | "badges" | "books" | "courses" | "members" | "mentorship" | "milestones" | "prickles" | "programs" | "writing">;
@@ -64,7 +64,7 @@ export function greetingName(member: { name: string; displayName: string | null 
  * Reads what one member's year is made of, through the repositories (every read pages past 1000 rows), and works it out. Used for the
  * signed-in member's own year only: the caller passes the effective member id, so an admin's sudo shows that member's page.
  */
-export async function loadPenned(repos: PennedRepos, memberId: string, year: number, now: Date): Promise<{ penned: PennedYear; name: string; fullName: string; shareBooks: ShareBook[] } | null> {
+export async function loadPenned(repos: PennedRepos, memberId: string, year: number, now: Date): Promise<{ penned: PennedYear; name: string; fullName: string; shareBooks: ShareBook[]; shareAwards: ShareAward[] } | null> {
   const member = await repos.members.byId(memberId);
   if (!member) return null;
   const { start, end } = yearBounds(year);
@@ -118,7 +118,10 @@ export async function loadPenned(repos: PennedRepos, memberId: string, year: num
   // The books of the year (already in its window, oldest first), for the share step: only a public one may be ticked, and its title
   // is never put in the link (`src/lib/penned-share-books.ts`).
   const shareBooks = books.map((b) => ({ id: b.id, title: b.title, isPublic: b.visibility === "public" }));
-  return { penned, name: greetingName(member), fullName: getMemberDisplayName({ name: member.name, display_name: member.displayName }), shareBooks };
+  // The awards of the year (the slides' own rule: the award date falls in it), latest first as the repository gives them. The member's
+  // page sees every one of its own, whatever the level; only a public one goes on a card, and its name is never put in the link.
+  const shareAwards = awards.filter((a) => a.award_date.startsWith(`${year}-`)).map((a) => ({ id: a.id, name: a.award_name, isPublic: a.visibility === "public" }));
+  return { penned, name: greetingName(member), fullName: getMemberDisplayName({ name: member.name, display_name: member.displayName }), shareBooks, shareAwards };
 }
 
 const SOMETHING_BATCH = 10;

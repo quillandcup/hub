@@ -98,6 +98,39 @@ export function defineAwardsContract(name: string, setup: () => AwardsContractCo
       });
     });
 
+    describe("publicCardAwards (a shared card)", () => {
+      it("gives the names of public live awards only, and nothing else about them", async () => {
+        const repo = ctx.repo();
+        await repo.add(award(ada, { award_name: "Public Prize", work_title: "One", award_date: "2026-01-10" }));
+        await repo.add({ ...award(ada, { award_name: "Quiet Prize", work_title: "Two", award_date: "2026-01-11" }), visibility: "private" });
+        await repo.add({ ...award(ada, { award_name: "House Prize", work_title: "Three", award_date: "2026-01-12" }), visibility: "community" });
+        await repo.add(award(ada, { award_name: "Gone Prize", work_title: "Four", award_date: "2026-01-13" }));
+        await repo.add(award(bo, { award_name: "Unasked Prize", work_title: "Five", award_date: "2026-01-14" }));
+        const all = await repo.ofMember(id(ada), id(ada));
+        const byName = (name: string) => all.find((a) => a.award_name === name)!.id;
+        await repo.remove(byName("Gone Prize"));
+
+        const asked = ["Public Prize", "Quiet Prize", "House Prize", "Gone Prize"].map(byName);
+        const found = await repo.publicCardAwards([...asked, ctx.missingId, "not an id", "x,y", byName("Public Prize")]);
+        expect(found).toEqual([{ id: byName("Public Prize"), award_name: "Public Prize" }]);
+        expect(await repo.publicCardAwards([])).toEqual([]);
+        expect(await repo.publicCardAwards(["not an id", "x,y"])).toEqual([]);
+        // An award made private later is no longer given, and a public one is given to anyone who holds its id.
+        const [row] = await repo.ofMember(id(bo), id(bo));
+        expect((await repo.publicCardAwards([row.id])).map((a) => a.award_name)).toEqual(["Unasked Prize"]);
+        expect(await repo.update(byName("Public Prize"), { award_name: "Public Prize", work_title: "One", award_date: "2026-01-10", visibility: "private" })).toBe(true);
+        expect(await repo.publicCardAwards([byName("Public Prize")])).toEqual([]);
+      });
+
+      it("matches an id however it is written, and looks at no more than ten", async () => {
+        const repo = ctx.repo();
+        for (let i = 0; i < 11; i++) await repo.add(award(ada, { award_name: `Many ${i}`, work_title: "W", award_date: `2026-02-${String(i + 1).padStart(2, "0")}` }));
+        const all = await repo.ofMember(id(ada), id(ada));
+        expect((await repo.publicCardAwards([all[0].id.toUpperCase()])).map((a) => a.id)).toEqual([all[0].id]);
+        expect(await repo.publicCardAwards(all.map((a) => a.id))).toHaveLength(10);
+      });
+    });
+
     describe("search", () => {
       const search = (q: Partial<Parameters<AwardRepository["search"]>[0]> = {}) =>
         ctx.repo().search({ viewerId: id(ada), words: [], limit: 10, offset: 0, ...q });

@@ -53,7 +53,7 @@ const pennedYear = (year = 2026) =>
 beforeEach(() => {
   resetServerPageMocks();
   hasFeature.mockReset().mockResolvedValue(true);
-  loadPenned.mockReset().mockImplementation(async (_repos: unknown, _id: string, year: number) => ({ penned: pennedYear(year), name: "Fern", shareBooks: [] }));
+  loadPenned.mockReset().mockImplementation(async (_repos: unknown, _id: string, year: number) => ({ penned: pennedYear(year), name: "Fern", shareBooks: [], shareAwards: [] }));
   signInAs(MEMBER_USER, MEMBER_IDENTITY);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-20T15:00:00Z"));
@@ -163,13 +163,34 @@ describe("/penned", () => {
         { id: "book_AAAAAAAAAAA1", title: "Ada Example's Debut", isPublic: true },
         { id: "book_AAAAAAAAAAA2", title: "A Quiet Draft", isPublic: false },
       ];
-      loadPenned.mockImplementation(async (_r: unknown, _id: string, year: number) => ({ penned: pennedYear(year), name: "Fern", shareBooks: books }));
+      loadPenned.mockImplementation(async (_r: unknown, _id: string, year: number) => ({ penned: pennedYear(year), name: "Fern", shareBooks: books, shareAwards: [] }));
       const story = (await storyProps()) as { cards: Record<string, string>; shareBooks: unknown };
       expect(Object.keys(story.cards).sort()).toEqual(["prickles", "prickles|book_AAAAAAAAAAA1", "|book_AAAAAAAAAAA1"].sort());
       const now = new Date("2026-12-20T15:00:00Z");
       expect(verifyShareToken(story.cards["prickles|book_AAAAAAAAAAA1"], now)).toEqual({ year: 2026, stats: { prickles: 1 }, bookIds: ["book_AAAAAAAAAAA1"] });
       expect(JSON.stringify(story.cards)).not.toContain("Debut");
       expect(story.shareBooks).toEqual(books);
+    });
+
+    it("signs the year's public awards (up to three, latest first) into every card, by id and never a name, and passes all of them down", async () => {
+      vi.stubEnv("PENNED_SHARE_SECRET", "page-secret");
+      const ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"];
+      const awards = [
+        { id: ids[0], name: "First Fake Prize", isPublic: true },
+        { id: ids[1], name: "Private Fake Prize", isPublic: false },
+        { id: ids[2], name: "Second Fake Prize", isPublic: true },
+        { id: ids[3], name: "Third Fake Prize", isPublic: true },
+        { id: ids[4], name: "Fourth Fake Prize", isPublic: true },
+      ];
+      loadPenned.mockImplementation(async (_r: unknown, _id: string, year: number) => ({ penned: pennedYear(year), name: "Fern", shareBooks: [], shareAwards: awards }));
+      const story = (await storyProps()) as { cards: Record<string, string>; shareAwards: unknown };
+      // The same two cards as without awards (numbers, or none): awards are not ticked, so the table does not grow.
+      expect(Object.keys(story.cards).sort()).toEqual(["", "prickles"]);
+      const now = new Date("2026-12-20T15:00:00Z");
+      expect(verifyShareToken(story.cards.prickles, now)).toEqual({ year: 2026, stats: { prickles: 1 }, awardIds: [ids[0], ids[2], ids[3]] });
+      expect(verifyShareToken(story.cards[""], now)).toEqual({ year: 2026, stats: {}, awardIds: [ids[0], ids[2], ids[3]] });
+      expect(JSON.stringify(story.cards)).not.toContain("Fake");
+      expect(story.shareAwards).toEqual(awards);
     });
 
     afterEach(() => vi.unstubAllEnvs());
