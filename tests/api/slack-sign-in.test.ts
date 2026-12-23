@@ -542,6 +542,7 @@ describe('Slack sign-in', () => {
 
     it('gives admins the same sign-in button, with a short-lived link', async () => {
       slackUsersInfo.mockResolvedValue(slackProfile(adminEmail))
+      await supabase.from('slack_sign_in_tokens').delete().eq('slack_user_id', slack.admin)
       await homeOpened(slack.admin)
       const { view } = slackViewsPublish.mock.calls[0][0]
       const [open] = view.blocks.find((b: { type: string }) => b.type === 'actions').elements
