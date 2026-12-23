@@ -5018,6 +5018,7 @@ export type Database = {
           notes: string | null
           project_id: string | null
           url: string | null
+          visibility: string
           work_title: string
         }
         Insert: {
@@ -5032,6 +5033,7 @@ export type Database = {
           notes?: string | null
           project_id?: string | null
           url?: string | null
+          visibility?: string
           work_title: string
         }
         Update: {
@@ -5046,6 +5048,7 @@ export type Database = {
           notes?: string | null
           project_id?: string | null
           url?: string | null
+          visibility?: string
           work_title?: string
         }
         Relationships: [

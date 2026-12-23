@@ -80,7 +80,8 @@ export async function loadPenned(repos: PennedRepos, memberId: string, year: num
     repos.writing.projectSummaries(memberId),
     repos.writing.projectSummaries(memberId, { past: true }),
     repos.milestones.ofMember(memberId),
-    repos.awards.ofMember(memberId),
+    // The member's own awards, whatever their level (the viewer is the member).
+    repos.awards.ofMember(memberId, memberId),
     // The member's own books, whatever their bookshelf level: this is their own page, and titles never go on a card.
     window ? repos.books.publishedBetween(window.from, window.to, memberId) : Promise.resolve([]),
     getAttendedPrickleCount(repos.attendance, memberId),

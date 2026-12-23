@@ -62,6 +62,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "choose-who-sees-your-awards",
+    date: "2026-12-22",
+    audience: "product",
+    category: "improved",
+    title: "Choose who sees each award",
+    summary: "Each award now has a lock, house or globe, like your books. Pick whether only you, other members or everyone can see it.",
+    body: [
+      "When you add or edit an award in My Awards, you can choose who sees it. The same icon sits on each award in your list, and one click changes it.",
+      "- **Lock:** only you.\n- **House:** other members, on your profile.\n- **Globe:** everyone, including people outside the Hub. It tells us you are fine with the award being shared.",
+      "New awards start with the globe, like your books, so check the icon before you save if you would rather keep one private. Awards you added before this change are still shown only to other members, so nothing you recorded became more public.",
+    ].join("\n\n"),
+  },
+  {
     slug: "link-preview-builders",
     date: "2026-12-22",
     audience: "engineering",

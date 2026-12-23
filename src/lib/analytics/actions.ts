@@ -196,6 +196,7 @@ export const OUTCOME_ACTIONS = [
   "book_visibility_set",
   "award_edited",
   "award_deleted",
+  "award_visibility_set",
   "chat_message_retried",
   "chat_link_previews_built",
   "chat_unfurl_hidden",
