@@ -1,4 +1,4 @@
--- pgTAP test for bronze.kajabi_email_broadcasts and bronze.kajabi_email_events (20271231200000_kajabi_email_broadcasts.sql):
+-- pgTAP test for bronze.kajabi_email_broadcasts and bronze.kajabi_email_events (20280101100000_kajabi_email_broadcasts.sql):
 -- service role only, one row per natural key, event types limited. Rolled back; run with `pnpm test:pgtap`.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
