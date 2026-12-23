@@ -170,17 +170,16 @@ export default function ShareButtons({ url, text, plainText, title, image, insta
 
   /** Facebook and LinkedIn take no text, X no picture: the button's own tab opens as usual, and what it can't carry goes on the clipboard. */
   async function carry(network: ShareNetwork, event: MouseEvent<HTMLAnchorElement>, href: string | undefined) {
-    // A small window beside the Hub, not a new tab that hides it: the member keeps seeing what was copied while they paste it.
-    // Without a window (a phone, a blocked pop-up) the link opens as usual.
     const pastesPicture = (network === "x" || network === "linkedin") && image;
+    // The copy starts first: the browser only lets a page write to the clipboard while it has the focus, and the window opened next takes it.
+    const copying = pastesPicture && image ? copyImage(image) : network === "facebook" || network === "linkedin" ? copyText(text.trim()) : null;
+    // A small window beside the Hub, not a new tab that hides it. Without a window (a phone, a blocked pop-up) the link opens as usual.
     if (href && openBesideHub(href)) event.preventDefault();
-    if (pastesPicture && image) {
-      const copied = await copyImage(image);
-      setStatus(copied ? `Picture copied. Click in your ${SHARE_NETWORK_LABELS[network]} post and press ⌘V (Ctrl+V on Windows) to add it.` : null);
-    } else if (network === "facebook" || network === "linkedin") {
-      const copied = await copyText(text.trim());
-      setStatus(copied ? `Text copied. Click in your ${SHARE_NETWORK_LABELS[network]} post and press ⌘V (Ctrl+V on Windows) to paste it.` : null);
-    }
+    if (!copying) return;
+    const what = pastesPicture ? "Picture" : "Text";
+    const label = SHARE_NETWORK_LABELS[network];
+    if (await copying) setStatus(`${what} copied. Click in your ${label} post and press ⌘V (Ctrl+V on Windows) to ${pastesPicture ? "add" : "paste"} it.`);
+    else setStatus(`Couldn't copy the ${what.toLowerCase()}. You can add it to your ${label} post yourself.`);
   }
 
   /** Where a network's button goes: its share screen, or for LinkedIn with a picture its post box with the words in it. */
