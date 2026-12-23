@@ -71,6 +71,20 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     body: "Paste the public Bookshelf address into a message or a post and the preview now carries the Quill & Cup picture, the same one other shared Hub links show. The picture also has a short description for people who use a screen reader.",
   },
   {
+    slug: "email-editor-toolbar",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "improved",
+    title: "The email editor has a toolbar and a colors-and-spacing panel, and nothing is reachable only by typing a slash",
+    summary: "Staff writing a marketing email get the usual controls above the canvas and a side panel for colors and sizes, all written into the sent email as inline styles.",
+    body: [
+      "`BroadcastEditor` now shows a persistent toolbar (`BroadcastToolbar`) and the library's Inspector (`InspectorPanel`), curated for Outlook. Every setting lands on the block as an inline style or plain tag in `composeReactEmail`, so the sent HTML does not depend on a stylesheet.",
+      "- **Rule:** every `/` command must also be a visible toolbar control, marked `data-block=\"<command title>\"`; `tests/components/BroadcastToolbar.test.tsx` fails on a command without one. A control that mirrors a slash command runs the slash command itself (`runBlockCommand`).",
+      "- **Hook:** `broadcastSlashItems` (the slash list), and the `NodeControls` switch in `InspectorPanel`, which decides which panel sections each block type gets.",
+      "Which controls were left out for mail clients, and what is verified where: `docs/product/EMAIL_BROADCASTS.md`, \"The toolbar and the side panel\".",
+    ].join("\n\n"),
+  },
+  {
     slug: "choose-who-sees-your-awards",
     date: "2026-12-22",
     audience: "product",

@@ -1,4 +1,4 @@
-import { ArrowUpDown, Ban, Braces, Check, ChevronDown, Copy, Download, Equal, EllipsisVertical, Eye, ExternalLink, Folder, Globe, GripVertical, History, House, Image as ImageIcon, LayoutTemplate, Link, ListChecks, ListTree, Lock, Minus, MessageSquare, PanelLeft, Pencil, Plus, RotateCcw, Save, Send, SeparatorHorizontal, Settings2, Share2, TextCursorInput, Trash2, Video, X, type LucideIcon } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowUpDown, Ban, Bold, Braces, Check, ChevronDown, Code, Columns2, Copy, Download, Equal, EllipsisVertical, Eye, ExternalLink, Folder, Globe, GripVertical, History, House, Italic, List, ListOrdered, MousePointerClick, Quote, Redo2, RemoveFormatting, SlidersHorizontal, StretchHorizontal, Strikethrough, Type, Underline, Undo2, Image as ImageIcon, LayoutTemplate, Link, ListChecks, ListTree, Lock, Minus, MessageSquare, PanelLeft, Pencil, Plus, RotateCcw, Save, Send, SeparatorHorizontal, Settings2, Share2, TextCursorInput, Trash2, Video, X, type LucideIcon } from "lucide-react";
 
 /**
  * THE icon set: one name per meaning, drawn by `lucide-react`. Every admin list, builder and editor uses the same icon for
@@ -72,6 +72,33 @@ export const ICONS = {
   image: ImageIcon,
   /** Send an email to its recipients (broadcasts). Not `share` (the device's share sheet). */
   send: Send,
+  /** Email editor toolbar: step back or forward one edit (not `reset`, which throws a draft away). */
+  undo: Undo2,
+  redo: Redo2,
+  bold: Bold,
+  italic: Italic,
+  underline: Underline,
+  strike: Strikethrough,
+  bulletList: List,
+  numberedList: ListOrdered,
+  quote: Quote,
+  /** Code block in the email editor. */
+  code: Code,
+  alignLeft: AlignLeft,
+  alignCenter: AlignCenter,
+  alignRight: AlignRight,
+  /** Remove the formatting from the selected text. */
+  clearFormatting: RemoveFormatting,
+  /** A call-to-action button placed in an email. */
+  button: MousePointerClick,
+  /** A horizontal line between parts of an email. */
+  divider: StretchHorizontal,
+  /** Layout blocks of an email: sections and columns. */
+  columns: Columns2,
+  /** The style of the selected text (paragraph, heading). */
+  textStyle: Type,
+  /** The side panel of colors, sizes and spacing for the selected block. */
+  styles: SlidersHorizontal,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

@@ -3,15 +3,18 @@
 import { useCallback, useImperativeHandle, useMemo, useState, type MutableRefObject } from "react";
 import { composeReactEmail } from "@react-email/editor/core";
 import { useEditorImage } from "@react-email/editor/plugins";
-import { BubbleMenu, bubbleMenuTriggers, defaultSlashCommands, SlashCommand, type SlashCommandItem, type TriggerFn } from "@react-email/editor/ui";
+import { BubbleMenu, bubbleMenuTriggers, SlashCommand, type TriggerFn } from "@react-email/editor/ui";
 import { PluginKey } from "@tiptap/pm/state";
-import { EditorProvider, useCurrentEditor } from "@tiptap/react";
+import { EditorContent, EditorContext, useCurrentEditor, useEditor } from "@tiptap/react";
 import type { Content, Editor, JSONContent } from "@tiptap/core";
-import Icon from "@/components/Icon";
+import { documentNonce } from "@/lib/csp-nonce";
+import BroadcastToolbar, { broadcastSlashItems } from "./BroadcastToolbar";
+import InspectorPanel from "./InspectorPanel";
 import { broadcastExtensions, imagesMissingAlt } from "./extensions";
 import "@react-email/editor/themes/default.css";
 import "@react-email/editor/styles/bubble-menu.css";
 import "@react-email/editor/styles/slash-command.css";
+import "@react-email/editor/styles/inspector.css";
 
 /**
  * The compose editor for broadcast emails, and the only file that knows which editor it is (docs/product/EMAIL_BROADCASTS.md,
@@ -79,32 +82,27 @@ export default function BroadcastEditor({ initialContent, onChange, handleRef }:
   const imageExtension = useEditorImage({ uploadImage: uploadPicture });
   const extensions = useMemo(() => broadcastExtensions(imageExtension), [imageExtension]);
 
-  const items = useMemo<SlashCommandItem[]>(
-    () => [
-      ...defaultSlashCommands,
-      {
-        title: "Image",
-        description: "Upload a picture and describe it",
-        searchTerms: ["picture", "photo", "img", "upload"],
-        icon: <Icon name="image" className="h-4 w-4" />,
-        category: "Media",
-        command: ({ editor, range }) => {
-          editor.chain().focus().deleteRange(range).run();
-          setImageOpen(true);
-        },
-      },
-    ],
-    [],
-  );
+  const items = useMemo(() => broadcastSlashItems(() => setImageOpen(true)), []);
+  const editor = useEditor({
+    extensions,
+    content: initialContent,
+    immediatelyRender: false,
+    onUpdate: onChange,
+    injectNonce: documentNonce(), // TipTap's own style tag needs the page's nonce (src/lib/csp-nonce.ts)
+  });
+  if (!editor) return null;
 
   return (
-    <EditorProvider
-      extensions={extensions}
-      content={initialContent}
-      immediatelyRender={false}
-      onUpdate={onChange}
-      editorContainerProps={{ className: "broadcast-editor min-h-72 rounded-md border-2 border-slate-300 p-4 shadow-sm sm:p-6 dark:border-slate-500" }}
-    >
+    <EditorContext.Provider value={{ editor }}>
+      <BroadcastToolbar onInsertImage={() => setImageOpen(true)} />
+      <div className="@container"><div className="flex flex-col gap-3 @columns:flex-row @columns:items-start">
+        <div className="min-w-0 flex-1">
+          <EditorContent editor={editor} className="broadcast-editor min-h-72 rounded-md border-2 border-slate-300 p-4 shadow-sm sm:p-6 dark:border-slate-500" />
+          <ImageForm open={imageOpen} onClose={() => setImageOpen(false)} />
+        </div>
+        <InspectorPanel />
+      </div>
+      </div>
       <Bridge handleRef={handleRef} />
       <BubbleMenu hideWhenActiveNodes={["button", "horizontalRule"]} hideWhenActiveMarks={["link"]} />
       {/* The library's Link/Button/ImageDefault menus take no trigger, so these are the same parts with ours. */}
@@ -131,8 +129,7 @@ export default function BroadcastEditor({ initialContent, onChange, handleRef }:
         <BubbleMenu.ImageForm />
       </BubbleMenu>
       <SlashCommand items={items} />
-      <ImageForm open={imageOpen} onClose={() => setImageOpen(false)} />
-    </EditorProvider>
+    </EditorContext.Provider>
   );
 }
 
