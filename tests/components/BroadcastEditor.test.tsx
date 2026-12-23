@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { createRef, type MutableRefObject } from "react";
+import type { Editor } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -48,6 +49,51 @@ describe("the broadcast editor", () => {
     const { handle } = await open({ type: "doc", content: [{ type: "container", content: [{ type: "paragraph", content: [{ type: "text", text: "Hi" }] }, image(""), image("")] }] });
     const result = await handle().render({ preheader: "" });
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining("each of the 2 pictures") });
+  });
+
+  describe("telling the page that the words changed", () => {
+    it("calls onChange when the document changes, and not for a transaction that changes nothing (a focus, a menu opening)", async () => {
+      const onChange = vi.fn();
+      const { view } = await open("<p>Hello</p>", onChange);
+      const dom = view.container.querySelector("[contenteditable=true]") as HTMLElement & { editor: Editor };
+      onChange.mockClear();
+      dom.editor.view.dispatch(dom.editor.state.tr.setMeta("somePlugin", true));
+      expect(onChange).not.toHaveBeenCalled();
+      dom.editor.commands.insertContent("more");
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("what a layout needs from the editor", () => {
+    const withSample = (alt = "A picture that shows the news") => ({
+      type: "doc",
+      content: [{ type: "container", content: [{ type: "paragraph", content: [{ type: "text", text: "Hi" }] }, { type: "image", attrs: { src: "https://hub.example.com/email-layouts/sample-picture.png", alt } }] }],
+    });
+
+    it("refuses to render a layout's sample picture for a preview, a test or a send, and tells how to replace it", async () => {
+      const { handle } = await open(withSample());
+      const result = await handle().render({ preheader: "" });
+      expect(result).toMatchObject({ ok: false, error: expect.stringContaining("Replace the sample picture with your own") });
+    });
+
+    it("lets a draft that still holds the sample picture be saved", async () => {
+      const { handle } = await open(withSample());
+      const result = await handle().render({ preheader: "", allowSamplePictures: true });
+      expect(result.ok).toBe(true);
+    });
+
+    it("gives the document as it stands, and says whether anything is written", async () => {
+      const { handle } = await open(withSample(""));
+      // The document is handed over as it is: a picture with no description does not stop it being saved as a layout.
+      expect(handle().content()).toMatchObject({ type: "doc" });
+      expect(JSON.stringify(handle().content())).toContain("sample-picture.png");
+      expect(handle().isEmpty()).toBe(false);
+    });
+
+    it("is empty before anything is written", async () => {
+      const { handle } = await open("");
+      expect(handle().isEmpty()).toBe(true);
+    });
   });
 
   describe("adding a picture with the slash menu", () => {

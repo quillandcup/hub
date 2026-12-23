@@ -25,6 +25,7 @@ describe("lifecycle actions", () => {
     expect(lifecycleLabel("reset")).toBe("Reset to published");
     expect(lifecycleLabel("viewLive")).toBe("View live");
     expect(lifecycleLabel("saveAsTemplate")).toBe("Save as template");
+    expect(lifecycleLabel("saveAsLayout")).toBe("Save as layout");
     expect(lifecycleLabel("replaceTemplate", "template")).toBe("Replace template draft");
   });
 
@@ -70,6 +71,6 @@ describe("lifecycle actions", () => {
   });
 
   it("does not ask before publishing, copying, previewing, opening history or viewing the live page", () => {
-    for (const action of ["publish", "duplicate", "preview", "history", "viewLive", "saveAsTemplate"] as const) expect(lifecycleConfirm(action, { noun: "page" }), action).toBeNull();
+    for (const action of ["publish", "duplicate", "preview", "history", "viewLive", "saveAsTemplate", "saveAsLayout"] as const) expect(lifecycleConfirm(action, { noun: "page" }), action).toBeNull();
   });
 });

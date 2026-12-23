@@ -71,6 +71,21 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     body: "Paste the public Bookshelf address into a message or a post and the preview now carries the Quill & Cup picture, the same one other shared Hub links show. The picture also has a short description for people who use a screen reader.",
   },
   {
+    slug: "email-layouts",
+    date: "2026-12-22",
+    audience: "staff",
+    category: "new",
+    title: "Start a marketing email from a layout, and keep your own",
+    summary: "A new email opens at a picker with six starting points, and any email you like can be saved as a layout for the team.",
+    body: [
+      "Open **Admin → Email** and choose a layout instead of facing a blank page: a plain letter, an announcement, a story, an offer, two columns or a win-back note. Every word is a placeholder to write over. **Layouts** above the editor swaps the body of a draft for another layout (it asks first if there is anything to lose), and **Save as layout** keeps the email on screen for the next ones.",
+      "- **Plain letter** is the safest: one column and no pictures, so it looks the same in every mail app.",
+      "- **Two columns** says it has not been checked in mail apps yet; the other five are single column.",
+      "- A layout keeps only the words and blocks: never the subject, and never who an email goes to.",
+      "- The announcement starts with a sample picture. Replace it before a preview or test: those stop until you do.",
+    ].join("\n"),
+  },
+  {
     slug: "email-editor-toolbar",
     date: "2026-12-22",
     audience: "engineering",

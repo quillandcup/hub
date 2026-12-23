@@ -243,6 +243,10 @@ export const OUTCOME_ACTIONS = [
   "broadcast_saved",
   "broadcast_test_sent",
   "broadcast_sent",
+  // Staff email layouts
+  "email_layout_saved",
+  "email_layout_renamed",
+  "email_layout_deleted",
 ] as const;
 
 export type OutcomeAction = (typeof OUTCOME_ACTIONS)[number];

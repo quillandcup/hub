@@ -12,9 +12,9 @@ vi.mock("@/lib/supabase/server", () => import("@/tests/helpers/server-page").the
 
 // The compose screen is its own test; here it is a stand-in that shows what the page handed it.
 vi.mock("@/app/(admin)/admin/email/BroadcastCompose", () => ({
-  default: ({ broadcast, dailyCap, starterHtml }: { broadcast: { subject: string } | null; dailyCap: number; starterHtml: string }) => (
+  default: ({ broadcast, dailyCap, appUrl, savedLayouts }: { broadcast: { subject: string } | null; dailyCap: number; appUrl: string; savedLayouts: { name: string }[] }) => (
     <div data-testid="compose">
-      {broadcast ? `editing ${broadcast.subject}` : "new email"} / cap {dailyCap} / starts with a button: {String(starterHtml.includes("node-button"))}
+      {broadcast ? `editing ${broadcast.subject}` : "new email"} / cap {dailyCap} / app {appUrl} / layouts: {savedLayouts.map((l) => l.name).join(",")}
     </div>
   ),
 }));
@@ -26,7 +26,7 @@ vi.mock("@/lib/data/repos", async () => ({
 }));
 
 import EmailPage from "@/app/(admin)/admin/email/page";
-import { BROADCAST } from "@/lib/config";
+import { APP_URL, BROADCAST } from "@/lib/config";
 
 const props = (query: Record<string, string> = {}) => ({ searchParams: Promise.resolve(query) }) as never;
 
@@ -48,11 +48,18 @@ const saved = async (subject: string) =>
   createInMemoryRepos(dataset).broadcasts.create({ subject, preheader: "", content: { type: "doc" }, html: "<p>x</p>", text: "x" }, "user-staff");
 
 describe("/admin/email", () => {
-  it("opens a new email for an admin, with the daily cap and a single-column starter", async () => {
+  it("opens a new email for an admin, with the daily cap, the app address and no saved layouts yet", async () => {
     signInAs(ADMIN_USER, null);
     await renderServerPage(EmailPage, props());
     expect(screen.getByRole("heading", { name: "Email" })).toBeInTheDocument();
-    expect(screen.getByTestId("compose")).toHaveTextContent(`new email / cap ${BROADCAST.dailySendCap} / starts with a button: true`);
+    expect(screen.getByTestId("compose")).toHaveTextContent(`new email / cap ${BROADCAST.dailySendCap} / app ${APP_URL} / layouts:`);
+  });
+
+  it("hands the compose screen the team's saved layouts", async () => {
+    await createInMemoryRepos(dataset).emailLayouts.create({ name: "Monthly letter", description: "", content: { type: "doc" } }, "user-staff");
+    signInAs(ADMIN_USER, null);
+    await renderServerPage(EmailPage, props());
+    expect(screen.getByTestId("compose")).toHaveTextContent("layouts: Monthly letter");
   });
 
   it("opens for a conversion specialist, who holds email.send", async () => {

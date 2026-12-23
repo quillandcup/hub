@@ -8,6 +8,7 @@ import { InMemoryPushSubscriptionRepository, SupabasePushSubscriptionRepository,
 import { InMemoryNotificationLogRepository, SupabaseNotificationLogRepository, type NotificationLogRepository } from "./notification-log";
 import { InMemoryReminderLogRepository, SupabaseReminderLogRepository, type ReminderLogRepository } from "./reminder-log";
 import { InMemoryBroadcastRepository, SupabaseBroadcastRepository, type BroadcastRepository } from "./broadcasts";
+import { InMemoryEmailLayoutRepository, SupabaseEmailLayoutRepository, type EmailLayoutRepository } from "./email-layouts";
 import { InMemoryNotificationRepository, SupabaseNotificationRepository, type NotificationRepository } from "./notifications";
 import { InMemoryPrickleRepository, SupabasePrickleRepository, type PrickleRepository } from "./prickles";
 import { InMemoryMemberDirectoryRepository, SupabaseMemberDirectoryRepository, type MemberDirectoryRepository } from "./member-directory";
@@ -86,6 +87,8 @@ export interface Repos {
   notificationLog: NotificationLogRepository;
   /** Marketing emails staff write and send, and the former members they start from. */
   broadcasts: BroadcastRepository;
+  /** The email layouts staff saved to start marketing emails from. */
+  emailLayouts: EmailLayoutRepository;
   aliases: AliasRepository;
   writing: WritingRepository;
   events: EventRepository;
@@ -161,6 +164,7 @@ export function createRepos(db: Db): Repos {
     reminderLog: new SupabaseReminderLogRepository(db),
     notificationLog: new SupabaseNotificationLogRepository(db),
     broadcasts: new SupabaseBroadcastRepository(db),
+    emailLayouts: new SupabaseEmailLayoutRepository(db),
     aliases: new SupabaseAliasRepository(db),
     writing: new SupabaseWritingRepository(db),
     events: new SupabaseEventRepository(db),
@@ -239,6 +243,7 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     reminderLog: new InMemoryReminderLogRepository(dataset),
     notificationLog: new InMemoryNotificationLogRepository(dataset),
     broadcasts: new InMemoryBroadcastRepository(dataset),
+    emailLayouts: new InMemoryEmailLayoutRepository(dataset),
     aliases: new InMemoryAliasRepository(dataset),
     writing: new InMemoryWritingRepository(dataset),
     events: new InMemoryEventRepository(dataset),

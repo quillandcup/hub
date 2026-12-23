@@ -1,10 +1,15 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Icon from "@/components/Icon";
+import LifecycleButton from "@/components/LifecycleButton";
+import Modal from "@/components/Modal";
 import type { BroadcastEditorHandle } from "@/components/email-editor/BroadcastEditor";
+import LayoutPicker, { LayoutDetailsDialog, type PickerLayout } from "@/components/email-editor/LayoutPicker";
+import { BUILT_IN_LAYOUTS } from "@/components/email-editor/layouts";
+import { deleteEmailLayout, renameEmailLayout, saveEmailLayout } from "./layout-actions";
 import { EXCLUSION_LABELS, EXCLUSION_REASONS } from "@/lib/email-broadcasts-labels";
 import { getBroadcastAudience, previewBroadcast, saveBroadcast, sendBroadcast, sendTestBroadcastToMe, type AudienceSummary } from "./actions";
 import type { Json } from "@/lib/data/database.types";
@@ -16,19 +21,28 @@ const BroadcastEditor = dynamic(() => import("@/components/email-editor/Broadcas
   loading: () => <p className="text-sm text-slate-600 dark:text-slate-300">Loading the editor…</p>,
 });
 
+/** A layout staff saved, as the page loads it. */
+export type SavedLayout = { id: string; name: string; description: string; content: Json };
+
 type Props = {
   broadcast: { id: string; subject: string; preheader: string; content: Json; sentCount: number } | null;
-  /** What a new email starts with (a single column). */
-  starterHtml: string;
+  /** The Hub's address: where the built-in layouts' buttons lead and where their sample picture is served from. */
+  appUrl: string;
+  /** The team's own layouts. */
+  savedLayouts: SavedLayout[];
   dailyCap: number;
 };
+
+const toPicker = (layout: SavedLayout): PickerLayout => ({ ...layout, content: layout.content as JSONContent, columns: 1, saved: true });
+/** An empty email: one empty paragraph. */
+const EMPTY_EMAIL: JSONContent = { type: "doc", content: [{ type: "container", content: [{ type: "paragraph" }] }] };
 
 const FIELD = "mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900";
 /** Keeps password managers from drawing their icon in plain text fields. */
 const NO_AUTOFILL = { autoComplete: "off", "data-1p-ignore": true, "data-lpignore": "true", "data-form-type": "other" } as const;
 const BUTTON = "inline-flex items-center gap-2 rounded border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-800";
 
-export default function BroadcastCompose({ broadcast, starterHtml, dailyCap }: Props) {
+export default function BroadcastCompose({ broadcast, appUrl, savedLayouts, dailyCap }: Props) {
   const editor = useRef<BroadcastEditorHandle | null>(null);
   const [id, setId] = useState<string | null>(broadcast?.id ?? null);
   const [subject, setSubject] = useState(broadcast?.subject ?? "");
@@ -40,16 +54,36 @@ export default function BroadcastCompose({ broadcast, starterHtml, dailyCap }: P
   const [limit, setLimit] = useState("");
   const [confirming, setConfirming] = useState(false);
 
+  // Layouts: a new email starts by choosing one; "Layouts" later replaces the body of a draft, after asking when there is something to lose.
+  const builtIn = useMemo<PickerLayout[]>(
+    () => BUILT_IN_LAYOUTS.map((layout) => ({ id: layout.id, name: layout.name, description: layout.description, columns: layout.columns, content: layout.build({ appUrl }), saved: false })),
+    [appUrl],
+  );
+  const [saved, setSaved] = useState<PickerLayout[]>(() => savedLayouts.map(toPicker));
+  /** The document the editor opens with: the saved draft, or the layout chosen. Null while a new email is still choosing. */
+  const [startContent, setStartContent] = useState<JSONContent | null>(broadcast ? (broadcast.content as JSONContent) : null);
+  const [editorKey, setEditorKey] = useState(0);
+  /** Anything typed since the editor opened or a layout went in. */
+  const [edited, setEdited] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [replacing, setReplacing] = useState<PickerLayout | null>(null);
+  const [savingLayout, setSavingLayout] = useState(false);
+  const [renaming, setRenaming] = useState<PickerLayout | null>(null);
+
   const say = (kind: "ok" | "error", text: string) => setNotice({ kind, text });
   const parsedLimit = limit.trim() ? Math.max(1, Math.floor(Number(limit))) : undefined;
 
   /** Saves what is on screen and answers the saved email's id, or says why it could not. */
-  async function persist(): Promise<string | null> {
+  async function persist(allowSamplePictures = false): Promise<string | null> {
+    if (startContent === null) {
+      say("error", "Choose a layout to start from first.");
+      return null;
+    }
     if (!editor.current) {
       say("error", "The editor is still loading.");
       return null;
     }
-    const rendered = await editor.current.render({ preheader });
+    const rendered = await editor.current.render({ preheader, allowSamplePictures });
     if (!rendered.ok) {
       say("error", rendered.error);
       return null;
@@ -77,8 +111,50 @@ export default function BroadcastCompose({ broadcast, starterHtml, dailyCap }: P
 
   const save = () =>
     run("save", async () => {
-      if (await persist()) say("ok", "Saved.");
+      // A draft may still hold a layout's sample picture; a preview, a test and a send may not.
+      if (await persist(true)) say("ok", "Saved.");
     });
+
+  /** Puts a layout's document in the editor: a fresh editor, so nothing of the old body is left. */
+  function applyLayout(layout: PickerLayout) {
+    setStartContent(layout.content);
+    setEditorKey((k) => k + 1);
+    setEdited(false);
+    setNotice(null);
+    setPickerOpen(false);
+    setReplacing(null);
+  }
+
+  /** Choosing a layout replaces the body, so it asks first when the draft has anything in it (saved, or typed since). */
+  function chooseLayout(layout: PickerLayout) {
+    const hasWork = startContent !== null && !(editor.current?.isEmpty() ?? false) && (id !== null || edited);
+    if (hasWork) setReplacing(layout);
+    else applyLayout(layout);
+  }
+
+  async function saveAsLayout(details: { name: string; description: string }): Promise<string | null> {
+    const content = editor.current?.content();
+    if (!content || editor.current?.isEmpty()) return "Write something in the email first.";
+    const result = await saveEmailLayout({ ...details, content: content as Json });
+    if ("error" in result) return result.error;
+    setSaved((all) => [...all, { ...result.layout, content, columns: 1, saved: true }].sort((a, b) => a.name.localeCompare(b.name)));
+    say("ok", `Saved the layout “${result.layout.name}”. It is under Layouts, next to the starter ones.`);
+    return null;
+  }
+
+  async function renameLayout(layout: PickerLayout, details: { name: string; description: string }): Promise<string | null> {
+    const result = await renameEmailLayout(layout.id, details);
+    if ("error" in result) return result.error;
+    setSaved((all) => all.map((l) => (l.id === layout.id ? { ...l, ...result.layout } : l)).sort((a, b) => a.name.localeCompare(b.name)));
+    return null;
+  }
+
+  async function removeLayout(layout: PickerLayout) {
+    const result = await deleteEmailLayout(layout.id);
+    if ("error" in result) return say("error", result.error);
+    setSaved((all) => all.filter((l) => l.id !== layout.id));
+    say("ok", `Deleted the layout “${layout.name}”. Emails already written from it are not changed.`);
+  }
 
   const showPreview = () =>
     run("preview", async () => {
@@ -144,19 +220,75 @@ export default function BroadcastCompose({ broadcast, starterHtml, dailyCap }: P
       </div>
       </div>
 
-      <BroadcastEditor initialContent={(broadcast?.content as JSONContent | undefined) ?? starterHtml} onChange={() => setNotice(null)} handleRef={editor} />
+      {startContent === null ? (
+        <section aria-label="Choose a layout" className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Start with a layout</h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Pick the one that is closest to what you want to say. Every word is a placeholder to write over.</p>
+          </div>
+          <LayoutPicker builtIn={builtIn} saved={saved} onChoose={chooseLayout} onRename={setRenaming} onDelete={removeLayout} />
+          <button type="button" className="text-sm font-medium underline" onClick={() => applyLayout({ id: "empty", name: "Empty email", description: "", content: EMPTY_EMAIL, columns: 1, saved: false })}>
+            Or start with an empty email
+          </button>
+        </section>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={BUTTON} onClick={() => setPickerOpen(true)}>
+              <Icon name="layout" /> Layouts
+            </button>
+            <LifecycleButton action="saveAsLayout" withIcon disabled={busy !== null} onRun={() => setSavingLayout(true)} className={BUTTON} noun="email" />
+          </div>
+          <BroadcastEditor key={editorKey} initialContent={startContent} onChange={() => { setEdited(true); setNotice(null); }} handleRef={editor} />
+        </>
+      )}
 
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={BUTTON} disabled={busy !== null} onClick={save}>
-          <Icon name="save" /> Save draft
-        </button>
-        <button type="button" className={BUTTON} disabled={busy !== null} onClick={showPreview}>
-          <Icon name="eye" /> Preview
-        </button>
-        <button type="button" className={BUTTON} disabled={busy !== null} onClick={sendTest}>
-          <Icon name="send" /> Send a test to me
-        </button>
-      </div>
+      <Modal isOpen={pickerOpen} onClose={() => setPickerOpen(false)} title="Layouts" maxWidth="5xl">
+        <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">Choosing one replaces what is in the email now. The subject and the preview text stay.</p>
+        <LayoutPicker builtIn={builtIn} saved={saved} onChoose={chooseLayout} onRename={setRenaming} onDelete={removeLayout} />
+      </Modal>
+      <ConfirmDialog
+        open={replacing !== null}
+        onClose={() => setReplacing(null)}
+        onConfirm={() => {
+          if (replacing) applyLayout(replacing);
+        }}
+        title="Replace the email?"
+        body={<>The words and blocks in the email now are replaced by the layout “{replacing?.name}”. This can&rsquo;t be undone, but a draft you saved earlier keeps what you saved until you save again.</>}
+        confirmLabel="Use this layout"
+        tone="danger"
+      />
+      <LayoutDetailsDialog
+        open={savingLayout}
+        onClose={() => setSavingLayout(false)}
+        title="Save as layout"
+        submitLabel="Save layout"
+        initial={{ name: "", description: "" }}
+        hint="Keeps the words and blocks of this email, and nothing else: not the subject, not who it is sent to. Anyone who writes email can start from it."
+        onSubmit={saveAsLayout}
+      />
+      <LayoutDetailsDialog
+        open={renaming !== null}
+        onClose={() => setRenaming(null)}
+        title="Rename layout"
+        submitLabel="Rename"
+        initial={{ name: renaming?.name ?? "", description: renaming?.description ?? "" }}
+        onSubmit={(details) => (renaming ? renameLayout(renaming, details) : Promise.resolve(null))}
+      />
+
+      {startContent !== null && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={BUTTON} disabled={busy !== null} onClick={save}>
+            <Icon name="save" /> Save draft
+          </button>
+          <button type="button" className={BUTTON} disabled={busy !== null} onClick={showPreview}>
+            <Icon name="eye" /> Preview
+          </button>
+          <button type="button" className={BUTTON} disabled={busy !== null} onClick={sendTest}>
+            <Icon name="send" /> Send a test to me
+          </button>
+        </div>
+      )}
 
       {notice && (
         <p role={notice.kind === "error" ? "alert" : "status"} className={notice.kind === "error" ? "text-sm text-red-700 dark:text-red-400" : "text-sm text-green-800 dark:text-green-400"}>

@@ -11,6 +11,7 @@ import { documentNonce } from "@/lib/csp-nonce";
 import BroadcastToolbar, { broadcastSlashItems } from "./BroadcastToolbar";
 import InspectorPanel from "./InspectorPanel";
 import { broadcastExtensions, imagesMissingAlt } from "./extensions";
+import { samplePicturesLeft } from "./layouts";
 import "@react-email/editor/themes/default.css";
 import "@react-email/editor/styles/bubble-menu.css";
 import "@react-email/editor/styles/slash-command.css";
@@ -37,8 +38,15 @@ export type EditorOutput = {
 export type RenderResult = ({ ok: true } & EditorOutput) | { ok: false; error: string };
 
 export type BroadcastEditorHandle = {
-  /** Renders the email as it stands. `preheader` is the preview text mail apps show beside the subject. */
-  render(options: { preheader: string }): Promise<RenderResult>;
+  /**
+   * Renders the email as it stands. `preheader` is the preview text mail apps show beside the subject. A layout's sample picture
+   * has to be replaced before the email is previewed, tested or sent; only a saved draft may still hold one (`allowSamplePictures`).
+   */
+  render(options: { preheader: string; allowSamplePictures?: boolean }): Promise<RenderResult>;
+  /** The document as it stands, for saving it as a layout. Not rendered, so a picture without a description does not stop it. */
+  content(): JSONContent | null;
+  /** Nothing written yet. */
+  isEmpty(): boolean;
 };
 
 export type BroadcastEditorProps = {
@@ -87,7 +95,10 @@ export default function BroadcastEditor({ initialContent, onChange, handleRef }:
     extensions,
     content: initialContent,
     immediatelyRender: false,
-    onUpdate: onChange,
+    // Only a change to the words counts: a focus or a menu opening is a transaction too, and the compose page asks "was anything typed?".
+    onUpdate: ({ transaction }) => {
+      if (transaction.docChanged) onChange();
+    },
     injectNonce: documentNonce(), // TipTap's own style tag needs the page's nonce (src/lib/csp-nonce.ts)
   });
   if (!editor) return null;
@@ -139,12 +150,16 @@ function Bridge({ handleRef }: { handleRef: MutableRefObject<BroadcastEditorHand
   useImperativeHandle(
     handleRef,
     () => ({
-      async render({ preheader }) {
+      content: () => (editor ? editor.getJSON() : null),
+      isEmpty: () => !editor || editor.isEmpty,
+      async render({ preheader, allowSamplePictures = false }) {
         if (!editor) return { ok: false, error: "The editor is still loading." };
         const json = editor.getJSON();
         const missing = imagesMissingAlt(json);
         if (missing > 0) return { ok: false, error: `Describe ${missing === 1 ? "the picture" : `each of the ${missing} pictures`}: click it and fill in what it shows.` };
         if (editor.isEmpty) return { ok: false, error: "Write something in the email first." };
+        const samples = allowSamplePictures ? 0 : samplePicturesLeft(json);
+        if (samples > 0) return { ok: false, error: `Replace the sample ${samples === 1 ? "picture" : `pictures (${samples})`} with your own: click it, delete it, and add a picture from the toolbar.` };
         const { unformattedHtml, text } = await composeReactEmail({ editor, preview: preheader || undefined, pretty: false });
         return { ok: true, json, html: unformattedHtml, text };
       },

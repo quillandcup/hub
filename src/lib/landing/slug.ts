@@ -14,7 +14,7 @@ export const RESERVED_SLUGS = ["new", "templates", "landing", "website", "design
  */
 export const RESERVED_TOP_LEVEL_ADDRESSES: readonly string[] = [
   // Entries of src/app (route groups flattened).
-  "actions", "admin", "api", "auth", "awards", "big-sisters", "bookshelf", "changelog", "chat", "compliance", "course-preview", "courses",
+  "actions", "admin", "api", "auth", "awards", "big-sisters", "bookshelf", "changelog", "chat", "compliance", "course-preview", "courses", "email-layouts",
   "dashboard", "events", "help", "hosting", "icon", "lesson-preview", "login", "manifest", "members", "mfa", "my-prickles", "no-access",
   "notifications", "opengraph-image", "p", "penned", "prickle-picker", "prickles", "privacy", "projects", "providers", "public-bookshelf", "robots",
   "search", "security", "settings", "sitemap", "streaks", "unsubscribe", "verify-email", "w", "wheel-of-wonder", "writer-profile",
