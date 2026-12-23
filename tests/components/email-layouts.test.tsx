@@ -86,7 +86,7 @@ describe("the built-in layouts", () => {
       expect(json).not.toMatch(/@[a-z0-9-]+\.[a-z]{2,}/i);
       expect(json).not.toMatch(/\p{Extended_Pictographic}/u);
       // The buttons and the picture lead to the Hub's own address from the config, never a literal elsewhere.
-      for (const [, url] of json.matchAll(/"(?:href|src)":"([^"]+)"/g)) expect(url.startsWith(APP_URL)).toBe(true);
+      for (const [, url] of json.matchAll(/"(?:href|src)":"([^"]+)"/g)) expect(new URL(url).origin).toBe(APP_URL);
     });
 
     it("describes every picture, and says which are still the sample picture", () => {
