@@ -27,6 +27,8 @@ const player = vi.hoisted(() => ({
 
 const track = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/analytics/client", () => ({ track }));
+const { scrollToElement } = vi.hoisted(() => ({ scrollToElement: vi.fn() }));
+vi.mock("@/lib/scroll-to-element", () => ({ scrollToElement }));
 vi.mock("@/app/(member)/courses/actions", () => ({ setLessonComplete: vi.fn(async () => ({})) }));
 vi.mock("@videojs/react", () => ({
   selectPlayback: "playback",
@@ -697,8 +699,7 @@ describe("LessonPlayer seek requests (a comment's timestamp)", () => {
   const withRequest = (request: { seconds: number; nonce: number } | null) => <LessonPlayer title="T" playbackId="pb-1" tokens={tokens} seekRequest={request} />;
   const playable = () => {
     const play = vi.fn(async () => {});
-    const scrollIntoView = vi.fn();
-    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { value: scrollIntoView, configurable: true, writable: true });
+    const scrollIntoView = scrollToElement.mockClear();
     const media = Object.assign(fakeMedia(), { play });
     player.media = media as never;
     return { media, play, scrollIntoView };
@@ -706,7 +707,6 @@ describe("LessonPlayer seek requests (a comment's timestamp)", () => {
 
   afterEach(() => {
     player.media = undefined;
-    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   });
 
   it("moves the video to the second, plays it and brings the player into view", () => {
@@ -715,23 +715,7 @@ describe("LessonPlayer seek requests (a comment's timestamp)", () => {
 
     expect(media.currentTime).toBe(155);
     expect(play).toHaveBeenCalledTimes(1);
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: expect.stringMatching(/^(auto|smooth)$/), block: "center" });
-    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole("group", { name: "T" }));
-  });
-
-  it.each([
-    [true, "auto"],
-    [false, "smooth"],
-  ])("when the viewer asked for less motion (%s) it scrolls %s", (reduce, behavior) => {
-    const original = window.matchMedia;
-    window.matchMedia = vi.fn(() => ({ matches: reduce }) as unknown as MediaQueryList);
-    const { scrollIntoView } = playable();
-    try {
-      render(withRequest({ seconds: 10, nonce: 1 }));
-      expect(scrollIntoView).toHaveBeenCalledWith({ behavior, block: "center" });
-    } finally {
-      window.matchMedia = original;
-    }
+    expect(scrollIntoView).toHaveBeenCalledWith(screen.getByRole("group", { name: "T" }), { block: "center", smooth: true });
   });
 
   it("moves again for each new request, even to the same second, and not for the same request twice", () => {

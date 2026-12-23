@@ -13,6 +13,7 @@ import type { CheckinInput } from "@/lib/prickle-checkins";
 import type { CheckinHalf } from "@/app/(member)/prickles/checkin-actions";
 import { DataTablePager } from "@/components/DataTablePager";
 import TableKeyboardNav from "@/components/TableKeyboardNav";
+import { scrollToElement } from "@/lib/scroll-to-element";
 
 interface Props {
   attendance: any[];
@@ -112,7 +113,8 @@ export default function AttendanceListTable({
     if (!activeListDateKey || activeListDateKey === shownDateKey.current) return;
     shownDateKey.current = activeListDateKey;
     const id = `list-date-${activeListDateKey.replace(/\//g, "-")}`;
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const target = document.getElementById(id);
+    if (target) scrollToElement(target, { block: "start", smooth: true });
   }, [activeListDateKey]);
 
   if (attendance.length === 0) {

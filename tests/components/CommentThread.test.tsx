@@ -7,6 +7,8 @@ import type { ThreadComment, ThreadEntry } from "@/lib/data/course-comments";
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const track = vi.fn();
+const scrollToElement = vi.fn();
+vi.mock("@/lib/scroll-to-element", () => ({ scrollToElement: (...a: unknown[]) => scrollToElement(...a) }));
 vi.mock("@/lib/analytics/client", () => ({ track: (...a: unknown[]) => track(...a) }));
 const postLessonComment = vi.fn();
 const editLessonComment = vi.fn();
@@ -78,7 +80,7 @@ beforeEach(() => {
   suggestCommentMentions.mockReset().mockResolvedValue([]);
   getMemberHoverCard.mockReset();
   window.history.replaceState(null, "", "/");
-  window.HTMLElement.prototype.scrollIntoView = vi.fn();
+  scrollToElement.mockReset();
 });
 
 describe("CommentThread", () => {
@@ -341,7 +343,7 @@ describe("CommentThread", () => {
     window.history.replaceState(null, "", "/courses/c/lessons/l?comment=cmnt_AAAAAAAAAAA2");
     const entry = { comment: comment({ id: "cmnt_AAAAAAAAAAA1" }), replies: [comment({ id: "cmnt_AAAAAAAAAAA2", parentId: "cmnt_AAAAAAAAAAA1", body: "The reply" })] };
     renderThread([entry]);
-    expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(scrollToElement).toHaveBeenCalledWith(document.getElementById("cmnt_AAAAAAAAAAA2"), { block: "center" });
     expect(document.getElementById("cmnt_AAAAAAAAAAA2")?.className).toContain("ring-2");
     expect(document.getElementById("cmnt_AAAAAAAAAAA1")?.className ?? "").not.toContain("ring-2");
   });

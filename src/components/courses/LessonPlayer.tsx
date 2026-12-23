@@ -14,6 +14,7 @@ import { describePlaybackError, shouldRefreshToken, type PlaybackErrorInfo } fro
 import { MAX_SEGMENTS_PER_BATCH, RESUME_MAX_FRACTION, type WatchSegmentInput } from "@/lib/courses/watch";
 import { SKIN_TOKENS } from "./skin-theme";
 import { AUTO_COMPLETE_FRACTION, useLessonCompletion } from "./LessonCompletion";
+import { scrollToElement } from "@/lib/scroll-to-element";
 
 export interface PlaybackTokens {
   playback: string;
@@ -268,9 +269,9 @@ function SeekOnRequest({ request, frame }: { request: SeekRequest | null; frame:
     const el = media as unknown as HTMLMediaElement;
     seekMedia(el, request.seconds);
     void el.play?.()?.catch(() => {});
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     // The player's own wrapper, not a lookup from the media element: that one can sit where `closest` doesn't reach.
-    frame.current?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    // scrollToElement moves only the real scroller (it is instant under reduced motion), never the shell around it.
+    if (frame.current) scrollToElement(frame.current, { block: "center", smooth: true });
   }, [media, request, frame]);
 
   return null;
