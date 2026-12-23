@@ -24,6 +24,8 @@ type Props = {
 };
 
 const FIELD = "mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900";
+/** Keeps password managers from drawing their icon in plain text fields. */
+const NO_AUTOFILL = { autoComplete: "off", "data-1p-ignore": true, "data-lpignore": "true", "data-form-type": "other" } as const;
 const BUTTON = "inline-flex items-center gap-2 rounded border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-800";
 
 export default function BroadcastCompose({ broadcast, starterHtml, dailyCap }: Props) {
@@ -132,12 +134,12 @@ export default function BroadcastCompose({ broadcast, starterHtml, dailyCap }: P
       <div className="grid gap-4 @pair:grid-cols-2">
         <label className="block text-sm font-medium">
           Subject
-          <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} className={FIELD} />
+          <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} className={FIELD} {...NO_AUTOFILL} />
         </label>
         <label className="block text-sm font-medium">
           Preview text
-          <input value={preheader} onChange={(e) => setPreheader(e.target.value)} maxLength={300} className={FIELD} />
-          <span className="text-xs font-normal text-slate-600 dark:text-slate-300">The line mail apps show beside the subject.</span>
+          <input value={preheader} onChange={(e) => setPreheader(e.target.value)} maxLength={300} className={FIELD} {...NO_AUTOFILL} />
+          <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-300">The line mail apps show beside the subject.</span>
         </label>
       </div>
       </div>
@@ -212,9 +214,9 @@ export default function BroadcastCompose({ broadcast, starterHtml, dailyCap }: P
           </dl>
           </>
         )}
-        <label className="mt-4 block text-sm font-medium">
+        <label className="mt-5 flex flex-col gap-1 text-sm font-medium">
           Send at most (optional)
-          <input value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ""))} inputMode="numeric" className={`${FIELD} max-w-40`} />
+          <input value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ""))} inputMode="numeric" className={`${FIELD} mt-0 max-w-40`} {...NO_AUTOFILL} />
           <span className="text-xs font-normal text-slate-600 dark:text-slate-300">Leave empty to send as many as today&rsquo;s limit allows. Run it again tomorrow for the rest.</span>
         </label>
         <button type="button" className={`${BUTTON} mt-4 border-plum-600 bg-plum-600 text-white hover:bg-plum-700 dark:hover:bg-plum-700`} disabled={busy !== null} onClick={askToSend}>
