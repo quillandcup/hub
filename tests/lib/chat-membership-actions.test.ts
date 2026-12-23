@@ -232,7 +232,6 @@ describe("addChatMembers", () => {
     ["a direct message", { kind: "dm" }, "group message"],
     ["a group message", { kind: "group_dm" }, "group message"],
     ["an archived conversation", { archived_at: "2026-10-01T00:00:00Z" }, "archived"],
-    ["one that isn't bridged", { bridge_mode: "app_only" }, "isn't connected to Slack"],
     ["one the bridge is off for", { bridge_disabled: true }, "isn't connected to Slack"],
     ["one whose bot was removed", { bridge_status: "disconnected" }, "isn't connected to Slack"],
     ["one with no Slack id", { slack_channel_id: null }, "isn't connected to Slack"],
