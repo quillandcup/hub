@@ -1,6 +1,6 @@
 # Your year in review (Penned)
 
-> **Status:** living. **Last reviewed:** 2026-12-22. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 A personal look back at a member's year, stepped through like a story at `/penned/<year>`, with a card they can choose to share. It is for the member alone: nothing is public unless they tick it and share it. It is behind the `penned` feature flag (off for everyone to start with), and a one-time "your year is ready" message is sent only when an admin runs it.
 
@@ -66,6 +66,22 @@ Kind `penned_ready` ("Your year in review", News about the Hub), through `create
 **After a run.** The route's response (admin only) lists who missed a channel: `failures` is `[{ memberId, channels }]`, at most 200 entries, with `failuresTruncated: true` when it was cut (`channelFailures` still counts everyone). The same member ids and channels are in the `[penned-ready] partial` log lines; neither has message text or an address, and the Sentry message carries counts only. Copy the list before the next run. `notification_log` cannot give it later: it records the claim taken before the send (member, kind, the year as `dedup_key`, time) with no channel and no outcome, so a member reached on Slack only looks the same as one reached on all channels. It can be rebuilt indirectly by joining the told members (`notification_log`, kind `penned_ready`, `dedup_key` the year) with the `notification_sent` usage events (kind `penned_ready`, one per delivered channel, per user) for members whose preferences wanted that channel, but that join is awkward, so rely on the response and the logs right after the run.
 
 **Check the email provider's daily cap before a live run.** Sign-in code emails go through the same provider and count toward the same daily cap, so a send to many members can use up the day's allowance and make sign-in codes fail too. Nothing in the repo records the current plan or its cap (`docs/TODO.md`, in its entry on the sending domain, only says the launch notes had the free plan in use): read it in the provider's dashboard and compare it with `dryRun` before turning `penned_notifications` on beyond the pilot. A cap hit shows as `channelFailures.email` in the run.
+
+## Announcing it
+
+The community hears about Penned in the announcements channel, by hand, with a picture: `public/penned/gift.gif` (a looping envelope that opens with the hedgehog rising out of it; the same for everyone, nothing about a member). It is built by `pnpm tsx scripts/build-penned-gift.ts` (needs ffmpeg) from the committed mascot photo, cropped to a circle and never redrawn; rerun it to change the picture. Frame 1 is the sealed envelope, which is what members with "animate images" off see. It is also served at `<APP_URL>/penned/gift.gif` with no sign-in (the proxy skips image files), should it ever be needed as an image address.
+
+1. Turn the `penned` flag on for everyone, so the link opens for every member.
+2. In the announcements channel, upload `gift.gif` with this text (Slack mrkdwn; the link is plain text, so it works wherever buttons do not show):
+
+   ```
+   :gift: *Penned is ready!*
+   Your year at Quill & Cup is waiting for you: the prickles you joined and whatever else your year holds. Sign in and open it here: https://hub.quillandcup.com/penned/2026
+   Thank you for writing with us this year. We are so glad you are here. :yellow_heart:
+   ```
+
+   The address is `APP_URL` from `config/app.ts` plus `/penned/<year>`; change the year for a later one.
+3. The per-member message ("The notification" above) is separate and optional: it is not needed for the announcement, and the order of the two does not matter.
 
 ## How the slides look
 
