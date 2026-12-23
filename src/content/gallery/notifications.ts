@@ -1963,7 +1963,7 @@ export const NOTIFICATION_FIXTURES = [
         "label": "Ready to look through",
         "description": "Once a year, when the year in review is ready.",
         "message": {
-          "title": "Your 2026 at Quill & Cup is ready",
+          "title": "Your 2026 Penned is ready",
           "text": "Grab a coffee: your 2026 is ready to look through, at your own pace. The prickles you joined and whatever else your year holds. It is just for you, and you choose whether to share any of it.",
           "url": "https://hub.quillandcup.com/penned/2026",
           "linkLabel": "See your year",
