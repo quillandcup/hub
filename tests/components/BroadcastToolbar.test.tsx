@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { defaultSlashCommands } from "@react-email/editor/ui";
 import BroadcastEditor, { type BroadcastEditorHandle } from "@/components/email-editor/BroadcastEditor";
+import { NodeControls } from "@/components/email-editor/InspectorPanel";
 import { IMAGE_BLOCK, broadcastSlashItems, normalizeLinkAddress } from "@/components/email-editor/BroadcastToolbar";
 
 async function open(initialContent: Parameters<typeof BroadcastEditor>[0]["initialContent"]) {
@@ -132,6 +133,26 @@ describe("the toolbar above the email", () => {
     expect(await html()).toContain('href="https://example.com/more"');
   });
 
+  it("can cancel the link form, remove an existing link, and redo what was undone", async () => {
+    const user = userEvent.setup();
+    const { toolbar, surface, html } = await open('<p><a href="https://example.com/old">Read more</a></p>');
+    await selectAll(user, surface);
+    await user.click(within(toolbar).getByRole("button", { name: "Edit link" }));
+    const form = screen.getByRole("form", { name: "Link address" });
+    expect(within(form).getByLabelText("Link to")).toHaveValue("https://example.com/old");
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("form", { name: "Link address" })).not.toBeInTheDocument();
+
+    await user.click(within(toolbar).getByRole("button", { name: "Edit link" }));
+    await user.click(screen.getByRole("button", { name: "Remove link" }));
+    await waitFor(async () => expect(await html()).not.toContain("example.com/old"));
+
+    await user.click(within(toolbar).getByRole("button", { name: "Undo" }));
+    await waitFor(async () => expect(await html()).toContain("example.com/old"));
+    await user.click(within(toolbar).getByRole("button", { name: "Redo" }));
+    await waitFor(async () => expect(await html()).not.toContain("example.com/old"));
+  });
+
   it("clears the formatting of the selected text", async () => {
     const user = userEvent.setup();
     const { toolbar, surface, html } = await open("<p><strong>Loud words</strong></p>");
@@ -177,5 +198,44 @@ describe("the side panel for colors and spacing", () => {
     const color = await screen.findByLabelText("Email color");
     fireEvent.change(color, { target: { value: "#fdf2f8" } });
     await waitFor(async () => expect(await html()).toContain("background-color:#fdf2f8"));
+
+    fireEvent.change(screen.getByLabelText("Background around the email"), { target: { value: "#0f172a" } });
+    await waitFor(async () => expect(await html()).toContain("background-color:#0f172a"));
+    await user.click(screen.getByRole("button", { name: "Hide colors and spacing" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+describe("which controls each block gets in the side panel", () => {
+  const context = (nodeType: string) =>
+    ({
+      nodeType,
+      nodePos: 0,
+      getStyle: () => undefined,
+      setStyle: () => {},
+      batchSetStyle: () => {},
+      getAttr: () => undefined,
+      setAttr: () => {},
+      themeDefaults: {},
+      presetColors: [],
+    }) as unknown as Parameters<typeof NodeControls>[0];
+  const sectionsOf = (nodeType: string) => {
+    const { container, unmount } = render(<NodeControls {...context(nodeType)} />);
+    const titles = [...container.querySelectorAll("[data-re-inspector-section-toggle]")].map((el) => el.textContent);
+    unmount();
+    return titles;
+  };
+
+  it("keeps padding, border and size off paragraphs and headings, which Outlook would drop", () => {
+    for (const type of ["paragraph", "heading", "blockquote"]) {
+      expect(sectionsOf(type)).toEqual(["Typography", "Background"]);
+    }
+  });
+
+  it("gives buttons, sections and columns spacing and borders, and images a size", () => {
+    expect(sectionsOf("button")).toEqual(["Typography", "Size", "Spacing", "Border", "Background"]);
+    expect(sectionsOf("section")).toEqual(["Background", "Spacing", "Border"]);
+    expect(sectionsOf("twoColumns")).toEqual(["Column spacing", "Typography", "Spacing", "Background"]);
+    expect(sectionsOf("image")).toEqual(expect.arrayContaining(["Size", "Spacing"]));
   });
 });

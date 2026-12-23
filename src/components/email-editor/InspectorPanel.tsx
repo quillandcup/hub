@@ -19,7 +19,7 @@ import Icon from "@/components/Icon";
  */
 
 /** One block's controls, chosen by what mail apps draw faithfully. */
-function NodeControls(context: InspectorNodeContext) {
+export function NodeControls(context: InspectorNodeContext) {
   switch (context.nodeType) {
     case "image":
       return (
