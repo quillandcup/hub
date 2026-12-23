@@ -11,6 +11,8 @@ export const ANNOUNCEMENT_PRIORITY = {
   staffMfa: 80,
   /** This tab runs an old build of the Hub (a deploy happened while it was open). */
   appUpdated: 90,
+  /** Penned, your year in review, is ready (until `pennedBarUntil`). */
+  penned: 60,
   /** Install the app (iOS push needs it). */
   installApp: 50,
   /** Connect Slack for chat. */

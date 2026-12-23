@@ -85,6 +85,10 @@ The community hears about Penned in the announcements channel, by hand, with a p
    The address is `APP_URL` from `config/app.ts` plus `/penned/<year>`; change the year for a later one.
 3. The per-member message ("The notification" above) is separate and optional: it is not needed for the announcement, and the order of the two does not matter.
 
+## Announcement bar
+
+Besides the message and the bell, a bar across the top of the member area says "Your 2026, Penned is ready. Take a look back at your year." with an "Open Penned" link to `/penned/<year>` (`PennedBar`, an `AnnouncementBar` placed by `AnnouncementStack` in `src/app/(member)/layout.tsx`, below the sudo and app-updated bars). It shows only to a member who has the `penned` flag (read from the features the layout already loads, so no extra query), not while an admin views as another member, and not on the Penned pages themselves. A member who closes it does not see it again on that device (one key per year). It ends by itself: `pennedBarUntil` in `config/app.ts` (an instant with the Eastern offset, `null` = no bar) is compared with the clock in `pennedBarYear` (`src/lib/penned.ts`). Penned is a seasonal event, so the date is set by hand for now (`docs/TODO.md`, "Penned: make each December's Penned happen by itself").
+
 ## How the slides look
 
 One card per slide (`src/app/(member)/penned/PennedStory.tsx`), left-aligned: a small spaced-out eyebrow with a thin rule, a huge hero figure in the brand serif (sized from its length with container units, so it follows the card, not the window), a plain headline and a line of text. The card is the same on a light or dark page; it brings its own colors. Mobile first (about 360 px up), a centered card at most 32rem wide on a desktop, safe-area padding at the bottom.
