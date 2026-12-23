@@ -449,3 +449,60 @@ html[data-animations="off"] *::after {
     transform: scale(1.1);
   }
 }
+
+/* The broadcast email's editing surface (src/components/email-editor/BroadcastEditor.tsx). Emails are light, so the canvas stays a light
+   card with dark text in both app themes. The editor theme sets its text colour from `--re-text`, which its own `.dark` block turns
+   light, so the content (not the bubble menu beside it) gets the light values again.
+   The editor's email theme (`EmailTheming`) injects its headings, button and spacing as a `<style>` tag with no nonce, which the page's
+   Content-Security-Policy blocks, so the editing surface styles those blocks here instead. It approximates the "basic" theme the
+   sent email uses; the Preview shows the email itself. */
+.broadcast-editor {
+  color-scheme: light;
+  background-color: #fff;
+  color: #0f172a;
+}
+.broadcast-editor .tiptap {
+  --re-text: #0f172a;
+  --re-text-muted: #475569;
+  color: #0f172a;
+  min-height: 16rem;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+.broadcast-editor .tiptap :is(h1, h2, h3) {
+  font-family: inherit;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0;
+  padding-top: 0.4em;
+}
+.broadcast-editor .tiptap h1 { font-size: 2.25em; }
+.broadcast-editor .tiptap h2 { font-size: 1.75em; }
+.broadcast-editor .tiptap h3 { font-size: 1.375em; }
+.broadcast-editor .tiptap p { margin: 0; padding: 0.5em 0; }
+.broadcast-editor .tiptap a { color: #1d4ed8; text-decoration: underline; }
+.broadcast-editor .tiptap a.node-button {
+  display: inline-block;
+  padding: 7px 12px;
+  border-radius: 4px;
+  background-color: #0f172a;
+  color: #fff;
+  font-size: 0.875em;
+  font-weight: 500;
+  line-height: 1;
+  text-align: center;
+  text-decoration: none;
+}
+.broadcast-editor .tiptap :is(ul, ol) { margin: 0; padding: 0.5em 0 0.5em 1.5em; }
+.broadcast-editor .tiptap ul { list-style: disc; }
+.broadcast-editor .tiptap ol { list-style: decimal; }
+.broadcast-editor .tiptap blockquote { margin: 0.5em 0; padding-left: 1em; border-left: 3px solid #cbd5e1; color: #334155; }
+.broadcast-editor .tiptap hr { margin: 1em 0; border: 0; border-top: 1px solid #cbd5e1; }
+.broadcast-editor .tiptap img { max-width: 100%; height: auto; }
+.broadcast-editor .tiptap code { font-family: ui-monospace, Menlo, monospace; background: #f1f5f9; padding: 0.1em 0.3em; border-radius: 3px; }
+.broadcast-editor .tiptap p.is-empty::before,
+.broadcast-editor .tiptap .node-heading.is-empty [data-placeholder]::before {
+  opacity: 1;
+  color: #64748b;
+}

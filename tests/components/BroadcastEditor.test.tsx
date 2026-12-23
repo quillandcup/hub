@@ -3,7 +3,7 @@ import { createRef, type MutableRefObject } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import BroadcastEditor, { type BroadcastEditorHandle } from "@/components/email-editor/BroadcastEditor";
+import BroadcastEditor, { whenInEditor, type BroadcastEditorHandle } from "@/components/email-editor/BroadcastEditor";
 import { starterContent } from "@/components/email-editor/extensions";
 
 /** Renders the real editor and waits until its handle is ready. */
@@ -97,6 +97,35 @@ describe("the broadcast editor", () => {
       await user.click(screen.getByRole("button", { name: "Cancel" }));
       expect(screen.queryByRole("dialog", { name: "Insert image" })).not.toBeInTheDocument();
       vi.unstubAllGlobals();
+    });
+  });
+
+  describe("the bubble menus", () => {
+    it("show nothing when the editor opens, even with the cursor inside the starter's button", async () => {
+      const { view } = await open(starterContent("https://example.com/come-back"));
+      expect(view.container.querySelector("[data-re-btn-bm-toolbar]")).toBeNull();
+      expect(document.body.querySelector("[data-re-link-bm-item]")).toBeNull();
+    });
+
+    it("whenInEditor passes the trigger only while the editor has focus", () => {
+      const inner = vi.fn(() => true);
+      const params = (hasFocus: boolean) => ({ view: { hasFocus: () => hasFocus } }) as unknown as Parameters<ReturnType<typeof whenInEditor>>[0];
+      expect(whenInEditor(inner)(params(false))).toBe(false);
+      expect(inner).not.toHaveBeenCalled();
+      expect(whenInEditor(inner)(params(true))).toBe(true);
+    });
+
+    it("whenInEditor keeps the menu open while focus is inside it (typing a link address)", () => {
+      const menu = document.createElement("div");
+      menu.setAttribute("data-re-bubble-menu", "");
+      const input = document.createElement("input");
+      menu.appendChild(input);
+      document.body.appendChild(menu);
+      input.focus();
+      const params = { view: { hasFocus: () => false } } as unknown as Parameters<ReturnType<typeof whenInEditor>>[0];
+      expect(whenInEditor(() => true)(params)).toBe(true);
+      expect(whenInEditor(() => false)(params)).toBe(false);
+      menu.remove();
     });
   });
 });

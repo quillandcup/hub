@@ -3,7 +3,8 @@
 import { useCallback, useImperativeHandle, useMemo, useState, type MutableRefObject } from "react";
 import { composeReactEmail } from "@react-email/editor/core";
 import { useEditorImage } from "@react-email/editor/plugins";
-import { BubbleMenu, defaultSlashCommands, SlashCommand, type SlashCommandItem } from "@react-email/editor/ui";
+import { BubbleMenu, bubbleMenuTriggers, defaultSlashCommands, SlashCommand, type SlashCommandItem, type TriggerFn } from "@react-email/editor/ui";
+import { PluginKey } from "@tiptap/pm/state";
 import { EditorProvider, useCurrentEditor } from "@tiptap/react";
 import type { Content, Editor, JSONContent } from "@tiptap/core";
 import Icon from "@/components/Icon";
@@ -56,6 +57,23 @@ async function uploadPicture(file: File): Promise<{ url: string }> {
   return { url: data.url };
 }
 
+const LINK_MENU = new PluginKey("broadcastLinkMenu");
+const BUTTON_MENU = new PluginKey("broadcastButtonMenu");
+const IMAGE_MENU = new PluginKey("broadcastImageMenu");
+
+/**
+ * A bubble menu that shows only while the person is working in the editor (the editor or the menu itself has focus). The editor
+ * opens with the cursor at the end of the document, which is often inside the starter's button, so without this the button's
+ * link menu floated over the text as soon as the page loaded.
+ */
+export function whenInEditor(trigger: TriggerFn): TriggerFn {
+  return (params) => {
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    const inMenu = !!active && !!active.closest("[data-re-bubble-menu]");
+    return (params.view.hasFocus() || inMenu) && trigger(params);
+  };
+}
+
 export default function BroadcastEditor({ initialContent, onChange, handleRef }: BroadcastEditorProps) {
   const [imageOpen, setImageOpen] = useState(false);
   const imageExtension = useEditorImage({ uploadImage: uploadPicture });
@@ -85,13 +103,33 @@ export default function BroadcastEditor({ initialContent, onChange, handleRef }:
       content={initialContent}
       immediatelyRender={false}
       onUpdate={onChange}
-      editorContainerProps={{ className: "broadcast-editor min-h-72 rounded border border-slate-300 bg-white p-4 dark:border-slate-600" }}
+      editorContainerProps={{ className: "broadcast-editor min-h-72 rounded-md border-2 border-slate-300 p-4 shadow-sm sm:p-6 dark:border-slate-500" }}
     >
       <Bridge handleRef={handleRef} />
       <BubbleMenu hideWhenActiveNodes={["button", "horizontalRule"]} hideWhenActiveMarks={["link"]} />
-      <BubbleMenu.LinkDefault />
-      <BubbleMenu.ButtonDefault />
-      <BubbleMenu.ImageDefault />
+      {/* The library's Link/Button/ImageDefault menus take no trigger, so these are the same parts with ours. */}
+      <BubbleMenu pluginKey={LINK_MENU} trigger={whenInEditor(bubbleMenuTriggers.nodeWithoutSelection("link"))} placement="top">
+        <BubbleMenu.LinkToolbar>
+          <BubbleMenu.LinkEditLink />
+          <BubbleMenu.LinkOpenLink />
+          <BubbleMenu.LinkUnlink />
+        </BubbleMenu.LinkToolbar>
+        <BubbleMenu.LinkForm />
+      </BubbleMenu>
+      <BubbleMenu pluginKey={BUTTON_MENU} trigger={whenInEditor(bubbleMenuTriggers.node("button"))} placement="top">
+        <BubbleMenu.ButtonToolbar>
+          <BubbleMenu.ButtonEditLink />
+          <BubbleMenu.ButtonUnlink />
+        </BubbleMenu.ButtonToolbar>
+        <BubbleMenu.ButtonForm />
+      </BubbleMenu>
+      <BubbleMenu pluginKey={IMAGE_MENU} trigger={whenInEditor(bubbleMenuTriggers.node("image"))} placement="top">
+        <BubbleMenu.ImageToolbar>
+          <BubbleMenu.ImageEditLink />
+          <BubbleMenu.ImageUnlink />
+        </BubbleMenu.ImageToolbar>
+        <BubbleMenu.ImageForm />
+      </BubbleMenu>
       <SlashCommand items={items} />
       <ImageForm open={imageOpen} onClose={() => setImageOpen(false)} />
     </EditorProvider>
@@ -147,18 +185,18 @@ function ImageForm({ open, onClose }: { open: boolean; onClose: () => void }) {
 
   if (!open) return null;
   return (
-    <div role="dialog" aria-label="Insert image" className="mt-3 rounded border border-slate-300 p-3 text-sm dark:border-slate-600">
+    <div role="dialog" aria-label="Insert image" className="mt-3 rounded border border-slate-300 p-3 text-sm">
       <label className="block">
         <span className="font-medium">Picture (JPEG, PNG or GIF, up to 5 MB)</span>
         <input type="file" accept="image/jpeg,image/png,image/gif" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full" />
       </label>
       <label className="mt-2 block">
         <span className="font-medium">What the picture shows</span>
-        <input value={alt} onChange={(e) => setAlt(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-900" />
-        <span className="text-xs text-slate-600 dark:text-slate-300">Read aloud to people who cannot see it, and shown where mail apps block pictures.</span>
+        <input value={alt} onChange={(e) => setAlt(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1 bg-white" />
+        <span className="text-xs text-slate-600">Read aloud to people who cannot see it, and shown where mail apps block pictures.</span>
       </label>
       {error && (
-        <p role="alert" className="mt-2 text-red-700 dark:text-red-400">
+        <p role="alert" className="mt-2 text-red-700">
           {error}
         </p>
       )}
@@ -166,7 +204,7 @@ function ImageForm({ open, onClose }: { open: boolean; onClose: () => void }) {
         <button type="button" disabled={busy} onClick={insert} className="rounded bg-plum-600 px-3 py-1 font-medium text-white hover:bg-plum-700 disabled:opacity-50">
           {busy ? "Uploading…" : "Insert image"}
         </button>
-        <button type="button" onClick={onClose} className="rounded border border-slate-300 px-3 py-1 dark:border-slate-600">
+        <button type="button" onClick={onClose} className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-50">
           Cancel
         </button>
       </div>

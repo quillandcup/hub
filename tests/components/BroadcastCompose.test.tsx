@@ -198,4 +198,21 @@ describe("the compose screen", () => {
     const notice = await screen.findByRole("alert");
     expect(notice).toHaveTextContent("Sent to 10 people; 3 failed and the run stopped (RESEND_API_KEY is not configured). 73 left to send");
   });
+
+  it("keeps password managers out of the subject, preview text and limit fields", () => {
+    setup();
+    for (const field of [screen.getByLabelText(/^Subject/), screen.getByLabelText(/^Preview text/), screen.getByLabelText(/^Send at most/)]) {
+      expect(field).toHaveAttribute("autocomplete", "off");
+      expect(field).toHaveAttribute("data-1p-ignore");
+      expect(field).toHaveAttribute("data-lpignore", "true");
+      expect(field).toHaveAttribute("data-form-type", "other");
+    }
+  });
+
+  it("stacks the limit's label, field and hint instead of running them together", () => {
+    setup();
+    const label = screen.getByLabelText(/^Send at most/).closest("label")!;
+    expect(label).toHaveClass("flex", "flex-col");
+    expect(label).toHaveTextContent("Leave empty to send as many as");
+  });
 });
