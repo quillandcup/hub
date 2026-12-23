@@ -16,6 +16,7 @@ How each feature works and why.
 - [Email broadcasts](EMAIL_BROADCASTS.md): A broadcast is one marketing email that staff write and send to a group of members
 - [The Finisher record](FINISHERS.md): The Finisher record holds a writer's milestones (wrote THE END, publish-ready, published), kept apart from the project they came from
 - [Hedgie Care: tracking a community manager's reach-outs](HEDGIE_CARE.md): Hedgie Care tracks the community manager's reach-outs to members in the Hub, one care plan per member, in place of a spreadsheet
+- [Importing Kajabi's email broadcasts](KAJABI_EMAIL_IMPORT.md): The emails the team sent from Kajabi are the best record of how it lays out a message, and each member's opens and clicks of them are part of their history
 - [Landing pages (the page builder)](LANDING_PAGES.md): The page builder lets staff make and publish landing and website pages from blocks, on the Puck editor
 - [Media library](MEDIA_LIBRARY.md): The media library is one place for the images the Hub shows, uploaded once, picked anywhere and resized as needed
 - [Member Merge](MEMBER_MERGE.md): Merging combines two member records into one, transferring all associated data to the primary (kept) member and permanently deleting the secondary (duplicate)

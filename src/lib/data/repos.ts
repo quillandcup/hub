@@ -26,6 +26,7 @@ import { InMemoryEventRepository, SupabaseEventRepository, type EventRepository 
 import { InMemoryWritingRepository, SupabaseWritingRepository, type WritingRepository } from "./writing";
 import { InMemoryPrickleScheduleRepository, SupabasePrickleScheduleRepository, type PrickleScheduleRepository } from "./prickle-schedules";
 import { InMemoryProgramRepository, SupabaseProgramRepository, type ProgramRepository } from "./programs";
+import { InMemoryKajabiEmailRepository, SupabaseKajabiEmailRepository, type KajabiEmailRepository } from "./kajabi-emails";
 import { InMemoryResendEventRepository, SupabaseResendEventRepository, type ResendEventRepository } from "./resend";
 import { InMemoryZoomRepository, SupabaseZoomRepository, type ZoomRepository } from "./zoom";
 import { InMemoryHubSessionRepository, SupabaseHubSessionRepository, type HubSessionRepository } from "./hub-sessions";
@@ -105,6 +106,7 @@ export interface Repos {
   media: MediaRepository;
   zoom: ZoomRepository;
   resendEvents: ResendEventRepository;
+  kajabiEmails: KajabiEmailRepository;
   programs: ProgramRepository;
   chat: ChatRepository;
   chatDrafts: ChatDraftRepository;
@@ -181,6 +183,7 @@ export function createRepos(db: Db): Repos {
     media: new SupabaseMediaRepository(db),
     zoom: new SupabaseZoomRepository(db),
     resendEvents: new SupabaseResendEventRepository(db),
+    kajabiEmails: new SupabaseKajabiEmailRepository(db),
     programs: new SupabaseProgramRepository(db),
     chat: new SupabaseChatRepository(db),
     chatDrafts: new SupabaseChatDraftRepository(db),
@@ -260,6 +263,7 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     media: new InMemoryMediaRepository(dataset),
     zoom: new InMemoryZoomRepository(dataset),
     resendEvents: new InMemoryResendEventRepository(dataset),
+    kajabiEmails: new InMemoryKajabiEmailRepository(dataset),
     programs: new InMemoryProgramRepository(dataset),
     chat: new InMemoryChatRepository(dataset),
     chatDrafts: new InMemoryChatDraftRepository(dataset),
