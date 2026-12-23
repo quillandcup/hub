@@ -62,6 +62,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "bookshelf-link-shows-a-picture",
+    date: "2026-12-22",
+    audience: "product",
+    category: "improved",
+    title: "A shared Hedgie Bookshelf link now comes with a picture",
+    summary: "When you share a link to the public Hedgie Bookshelf, the preview now shows the Quill & Cup picture above the title instead of words alone.",
+    body: "Paste the public Bookshelf address into a message or a post and the preview now carries the Quill & Cup picture, the same one other shared Hub links show. The picture also has a short description for people who use a screen reader.",
+  },
+  {
     slug: "choose-who-sees-your-awards",
     date: "2026-12-22",
     audience: "product",

@@ -37,6 +37,14 @@ describe("linkChecks", () => {
     expect(check(og({ url: "https://cdn.example.com/a.png", width: 1200, height: 630 }), "og-image")).toMatchObject({ ok: true });
   });
 
+  it("checks that a picture on the small card is close to a square, as a writer's photo is", () => {
+    const small = (width: number, height: number): Metadata => ({ ...og({ url: `${APP_URL}/a.png`, width, height, alt: "x" }), twitter: { card: "summary" } });
+    expect(check(small(600, 600), "twitter-summary-shape")).toMatchObject({ ok: true });
+    expect(check(small(1200, 630), "twitter-summary-shape")).toMatchObject({ ok: false });
+    expect(check(og({ url: `${APP_URL}/a.png`, width: 1200, height: 630 }), "twitter-summary-shape")).toBeUndefined();
+    expect(check({ ...og({ url: `${APP_URL}/a.png` }), twitter: { card: "summary" } }, "twitter-summary-shape")).toBeUndefined();
+  });
+
   it("does not judge a picture whose size is not declared, and notes a missing description or title", () => {
     expect(check(og({ url: `${APP_URL}/a.png` }), "og-image-size")).toMatchObject({ ok: true });
     expect(check({ title: "T", openGraph: { title: "T" }, description: undefined }, "og-description")).toMatchObject({ ok: false });

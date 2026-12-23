@@ -67,12 +67,13 @@ describe("the cards", () => {
     expect(document.querySelector("img")).toBeNull();
   });
 
-  it("names the site the page names, else its domain", () => {
+  it("names the site's domain when the page names no site (none of the pages does: the layout leaves og:site_name out)", () => {
+    const host = new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://hub.quillandcup.com").host;
     const { unmount } = frame("link-preview-penned", "numbers", 0);
-    expect(screen.getAllByText("Quill & Cup").length).toBeGreaterThan(0);
+    expect(screen.getByText(host)).toBeInTheDocument();
     unmount();
     frame("link-preview-landing", "full", 0);
-    expect(screen.getByText(new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://hub.quillandcup.com").host)).toBeInTheDocument();
+    expect(screen.getByText(host)).toBeInTheDocument();
   });
 
   it("iMessage, Facebook, LinkedIn and Instagram DM show the title and the domain", () => {
@@ -87,9 +88,9 @@ describe("the cards", () => {
     const { unmount } = frame("link-preview-writer", "photo", 5);
     expect(document.querySelector("img")!.className).toContain("w-28");
     unmount();
-    frame("link-preview-bookshelf", "default", 5);
+    frame("link-preview-course", "no-thumbnail", 5);
     expect(document.querySelector("img")).toBeNull();
-    expect(screen.getByText("The Hedgie Bookshelf")).toBeInTheDocument();
+    expect(screen.getByText("Plot It Out")).toBeInTheDocument();
   });
 
   it("the Instagram Story shows the sticker and the frozen preview, and the caption shows the address as plain text", () => {
@@ -111,10 +112,13 @@ describe("the cards", () => {
     expect(screen.getByText("Plot It Out")).toBeInTheDocument();
   });
 
-  it("X crops a square photo to the large card when the page asks for one, and draws the small card beside the text when it asks for that", () => {
+  it("X draws a square photo whole on the small card a writer profile asks for, and crops one to the large card when a page asks for that", () => {
     const { unmount } = frame("link-preview-writer", "photo", 7);
-    expect(document.querySelector("img")!.className).toContain("aspect-[2/1]");
+    expect(document.querySelector("img")!.className).toContain("aspect-square");
     unmount();
+    const large = frame("link-preview-bookshelf", "default", 7);
+    expect(document.querySelector("img")!.className).toContain("aspect-[2/1]");
+    large.unmount();
     const card = { host: "hub.example.com", siteName: null, title: "T", description: "D", picture: null };
     const picture = { src: "/p.png", alt: "", ratio: 1, large: false };
     render(<XCard card={card} picture={picture} kind="summary" theme="dark" />);
@@ -166,7 +170,7 @@ describe("the cards", () => {
   });
 
   it("lists the checks on a page's tags, a failed one marked", () => {
-    frame("link-preview-bookshelf", "default", 0);
+    frame("link-preview-course", "no-thumbnail", 0);
     const checks = screen.getByRole("region", { name: "Checks on the tags" });
     expect(within(checks).getByText("No og:image: every card is text only.")).toBeInTheDocument();
     expect(within(checks).getAllByText("Check").length).toBeGreaterThan(0);
