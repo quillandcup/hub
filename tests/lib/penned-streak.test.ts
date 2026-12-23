@@ -73,7 +73,7 @@ describe("the streak number is one number, and the same one before and after pol
 
 describe("the streak's copy by size", () => {
   const base = computePenned(input({ attendance: [att("a", "2026-04-06T14:00:00Z")] }));
-  const line = (weeks: number) => buildSlides({ ...base, streakWeeks: weeks, streakStrip: null }, "Ada").find((s) => s.kind === "streak")!.text;
+  const line = (weeks: number) => buildSlides({ ...base, streakWeeks: weeks, streakStrip: [2] }, "Ada").find((s) => s.kind === "streak")!.text;
 
   it.each([
     [2, /Every streak starts/],

@@ -87,8 +87,8 @@ const fixture = {
         "eyebrow": "Staying steady",
         "headline": "Your longest streak",
         "big": "52",
-        "unit": "weeks in a row so far",
-        "text": "Hedgehogs hibernate; you did not. The whole year of showing up, every single week. And the year is not over yet, so this can still grow.",
+        "unit": "weeks in a row",
+        "text": "Hedgehogs hibernate; you did not. The whole year of showing up, every single week.",
         "chart": {
           "kind": "weeks",
           "cells": [
@@ -147,7 +147,7 @@ const fixture = {
             0
           ],
           "caption": "Every week of your year so far. A week counts once you join a prickle in it. The big dots are your longest run.",
-          "alt": "Your year in weeks: you joined a prickle in 52 of 53 weeks so far. Your longest run, 52 weeks in a row so far, is marked."
+          "alt": "Your year in weeks: you joined a prickle in 52 of 53 weeks so far. Your longest run, 52 weeks in a row, is marked."
         },
         "tone": "espresso"
       },

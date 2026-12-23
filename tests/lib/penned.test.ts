@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, PENNED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computePenned, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueBadges, uniqueNames, MAX_BADGE_CHIPS, badgeChips, pennedYears, yearBounds, type PennedAttendance, type PennedCourseInput, type PennedInput, type PennedProgramInput, type PennedYearBadge, type PennedYearProgram, badgesEarnedCount } from "@/lib/penned";
+import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, PENNED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computePenned, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueBadges, uniqueNames, MAX_BADGE_CHIPS, badgeChips, pennedYears, yearBounds, type PennedAttendance, type PennedCourseInput, type PennedInput, type PennedProgramInput, type PennedYear, type PennedYearBadge, type PennedYearProgram, badgesEarnedCount } from "@/lib/penned";
 
 // Eastern is UTC-5 in winter and UTC-4 in summer: 2026-01-01T05:00:00Z is the first instant of the Eastern year.
 const NOW = new Date("2026-12-28T15:00:00Z");
@@ -449,7 +449,9 @@ describe("the streak strip", () => {
     const w = computePenned(input({ now: new Date("2026-04-27T15:00:00Z"), attendance: tie }));
     expect(w.streakStrip).toEqual([...Array(9).fill(0), 2, 2, 0, 0, 0, 0, 1, 1, 0]);
     const chart = buildSlides(w, "Ada").find((s) => s.kind === "streak")?.chart;
-    expect(chart?.alt).toBe("Your year in weeks: you joined a prickle in 4 of 18 weeks so far. Your longest run, 2 weeks in a row so far, is marked.");
+    expect(chart?.alt).toBe("Your year in weeks: you joined a prickle in 4 of 18 weeks so far. Your longest run, 2 weeks in a row, is marked.");
+    // It ended in March, so it is not "so far", and 4 weeks of coming back are cheered rather than a 2 week run.
+    expect(buildSlides(w, "Ada").find((s) => s.kind === "streak")).toMatchObject({ big: "4", headline: "You kept coming back", unit: "weeks you showed up so far" });
   });
 });
 
@@ -494,14 +496,15 @@ describe("slide looks and copy that follows the numbers", () => {
     expect(text(6).text).toMatch(/habit taking root/);
     expect(text(20).text).toMatch(/season/);
     expect(text(30).text).toMatch(/Hedgehogs hibernate/);
-    expect(text(30)).toMatchObject({ big: "30", unit: "weeks in a row so far" });
+    // With no strip there is no way to tell that the run is still going, so it is not called "so far".
+    expect(text(30)).toMatchObject({ big: "30", unit: "weeks in a row" });
     expect(text(30).chart).toBeUndefined();
   });
 
   it("cheers words by the page, and thanks hosts who did it often", () => {
     const writing = (words: number) => slideFor({ writing: { words, days: 3, projects: 1, topProject: null } }, "writing");
-    expect(writing(500).text).toBe("Over 3 days. Every one of those words was a choice to keep going.");
-    expect(slideFor({ writing: { words: 5, days: 1, projects: 1, topProject: null } }, "writing").text).toMatch(/^On 1 day\. /);
+    expect(writing(500).text).toBe("Every one of those words was a choice to keep going.");
+    expect(slideFor({ writing: { words: 5, days: 1, projects: 1, topProject: null } }, "writing").text).not.toMatch(/day/);
     expect(writing(12_000).text).toMatch(/real pages/);
     expect(writing(60_000).text).toMatch(/whole novel/);
     expect(writing(60_000).big).toBe("60,000");
@@ -631,7 +634,7 @@ describe("word-count cheers", () => {
 
   it("puts the cheer after the days in the writing slide", () => {
     const slide = buildSlides({ ...computePenned(input()), writing: { words: 60_000, days: 3, projects: 1, topProject: null } }, "Ada").find((s) => s.kind === "writing")!;
-    expect(slide.text).toBe("Over 3 days. All told, that is a whole novel's worth.");
+    expect(slide.text).toBe("All told, that is a whole novel's worth.");
   });
 });
 
@@ -671,7 +674,8 @@ describe("the streak while the year is still running", () => {
     const last = att("last", "2026-12-31T21:00:00Z");
     expect(computePenned(input({ now: new Date("2027-01-01T04:30:00Z"), attendance: [...rows, last] })).inProgress).toBe(true);
     expect(computePenned(input({ now: new Date("2027-01-01T05:30:00Z"), attendance: [...rows, last] })).inProgress).toBe(false);
-    expect(streak("2027-01-01T04:30:00Z").unit).toBe("weeks in a row so far");
+    // The longest run of the year ended before the last week, so neither is "so far".
+    expect(streak("2027-01-01T04:30:00Z").unit).toBe("weeks in a row");
     expect(streak("2027-01-01T05:30:00Z").unit).toBe("weeks in a row");
   });
 
@@ -711,12 +715,16 @@ describe("the writing line: the total first, the cheer about the total", () => {
 
   it("says all of it went into the one project, then the cheer", () => {
     expect(text({ words: 60_000, days: 41, projects: 1, topProject: "Ada's Novel" })).toBe("Over 41 days, all of it went into Ada's Novel. All told, that is a whole novel's worth.");
-    expect(text({ words: 500, days: 1, projects: 1, topProject: "Ada's Novel" })).toBe("On 1 day, all of it went into Ada's Novel. Every one of those words was a choice to keep going.");
+    // A total entered on one day is not "on 1 day": the words are the news.
+    expect(text({ words: 500, days: 1, projects: 1, topProject: "Ada's Novel" })).toBe("All of it went into Ada's Novel. Every one of those words was a choice to keep going.");
+    expect(text({ words: 81_000, days: 1, projects: 1, topProject: "The Howl of War" })).toBe("All of it went into The Howl of War. All told, that is a long novel's worth of words.");
+    expect(text({ words: 60_000, days: 4, projects: 1, topProject: "Ada's Novel" })).not.toMatch(/day/);
   });
 
   it("leaves the title out when it is not known, for one project and for several", () => {
-    expect(text({ words: 6_000, days: 3, projects: 1, topProject: null })).toBe("Over 3 days. All told, that is a short story's worth of words.");
-    expect(text({ words: 6_000, days: 3, projects: 2, topProject: null })).toBe("Over 3 days, across 2 projects. All told, that is a short story's worth of words.");
+    expect(text({ words: 6_000, days: 12, projects: 1, topProject: null })).toBe("Over 12 days. All told, that is a short story's worth of words.");
+    expect(text({ words: 6_000, days: 12, projects: 2, topProject: null })).toBe("Over 12 days, across 2 projects. All told, that is a short story's worth of words.");
+    expect(text({ words: 6_000, days: 3, projects: 2, topProject: null })).toBe("Across 2 projects. All told, that is a short story's worth of words.");
   });
 });
 
@@ -748,8 +756,9 @@ describe("the slide of retreats and programs", () => {
   it("splits in person and virtual from the event's type, never from the name", () => {
     const text = (badges: PennedYearBadge[]) => slideFor(badges).text;
     expect(text([badge("Online Name", { setting: "in_person" }), badge("Another", { setting: "virtual" }), badge("Third", { setting: "virtual" })])).toMatch(/^1 in-person retreat and 2 virtual retreats\. /);
-    expect(text([badge("Virtual Retreat Name", { setting: "in_person" })])).toMatch(/^1 in-person retreat\. /);
-    expect(text([badge("Plain", { setting: "virtual" })])).toMatch(/^1 virtual retreat\. /);
+    // One retreat is cheered, not counted: no "1 virtual retreat".
+    expect(text([badge("Virtual Retreat Name", { setting: "in_person" })])).toBe("You showed up, and the community is better for having you in it. Wear it proudly!");
+    expect(text([badge("Plain", { setting: "virtual" })])).toBe("You showed up, and the community is better for having you in it. Wear it proudly!");
   });
 
   it("never lets the split disagree with the chips: a retreat with no event type turns it into a plain count", () => {
@@ -814,7 +823,7 @@ describe("the slide of retreats and programs", () => {
   it("puts one retreat and one program together under a headline about the big things", () => {
     const slide = slideFor([badge("Spring Gathering", { setting: "in_person" })], [program("Memoir Sprint")]);
     expect(slide).toMatchObject({ eyebrow: "Retreats and programs · 2 in all", headline: "You showed up for the big things" });
-    expect(slide.text).toBe("1 in-person retreat. You also said yes to the Memoir Sprint. Every Finisher starts with a yes like that one.");
+    expect(slide.text).toBe("You also said yes to the Memoir Sprint. Every Finisher starts with a yes like that one.");
     expect(slide.badges?.items.map((i) => [i.name, i.category])).toEqual([["Spring Gathering", "retreat"], ["Memoir Sprint", "course"]]);
     expect(slide.text).not.toMatch(FORBIDDEN);
   });
@@ -842,7 +851,7 @@ describe("the slide of retreats and programs", () => {
 
   it("keeps the general badges slide only for other categories, and never splits retreats there", () => {
     const slides = slidesFor([badge("Spring", { setting: "virtual" }), badge("Steady", { category: "milestone", icon: "⭐" })]);
-    expect(slides.find((s) => s.kind === "retreats")).toMatchObject({ eyebrow: "Retreats", text: expect.stringMatching(/^1 virtual retreat\. /) });
+    expect(slides.find((s) => s.kind === "retreats")).toMatchObject({ eyebrow: "Retreats", text: expect.not.stringMatching(/\d/) });
     const general = slides.find((s) => s.kind === "badges")!;
     expect(general).toMatchObject({ eyebrow: "Shiny things", headline: "Something to be proud of", text: "You earned this one, and it shows. Well earned!" });
     expect(general.badges?.items.map((i) => i.name)).toEqual(["Steady"]);
@@ -954,5 +963,35 @@ describe("which programs and courses count for a year", () => {
     const running = computePenned(input({ badges: [retreat("A"), retreat("B"), retreat("C")], programs: [prog({ cohorts: [{ startsAt: "2026-10-05", expiresAt: "2027-04-05" }] })] }));
     expect(badgesEarnedCount(running)).toBe(3);
     expect(buildSlides(running, "Ada").find((s) => s.kind === "retreats")!.badges!.items).toHaveLength(4);
+  });
+});
+
+describe("celebrating what is worth celebrating (streak, words, retreats)", () => {
+  const strip = (cells: number[], longest: number, overrides: Partial<PennedYear> = {}) => {
+    const w = { ...computePenned(input()), streakWeeks: longest, streakStrip: cells, inProgress: true, ...overrides } as PennedYear;
+    return buildSlides(w, "Ada").find((s) => s.kind === "streak")!;
+  };
+  const weeks = (n: number, lit: number[], run: number[] = []) => Array.from({ length: n }, (_, i) => (run.includes(i) ? 2 : lit.includes(i) ? 1 : 0));
+
+  it("says so far and can still grow only for a run that reaches the latest week", () => {
+    const running = strip(weeks(20, [2, 5], [16, 17, 18, 19, ]), 4);
+    expect(running.unit).toMatch(/so far|showed up/);
+    const ended = strip(weeks(20, [3, 6, 9, 12, 15, 18], [0, 1, 2]), 12);
+    expect(ended.unit).toBe("weeks in a row");
+    expect(ended.text).not.toMatch(/not over yet|still grow/);
+    const longRunning = strip(weeks(30, [], Array.from({ length: 12 }, (_, i) => 18 + i)), 12);
+    expect(longRunning).toMatchObject({ unit: "weeks in a row so far" });
+    expect(longRunning.text).toMatch(/still grow/);
+  });
+
+  it("cheers the weeks showed up when the longest run is short, and the streak when it is long", () => {
+    const short = strip(weeks(40, [3, 6, 9, 12, 15, 18, 21, 24], [30, 31, 32]), 3, { inProgress: false });
+    expect(short).toMatchObject({ eyebrow: "Coming back", headline: "You kept coming back", big: "11", unit: "weeks you showed up" });
+    expect(short.text).toMatch(/kept sitting back down/);
+    expect(short.chart).toBeDefined();
+    const long = strip(weeks(40, [], Array.from({ length: 8 }, (_, i) => 10 + i)), 8, { inProgress: false });
+    expect(long).toMatchObject({ headline: "Your longest streak", big: "8" });
+    // Too few weeks to cheer: the short streak slide stays as it was.
+    expect(strip(weeks(40, [3], [10, 11]), 2, { inProgress: false })).toMatchObject({ headline: "Your longest streak", big: "2" });
   });
 });
