@@ -275,7 +275,7 @@ The app sends an enforcing `Content-Security-Policy` on every response, with `X-
 
 ## Link previews for messages written in the Hub
 
-The `chat_link_previews` flag was on for everyone from 2026-11-12 and was retired on 2026-12-22 (code only; the flag's rows are removed by a follow-up migration, `docs/TODO.md`, "Delete the retired feature flags' rows").
+The `chat_link_previews` flag was on for everyone from 2026-11-12 and was retired on 2026-12-22 (code only; the flag's rows are removed by a follow-up migration, `docs/TODO.md`, "Retired feature flags: what is left").
 
 A message **sent from the Hub** is posted to Slack as the member, and a message a member wrote is conversation, so Slack readers see it like any Slack message: `sendChatMessageToSlack` posts with `unfurl_links: true` and `unfurl_media: true` (`src/modules/chat/slack/post.ts`), unless the author blocked every link in it or it shares a lesson video. This is the one exception to "no link previews" for Slack sends (.claude/rules/member-notifications.md, "Notification Messages"): everything the app sends on its own (DMs, notifications, staff posts) stays unfurl-free. Chat is always the member's own token, so there is no bot branch. The Hub also makes its own card, fetched at send time (below), so the reader is not at the mercy of Slack's unfurler. Messages that come from Slack carry Slack's own unfurls (`attachments`, drawn since "Pictures under messages") and get nothing extra.
 
@@ -367,7 +367,7 @@ Unsent text is kept per member per place, so leaving a conversation, closing the
 
 ## Slack 1:1 DMs through members' own tokens (decided 2026-11-03)
 
-The bridge was behind the `slack_dm_bridge` flag, which was on for everyone from 2026-11-13 and was retired on 2026-12-22: every member who connected Slack with the DM scopes is bridged, with no switch (code only; the flag's rows are removed by a follow-up migration, `docs/TODO.md`, "Delete the retired feature flags' rows").
+The bridge was behind the `slack_dm_bridge` flag, which was on for everyone from 2026-11-13 and was retired on 2026-12-22: every member who connected Slack with the DM scopes is bridged, with no switch (code only; the flag's rows are removed by a follow-up migration, `docs/TODO.md`, "Retired feature flags: what is left").
 
 The bot can't be in a 1:1 DM, but a member's own token can read and post in their DMs: user scopes `im:read`, `im:history`, `im:write` (opening one), `mpim:history` and `files:read` (DM files), with `chat:write` as now. The user scopes are asked for since 2026-11-03 (`SLACK_DM_SCOPES`, `src/lib/slack-connect.ts`; `config/slack-app-manifest.yml`) so members reconnect once, ahead of the feature. **Nothing uses them:** no code reads a DM, the manifest has no `user_events`, and `/privacy` states the intent (the Hub plans to read and keep them, restricted, with a contact to object) and that it isn't happening yet. Chat's gate stays on the older read-sync scopes; a member without the new ones gets a "Reconnect Slack" bar (`permissions`) and a note in Settings.
 
@@ -395,7 +395,7 @@ Chat access did not change: no chat policy, `restricted` flag or break-glass rul
 
 ## Hub direct messages (2026-11-02, superseded by the Slack DM bridge)
 
-**Superseded 2026-12-22.** Since the Slack DM bridge went on for everyone, "Message" always opens the member's Slack DM, so no member can start a Hub-only DM and `startDirectMessage` no longer calls `chat_find_or_create_dm`. The `chat_dms` flag no longer gates anything and was retired from the code on 2026-12-23 (its rows are removed with the other retired flags' rows); what is below describes the Hub-only conversations that already exist and the database function, which stay until they are removed (`docs/TODO.md`, "Delete the retired feature flags' rows").
+**Superseded 2026-12-22.** Since the Slack DM bridge went on for everyone, "Message" always opens the member's Slack DM, so no member can start a Hub-only DM and `startDirectMessage` no longer calls `chat_find_or_create_dm`. The `chat_dms` flag no longer gates anything and was retired from the code on 2026-12-23 (its rows are removed with the other retired flags' rows); what is below describes the Hub-only conversations that already exist and the database function, which stay until they are removed (`docs/TODO.md`, "Retired feature flags: what is left").
 
 A member starts a direct message from another member's profile ("Message"); `chat_find_or_create_dm` (`supabase/migrations/20270421000000_chat_hub_dms.sql`) finds the pair's conversation or creates it. It is a `chat_channels` row with `kind = 'dm'`, `bridge_mode = 'app_only'`, `visibility = 'private'` and `restricted` (staff see that it exists, never the text), with both people as members. `dm_key` (the two member ids, sorted) is unique, so a pair has one DM however it is opened and a race creates it once.
 
