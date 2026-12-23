@@ -28,10 +28,10 @@ INSERT INTO public.members (id, name, email, joined_at, status, user_id) VALUES
   ('mbr_AAAAAAAAe1A3', 'Drafts Dana', 'drafts-dana@example.test', now(), 'active', '00000000-0000-4000-a000-00000000e1a3');
 
 INSERT INTO public.chat_channels (id, kind, visibility, bridge_mode, name) VALUES
-  ('chn_AAAAAAAAe1C1', 'channel', 'public', 'app_only', 'drafts-test');
+  ('chn_AAAAAAAAe1C1', 'channel', 'public', 'bridged', 'drafts-test');
 INSERT INTO public.chat_channels (id, kind, visibility, bridge_mode, name) VALUES
-  ('chn_AAAAAAAAe1C2', 'channel', 'public', 'app_only', 'drafts-test-2'),
-  ('chn_AAAAAAAAe1C3', 'channel', 'public', 'app_only', 'drafts-test-3');
+  ('chn_AAAAAAAAe1C2', 'channel', 'public', 'bridged', 'drafts-test-2'),
+  ('chn_AAAAAAAAe1C3', 'channel', 'public', 'bridged', 'drafts-test-3');
 INSERT INTO public.chat_messages (id, channel_id, origin, created_at) VALUES
   ('msg_AAAAAAAAe1M1', 'chn_AAAAAAAAe1C1', 'app', now());
 

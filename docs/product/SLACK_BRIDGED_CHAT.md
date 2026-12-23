@@ -103,8 +103,8 @@ All `chat_*` tables are Local layer (the app is the source of truth), except tha
 |---|---|
 | `id` uuid | Stable; `/chat/<id>` URLs are safe to share |
 | `kind` | `channel` \| `dm` \| `group_dm` (Hub-native, or a Slack group DM the bot is in) |
-| `bridge_mode` | `bridged` \| `app_only` |
-| `slack_channel_id` | Unique, nullable (null for app-only) |
+| `bridge_mode` | `bridged` (the only value; `app_only` was dropped in `20280103400000_drop_app_only_bridge_mode.sql`, re-add it with a native design) |
+| `slack_channel_id` | Unique, nullable (null only for a conversation that is not bridged to a Slack channel) |
 | `visibility` | `public` \| `private` |
 | `restricted` bool | Admins need break-glass for content. Always true for `dm`/`group_dm` (check constraint). Changes are audited. |
 | `bridge_disabled` bool | Bot is in the Slack channel but we don't mirror it |
@@ -395,7 +395,7 @@ Chat access did not change: no chat policy, `restricted` flag or break-glass rul
 
 ## Hub direct messages (built 2026-11-02, never launched, removed 2026-12-23)
 
-Hub-only direct messages between two members (`bridge_mode = 'app_only'`) were built on 2026-11-02 and never launched: the Slack DM bridge went on for everyone first, so the profile Message button and the New message picker always open the member's Slack DM (`src/app/(member)/chat/dm-actions.ts`). Production held 0 conversations with `bridge_mode = 'app_only'` (of any kind) when the TypeScript, tests and docs for them were removed on 2026-12-23; git history keeps that code. The SQL went with it on 2026-12-23: `chat_find_or_create_dm` (`20280102200000_drop_chat_find_or_create_dm.sql`), and the `app_only` handling in `chat_post_message` and the `chat_channels.dm_key` column (`20280102300000_remove_hub_only_dm_sql.sql`). The `app_only` value of `bridge_mode` stays, as part of the original chat design.
+Hub-only direct messages between two members (`bridge_mode = 'app_only'`) were built on 2026-11-02 and never launched: the Slack DM bridge went on for everyone first, so the profile Message button and the New message picker always open the member's Slack DM (`src/app/(member)/chat/dm-actions.ts`). Production held 0 conversations with `bridge_mode = 'app_only'` (of any kind) when the TypeScript, tests and docs for them were removed on 2026-12-23; git history keeps that code. The SQL went with it on 2026-12-23: `chat_find_or_create_dm` (`20280102200000_drop_chat_find_or_create_dm.sql`), and the `app_only` handling in `chat_post_message` and the `chat_channels.dm_key` column (`20280102300000_remove_hub_only_dm_sql.sql`). The `app_only` value of `bridge_mode` went too (`20280103400000_drop_app_only_bridge_mode.sql`); a native chat design that needs it can add it back.
 
 ## Lesson videos in messages
 
@@ -491,7 +491,7 @@ Each id must be well formed for its table (`isId`), and every one is a Tier 1 id
 
 ## Migration path
 
-Per channel: switch `bridge_mode` from `bridged` to `app_only`. The bot posts a final "this channel moved to the Hub →" message and the Slack channel is archived. From then on the Hub owns its membership. The `/privacy` page and notification framework need to be live before asking anyone to move.
+Per channel (a future native design, which would first have to re-add an `app_only` value to the `bridge_mode` CHECK): switch `bridge_mode` from `bridged` to `app_only`. The bot posts a final "this channel moved to the Hub →" message and the Slack channel is archived. From then on the Hub owns its membership. The `/privacy` page and notification framework need to be live before asking anyone to move.
 
 ## Slack app configuration
 

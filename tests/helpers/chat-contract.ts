@@ -4,7 +4,6 @@ import type { ChatRepository } from "@/lib/data/chat";
 export type SeedChannel = {
   key: string;
   slackChannelId?: string;
-  bridgeMode?: "bridged" | "app_only";
   bridgeDisabled?: boolean;
   bridgeStatus?: "ok" | "disconnected";
   // content slice: set these when a test reads them back (otherwise the column default).
@@ -142,11 +141,11 @@ export function defineChatContract(name: string, setup: () => ChatContractContex
         const slack = ctx.unique("C");
         const ids = await ctx.seedChannels([
           { key: "plain", slackChannelId: slack },
-          { key: "off", slackChannelId: ctx.unique("C"), bridgeMode: "app_only", bridgeDisabled: true, bridgeStatus: "disconnected" },
+          { key: "off", slackChannelId: ctx.unique("C"), bridgeDisabled: true, bridgeStatus: "disconnected" },
         ]);
 
         expect(await ctx.repo().bridgeState(ids.plain)).toEqual({ bridge_mode: "bridged", bridge_disabled: false, bridge_status: "ok" });
-        expect(await ctx.repo().bridgeState(ids.off)).toEqual({ bridge_mode: "app_only", bridge_disabled: true, bridge_status: "disconnected" });
+        expect(await ctx.repo().bridgeState(ids.off)).toEqual({ bridge_mode: "bridged", bridge_disabled: true, bridge_status: "disconnected" });
         expect(await ctx.repo().bridgeState(NONE)).toBeNull();
       });
 

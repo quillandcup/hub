@@ -842,12 +842,12 @@ describe("authors and members", () => {
     });
 
     it("explains a conversation that isn't bridged to Slack", async () => {
-      CHANNELS[0].bridge_mode = "app_only";
+      CHANNELS[0].bridge_disabled = true;
       try {
         await membersPage(GENERAL);
         expect(screen.getByText(/isn't connected to Slack/)).toBeInTheDocument();
       } finally {
-        CHANNELS[0].bridge_mode = "bridged";
+        CHANNELS[0].bridge_disabled = false;
       }
     });
 
