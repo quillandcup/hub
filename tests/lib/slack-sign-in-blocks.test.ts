@@ -36,8 +36,7 @@ const longEmail = `${"a".repeat(64)}@${"b".repeat(180)}.example.com`;
 const variants: [string, SlackSignInResolution, typeof issued | null, boolean][] = [
   ["member, Home tab", { status: "ok", userId: "u", email: longEmail }, issued, true],
   ["member, /hub reply", { status: "ok", userId: "u", email: longEmail }, issued, false],
-  ["admin", { status: "admin" }, null, true],
-  ["opted-in admin", { status: "ok", userId: "u", email: longEmail, admin: true }, { ...issued, ttlMinutes: 10 }, true],
+  ["admin", { status: "ok", userId: "u", email: longEmail, admin: true }, { ...issued, ttlMinutes: 10 }, true],
   ["no account", { status: "no_account" }, null, true],
 ];
 

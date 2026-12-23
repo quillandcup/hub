@@ -127,8 +127,8 @@ describe("the frame page", () => {
     expect(screen.getByRole("group", { name: "1 of 1" })).toBeInTheDocument();
     expect(screen.queryByText("Direct message")).not.toBeInTheDocument();
     unmount();
-    unmount = await draw({ persona: "admin", device: "phone" });
-    expect(await screen.findByText(/Admins sign in/)).toBeInTheDocument();
+    unmount = await draw({ persona: "no-account", device: "phone" });
+    expect(await screen.findByText(/match your Slack account/)).toBeInTheDocument();
     unmount();
   });
 

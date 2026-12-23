@@ -19,9 +19,8 @@ describe("the Slack Home tab in the gallery", () => {
     expect(text).toContain("On iPhone?");
   });
 
-  it("says to connect Slack, or to sign in by email, for the other two versions", () => {
+  it("says to connect Slack for a Slack account that matches no Hub account", () => {
     expect(JSON.stringify(slackHomeBlocks("no-account"))).toContain("match your Slack account");
-    expect(JSON.stringify(slackHomeBlocks("admin"))).toContain("Admins sign in");
   });
 
   it("starts on the first version when the id is missing or unknown", () => {

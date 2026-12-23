@@ -1,4 +1,4 @@
-export type FeatureKey = 'hedgieversaries' | 'work_queue' | 'program_cohorts' | 'slack_admin_sign_in' | 'browser_notifications' | 'big_sisters' | 'hosting' | 'writing_journey' | 'chat_notifications' | 'lesson_comments' | 'lesson_comment_notifications' | 'writer_profiles';
+export type FeatureKey = 'browser_notifications' | 'big_sisters' | 'hosting' | 'writing_journey' | 'chat_notifications' | 'lesson_comments' | 'lesson_comment_notifications' | 'writer_profiles';
 
 export interface FeaturePreview {
   key: FeatureKey;
@@ -8,26 +8,6 @@ export interface FeaturePreview {
 
 export const FEATURE_PREVIEWS: FeaturePreview[] = [
   {
-    key: 'hedgieversaries',
-    name: 'Hedgieversaries',
-    description: 'Track member Hedgieversary milestones — replaces the manual spreadsheet',
-  },
-  {
-    key: 'work_queue',
-    name: 'Admin Work Queue',
-    description: 'Welcome-back, Hedgieversary celebration, and hiatus-nudge tasks, sorted by deadline',
-  },
-  {
-    key: 'program_cohorts',
-    name: 'Programs',
-    description: 'Manage cohort-based program enrollment (180 Program, Self-Editing Academy, ...) and see who hasn\'t converted after their window lapsed',
-  },
-  {
-    key: 'slack_admin_sign_in',
-    name: 'Slack Sign-In for Admins',
-    description: 'Lets you sign in to your admin account from Billie Bot (/hub or its Home tab), with links that last 10 minutes. Anyone who can use your Slack can then get into the Hub as you. Only your own opt-in counts: the global switch and segments do not turn this on',
-  },
-  {
     key: 'browser_notifications',
     name: 'Browser Notifications',
     description: 'Desktop and phone notifications from your browser, even when the Hub is closed (Web Push). Adds a "Browser" switch and a per-device "Turn on for this device" button to Settings → Notifications; a device only receives them once it has turned them on',
@@ -35,7 +15,7 @@ export const FEATURE_PREVIEWS: FeaturePreview[] = [
   {
     key: 'big_sisters',
     name: 'Big Sisters',
-    description: 'Every new member gets a big sister for their first 30 days: matching, volunteers and effectiveness for staff, plus a Big Sisters card on the dashboard, a Big Sisters page, an introduction message and a Getting Started step for members. Staff also need the Admin Work Queue to see who is waiting for a match',
+    description: 'Every new member gets a big sister for their first 30 days: matching, volunteers and effectiveness for staff, plus a Big Sisters card on the dashboard, a Big Sisters page, an introduction message and a Getting Started step for members. Staff see who is waiting for a match in the Work Queue',
   },
   {
     key: 'chat_notifications',

@@ -215,7 +215,7 @@ describe('Admin Users API', () => {
     const res = await apiFetch(`${base}/api/admin/users/${testUserId}`, {
       method: 'PATCH',
       headers: { ...getTestAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ features: ['hedgieversaries', 'work_queue'] }),
+      body: JSON.stringify({ features: ['big_sisters', 'hosting'] }),
     })
 
     expect(res.ok).toBe(true)
@@ -226,14 +226,14 @@ describe('Admin Users API', () => {
       .eq('user_id', testUserId)
 
     const keys = (rows ?? []).map((r) => r.feature_key).sort()
-    expect(keys).toEqual(['hedgieversaries', 'work_queue'])
+    expect(keys).toEqual(['big_sisters', 'hosting'])
   })
 
   it('PATCH replaces feature flags (remove one)', async () => {
     const res = await apiFetch(`${base}/api/admin/users/${testUserId}`, {
       method: 'PATCH',
       headers: { ...getTestAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ features: ['hedgieversaries'] }),
+      body: JSON.stringify({ features: ['big_sisters'] }),
     })
 
     expect(res.ok).toBe(true)
@@ -244,7 +244,7 @@ describe('Admin Users API', () => {
       .eq('user_id', testUserId)
 
     const keys = (rows ?? []).map((r) => r.feature_key)
-    expect(keys).toEqual(['hedgieversaries'])
+    expect(keys).toEqual(['big_sisters'])
   })
 
   it('PATCH clears all feature flags when given empty array', async () => {
@@ -268,7 +268,7 @@ describe('Admin Users API', () => {
     const res = await apiFetch(`${base}/api/admin/users/${testUserId}`, {
       method: 'PATCH',
       headers: { ...getTestAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roles: [], features: ['hedgieversaries'] }),
+      body: JSON.stringify({ roles: [], features: ['big_sisters'] }),
     })
 
     expect(res.ok).toBe(true)
@@ -279,7 +279,7 @@ describe('Admin Users API', () => {
     ])
 
     expect(held ?? []).toEqual([])
-    expect((rows ?? []).map((r) => r.feature_key)).toEqual(['hedgieversaries'])
+    expect((rows ?? []).map((r) => r.feature_key)).toEqual(['big_sisters'])
   })
 
   // ── PATCH memberId ────────────────────────────────────────────────────────

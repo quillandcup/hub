@@ -1,7 +1,4 @@
 import type { Metadata } from "next";
-import { getCurrentUser } from "@/lib/auth";
-import { redirect } from "next/navigation";
-import { getUserFeaturePreviews } from "@/lib/features.server";
 import ProgramsClient from "./ProgramsClient";
 import { requirePermission } from "@/lib/admin-auth";
 
@@ -11,11 +8,6 @@ export const metadata: Metadata = {
 
 export default async function ProgramsPage() {
   await requirePermission("programs.manage");
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-
-  const enabledFeatures = await getUserFeaturePreviews(user.id);
-  if (!enabledFeatures.includes("program_cohorts")) redirect("/admin");
 
   return (
     <div className="min-h-screen bg-canvas dark:bg-slate-950">

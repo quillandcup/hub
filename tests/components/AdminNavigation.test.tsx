@@ -136,7 +136,7 @@ describe("AdminNavigation sidebar mode", () => {
 
 describe("AdminNavigation by role (the sidebar shows what the role's permissions open)", () => {
   const hrefsFor = (role: string) => {
-    const { unmount } = render(<AdminNavigation roles={[role]} enabledFeatures={["work_queue", "big_sisters", "hedgieversaries", "program_cohorts"]} />);
+    const { unmount } = render(<AdminNavigation roles={[role]} enabledFeatures={["big_sisters"]} />);
     const hrefs = within(screen.getByRole("complementary", { name: "Sidebar navigation" }))
       .getAllByRole("link")
       .map((a) => a.getAttribute("href"));

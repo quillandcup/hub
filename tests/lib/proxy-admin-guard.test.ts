@@ -323,6 +323,23 @@ describe("proxy second sign-in step for staff (src/lib/staff-mfa.ts)", () => {
     }
   });
 
+  it("stops an admin signed in through a Slack link (an aal1 session) at the code screen or the set-up screen, with the requirement as configured", async () => {
+    const { appConfig } = await import("@/config/app");
+    vi.doMock("@/lib/config", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/config")>()), STAFF_MFA_REQUIRED_FROM: appConfig.staffMfaRequiredFrom }));
+    vi.resetModules();
+    try {
+      const { proxy: freshProxy } = await import("@/proxy");
+      for (const factors of [TOTP, undefined]) {
+        signInStaff("admin", { aal: "aal1", factors });
+        const location = (await freshProxy(request("/admin/members"))).headers.get("location");
+        expect(new URL(location!).pathname).toBe("/mfa");
+      }
+    } finally {
+      vi.doUnmock("@/lib/config");
+      vi.resetModules();
+    }
+  });
+
   it("leaves /mfa itself and a member's pages alone", async () => {
     signInStaff("admin", { aal: "aal1", factors: TOTP });
     expect(await redirectedTo("/mfa")).toBeNull();

@@ -1655,6 +1655,18 @@ Pages built before this are converted when they are opened; the starter homepage
     image: { src: "/changelog/staff-two-step-sign-in/01-set-up.webp", alt: "The set-up on the Settings page: a picture to scan, the key to type instead, and the box for the 6-digit code" },
   },
   {
+    slug: "staff-slack-sign-in-for-every-admin",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "improved",
+    title: "Billie Bot sign-in links now work for every admin",
+    summary: "Every admin can now get a sign-in link from Billie Bot, our Slack helper, the way members do. There is nothing to turn on first.",
+    body: [
+      "Type `/hub` in Slack or open Billie Bot's Home tab and press **Open Hedgie Hub**. Each link works once and lasts 10 minutes, which is shorter than the hour members get.",
+      "The two-step code is still asked after the link: if you have set up an authenticator you enter your code before the admin pages open, and if you have not you are sent to set one up first.",
+    ].join("\n\n"),
+  },
+  {
     slug: "staff-two-step-sign-in-required",
     date: "2026-12-23",
     audience: "staff",

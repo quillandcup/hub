@@ -158,7 +158,7 @@ export const SECURITY_GROUPS: readonly SecurityGroup[] = [
           checked: "2026-11-18",
           open: [
             "The sign-in cookies are not HttpOnly, so a script injected into a page could read the session. Making them HttpOnly means the server hands the browser a short-lived token instead (docs/TODO.md, \"Make the sign-in cookies HttpOnly\").",
-            "Two-step sign-in is built and any member can turn it on in Settings. It has been required of every staff account since 2026-12-23 (staffMfaRequiredFrom in config/app.ts, docs/trust/STAFF_MFA.md): staff without it are sent to set it up before the admin pages. Members are not required to use it, and there are no recovery codes yet.",
+            "Two-step sign-in is built and any member can turn it on in Settings. It has been required of every staff account since 2026-12-23 (staffMfaRequiredFrom in config/app.ts, docs/trust/STAFF_MFA.md): staff without it are sent to set it up before the admin pages. A one-time sign-in link that the Hub's chat helper sends to an admin (it lasts 10 minutes and works once) does not skip it: the code is asked after the link. Members are not required to use it, and there are no recovery codes yet.",
           ],
         },
       },
