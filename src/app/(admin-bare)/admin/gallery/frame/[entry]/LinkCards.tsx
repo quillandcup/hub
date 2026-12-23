@@ -134,19 +134,19 @@ export function InstagramCaption({ url, theme }: { url: string; theme: GalleryTh
 export function InstagramPostPicture({ src, theme }: { src: string; theme: GalleryTheme }) {
   const dark = theme === "dark";
   const frame = (label: string, shape: string, className: string) => (
-    <figure key={label} className="flex flex-col items-center gap-1">
-      <div className={`overflow-hidden rounded-md border ${dark ? "border-[#3e4042]" : "border-[#ced0d4]"} ${shape}`}>
+    <figure key={label} className="flex min-w-0 flex-col items-center gap-1">
+      <div className={`w-full max-w-48 overflow-hidden rounded-md border ${dark ? "border-[#3e4042]" : "border-[#ced0d4]"} ${shape}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt="" className={className} />
       </div>
-      <figcaption className="text-xs">{label}</figcaption>
+      <figcaption className="text-center text-xs">{label}</figcaption>
     </figure>
   );
   return (
-    <div className="flex items-start justify-center gap-4">
-      {frame("3:4 (grid, composer)", "aspect-[3/4] w-48", "h-full w-full object-cover")}
-      {frame("4:5 (feed post)", "aspect-[4/5] w-48", "h-full w-full object-cover")}
-      {frame("1:1 (centre square)", "aspect-square w-48", "h-full w-full object-cover")}
+    <div className="grid w-full max-w-[38rem] grid-cols-3 items-start gap-2 sm:gap-4">
+      {frame("3:4 (grid, composer)", "aspect-[3/4]", "h-full w-full object-cover")}
+      {frame("4:5 (feed post)", "aspect-[4/5]", "h-full w-full object-cover")}
+      {frame("1:1 (centre square)", "aspect-square", "h-full w-full object-cover")}
     </div>
   );
 }

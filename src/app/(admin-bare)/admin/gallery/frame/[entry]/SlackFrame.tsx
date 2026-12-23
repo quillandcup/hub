@@ -1,6 +1,7 @@
 "use client";
 
-import { useSyncExternalStore, type ComponentProps } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps } from "react";
+import { sameOriginImages } from "@/lib/gallery/slack-blocks";
 import { Message } from "slack-blocks-to-jsx";
 import "slack-blocks-to-jsx/dist/style.css";
 import "./slack-select.css";
@@ -21,10 +22,17 @@ export default function SlackFrame({ blocks, name, logo, sentAt, theme, phone, h
     () => true,
     () => false,
   );
-  const message = hydrated ? <Message blocks={blocks as Blocks} name={name} logo={logo} time={new Date(sentAt)} theme={theme} /> : null;
+  const holder = useRef<HTMLDivElement>(null);
+  // The library's picture toggle is an icon-only button; give it a name (its text-less control would fail the page checks).
+  useLayoutEffect(() => {
+    holder.current?.querySelectorAll("button").forEach((button) => {
+      if (!button.textContent?.trim() && !button.hasAttribute("aria-label")) button.setAttribute("aria-label", "Show or hide the picture");
+    });
+  }, [hydrated, blocks]);
+  const message = hydrated ? <Message blocks={sameOriginImages(blocks) as Blocks} name={name} logo={logo} time={new Date(sentAt)} theme={theme} /> : null;
   return (
     <SlackWindow title={name} subtitle={phone ? "App" : "Direct message"} theme={theme} phone={phone} home={home}>
-      {message}
+      <div ref={holder} className="contents">{message}</div>
     </SlackWindow>
   );
 }
