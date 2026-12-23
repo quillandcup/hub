@@ -552,6 +552,27 @@ describe("importKajabiLessonComments", () => {
     expect(await course(w)).toMatchObject({ updated: 0, inserted: 0 });
   });
 
+  it("never writes the text or the author back onto a tombstone from a removal request, even when Bronze still holds them", async () => {
+    const w = world([bronze("kl-1", "c1", { body: "Ada's own words" }), bronze("kl-1", "c2", { parent_comment_key: "c1", author_name: "Bea Example", body: "A reply" })]);
+    await course(w);
+    // A removal request: the row stays for its replies, with no text, the former-member placeholder and a deleted time.
+    const row = stored(w.data).find((c) => c.source_key === "kl-1/c1")!;
+    Object.assign(row, { body: "This comment was removed", member_id: "mbr_AAAAAAAAAAA9", deleted_at: "2027-01-01T00:00:00Z", deleted_by: null, erased_at: "2027-01-01T00:00:00Z" });
+
+    const again = await course(w);
+
+    expect(again).toMatchObject({ inserted: 0, updated: 0, restored: 0, unchanged: 2 });
+    expect(row).toMatchObject({ body: "This comment was removed", member_id: "mbr_AAAAAAAAAAA9", deleted_at: "2027-01-01T00:00:00Z" });
+    expect(JSON.stringify(stored(w.data))).not.toContain("own words");
+    // Even a direct write like the import's (the repository mirrors the database trigger) leaves it alone.
+    await w.repos.courseComments.upsertImported("kajabi", [
+      { lessonId: L1, sourceKey: "kl-1/c1", parentId: null, memberId: ADA, isInstructorReply: true, body: "Ada's own words", createdAt: "2025-02-03T10:00:00Z", deletedAt: null },
+    ]);
+    expect(row).toMatchObject({ body: "This comment was removed", member_id: "mbr_AAAAAAAAAAA9", deleted_at: "2027-01-01T00:00:00Z" });
+    // The reply under it is still there, in its place.
+    expect(stored(w.data).find((c) => c.source_key === "kl-1/c2")).toMatchObject({ parent_id: row.id, body: "A reply" });
+  });
+
   it("imports comments past 1,000 and does not duplicate them on a second run", async () => {
     const w = world(Array.from({ length: 1100 }, (_, i) => bronze("kl-1", `m${i}`)));
 

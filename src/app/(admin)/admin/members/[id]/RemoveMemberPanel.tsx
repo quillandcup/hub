@@ -35,6 +35,9 @@ const EXTRA_LABELS: Record<string, string> = {
   kajabi_lesson_progress: "Imported Kajabi lesson progress",
   kajabi_product_progress: "Imported Kajabi course progress",
   kajabi_offer_holders: "Imported Kajabi offers held (bought or granted)",
+  lesson_comments: "Lesson comments they wrote (kept as \u201cremoved\u201d, no author or text)",
+  lesson_comment_mentions: "Other comments that mention them",
+  lesson_comment_report_reasons: "Reasons of reports about their comments",
   kajabi_lesson_comments: "Imported Kajabi comments matched to them",
   kajabi_comments_same_name: "Kajabi comments under the same name, not matched",
   shared_emails: "Email addresses shared with another member",
@@ -43,6 +46,9 @@ const EXTRA_LABELS: Record<string, string> = {
 
 /** What to say when a line of the removal's extras is opened and it needs more than a count (these are the ones that are kept). */
 const EXTRA_NOTES: Record<string, string> = {
+  lesson_comments:
+    "Each comment stays as a tombstone so replies keep their place in the thread, but it has no author and no text. Quotes of their name inside other people's replies are not changed.",
+  lesson_comment_mentions: "Their mention (@name) inside someone else's comment is replaced with \u201c@someone\u201d.",
   kajabi_comments_same_name:
     "The comment capture has only the name Kajabi shows, so a comment is deleted only when the import matched it to this member. These carry the same name but could be anyone's, and are not deleted: check them by hand if the member wants them gone.",
   shared_emails: "Another member holds the same address (as their own or an alias), so rows under it can't be told apart from theirs and stay.",

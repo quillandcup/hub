@@ -4799,6 +4799,7 @@ export type Database = {
           deleted_at: string | null
           deleted_by: string | null
           edited_at: string | null
+          erased_at: string | null
           handled_at: string | null
           handled_by: string | null
           held_at: string | null
@@ -4818,6 +4819,7 @@ export type Database = {
           deleted_at?: string | null
           deleted_by?: string | null
           edited_at?: string | null
+          erased_at?: string | null
           handled_at?: string | null
           handled_by?: string | null
           held_at?: string | null
@@ -4837,6 +4839,7 @@ export type Database = {
           deleted_at?: string | null
           deleted_by?: string | null
           edited_at?: string | null
+          erased_at?: string | null
           handled_at?: string | null
           handled_by?: string | null
           held_at?: string | null
