@@ -382,7 +382,7 @@ export const ENV_VARS: readonly EnvVarSpec[] = [
     name: "MUX_PLAYBACK_RESTRICTION_ID",
     group: "Video (Mux)",
     description:
-      "ID of the Mux playback restriction in this Mux environment (production and preview/local have different ones; `pnpm mux:config:diff` prints it). Not a secret. When set and the mux_playback_restriction feature flag is on for a viewer, their video token carries it and Mux enforces the allowed-domains list. Unset: nothing is enforced.",
+      "ID of the Mux playback restriction in this Mux environment (production and preview/local have different ones; `pnpm mux:config:diff` prints it). Not a secret. When set, every viewer's video token carries it and Mux enforces the allowed-domains list. Unset: nothing is enforced.",
     type: "config",
     destinations: vercelAllEnvs,
   },

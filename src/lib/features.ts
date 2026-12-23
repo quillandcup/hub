@@ -1,4 +1,4 @@
-export type FeatureKey = 'hedgieversaries' | 'work_queue' | 'program_cohorts' | 'slack_admin_sign_in' | 'browser_notifications' | 'big_sisters' | 'hosting' | 'writing_journey' | 'mux_playback_restriction' | 'changelog_digest' | 'chat_notifications' | 'lesson_comments' | 'lesson_comment_notifications' | 'writer_profiles' | 'penned' | 'penned_notifications';
+export type FeatureKey = 'hedgieversaries' | 'work_queue' | 'program_cohorts' | 'slack_admin_sign_in' | 'browser_notifications' | 'big_sisters' | 'hosting' | 'writing_journey' | 'chat_notifications' | 'lesson_comments' | 'lesson_comment_notifications' | 'writer_profiles';
 
 export interface FeaturePreview {
   key: FeatureKey;
@@ -38,11 +38,6 @@ export const FEATURE_PREVIEWS: FeaturePreview[] = [
     description: 'Every new member gets a big sister for their first 30 days: matching, volunteers and effectiveness for staff, plus a Big Sisters card on the dashboard, a Big Sisters page, an introduction message and a Getting Started step for members. Staff also need the Admin Work Queue to see who is waiting for a match',
   },
   {
-    key: 'changelog_digest',
-    name: 'Send the weekly What\'s new digest',
-    description: 'Sends the weekly roundup of new changelog entries for real to the members this covers: everyone when switched on globally, otherwise only members in a linked segment or with their own preview. For everyone else the job only logs who it would have sent it to and what it would have said (see the logs of /api/internal/changelog-digest). The post to the announcements channel goes out only when this is on for everyone. Members still choose their channels in Settings → Notifications',
-  },
-  {
     key: 'chat_notifications',
     name: 'Send chat notifications',
     description: 'Tells you about new direct messages, mentions and messages in the channels you follow in Hub Chat, on the channels you choose in Settings → Notifications, so Hub Chat can replace Slack for you. For members this covers (everyone when switched on globally, otherwise only members in a linked segment or with their own preview) the notifications go out for real and the Hub chat settings appear; for everyone else the sender only logs who it would have told and why (see the logs of the Slack webhook and the chat actions). Nothing is sent to a member who has not turned on "Hub chat is my main place" in Settings → Notifications, since Slack already tells them',
@@ -68,23 +63,8 @@ export const FEATURE_PREVIEWS: FeaturePreview[] = [
     description: 'Tells members when someone replies to their comment on a course lesson, when an instructor replies in a thread they follow, and once a day about new comments on the lessons they follow; tells staff once a day how many reported or held comments wait for review. Members choose their channels in Settings → Notifications. For the members this covers (everyone when switched on globally, otherwise only members in a linked segment or with their own preview) the notifications go out for real; for everyone else the sender only logs who it would have told, on which channels and what it would have said, and records nothing, so switching it on starts clean (see the logs of the comment actions and of /api/internal/lesson-comment-notifications). It needs Lesson comments to be on for the members who should receive them',
   },
   {
-    key: 'mux_playback_restriction',
-    name: 'Mux playback restriction',
-    description: 'Makes course video play only from the Hub, preview and local sites (plus devices that send no referrer) by adding the Mux playback restriction to the video token. Wrong settings stop video playing for whoever it covers, so turn it on for yourself first, watch videos on desktop and phone (including Safari on iPhone), then widen it. Does nothing where MUX_PLAYBACK_RESTRICTION_ID is not set',
-  },
-  {
     key: 'writer_profiles',
     name: 'Writer profiles on the web',
     description: 'Lets a member have a page of their own on the open web (/w/<handle>), shown to anyone without signing in and listed by search engines. This is decided for the page\'s owner, not for the visitor: for a member it covers (everyone when switched on globally, otherwise members in a linked segment or with their own preview) Settings → Profile shows the page\'s section and they can switch it on. For everyone else the section is hidden, the page and its preview answer as if there were none, and the sitemap leaves it out. Turning this off never deletes or changes a page\'s settings: the page just stops being served, and comes back when the flag is on again',
-  },
-  {
-    key: 'penned',
-    name: 'Penned, your year in review',
-    description: 'A personal look back at the year (prickles, streaks, writing, badges and time in the community), stepped through like a story at /penned, with a card the member can choose to share. Only the member sees it; the card shows just the numbers they tick before sharing. Decided for each member, so a preview shows exactly what that member would see',
-  },
-  {
-    key: 'penned_notifications',
-    name: 'Send the "your year is ready" message',
-    description: 'Sends the one-time message that a member\'s year in review is ready, on the channels they chose in Settings → Notifications, for the members this covers (everyone when switched on globally, otherwise only members in a linked segment or with their own preview). For everyone else the job only logs who it would have told and what it would have said. Nothing is sent until an admin runs /api/internal/penned-ready',
   },
 ];

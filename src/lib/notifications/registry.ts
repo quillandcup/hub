@@ -103,7 +103,6 @@ export const NOTIFICATION_KINDS = [
     label: "Your year in review (Penned)",
     description: "One message, once a year, when your Penned (your year in review) is ready to look through. It is just for you.",
     defaultChannels: ["slack", "in_app", "email"],
-    feature: "penned",
   },
   {
     // Marketing email (docs/product/EMAIL_BROADCASTS.md): staff-written broadcasts to former members, later the newsletter. Email only, and

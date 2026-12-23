@@ -11,11 +11,6 @@ vi.mock("@/lib/sudo", () => import("@/tests/helpers/server-page").then((m) => m.
 vi.mock("@/lib/supabase/server", () => import("@/tests/helpers/server-page").then((m) => m.supabaseServerModule));
 vi.mock("@/lib/data/repos", async () => ({ ...(await vi.importActual<typeof import("@/lib/data/repos")>("@/lib/data/repos")), createRepos: () => ({}) }));
 
-const hasFeature = vi.fn();
-vi.mock("@/lib/features.server", () => ({
-  getUserFeaturePreviews: async () => ["penned"],
-  effectiveMemberHasFeature: (...args: unknown[]) => hasFeature(...args),
-}));
 const loadPenned = vi.fn();
 vi.mock("@/lib/penned-data", () => ({ loadPenned: (...args: unknown[]) => loadPenned(...args) }));
 
@@ -52,7 +47,6 @@ const pennedYear = (year = 2026) =>
 
 beforeEach(() => {
   resetServerPageMocks();
-  hasFeature.mockReset().mockResolvedValue(true);
   loadPenned.mockReset().mockImplementation(async (_repos: unknown, _id: string, year: number) => ({ penned: pennedYear(year), name: "Fern", shareBooks: [], shareAwards: [] }));
   signInAs(MEMBER_USER, MEMBER_IDENTITY);
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -76,17 +70,6 @@ describe("/penned", () => {
     expect(screen.getByRole("heading", { name: "Your 2026, Penned" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Fern, look what you\sdid$/ })).toBeInTheDocument();
     expect(loadPenned).toHaveBeenCalledWith(expect.anything(), MEMBER_IDENTITY.memberId, 2026, expect.any(Date));
-  });
-
-  it("asks the flag for the effective member, so a sudo sees what that member would", async () => {
-    await renderServerPage(PennedPage, props());
-    expect(hasFeature).toHaveBeenCalledWith("penned", MEMBER_IDENTITY, ["penned"]);
-  });
-
-  it("is a 404 for a member without the flag, and reads nothing", async () => {
-    hasFeature.mockResolvedValue(false);
-    await expect(PennedPage(props())).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
-    expect(loadPenned).not.toHaveBeenCalled();
   });
 
   it("sends a signed-out visitor to sign in, and an account with no member to the admin area", async () => {

@@ -71,11 +71,10 @@ export default async function MemberLayout({
   // Not awaited: the page renders alongside these (an await here would hold it back), and the pieces
   // that need them suspend on their own, with nothing showing until they arrive.
   const extras = loadExtras(effectiveIdentity, enabledFeatures)
-  // Penned's bar needs only the flags the layout already has (nothing is looked up for it), and never shows in sudo.
+  // Penned's bar needs nothing looked up for it, and never shows in sudo.
   const pennedYear = pennedBarYear({
     now: new Date(clock.now()),
     until: PENNED_BAR_UNTIL,
-    hasFeature: enabledFeatures.includes('penned'),
     isSudo: effectiveIdentity.isSudo,
   })
 
