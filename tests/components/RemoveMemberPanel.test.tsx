@@ -83,6 +83,8 @@ describe("RemoveMemberPanel", () => {
           { item: "kajabi_quiz_response_files", action: "delete", count: 1, samples: [] },
           { item: "kajabi_lesson_progress", action: "delete", count: 1101, samples: [] },
           { item: "kajabi_product_progress", action: "delete", count: 2, samples: [] },
+          { item: "lesson_comments", action: "clear", count: 3, samples: [] },
+          { item: "lesson_comment_mentions", action: "clear", count: 2, samples: [] },
           { item: "kajabi_lesson_comments", action: "delete", count: 4, samples: [] },
           { item: "kajabi_comments_same_name", action: "keep", count: 6, samples: [] },
           { item: "shared_emails", action: "keep", count: 1, samples: [] },
@@ -103,6 +105,10 @@ describe("RemoveMemberPanel", () => {
     expect(countOf("Imported Kajabi lesson progress")).toBe("1101");
     expect(countOf("Imported Kajabi course progress")).toBe("2");
     expect(countOf("Imported Kajabi comments matched to them")).toBe("4");
+    expect(countOf("Lesson comments they wrote (kept as \u201cremoved\u201d, no author or text)")).toBe("3");
+    expect(countOf("Other comments that mention them")).toBe("2");
+    await userEvent.click(screen.getByRole("button", { name: /Lesson comments they wrote/ }));
+    expect(screen.getByText(/no author and no text/i)).toBeTruthy();
     // What is kept is said, with its reason, not hidden.
     expect(screen.getByText("Kajabi comments under the same name, not matched").closest("tr")!.textContent).toContain("Kept");
     await userEvent.click(screen.getByRole("button", { name: /Kajabi comments under the same name/ }));

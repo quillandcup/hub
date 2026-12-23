@@ -31,6 +31,7 @@ const AUTHOR_LIST_LIMIT = 100;
  *    comment above it; a reply whose comment is not imported becomes a top-level comment and is counted);
  *  - creates no follow, no notification and no report, is never held, and (being old, source-marked) never counts as new or as an
  *    unanswered question;
+ *  - never writes a comment a member's removal request made a tombstone (`erased`): its text and author stay cleared;
  *  - soft deletes (`deleted_at`, no `deleted_by`) a comment Bronze has since marked removed, and restores one it lists again,
  *    unless a person deleted it in the Hub.
  */
@@ -385,6 +386,11 @@ export async function importKajabiLessonComments(
       const writes: ImportedCommentWrite[] = [];
       for (const w of wanted.filter((x) => (x.parentKey !== null) === replyRound)) {
         const row = existing.get(w.sourceKey);
+        // A tombstone from a member's removal request is never written again, whatever Bronze still says: no text, no author.
+        if (row?.erased) {
+          summary.unchanged++;
+          continue;
+        }
         const parentId = w.parentKey ? (idOf.get(w.parentKey) ?? null) : null;
         // Kajabi's removal is the import's to apply or undo; a person's delete in the Hub is not.
         const deletedAt = row?.deletedBy ? row.deletedAt : w.removedInKajabi ? (row?.deletedAt ?? w.removedAt) : null;
