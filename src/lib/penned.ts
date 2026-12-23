@@ -979,10 +979,10 @@ export function buildSlides(w: PennedYear, name: string): Slide[] {
     add({
       kind: "awards",
       eyebrow: lone ? "Award" : countedEyebrow("Awards", awards.length, "in all"),
-      headline: lone ? "That is an award" : "Look at that shelf",
+      headline: lone ? "Applause, please!" : "Look at that shelf!",
       titles: awardStack(awards),
       text: lone
-        ? `Somebody picked out ${lone.work ? `“${shortenName(lone.work, MAX_WORK_LENGTH)}”` : "what you made"} and gave it an award. Take a bow, you earned it!`
+        ? `${lone.work ? `“${shortenName(lone.work, MAX_WORK_LENGTH)}”` : "What you made"} stood out, and somebody said so with an award. Take a bow, you earned every bit of it!`
         : "That is a whole shelf of proof that your writing lands. Take a bow, you earned every one!",
     });
   }
