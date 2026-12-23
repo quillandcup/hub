@@ -2,6 +2,8 @@ import { test as base, expect, type Locator, type Page, type TestInfo } from "pl
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { sessionCookies } from "./auth";
+import { removeTwoStep } from "./db";
+import { persona } from "./personas";
 import { captureWholePage, compareToBaseline, consoleKey, isEnvironmentNoise, pageFindings, pageRoute, scrollThroughPage, tally, type Baseline, type Finding, type FindingsFile } from "./checks";
 
 /**
@@ -19,17 +21,24 @@ import { captureWholePage, compareToBaseline, consoleKey, isEnvironmentNoise, pa
  * rule, `report` only writes them (tests/demo/out/.../NN-name.findings.json), `off` skips them.
  */
 export const test = base.extend<{
-  signInAs: (personaKey: string) => Promise<void>;
+  signInAs: (personaKey: string, options?: { twoStep?: boolean }) => Promise<void>;
   asVisitor: () => Promise<void>;
   consoleLog: void;
   autoPageChecks: boolean;
   pageChecked: void;
 }>({
   signInAs: async ({ page, context }, provide, testInfo) => {
-    await provide(async (personaKey) => {
-      await context.addCookies(await sessionCookies(personaKey));
+    let enrolled: string | null = null;
+    await provide(async (personaKey, options = {}) => {
+      // Staff must pass the second sign-in step (docs/trust/STAFF_MFA.md); without it the admin pages send them to set it up.
+      // The factor is real and is removed when the test ends, so the demo admin is left as it was found. A scene that sets
+      // two-step up itself signs in with `{ twoStep: false }`.
+      const staff = options.twoStep ?? persona(personaKey).role === "admin";
+      await context.addCookies(await sessionCookies(personaKey, { twoStep: staff }));
+      if (staff) enrolled = personaKey;
       await prepareBrowser(page, testInfo);
     });
+    if (enrolled) await removeTwoStep(enrolled);
   },
 
   // A visitor who is not signed in: the same theme and the same hidden development furniture as `signInAs`, with no session.
