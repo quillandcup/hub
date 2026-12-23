@@ -237,7 +237,7 @@ describe("ShareButtons", () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
-  it("copies nothing for X without a picture, and says nothing when the picture can't be copied", async () => {
+  it("copies nothing for X without a picture, and says so when the picture can't be copied", async () => {
     render(<ShareButtons url="/s/abc" text="Hello" />);
     await userEvent.click(screen.getByRole("link", { name: /share on x/i }));
     expect(screen.getByRole("status")).toHaveTextContent("");
@@ -245,7 +245,19 @@ describe("ShareButtons", () => {
     cleanup();
     render(<ShareButtons url="/s/abc" text="Hello" image={IMAGE} />);
     await userEvent.click(screen.getByRole("link", { name: /share on x/i }));
-    expect(screen.getByRole("status")).toHaveTextContent("");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Couldn't copy the picture. You can add it to your X post yourself."));
+  });
+
+  it("starts the copy before it opens the window, which takes the focus a clipboard write needs", async () => {
+    const order: string[] = [];
+    setNavigator({ clipboard: { writeText: vi.fn().mockImplementation(async () => { order.push("copy"); }) } });
+    vi.spyOn(window, "open").mockImplementation(() => {
+      order.push("open");
+      return {} as Window;
+    });
+    render(<ShareButtons url="/s/abc" text="Hello" />);
+    await userEvent.click(screen.getByRole("link", { name: /share on facebook/i }));
+    expect(order).toEqual(["copy", "open"]);
   });
 
   it("says so in the steps when the picture cannot be fetched, and still has the text and the link", async () => {
