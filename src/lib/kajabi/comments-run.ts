@@ -312,6 +312,9 @@ export async function runCommentsCapture(options: CommentsRunOptions): Promise<C
           summary.commentsPartial += parsed.partial;
           flag(`${parsed.partial} comment(s) read with an author but no text, or text but no author (written as read)`);
         }
+        if (parsed.orphanReplies > 0) {
+          flag(`${parsed.orphanReplies} repl(ies) whose comment could not be found on the page (written as top-level comments)`);
+        }
         if (page.total !== null && page.total !== parsed.comments.length) {
           summary.lessonsMismatched++;
           flag(`the page says ${page.total} comments, read ${parsed.comments.length}`);
