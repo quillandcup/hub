@@ -254,6 +254,8 @@ export const PRIVACY_GROUPS: readonly PrivacyGroup[] = ([
           "src/lib/member-removal.ts",
           "supabase/migrations/20270411000000_remove_member_data.sql",
           "supabase/migrations/20271127000000_removal_covers_quiz_and_kajabi_capture.sql",
+          "supabase/migrations/20280104100000_removal_tombstones_lesson_comments.sql",
+          "supabase/tests/database/member_removal_lesson_comments.test.sql",
           "supabase/tests/database/member_removal_kajabi_capture.test.sql",
           "docs/product/COURSES.md (Removal on request)",
         ],

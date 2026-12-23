@@ -246,6 +246,8 @@ export interface ImportedCommentRecord {
   deletedAt: string | null;
   /** Set when a person (staff) deleted it; null when only the import did, which the import may undo. */
   deletedBy: string | null;
+  /** A member's removal request made it a tombstone (no author, no text): the import never writes it again. */
+  erased: boolean;
 }
 
 /** What the import writes for one imported comment. */
@@ -706,7 +708,7 @@ export class SupabaseCourseCommentRepository implements CourseCommentRepository 
       fetchAllRows<Row>((from, to) =>
         this.db
           .from("lesson_comments")
-          .select("id, lesson_id, source_key, parent_id, member_id, is_staff_reply, body, created_at, deleted_at, deleted_by")
+          .select("id, lesson_id, source_key, parent_id, member_id, is_staff_reply, body, created_at, deleted_at, deleted_by, erased_at")
           .eq("source", source)
           .in("lesson_id", part)
           .order("id")
@@ -759,7 +761,7 @@ export class SupabaseCourseCommentRepository implements CourseCommentRepository 
 const IMPORT_CHUNK = 500;
 const FLAG_CHUNK = 200;
 
-type ImportedRow = { id: string; lesson_id: string; source_key: string | null; parent_id: string | null; member_id: string; is_staff_reply: boolean; body: string; created_at: string; deleted_at: string | null; deleted_by: string | null };
+type ImportedRow = { id: string; lesson_id: string; source_key: string | null; parent_id: string | null; member_id: string; is_staff_reply: boolean; body: string; created_at: string; deleted_at: string | null; deleted_by: string | null; erased_at: string | null };
 
 const importedRecord = (row: ImportedRow): ImportedCommentRecord => ({
   id: row.id,
@@ -772,6 +774,7 @@ const importedRecord = (row: ImportedRow): ImportedCommentRecord => ({
   createdAt: row.created_at,
   deletedAt: row.deleted_at,
   deletedBy: row.deleted_by,
+  erased: row.erased_at !== null,
 });
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -823,7 +826,7 @@ export class InMemoryCourseCommentRepository implements CourseCommentRepository 
       handled_at: null,
       source: null,
     };
-    this.data.lessonComments.push({ ...row, deleted_by: null, handled_by: null, held_reason: comment.held ? "links" : null, source_key: null });
+    this.data.lessonComments.push({ ...row, deleted_by: null, handled_by: null, held_reason: comment.held ? "links" : null, source_key: null, erased_at: null });
     return record(row);
   }
 
@@ -1033,6 +1036,11 @@ export class InMemoryCourseCommentRepository implements CourseCommentRepository 
       }
       const existing = this.data.lessonComments.find((c) => c.source === source && c.source_key === r.sourceKey);
       if (existing) {
+        // Like the database trigger: a tombstone from a removal request keeps its (empty) text, author and deleted state.
+        if (existing.erased_at) {
+          written.push({ sourceKey: r.sourceKey, id: existing.id });
+          continue;
+        }
         Object.assign(existing, { lesson_id: r.lessonId, parent_id: r.parentId, member_id: r.memberId, is_staff_reply: r.isInstructorReply, body: r.body, created_at: r.createdAt, deleted_at: r.deletedAt });
         written.push({ sourceKey: r.sourceKey, id: existing.id });
         continue;
@@ -1050,6 +1058,7 @@ export class InMemoryCourseCommentRepository implements CourseCommentRepository 
         hidden_at: null,
         deleted_at: r.deletedAt,
         deleted_by: null,
+        erased_at: null,
         held_at: null,
         held_reason: null,
         handled_at: null,
