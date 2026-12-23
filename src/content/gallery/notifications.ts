@@ -1967,6 +1967,34 @@ export const NOTIFICATION_FIXTURES = [
           "text": "Grab a coffee: your 2026 is ready to look through, at your own pace. The prickles you joined and whatever else your year holds. It is just for you, and you choose whether to share any of it.",
           "url": "https://hub.quillandcup.com/penned/2026",
           "linkLabel": "See your year",
+          "slackBlocks": [
+            {
+              "type": "section",
+              "text": {
+                "type": "mrkdwn",
+                "text": "*Your 2026 Penned is ready*\nGrab a coffee: your 2026 is ready to look through, at your own pace. The prickles you joined and whatever else your year holds. It is just for you, and you choose whether to share any of it."
+              }
+            },
+            {
+              "type": "image",
+              "image_url": "https://hub.quillandcup.com/penned/gift.gif",
+              "alt_text": "A gift envelope opening, with the Quill & Cup hedgehog inside"
+            },
+            {
+              "type": "actions",
+              "elements": [
+                {
+                  "type": "button",
+                  "text": {
+                    "type": "plain_text",
+                    "text": "Open your gift"
+                  },
+                  "url": "https://hub.quillandcup.com/penned/2026",
+                  "style": "primary"
+                }
+              ]
+            }
+          ],
           "footerLinks": [
             {
               "label": "Notification settings",
