@@ -7,7 +7,7 @@ import type { Extensions, JSONContent } from "@tiptap/core";
  * What the broadcast editor writes: the React Email editor's own StarterKit (headings, paragraphs, bold, italic, links, buttons,
  * dividers, images, and the layout blocks: columns, sections, tables), the same Placeholder and EmailTheming it uses itself,
  * and the image extension. Nothing is switched off: which blocks have been checked in Gmail, Apple Mail and Outlook is
- * recorded in docs/product/EMAIL_BROADCASTS.md, and a new email starts as a single column (`starterContent`).
+ * recorded in docs/product/EMAIL_BROADCASTS.md, and a new email starts from a layout (`layouts.ts`).
  */
 export function broadcastExtensions(imageExtension: Extensions[number]): Extensions {
   return [
@@ -21,7 +21,7 @@ export function broadcastExtensions(imageExtension: Extensions[number]): Extensi
   ];
 }
 
-/** The content of a new email: a single column with a heading, a paragraph and a button. `buttonUrl` is where the button leads until staff change it. */
+/** A single column with a heading, a paragraph and a button, as HTML. New emails now start from a layout (`layouts.ts`); this stays as the plain document the editor tests open. */
 export function starterContent(buttonUrl: string): string {
   const href = buttonUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
   return (

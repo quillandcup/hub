@@ -1,4 +1,4 @@
-import { AlignCenter, AlignLeft, AlignRight, ArrowUpDown, Ban, Bold, Braces, Check, ChevronDown, Code, Columns2, Copy, Download, Equal, EllipsisVertical, Eye, ExternalLink, Folder, Globe, GripVertical, History, House, Italic, List, ListOrdered, MousePointerClick, Quote, Redo2, RemoveFormatting, SlidersHorizontal, StretchHorizontal, Strikethrough, Type, Underline, Undo2, Image as ImageIcon, LayoutTemplate, Link, ListChecks, ListTree, Lock, Minus, MessageSquare, PanelLeft, Pencil, Plus, RotateCcw, Save, Send, SeparatorHorizontal, Settings2, Share2, TextCursorInput, Trash2, Video, X, type LucideIcon } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowUpDown, Ban, Bold, Braces, Check, ChevronDown, Code, Columns2, Copy, Download, Equal, EllipsisVertical, Eye, ExternalLink, Folder, Globe, GripVertical, History, House, Italic, List, ListOrdered, MousePointerClick, Quote, Redo2, RemoveFormatting, SlidersHorizontal, StretchHorizontal, Strikethrough, Type, Underline, Undo2, Image as ImageIcon, LayoutTemplate, Link, ListChecks, ListTree, Lock, Minus, MessageSquare, PanelLeft, PanelsTopLeft, Pencil, Plus, RotateCcw, Save, Send, SeparatorHorizontal, Settings2, Share2, TextCursorInput, Trash2, Video, X, type LucideIcon } from "lucide-react";
 
 /**
  * THE icon set: one name per meaning, drawn by `lucide-react`. Every admin list, builder and editor uses the same icon for
@@ -42,6 +42,8 @@ export const ICONS = {
   history: History,
   /** A saved page layout to start new pages from (the page builder's templates). */
   template: LayoutTemplate,
+  /** A starting layout for an email (the built-in ones and the ones staff saved): a page with a header and columns. Not `template`, which is the page builder's. */
+  layout: PanelsTopLeft,
   /** Save over what is already kept: a new version of a template. Not `reset` (throws the draft away) or `history`. */
   save: Save,
   /** The settings of a thing itself (title, address, search text), as opposed to its content. */

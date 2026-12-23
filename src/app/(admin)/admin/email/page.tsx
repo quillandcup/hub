@@ -4,7 +4,6 @@ import { requirePermission } from "@/lib/admin-auth";
 import { BROADCAST, APP_URL } from "@/lib/config";
 import { createRepos } from "@/lib/data/repos";
 import { createClient } from "@/lib/supabase/server";
-import { starterContent } from "@/components/email-editor/extensions";
 import BroadcastCompose from "./BroadcastCompose";
 
 export const metadata: Metadata = { title: "Email" };
@@ -18,7 +17,7 @@ export default async function EmailPage({ searchParams }: PageProps<"/admin/emai
   const id = typeof params.id === "string" ? params.id : null;
 
   const repos = createRepos(await createClient());
-  const [list, broadcast] = await Promise.all([repos.broadcasts.list(), id ? repos.broadcasts.byId(id) : Promise.resolve(null)]);
+  const [list, broadcast, savedLayouts] = await Promise.all([repos.broadcasts.list(), id ? repos.broadcasts.byId(id) : Promise.resolve(null), repos.emailLayouts.list()]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-6">
@@ -51,7 +50,8 @@ export default async function EmailPage({ searchParams }: PageProps<"/admin/emai
         // A different email is a fresh editor.
         key={broadcast?.id ?? "new"}
         broadcast={broadcast && { id: broadcast.id, subject: broadcast.subject, preheader: broadcast.preheader, content: broadcast.content, sentCount: broadcast.sentCount }}
-        starterHtml={starterContent(APP_URL)}
+        appUrl={APP_URL}
+        savedLayouts={savedLayouts.map((layout) => ({ id: layout.id, name: layout.name, description: layout.description, content: layout.content }))}
         dailyCap={BROADCAST.dailySendCap}
       />
     </div>

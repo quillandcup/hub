@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { useEffect, type MutableRefObject } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BroadcastEditorHandle, RenderResult } from "@/components/email-editor/BroadcastEditor";
 import type { AudienceSummary } from "@/app/(admin)/admin/email/actions";
 
-const editor = vi.hoisted(() => ({ result: null as unknown }));
+const editor = vi.hoisted(() => ({ result: null as unknown, empty: false, mounted: [] as unknown[], lastRenderOptions: undefined as unknown }));
 const actions = vi.hoisted(() => ({
   saveBroadcast: vi.fn(),
   previewBroadcast: vi.fn(),
@@ -14,18 +14,38 @@ const actions = vi.hoisted(() => ({
   getBroadcastAudience: vi.fn(),
   sendBroadcast: vi.fn(),
 }));
+const layoutActions = vi.hoisted(() => ({
+  saveEmailLayout: vi.fn(),
+  renameEmailLayout: vi.fn(),
+  deleteEmailLayout: vi.fn(),
+}));
 
-// The editor needs a real browser; it has its own test. Here it is a stand-in with the same handle.
+// The editor needs a real browser; it has its own test. Here it is a stand-in with the same handle. `onChange` is what a keystroke calls.
 vi.mock("next/dynamic", () => ({
   default: () =>
-    function StubEditor({ handleRef }: { handleRef: MutableRefObject<BroadcastEditorHandle | null> }) {
+    function StubEditor({ handleRef, initialContent, onChange }: { handleRef: MutableRefObject<BroadcastEditorHandle | null>; initialContent: unknown; onChange: () => void }) {
       useEffect(() => {
-        handleRef.current = { render: async () => editor.result as RenderResult };
-      }, [handleRef]);
-      return <div data-testid="editor" />;
+        editor.mounted.push(initialContent);
+        handleRef.current = {
+          render: async (options) => {
+            editor.lastRenderOptions = options;
+            return editor.result as RenderResult;
+          },
+          content: () => ({ type: "doc", content: [{ type: "container", content: [{ type: "paragraph", content: [{ type: "text", text: "What is on screen" }] }] }] }),
+          isEmpty: () => editor.empty,
+        };
+      }, [handleRef, initialContent]);
+      return (
+        <div data-testid="editor">
+          <button type="button" onClick={onChange}>
+            type a word
+          </button>
+        </div>
+      );
     },
 }));
 vi.mock("@/app/(admin)/admin/email/actions", () => actions);
+vi.mock("@/app/(admin)/admin/email/layout-actions", () => layoutActions);
 
 import BroadcastCompose from "@/app/(admin)/admin/email/BroadcastCompose";
 
@@ -40,8 +60,15 @@ const AUDIENCE: AudienceSummary = {
   consentAsOf: "Dec 27, 2026, 11:15 PM",
 };
 
-const setup = (broadcast: Parameters<typeof BroadcastCompose>[0]["broadcast"] = null) =>
-  render(<BroadcastCompose broadcast={broadcast} starterHtml="<p>Start</p>" dailyCap={100} />);
+const APP_URL = "https://hub.example.com";
+const TEAM_LAYOUT = { id: "blay_AAAAAAAAAA01", name: "Monthly letter", description: "Our usual note", content: { type: "doc", content: [{ type: "container", content: [{ type: "paragraph" }] }] } };
+
+/** A saved draft opens in the editor at once; a new email starts at the layout picker, so this chooses the plain letter unless told not to. */
+const setup = (broadcast: Parameters<typeof BroadcastCompose>[0]["broadcast"] = null, { choose = true, savedLayouts = [] as (typeof TEAM_LAYOUT)[] } = {}) => {
+  const view = render(<BroadcastCompose broadcast={broadcast} appUrl={APP_URL} savedLayouts={savedLayouts} dailyCap={100} />);
+  if (!broadcast && choose) fireEvent.click(screen.getByRole("button", { name: "Use this layout: Plain letter" }));
+  return view;
+};
 const fill = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.type(screen.getByLabelText(/^Subject/), "We saved you a seat");
   await user.type(screen.getByLabelText(/^Preview text/), "Come back any time");
@@ -50,6 +77,12 @@ const fill = async (user: ReturnType<typeof userEvent.setup>) => {
 beforeEach(() => {
   vi.clearAllMocks();
   editor.result = RENDERED;
+  editor.empty = false;
+  editor.mounted = [];
+  editor.lastRenderOptions = undefined;
+  layoutActions.saveEmailLayout.mockResolvedValue({ layout: { id: "blay_AAAAAAAAAA02", name: "Our offer", description: "For the spring", } });
+  layoutActions.renameEmailLayout.mockResolvedValue({ layout: { id: TEAM_LAYOUT.id, name: "Renamed", description: "Our usual note" } });
+  layoutActions.deleteEmailLayout.mockResolvedValue({ ok: true });
   actions.saveBroadcast.mockResolvedValue({ id: "bcast_AAAAAAAAAA01" });
   actions.previewBroadcast.mockResolvedValue({ subject: "We saved you a seat", html: "<p>Preview body</p>" });
   actions.sendTestBroadcastToMe.mockResolvedValue({ sentTo: "staff@example.com" });
@@ -214,5 +247,233 @@ describe("the compose screen", () => {
     const label = screen.getByLabelText(/^Send at most/).closest("label")!;
     expect(label).toHaveClass("flex", "flex-col");
     expect(label).toHaveTextContent("Leave empty to send as many as");
+  });
+});
+
+const mountedText = (index: number) => JSON.stringify(editor.mounted[index]);
+const SAVED_DRAFT = { id: "bcast_AAAAAAAAAA09", subject: "Old", preheader: "", content: { type: "doc", content: [{ type: "container", content: [{ type: "paragraph", content: [{ type: "text", text: "Saved words" }] }] }] }, sentCount: 0 };
+
+describe("starting a new email from a layout", () => {
+  it("opens at the picker: the six starter layouts and the team's own, with no editor and nothing to save yet", () => {
+    setup(null, { choose: false, savedLayouts: [TEAM_LAYOUT] });
+    expect(screen.getByRole("heading", { name: "Start with a layout" })).toBeInTheDocument();
+    for (const name of ["Plain letter", "Announcement", "Story", "Offer", "Two columns", "Win-back note", "Monthly letter"]) {
+      expect(screen.getByRole("button", { name: `Use this layout: ${name}` }), name).toBeInTheDocument();
+    }
+    expect(screen.queryByTestId("editor")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Save draft/ })).not.toBeInTheDocument();
+    // Only the one with columns says it has not been checked in mail apps.
+    expect(screen.getAllByText("Not checked in mail apps yet")).toHaveLength(1);
+  });
+
+  it("starts the editor with the chosen layout's document, and shows the Layouts and Save as layout controls", () => {
+    setup(null, { choose: false });
+    fireEvent.click(screen.getByRole("button", { name: "Use this layout: Announcement" }));
+    expect(screen.getByTestId("editor")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Start with a layout" })).not.toBeInTheDocument();
+    expect(mountedText(0)).toContain("Big news, in a few words");
+    expect(mountedText(0)).toContain(`${APP_URL}/email-layouts/sample-picture.png`);
+    expect(screen.getByRole("button", { name: /Layouts/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save as layout/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save draft/ })).toBeInTheDocument();
+  });
+
+  it("starts from a team layout, as it was saved", () => {
+    setup(null, { choose: false, savedLayouts: [TEAM_LAYOUT] });
+    fireEvent.click(screen.getByRole("button", { name: "Use this layout: Monthly letter" }));
+    expect(editor.mounted[0]).toEqual(TEAM_LAYOUT.content);
+  });
+
+  it("can start with an empty email", () => {
+    setup(null, { choose: false });
+    fireEvent.click(screen.getByRole("button", { name: "Or start with an empty email" }));
+    expect(screen.getByTestId("editor")).toBeInTheDocument();
+    expect(mountedText(0)).toBe(JSON.stringify({ type: "doc", content: [{ type: "container", content: [{ type: "paragraph" }] }] }));
+  });
+
+  it("opens a saved draft in the editor at once, without asking for a layout", () => {
+    setup(SAVED_DRAFT);
+    expect(screen.queryByRole("heading", { name: "Start with a layout" })).not.toBeInTheDocument();
+    expect(editor.mounted[0]).toEqual(SAVED_DRAFT.content);
+  });
+
+  it("says to choose a layout first when sending is tried before one is chosen", async () => {
+    const user = userEvent.setup();
+    setup(null, { choose: false });
+    await user.click(screen.getByRole("button", { name: /Send to former members/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a layout to start from first.");
+    expect(actions.saveBroadcast).not.toHaveBeenCalled();
+  });
+
+  it("lets a draft hold the sample picture but not a preview, a test or a send", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("button", { name: /Save draft/ }));
+    await waitFor(() => expect(editor.lastRenderOptions).toMatchObject({ allowSamplePictures: true }));
+    await user.click(screen.getByRole("button", { name: /Preview/ }));
+    await waitFor(() => expect(editor.lastRenderOptions).toMatchObject({ allowSamplePictures: false }));
+    await user.click(screen.getByRole("button", { name: /Send a test to me/ }));
+    await waitFor(() => expect(editor.lastRenderOptions).toMatchObject({ allowSamplePictures: false }));
+  });
+});
+
+describe("applying a layout to an email that is already started", () => {
+  const openPicker = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: /Layouts/ }));
+    return screen.getByRole("dialog", { name: "Layouts" });
+  };
+
+  it("replaces an untouched new email without asking", async () => {
+    const user = userEvent.setup();
+    setup();
+    const dialog = await openPicker(user);
+    await user.click(within(dialog).getByRole("button", { name: "Use this layout: Offer" }));
+    expect(screen.queryByText("Replace the email?")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Layouts" })).not.toBeInTheDocument();
+    expect(editor.mounted).toHaveLength(2);
+    expect(mountedText(1)).toContain("A little something for you");
+  });
+
+  it("asks first when words were typed, and keeps the email when asked to cancel", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("button", { name: "type a word" }));
+    const dialog = await openPicker(user);
+    await user.click(within(dialog).getByRole("button", { name: "Use this layout: Offer" }));
+
+    expect(await screen.findByText("Replace the email?")).toBeInTheDocument();
+    expect(screen.getByText(/replaced by the layout/)).toHaveTextContent("Offer");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Replace the email?")).not.toBeInTheDocument();
+    expect(editor.mounted).toHaveLength(1);
+  });
+
+  it("replaces the body when confirmed, keeps the subject and preview text, and treats the new body as untouched", async () => {
+    const user = userEvent.setup();
+    setup();
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: "type a word" }));
+    let dialog = await openPicker(user);
+    await user.click(within(dialog).getByRole("button", { name: "Use this layout: Story" }));
+    await user.click(await screen.findByRole("button", { name: "Use this layout" }));
+
+    await waitFor(() => expect(editor.mounted).toHaveLength(2));
+    expect(mountedText(1)).toContain("A title that sounds like a story");
+    expect(screen.queryByText("Replace the email?")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Subject/)).toHaveValue("We saved you a seat");
+    expect(screen.getByLabelText(/^Preview text/)).toHaveValue("Come back any time");
+
+    // Nothing typed since, so the next one goes in without a question.
+    dialog = await openPicker(user);
+    await user.click(within(dialog).getByRole("button", { name: "Use this layout: Win-back note" }));
+    expect(screen.queryByText("Replace the email?")).not.toBeInTheDocument();
+    expect(editor.mounted).toHaveLength(3);
+  });
+
+  it("asks for a saved draft even when nothing was typed this time, but not when the draft is empty", async () => {
+    const user = userEvent.setup();
+    setup(SAVED_DRAFT);
+    let dialog = await openPicker(user);
+    await user.click(within(dialog).getByRole("button", { name: "Use this layout: Offer" }));
+    expect(await screen.findByText("Replace the email?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    editor.empty = true;
+    dialog = screen.getByRole("dialog", { name: "Layouts" });
+    await user.click(within(dialog).getByRole("button", { name: "Use this layout: Offer" }));
+    expect(screen.queryByText("Replace the email?")).not.toBeInTheDocument();
+    expect(editor.mounted).toHaveLength(2);
+  });
+});
+
+describe("the team's own layouts", () => {
+  it("saves the email on screen as a layout from its name and description, and lists it with the others", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("button", { name: /Save as layout/ }));
+    const dialog = screen.getByRole("dialog", { name: "Save as layout" });
+    expect(within(dialog).getByText(/not the subject, not who it is sent to/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Save layout" })).toBeDisabled();
+    await user.type(within(dialog).getByLabelText(/^Name/), "  Our offer ");
+    await user.type(within(dialog).getByLabelText(/^What it is for/), "For the spring");
+    await user.click(within(dialog).getByRole("button", { name: "Save layout" }));
+
+    await waitFor(() => expect(layoutActions.saveEmailLayout).toHaveBeenCalledTimes(1));
+    // Only the document goes with the name: no subject, no preview text, no html.
+    expect(layoutActions.saveEmailLayout.mock.calls[0][0]).toEqual({
+      name: "  Our offer ",
+      description: "For the spring",
+      content: expect.objectContaining({ type: "doc" }),
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved the layout “Our offer”");
+    expect(screen.queryByRole("dialog", { name: "Save as layout" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Layouts/ }));
+    expect(within(screen.getByRole("dialog", { name: "Layouts" })).getByRole("button", { name: "Use this layout: Our offer" })).toBeInTheDocument();
+  });
+
+  it("keeps the dialog open with the reason when saving is refused, and refuses an empty email", async () => {
+    const user = userEvent.setup();
+    layoutActions.saveEmailLayout.mockResolvedValue({ error: "Saving the layout failed. Try again." });
+    setup();
+    await user.click(screen.getByRole("button", { name: /Save as layout/ }));
+    const dialog = screen.getByRole("dialog", { name: "Save as layout" });
+    await user.type(within(dialog).getByLabelText(/^Name/), "Our offer");
+    await user.click(within(dialog).getByRole("button", { name: "Save layout" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Saving the layout failed.");
+
+    editor.empty = true;
+    await user.click(within(dialog).getByRole("button", { name: "Save layout" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Write something in the email first.");
+    expect(layoutActions.saveEmailLayout).toHaveBeenCalledTimes(1);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Save as layout" })).not.toBeInTheDocument();
+  });
+
+  it("shows rename and delete only on the team's layouts", async () => {
+    setup(null, { choose: false, savedLayouts: [TEAM_LAYOUT] });
+    expect(screen.getByRole("button", { name: "Rename Monthly letter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete layout" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rename Plain letter" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Delete layout" })).toHaveLength(1);
+  });
+
+  it("renames a layout and shows the new name", async () => {
+    const user = userEvent.setup();
+    setup(null, { choose: false, savedLayouts: [TEAM_LAYOUT] });
+    await user.click(screen.getByRole("button", { name: "Rename Monthly letter" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename layout" });
+    const name = within(dialog).getByLabelText(/^Name/);
+    expect(name).toHaveValue("Monthly letter");
+    await user.clear(name);
+    await user.type(name, "Renamed");
+    await user.click(within(dialog).getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(layoutActions.renameEmailLayout).toHaveBeenCalledWith(TEAM_LAYOUT.id, { name: "Renamed", description: "Our usual note" }));
+    expect(await screen.findByRole("button", { name: "Use this layout: Renamed" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use this layout: Monthly letter" })).not.toBeInTheDocument();
+  });
+
+  it("asks before deleting a layout, says what happens to emails already written, and removes it", async () => {
+    const user = userEvent.setup();
+    setup(null, { choose: false, savedLayouts: [TEAM_LAYOUT] });
+    await user.click(screen.getByRole("button", { name: "Delete layout" }));
+    expect(await screen.findByText("Delete layout?")).toBeInTheDocument();
+    expect(screen.getByText(/“Monthly letter” will be deleted/)).toBeInTheDocument();
+    expect(layoutActions.deleteEmailLayout).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete layout" }));
+
+    await waitFor(() => expect(layoutActions.deleteEmailLayout).toHaveBeenCalledWith(TEAM_LAYOUT.id));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Use this layout: Monthly letter" })).not.toBeInTheDocument());
+    expect(screen.getByRole("status")).toHaveTextContent("Emails already written from it are not changed.");
+  });
+
+  it("keeps the layout and says why when deleting fails", async () => {
+    const user = userEvent.setup();
+    layoutActions.deleteEmailLayout.mockResolvedValue({ error: "That layout no longer exists." });
+    setup(null, { choose: false, savedLayouts: [TEAM_LAYOUT] });
+    await user.click(screen.getByRole("button", { name: "Delete layout" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete layout" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("That layout no longer exists.");
+    expect(screen.getByRole("button", { name: "Use this layout: Monthly letter" })).toBeInTheDocument();
   });
 });

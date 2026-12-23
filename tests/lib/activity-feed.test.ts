@@ -351,6 +351,21 @@ describe("describeRow for member actions", () => {
     expect(`${started}${edited}${sent(0, 83)}`).not.toMatch(/redacted|subject|<p>/);
   });
 
+  it("reads an email layout as sentences: saved, renamed, changed, deleted, by its name and never what is in it", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const redacted = { content: change(null, "[redacted]"), description: change(null, "[redacted]") };
+    const saved = describeRow(row({ entity_type: "email_layout", event_type: "insert", description: "Spring & summer <offer>", data: { name: change(null, "Spring & summer <offer>"), ...redacted } }));
+    const renamed = describeRow(row({ entity_type: "email_layout", event_type: "update", description: "Summer offer", data: { name: change("Spring offer", "Summer offer") } }));
+    const changed = describeRow(row({ entity_type: "email_layout", event_type: "update", description: "Summer offer", data: { description: change("[redacted]", "[redacted]") } }));
+    const deleted = describeRow(row({ entity_type: "email_layout", event_type: "delete", description: null, data: { name: change("Summer offer", null) } }));
+    expect(saved).toBe("saved an email as the layout “Spring & summer <offer>”");
+    expect(renamed).toBe("renamed the email layout “Summer offer”");
+    expect(changed).toBe("changed the email layout “Summer offer”");
+    expect(deleted).toBe("deleted the email layout “Summer offer”");
+    expect(describeRow(row({ entity_type: "email_layout", event_type: "insert", data: {} }))).toBe("saved an email as the layout");
+    expect(`${saved}${renamed}${changed}${deleted}`).not.toMatch(/redacted/);
+  });
+
   it("reads sponsored access as sentences, saying who paid but never what staff typed", () => {
     const change = (o: unknown, n: unknown) => ({ old: o, new: n });
     const added = (covers: string, kind: string, member_name: string | null = "Ada Example") =>
