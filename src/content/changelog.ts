@@ -3467,6 +3467,19 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     ].join("\n"),
   },
   {
+    slug: "check-in-when-you-join-a-prickle",
+    date: "2026-11-06",
+    audience: "product",
+    category: "new",
+    title: "A check-in when you join a prickle that was not on your calendar",
+    summary:
+      "Joined a writing prickle on the spur of the moment? Once you are in the room you now get the check-in you would have had before the prickle: how you are feeling, and what you need from it.",
+    body: [
+      "You get this check-in only for a writing prickle that started less than 18 minutes ago, and only once you are in its Zoom room. The message says \"You're in\" and the prickle's name, instead of \"starts in about 20 minutes\".",
+      "- **You get at most one** for each prickle. If you already got the check-in before the prickle, answered it or dismissed it, nothing more is sent.\n- **Stayed on from the prickle before?** Then you have not joined anything new, so there is no check-in.\n- **You choose**, like the others, under **Prickle check-ins** in Settings, Notifications: by Slack, in the Hub, or both. Switch it off there and nothing is sent.",
+    ].join("\n\n"),
+  },
+  {
     slug: "check-in-and-check-out-dms",
     date: "2026-10-03",
     audience: "product",
