@@ -664,6 +664,9 @@ function retreatCountSentence(retreats: readonly PennedYearBadge[]): string {
   return retreats.length > 1 ? `${plural(retreats.length, "retreat", "retreats")}.` : "";
 }
 
+// One retreat is celebrated by name (it is the chip on the slide), never counted: "1 virtual retreat" is a number where a cheer belongs.
+const retreatSentence = (retreats: readonly PennedYearBadge[]) => (retreats.length === 1 ? "" : retreatCountSentence(retreats));
+
 /**
  * The words about the programs. A program is "finished" only when a person recorded it as completed (`completed`); every other one,
  * whatever state its cohort is in, is a yes the member said to their writing, which is true of a program just begun and of one that has
@@ -697,7 +700,7 @@ function programWords(programs: readonly PennedYearProgram[], alsoIn: boolean): 
 function bigThingsCopy(retreats: readonly PennedYearBadge[], programs: readonly PennedYearProgram[]): Pick<Slide, "eyebrow" | "headline" | "text"> {
   if (programs.length === 0) {
     const n = retreats.length;
-    const counted = retreatCountSentence(retreats);
+    const counted = retreatSentence(retreats);
     return {
       eyebrow: countedEyebrow("Retreats", n, "retreats"),
       headline: "Wherever we gathered, you came",
@@ -706,7 +709,7 @@ function bigThingsCopy(retreats: readonly PennedYearBadge[], programs: readonly 
   }
   if (retreats.length === 0) return { eyebrow: countedEyebrow(capitalFirst(kindsLabel(programs)), programs.length, "in all"), ...programWords(programs, false) };
   const words = programWords(programs, true);
-  const counted = retreatCountSentence(retreats);
+  const counted = retreatSentence(retreats);
   return { eyebrow: countedEyebrow(kindsLabel(programs) === "programs and courses" ? "Retreats, programs and courses" : `Retreats and ${kindsLabel(programs)}`, retreats.length + programs.length, "in all"), headline: words.headline, text: `${counted ? `${counted} ` : ""}${words.text}` };
 }
 
@@ -743,6 +746,11 @@ function streakCopy(weeks: number): string {
   return "Hedgehogs hibernate; you did not. The whole year of showing up, every single week.";
 }
 
+/** A longest run of this many weeks is the streak slide's news; a shorter one gives way to the weeks the member showed up. */
+const LONG_STREAK_WEEKS = 8;
+/** The weeks showed up must be at least this many to be cheered in place of a short streak. */
+const MIN_WEEKS_TO_CHEER = 4;
+
 /** What goes under the streak while the year is still running: the number is the run so far, and the weeks still to come may add to it. */
 const STREAK_SO_FAR = "And the year is not over yet, so this can still grow.";
 
@@ -767,15 +775,25 @@ export function writingCheer(words: number): string {
   return line;
 }
 
+/** Fewer days than this and the word count's line does not mention them. */
+const MIN_DAYS_TO_MENTION = 5;
+
 /**
  * The line under the word count. The total comes first (the days, and the projects it is spread over) and the cheer is about that
  * total ("All told, that is a whole novel's worth"), so it can never read as being about one project; the project that got the most
  * words comes after. With one project the line says all of it went there.
  */
 function writingCopy(words: number, days: number, projects: number, topProject: string | null): string {
-  const over = `${days === 1 ? "On" : "Over"} ${plural(days, "day", "days")}`;
   const cheer = writingCheer(words);
-  if (projects > 1) return `${over}, across ${projects} projects. ${cheer}${topProject ? ` Your biggest share went into ${topProject}.` : ""}`;
+  const share = topProject ? ` Your biggest share went into ${topProject}.` : "";
+  // The days are said only when there are enough of them to be a story. A total entered on one day (a count brought over from another
+  // tool) is not "on 1 day": the words are the news.
+  if (days < MIN_DAYS_TO_MENTION) {
+    if (projects > 1) return `Across ${projects} projects. ${cheer}${share}`;
+    return `${topProject ? `All of it went into ${topProject}. ` : ""}${cheer}`;
+  }
+  const over = `Over ${plural(days, "day", "days")}`;
+  if (projects > 1) return `${over}, across ${projects} projects. ${cheer}${share}`;
   return `${over}${topProject ? `, all of it went into ${topProject}` : ""}. ${cheer}`;
 }
 
@@ -813,20 +831,28 @@ export function buildSlides(w: PennedYear, name: string): Slide[] {
   if (w.streakWeeks) {
     const cells = w.streakStrip ?? [];
     const attended = cells.filter((c) => c > 0).length;
+    // "So far" and "can still grow" are true only of a run that is still going: the longest run of the year may have ended months ago.
+    const running = w.inProgress && cells.length > 0 && cells[cells.length - 1] === 2;
+    // A short longest run is not the news; the weeks the member came back are. They are cheered for those instead.
+    const cameBack = w.streakWeeks < LONG_STREAK_WEEKS && attended >= MIN_WEEKS_TO_CHEER;
     add({
       kind: "streak",
-      eyebrow: "Staying steady",
-      headline: "Your longest streak",
-      big: String(w.streakWeeks),
-      unit: w.inProgress ? "weeks in a row so far" : "weeks in a row",
-      text: w.inProgress ? `${streakCopy(w.streakWeeks)} ${STREAK_SO_FAR}` : streakCopy(w.streakWeeks),
+      eyebrow: cameBack ? "Coming back" : "Staying steady",
+      headline: cameBack ? "You kept coming back" : "Your longest streak",
+      big: String(cameBack ? attended : w.streakWeeks),
+      unit: cameBack ? (w.inProgress ? "weeks you showed up so far" : "weeks you showed up") : running ? "weeks in a row so far" : "weeks in a row",
+      text: cameBack
+        ? "Life gets busy, and you kept sitting back down to write. Coming back again and again is what a writing habit really looks like."
+        : running
+          ? `${streakCopy(w.streakWeeks)} ${STREAK_SO_FAR}`
+          : streakCopy(w.streakWeeks),
       chart:
         cells.length > 0
           ? {
               kind: "weeks",
               cells,
               caption: `${w.inProgress ? "Every week of your year so far" : "Every week of your year"}. A week counts once you join a prickle in it. The big dots are your longest run.`,
-              alt: `Your year in weeks: you joined a prickle in ${attended} of ${cells.length} weeks${w.inProgress ? " so far" : ""}. Your longest run, ${w.streakWeeks} weeks in a row${w.inProgress ? " so far" : ""}, is marked.`,
+              alt: `Your year in weeks: you joined a prickle in ${attended} of ${cells.length} weeks${w.inProgress ? " so far" : ""}. Your longest run, ${w.streakWeeks} weeks in a row${running ? " so far" : ""}, is marked.`,
             }
           : undefined,
     });

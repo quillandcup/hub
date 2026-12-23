@@ -418,7 +418,7 @@ describe("the charts", () => {
   it("says the streak strip in words, with a dot for every week and the longest run apart by size", () => {
     const i = richSlides.findIndex((s) => s.kind === "streak");
     render(<PennedStory year={2026} slides={richSlides} available={richAvailable} cards={{}} initialIndex={i} />);
-    const chart = screen.getByRole("img", { name: /^Your year in weeks: you joined a prickle in 3 of \d+ weeks so far\. Your longest run, 3 weeks in a row so far, is marked\.$/ });
+    const chart = screen.getByRole("img", { name: /^Your year in weeks: you joined a prickle in 3 of \d+ weeks so far\. Your longest run, 3 weeks in a row, is marked\.$/ });
     const dots = chart.querySelectorAll("span > span");
     expect(dots.length).toBeGreaterThan(40);
     expect(chart.querySelectorAll("span > span.h-full")).toHaveLength(3);
