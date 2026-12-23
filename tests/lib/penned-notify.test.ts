@@ -61,6 +61,26 @@ describe("the message", () => {
     expect(m.text).not.toMatch(/\bAI\b/i);
   });
 
+  it("shows on Slack as the title and text, the gift GIF and an Open your gift button, the same for every member", async () => {
+    const { slackBlocks } = await import("@/lib/channels/slack");
+    const m = pennedReadyMessage(2026);
+    expect(m.slackBlocks).toEqual([
+      { type: "section", text: { type: "mrkdwn", text: `*${m.title}*\n${m.text}` } },
+      { type: "image", image_url: `${APP_URL}/penned/gift.gif`, alt_text: "A gift envelope opening, with the Quill & Cup hedgehog inside" },
+      { type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "Open your gift" }, url: `${APP_URL}/penned/2026`, style: "primary" }] },
+    ]);
+    expect(m.slackBlocks![1].image_url).toMatch(/^https:\/\//);
+    expect(m.text).toMatch(/^Grab a coffee: your 2026 is ready/);
+    // The notifier's preferences footer still comes last, and the message stays inside Slack's limits.
+    const withFooter = slackBlocks({ ...m, footerLinks: [{ label: "Notification settings", url: `${APP_URL}/settings` }] });
+    expect(withFooter).toHaveLength(4);
+    expect(withFooter[3]).toMatchObject({ type: "context" });
+    expect(withFooter.length).toBeLessThanOrEqual(50);
+    expect(m.slackBlocks![0].text.text.length).toBeLessThan(3000);
+    // Email and in-app carry no Slack blocks of their own: they read title, text and url.
+    expect(m.linkLabel).toBe("See your year");
+  });
+
   it("is a registered kind that only members with the page see in settings", () => {
     expect(NOTIFICATION_KINDS.find((k) => k.id === PENNED_READY_KIND)).toMatchObject({ feature: "penned", defaultChannels: ["slack", "in_app", "email"] });
   });

@@ -22,6 +22,20 @@ describe("SlackFrame", () => {
   });
 });
 
+describe("SlackFrame with an image and a button", () => {
+  it("draws the image with its alt text and the button as a link", () => {
+    const rich = [
+      ...blocks,
+      { type: "image", image_url: "https://hub.example.com/penned/gift.gif", alt_text: "A gift envelope opening" },
+      { type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "Open your gift" }, url: "https://hub.example.com/penned/2026", style: "primary" }] },
+    ];
+    render(<SlackFrame blocks={rich} name="Billie" logo="data:," sentAt="2026-12-22T15:00:00.000Z" theme="light" phone={false} />);
+    expect(screen.getByAltText("A gift envelope opening")).toHaveAttribute("src", "https://hub.example.com/penned/gift.gif");
+    const button = screen.getByText("Open your gift").closest("a,button");
+    expect(button).not.toBeNull();
+  });
+});
+
 describe("SlackWindow", () => {
   it("holds anything: a title, a subtitle and the content, in either size", () => {
     const { rerender } = render(
