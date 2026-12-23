@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_SHARE_NUMBER, SHARE_FIELDS, shareFieldsKey, type ShareCard } from "@/lib/penned-share";
+import { packBadges, MAX_SHARE_NUMBER, SHARE_FIELDS, shareFieldsKey, type ShareCard } from "@/lib/penned-share";
 import { canSignShareCards, signAllCards, signShareCard, verifyShareToken } from "@/lib/penned-share-token";
 
 const NOW = new Date("2026-12-28T15:00:00Z");
@@ -24,10 +24,18 @@ describe("a signed share token", () => {
   });
 
   it("stays well under 60 characters with every number at its largest", () => {
-    const full: ShareCard = { year: 2026, stats: Object.fromEntries(SHARE_FIELDS.map((f) => [f, MAX_SHARE_NUMBER])) };
+    const full: ShareCard = { year: 2026, stats: Object.fromEntries(SHARE_FIELDS.map((f) => [f, f === "badges" ? MAX_SHARE_NUMBER - 7 : MAX_SHARE_NUMBER])) };
     const token = signShareCard(full)!;
     expect(token.length).toBeLessThanOrEqual(50);
     expect(verifyShareToken(token, NOW)).toEqual(full);
+  });
+
+  it("round trips a packed badges value and refuses one that does not unpack, signed or not", () => {
+    const packed: ShareCard = { year: 2026, stats: { badges: packBadges(3, 5) } };
+    expect(verifyShareToken(signShareCard(packed)!, NOW)).toEqual(packed);
+    expect(signShareCard({ year: 2026, stats: { badges: 5 } })).toBeNull();
+    expect(signShareCard({ year: 2026, stats: { badges: packBadges(1, 3) } })).toBeNull();
+    expect(signShareCard({ year: 2026, stats: { badges: 8 } })).toBeNull();
   });
 
   it("is the same token for the same card, and a different one for a different number or year", () => {

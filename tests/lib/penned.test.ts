@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, PENNED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computePenned, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueBadges, uniqueNames, MAX_BADGE_CHIPS, badgeChips, pennedYears, yearBounds, type PennedAttendance, type PennedCourseInput, type PennedInput, type PennedProgramInput, type PennedYear, type PennedYearBadge, type PennedYearProgram, badgesEarnedCount } from "@/lib/penned";
+import { MAX_LISTED, MAX_NAME_LENGTH, MAX_STACKED, MAX_TITLE_LENGTH, PENNED_ART, publishedWindow, titleStack, WRITING_CHEERS, writingCheer, buildSlides, computePenned, hasAnythingToShow, hourLabel, sentenceList, shortenName, uniqueBadges, uniqueNames, MAX_BADGE_CHIPS, badgeChips, pennedYears, yearBounds, type PennedAttendance, type PennedCourseInput, type PennedInput, type PennedProgramInput, type PennedYear, type PennedYearBadge, type PennedYearProgram, bigThingsCounts } from "@/lib/penned";
 
 // Eastern is UTC-5 in winter and UTC-4 in summer: 2026-01-01T05:00:00Z is the first instant of the Eastern year.
 const NOW = new Date("2026-12-28T15:00:00Z");
@@ -959,9 +959,9 @@ describe("which programs and courses count for a year", () => {
     const w = computePenned(input({ badges: [retreat("A"), retreat("B"), retreat("C")], programs: [ended] }));
     const slide = buildSlides(w, "Ada").find((s) => s.kind === "retreats")!;
     expect(slide.badges!.items.length + slide.badges!.more.length).toBe(4);
-    expect(badgesEarnedCount(w)).toBe(4);
+    expect(bigThingsCounts(w)).toEqual({ retreats: 3, programs: 1, courses: 0 });
     const running = computePenned(input({ badges: [retreat("A"), retreat("B"), retreat("C")], programs: [prog({ cohorts: [{ startsAt: "2026-10-05", expiresAt: "2027-04-05" }] })] }));
-    expect(badgesEarnedCount(running)).toBe(3);
+    expect(bigThingsCounts(running)).toEqual({ retreats: 3, programs: 1, courses: 0 });
     expect(buildSlides(running, "Ada").find((s) => s.kind === "retreats")!.badges!.items).toHaveLength(4);
   });
 });

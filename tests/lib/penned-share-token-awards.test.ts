@@ -95,7 +95,7 @@ describe("a signed share token with awards", () => {
   it("stays within the length guard with everything at its largest: six numbers, three books, three awards and a 40 byte name", () => {
     const full: ShareCard = {
       year: 2026,
-      stats: Object.fromEntries(SHARE_FIELDS.map((f) => [f, MAX_SHARE_NUMBER])),
+      stats: Object.fromEntries(SHARE_FIELDS.map((f) => [f, f === "badges" ? MAX_SHARE_NUMBER - 7 : MAX_SHARE_NUMBER])),
       bookIds: BOOKS,
       awardIds: AW,
       name: "A".repeat(40),
@@ -137,7 +137,7 @@ describe("signAllCards with awards", () => {
   });
 
   it("measures the table for a member with six numbers and six books: one more card with awards, a little longer tokens", () => {
-    const six = { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 5, finished: 2 };
+    const six = { prickles: 142, streak: 12, hosted: 8, words: 52300, badges: 41, finished: 2 };
     const sixBooks = ["book_AAAAAAAAAAA1", "book_BBBBBBBBBBB2", "book_CCCCCCCCCCC3", "book_DDDDDDDDDDD4", "book_EEEEEEEEEEE5", "book_FFFFFFFFFFF6"];
     const before = signAllCards(2026, six, sixBooks, "Ada Example");
     const after = signAllCards(2026, six, sixBooks, "Ada Example", AW);
