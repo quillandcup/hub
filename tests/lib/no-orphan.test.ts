@@ -37,7 +37,7 @@ describe("noOrphan", () => {
   });
 
   it("keeps the text itself the same once the spaces are read as spaces, and any trailing space", () => {
-    const text = "Over 41 days, across 3 projects. All told, that is a whole novel's worth.";
+    const text = "Over 41 days, across 3 projects. That is a whole novel's worth.";
     expect(noOrphan(text).replace(/ /g, " ")).toBe(text);
     expect(noOrphan("Well earned. ")).toBe(`Well${NBSP}earned. `);
   });
