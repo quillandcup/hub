@@ -1,22 +1,22 @@
 # Moving quillandcup.com from Kajabi to the Hub
 
-> **Status:** living. **Last reviewed:** 2026-11-24. Review: yearly. Kept up to date with the code; if it is wrong, fix it. Delete it once Kajabi is retired and the "End state" section is done.
+> **Status:** living. **Last reviewed:** 2026-12-24. Review: yearly. Kept up to date with the code; if it is wrong, fix it. Delete it once Kajabi is retired and the "End state" section is done.
 
-Step-by-step checklist for moving quillandcup.com from Kajabi to the Hub while courses stay on a Kajabi subdomain. A checklist to follow by hand. Target: **Dec 3 to 5, 2026** (the retreat is Dec 12, so there is a week of buffer). Where this says "verify in your dashboard", nobody has checked that screen while writing this page, so trust what the screen says over this page.
+Step-by-step checklist for moving quillandcup.com from Kajabi to the Hub while courses stay on a Kajabi subdomain. A checklist to follow by hand. Target: **move DNS to Cloudflare Dec 25 to 27, cut over Dec 28 to 30, 2026**, while holiday traffic is low (the first plan, Dec 3 to 5, did not happen; avoid Dec 31 and Jan 1). Where this says "verify in your dashboard", nobody has checked that screen while writing this page, so trust what the screen says over this page.
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [The plan in one picture](#the-plan-in-one-picture)
 - [Why DNS has to move first](#why-dns-has-to-move-first)
-- [Part 1. Prep (Nov 21 to Nov 30)](#part-1-prep-nov-21-to-nov-30)
+- [Part 1. Prep](#part-1-prep)
   - [1.1 Save the "before" picture](#11-save-the-before-picture)
   - [1.2 Decide and prepare](#12-decide-and-prepare)
   - [1.3 Member heads-up (draft)](#13-member-heads-up-draft)
 - [Part 2. Email safety](#part-2-email-safety)
-- [Part 3. Move DNS to Squarespace (as early as you like, ideally the week of Nov 24; invisible to members)](#part-3-move-dns-to-squarespace-as-early-as-you-like-ideally-the-week-of-nov-24-invisible-to-members)
+- [Part 3. Move DNS to Cloudflare](#part-3-move-dns-to-cloudflare)
 - [Part 4. Code (before the cutover)](#part-4-code-before-the-cutover)
-- [Part 5. The cutover (Dec 3 to 5, early morning Eastern)](#part-5-the-cutover-dec-3-to-5-early-morning-eastern)
+- [Part 5. The cutover](#part-5-the-cutover)
 - [Part 6. Sign-in, cookies, payments](#part-6-sign-in-cookies-payments)
 - [Part 7. Verify right after the cutover](#part-7-verify-right-after-the-cutover)
 - [Part 8. Rollback and the alternative](#part-8-rollback-and-the-alternative)
@@ -40,13 +40,13 @@ The code is two pull requests (see "Code" below). They are drafts on purpose, so
 
 ## Why DNS has to move first
 
-The name servers for `quillandcup.com` are **Kajabi's** (`jermaine.ns.cloudflare.com` and `joyce.ns.cloudflare.com`, seen in the Squarespace "custom nameservers" notice). The records you see in Squarespace's DNS page are not active; the live ones are on Kajabi's "DNS Settings" page, which only offers "Custom Record". Kajabi's help article ("Connect a custom domain") confirms it: a root domain can only be connected to Kajabi through Kajabi's name servers, Kajabi redirects the bare root to `www`, and a **subdomain** (like `courses`) can be connected with a plain CNAME record at any DNS host. So DNS moves to **Squarespace's own name servers** first, days before the cutover, with the same records, so that nothing changes for visitors. Only then do the cutover steps become a few record edits in a place you control.
+The name servers for `quillandcup.com` are **Kajabi's** (`jermaine.ns.cloudflare.com` and `joyce.ns.cloudflare.com`, seen in the Squarespace "custom nameservers" notice). The records you see in Squarespace's DNS page are not active; the live ones are on Kajabi's "DNS Settings" page, which only offers "Custom Record". Kajabi's help article ("Connect a custom domain") confirms it: a root domain can only be connected to Kajabi through Kajabi's name servers, Kajabi redirects the bare root to `www`, and a **subdomain** (like `courses`) can be connected with a plain CNAME record at any DNS host. So DNS moves first, days before the cutover, to a **Cloudflare account you own** (the plan in `docs/TODO.md`, "Move Quill & Cup DNS to Cloudflare"), with the same records, so that nothing changes for visitors. Only then do the cutover steps become a few record edits in a place you control.
 
 What the Kajabi article does **not** say, and you should verify early (Part 3 does): whether Kajabi keeps serving `www.quillandcup.com` once its name servers are no longer in use. Moving the name servers early gives you time to find out. The same article warns: "Each Kajabi site can have only one custom domain connected at a time", so switching Kajabi to `courses` means removing `www` first (Part 5).
 
 ---
 
-## Part 1. Prep (Nov 21 to Nov 30)
+## Part 1. Prep
 
 ### 1.1 Save the "before" picture
 Do all of these; they are your rollback.
@@ -63,11 +63,11 @@ Do all of these; they are your rollback.
    dig _dmarc.quillandcup.com TXT
    dig quillandcup.com NS
    ```
-5. The records in **Kajabi's DNS Settings as of 2026-11-22** (the whole page; every one must exist, with the same value, in Squarespace before the name servers move). Copy long values (keys, DKIM targets) from Kajabi's page or the saved PDF, never retype them. Names below are relative to `quillandcup.com`.
+5. The records in **Kajabi's DNS Settings as of 2026-11-22** (the whole page; every one must exist, with the same value, in Cloudflare before the name servers move). Copy long values (keys, DKIM targets) from Kajabi's page or the saved PDF, never retype them. Names below are relative to `quillandcup.com`.
 
 | Name | Type | Value | What it is for |
 |---|---|---|---|
-| `@` (the bare root) | CNAME | `endpoint.mykajabi.com` | Kajabi's site. Kajabi's DNS flattens it, which is why `dig` shows Cloudflare addresses. Squarespace cannot hold a CNAME on the bare root; see Part 3. **Changes at cutover.** |
+| `@` (the bare root) | CNAME | `endpoint.mykajabi.com` | Kajabi's site. Kajabi's DNS flattens it, which is why `dig` shows Cloudflare addresses. Cloudflare can hold a CNAME on the bare root; see Part 3. **Changes at cutover.** |
 | `www` | CNAME | `endpoint.mykajabi.com` | Kajabi's site today. **Changes at cutover.** |
 | `@` | MX | `10 mxa.mailgun.org`, `10 mxb.mailgun.org` | Squarespace email forwarding (mail to `@quillandcup.com`). **Never change.** |
 | `@` | TXT | `v=spf1 include:mailgun.org ~all` | SPF for the above. **Never change.** |
@@ -90,7 +90,7 @@ Do all of these; they are your rollback.
 6. Check this table against Kajabi's page line by line (the page's A Record and SRV Record sections are empty). Also check Resend (Domains) and Mailchimp (Domains) for any record they list that is not in the table.
 
 ### 1.2 Decide and prepare
-- Pick a **quiet time** for the cutover: early morning Eastern, inside the target window (Dec 3 to 5), not a billing day. Check Kajabi → Sales for when subscriptions renew in bulk.
+- Pick a **quiet time** for the cutover: early morning Eastern, inside the target window (Dec 28 to 30), not a billing day. Check Kajabi → Sales for when subscriptions renew in bulk.
 - The **top pages** come from Google Analytics (Kajabi's own numbers are inflated), 30 days to 2026-11-22: `/login`, `/library`, `/` , `/products/quill-cup-membership`, `/products/the-ready-writer`, `/waitlist`, `/hedgie-books`, `/blog`, `/products/the-ready-writer/categories/<id>`, `/about`, plus `/free-trial` (the Join link). They are in `scripts/data/redirect-check-urls.txt` with the expected outcome (`kajabi`, except `/` and `/login`). Kajabi → Website → Pages lists 16 website pages (some are System pages) and Kajabi → Pages → Landing lists the landing pages: write down each page's address and add any that is not in the list, since Analytics only shows pages someone visited. Add anything from Google Search Console → Performance → Pages, your Instagram bio, and the links in your welcome and automation emails. Only about 1,300 page views a month are tracked, so a handful of real visitors is a big share: check each of these by hand too (Part 7).
 - Draft the **member heads-up** (below). Send it 2 days before.
 - Check whether your Vercel account can add the root domain (you must be an owner or member of the project's team).
@@ -107,7 +107,7 @@ Do all of these; they are your rollback.
 Email is where a DNS move hurts silently. The rules:
 - **Never change or remove** the root MX and SPF records (Squarespace forwarding) or any DKIM, DMARC, Stripe or Resend record in the table above.
 - The root SPF is `v=spf1 include:mailgun.org ~all`. It has one `include`, well under the 10-lookup limit. Don't add to it. Kajabi, Stripe, Resend and Mailchimp each send through their own subdomain or DKIM key, not through this SPF line, and DMARC is `p=none`.
-- **Don't create a second MX/SPF.** Squarespace adds the forwarding records itself once its name servers are used (it shows them under "Squarespace Email Forwarding", read-only). Check the page after the switch; if they are listed there, do not add them by hand.
+- **The root MX and SPF must be added by hand in Cloudflare.** They are Squarespace email forwarding, and Squarespace only adds them itself when its own name servers are used. Without them, mail to `@quillandcup.com` (including `support@`) bounces. They are in the Part 1 table; add each exactly once, and test a message right after the switch.
 - There is no CAA record today, so any certificate authority may issue; Vercel's and Kajabi's will work. If you ever add one, it must allow `letsencrypt.org` (Vercel) and whatever Kajabi tells you.
 - **DNSSEC** is off today (no DS record), so there is nothing to carry over.
 
@@ -120,31 +120,42 @@ After the name-server switch (Part 3) and after the cutover (Part 5), send a tes
 
 ---
 
-## Part 3. Move DNS to Squarespace (as early as you like, ideally the week of Nov 24; invisible to members)
+## Part 3. Move DNS to Cloudflare
 
-The goal: the same records, answered from Squarespace instead of Kajabi. Do this **well before the cutover** (at least 2 days; earlier is better), because a name-server change can take up to 48 hours to reach everyone, and because this is the step that might surprise us (see "Why DNS has to move first"). Pick a quiet early morning; traffic is small, so a problem is cheap if you catch it early.
+Target: **Dec 25 to 27**, invisible to visitors. The goal: the same records, answered from a Cloudflare account you own instead of Kajabi's. Do this **at least 2 days before the cutover**, because a name-server change can take up to 48 hours to reach everyone, and because this is the step that might surprise us (see "Why DNS has to move first"). Pick a quiet early morning; traffic is small over the holidays, so a problem is cheap if you catch it early.
 
-1. Squarespace → Domains → quillandcup.com → **DNS Settings**. You see "You're using custom nameservers" and the forwarding records. Do **not** switch name servers yet.
-2. Add every record from the table in 1.1 except the `@` MX and `@` SPF (those come with email forwarding). If Squarespace's screen lets you set a TTL, use the lowest (5 minutes); verify in the screen, the default shown is 4 hours.
-   - **`www`**: add a CNAME to `endpoint.mykajabi.com`, exactly as Kajabi has it. Kajabi's article documents a CNAME as the way to connect a `www` or other subdomain from an outside DNS host, so the site should keep working.
-   - **The bare root `@`**: Kajabi has a CNAME there, which Squarespace (like most DNS hosts) cannot hold on the bare root, and Kajabi's article says the bare root only ever redirected to `www`. Two choices; **I recommend the first**:
-     1. Add the **Vercel records for the root now** (get them from Vercel → the Hub project → Settings → Domains → add `quillandcup.com`; see Part 5, step 1). Until the cutover, someone typing the bare `quillandcup.com` sees the Hub's sign-in page instead of being sent to the Kajabi site. Few people do (almost all Kajabi traffic is on `www`), and Part 5 fixes it.
-     2. Leave the bare root without a record until the cutover. The bare root then does not load at all in the meantime.
-   - **If, after the switch (step 5), Kajabi shows the domain as disconnected or `www` stops loading**, read Kajabi's message and fix it there; the documented fallback is to remove the domain in Kajabi and reconnect `www` with the CNAME method (Kajabi → Settings → Site settings → Domain → Set up custom domain → Create subdomain for Kajabi site). If `www` is down and you can't fix it in minutes, use the undo below.
-3. **Check Squarespace's answers before switching.** For each record in the table, ask Squarespace's name servers directly and compare to the "before" answers (find their names under Domain Nameservers → verify in your dashboard):
+Cloudflare's Free plan is enough (as far as I know it costs nothing; check the sign-up page). Keep **every record DNS-only** (the grey cloud, not the orange one): email records cannot be proxied, and putting Cloudflare's proxy in front of Vercel has trade-offs (see `docs/TODO.md`, "Move Quill & Cup DNS to Cloudflare"). Your registration stays at Squarespace; only the name servers change.
+
+1. **Create the account.** Sign up at `dash.cloudflare.com`, turn on two-factor sign-in (profile → Authentication), and add a second person as a member or owner so the account is not one laptop (verify the menu names in your dashboard).
+2. **Add the site.** "Add a domain" → `quillandcup.com` → the Free plan. Cloudflare scans public DNS and offers to import what it finds. It will miss records and may import the wrong ones (for example the Kajabi Cloudflare addresses it sees on the bare root and `www`). Delete any imported `@` and `www` A/AAAA records, then add the records from the table in 1.1 **by hand**, every one, with Proxy status set to **DNS only**.
+   - `www`: CNAME to `endpoint.mykajabi.com`, exactly as Kajabi has it (Kajabi's article documents a CNAME as the way to connect a `www` or other subdomain from an outside DNS host).
+   - The bare root `@`: Kajabi has a CNAME to `endpoint.mykajabi.com` there, and Cloudflare can hold a CNAME on the bare root. Copy it (DNS only). Kajabi's article says Kajabi itself cannot verify a bare root through a CNAME, so the bare root may stop loading until the cutover; it only ever redirected to `www`, almost all traffic is on `www`, and Part 5 fixes it.
+   - `@` MX (`10 mxa.mailgun.org`, `10 mxb.mailgun.org`) and the `@` SPF TXT: add them by hand, exactly as the table says. They are Squarespace email forwarding (`support@` and others). **Never skip these**: if they are missing after the switch, mail to `@quillandcup.com` bounces. Forwarding already works today with the MX records held in Kajabi's zone, so it does not depend on Squarespace's own DNS.
+   - Leave the TTL on Auto (5 minutes for DNS-only records; verify in the dashboard).
+3. **Check Cloudflare's answers before switching.** The dashboard shows two assigned name servers (for example `xxx.ns.cloudflare.com`). For each name in the table, ask them directly and compare to the "before" answers:
    ```
-   dig @<squarespace-nameserver> quillandcup.com A
-   dig @<squarespace-nameserver> quillandcup.com MX
-   dig @<squarespace-nameserver> quillandcup.com TXT
+   dig @<cloudflare-nameserver> quillandcup.com MX
+   dig @<cloudflare-nameserver> quillandcup.com TXT
+   dig @<cloudflare-nameserver> www.quillandcup.com CNAME
+   dig @<cloudflare-nameserver> hub.quillandcup.com CNAME
    ```
-   (repeat for each name in the table).
-4. Squarespace → Domain Nameservers → switch to the Squarespace nameservers (verify the wording in your dashboard; this is the step that is hard to undo quickly).
-5. Check over the next hours: `dig quillandcup.com NS` shows Squarespace's. Open `https://www.quillandcup.com`, log in to Kajabi, load a course, and do the email tests in Part 2.
+   (repeat for each name in the table). Don't switch until every one matches.
+4. **Switch the name servers at Squarespace.** Domains → quillandcup.com → DNS → Domain Nameservers → use custom nameservers, and enter the two Cloudflare gave you, replacing Kajabi's (verify the wording in your dashboard). DNSSEC is off today, so there is nothing to disable. This is the step that is slow to undo.
+5. **Wait for Cloudflare to say the domain is "Active"** (minutes to hours; it emails you). Then check from outside:
+   ```
+   dig +short quillandcup.com NS
+   dig +short quillandcup.com NS @8.8.8.8
+   dig +short quillandcup.com NS @1.1.1.1
+   ```
+   Open `https://www.quillandcup.com`, sign in to Kajabi, load a course, and do the email tests in Part 2, including a message to `support@quillandcup.com`, and check the Resend domain still shows verified.
 6. **Do not edit or delete anything in Kajabi's DNS Settings.** It stays as it was, as your rollback.
+7. **Wait until the public resolvers above all show Cloudflare's name servers** (up to 48 hours) before starting Part 5.
 
 **Undo (Part 3):** set the name servers back to `jermaine.ns.cloudflare.com` and `joyce.ns.cloudflare.com` in Squarespace. Kajabi's records are untouched, so the site and email carry on; the change takes up to 48 hours to spread.
 
-Note: once Kajabi's name servers are no longer used, a record Kajabi adds later (for example a new email-sending record) will not appear on its own. If Kajabi shows a warning about the domain, read what it asks for and add that record in Squarespace.
+**If, after the switch, Kajabi shows the domain as disconnected or `www` stops loading**, read Kajabi's message and fix it there; the documented fallback is to remove the domain in Kajabi and reconnect `www` with the CNAME method (Kajabi → Settings → Site settings → Domain → Set up custom domain → Create subdomain for Kajabi site). If `www` is down and you can't fix it in minutes, use the undo above.
+
+Note: once Kajabi's name servers are no longer used, a record Kajabi adds later (for example a new email-sending record) will not appear on its own. If Kajabi shows a warning about the domain, read what it asks for and add that record in Cloudflare.
 
 ---
 
@@ -160,25 +171,25 @@ Both are inactive on the root domain until DNS points at Vercel. Merging **PR #1
 
 ---
 
-## Part 5. The cutover (Dec 3 to 5, early morning Eastern)
+## Part 5. The cutover
 
-Keep the gap, between Kajabi leaving the root and the Hub taking over, to a few minutes. Open these in tabs first: Squarespace DNS, Kajabi Domain Settings, Vercel → the Hub project → Settings → Domains.
+Keep the gap, between Kajabi leaving the root and the Hub taking over, to a few minutes. Open these in tabs first: Cloudflare DNS, Kajabi Domain Settings, Vercel → the Hub project → Settings → Domains.
 
 1. **Vercel: add the domains** (no effect on the live site yet). Add `quillandcup.com` and `www.quillandcup.com`. Make the root the primary. For `www`, add it as a normal domain; the app itself redirects it to the root (don't also tick Vercel's own "redirect" option, so there is one redirect, not two). Vercel shows the exact records it wants and will say "Invalid Configuration" until DNS changes. **Use the values Vercel shows** (verify in your dashboard); they are usually an A record for the root and a CNAME for `www`.
-2. **Squarespace DNS: check the TTLs** on `@` and `www` are the lowest value (Part 3 set them).
+2. **Cloudflare DNS: check the TTLs** on `@` and `www` are the lowest value (Part 3 set them).
 3. **Kajabi: remove the old domain.** Kajabi allows only one custom domain, so `www` has to go before `courses` can be added. Kajabi → Settings → Site settings → Domain → the "…" menu next to the domain → Remove. Kajabi says this "isn't instant" and can take a few minutes. **From here until step 6 the Kajabi site is down on its old address.** Have steps 4 to 6 ready.
 4. **Kajabi: add the subdomain.** Same page → Set up custom domain → "Create subdomain for Kajabi site". Enter `quillandcup.com` and the subdomain `courses`, click Next. Kajabi shows the exact CNAME **Host** and **Target**; Kajabi says its screen "is the source of truth" because the target can differ per account. Don't click Done yet.
-5. **Squarespace DNS: all three edits in one sitting.**
+5. **Cloudflare DNS: all three edits in one sitting.**
    1. Add the `courses` CNAME exactly as Kajabi showed it.
    2. Change `www` from the Kajabi CNAME to Vercel's value for `www` (shown in Vercel in step 1; usually a CNAME).
-   3. Change the root `@` to Vercel's value for the root (usually an A record; if Part 3 already did it, nothing to do).
+   3. Change the root `@` to Vercel's value for the root (usually an A record; (Cloudflare can hold a CNAME on the bare root, so the old one is simply replaced).
    Leave every other record alone, especially MX, SPF, DKIM, Stripe and Resend.
 6. **Kajabi: back in Kajabi click Done, then "verify domain"** (the wording may differ; verify in your dashboard). Kajabi says most connections finish within 24 hours, but with the record in place it is usually minutes; its setup-error grace period for a CNAME is about 60 minutes. Load `https://courses.quillandcup.com` when it is ready. Kajabi gives the certificate (through Cloudflare); no timing is promised.
 7. In Vercel → Domains, wait for both domains to turn to "Valid Configuration" and the certificate to be issued (usually a couple of minutes).
 8. **Merge PR #1651** (after changing its base to `main`), and watch the `main` run until it deploys (`gh run list --branch main --limit 3`).
 9. Run the checks in Part 7.
 
-**Undo (Part 5):** in Kajabi remove `courses` and reconnect `www` by the CNAME method (Kajabi → Settings → Site settings → Domain → Set up custom domain → Create subdomain for Kajabi site, with the subdomain `www`), and in Squarespace DNS set `www` back to the CNAME `endpoint.mykajabi.com` (or the target Kajabi shows). With a 5-minute TTL it is back in about 5 to 10 minutes plus Kajabi's own verification time. If the Hub code is the problem and DNS is fine, revert the PR instead.
+**Undo (Part 5):** in Kajabi remove `courses` and reconnect `www` by the CNAME method (Kajabi → Settings → Site settings → Domain → Set up custom domain → Create subdomain for Kajabi site, with the subdomain `www`), and in Cloudflare DNS set `www` back to the CNAME `endpoint.mykajabi.com` (or the target Kajabi shows). With a 5-minute TTL it is back in about 5 to 10 minutes plus Kajabi's own verification time. If the Hub code is the problem and DNS is fine, revert the PR instead.
 
 ---
 
