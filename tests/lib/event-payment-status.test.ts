@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
-import { eventPaymentStatus, eventPaymentStatuses } from "@/lib/event-payment-status";
+import { eventPaymentStatus, eventPaymentStatuses, statusForTicket } from "@/lib/event-payment-status";
 import { useFakeClock } from "@/tests/helpers/fake-clock";
 
 // An attendee's overall standing on what Stripe billed them for an event's linked products, derived from
@@ -136,5 +136,20 @@ describe("eventPaymentStatuses", () => {
   it("looks at nothing when no Stripe product is linked", async () => {
     const result = await eventPaymentStatuses(repos, [], new Map([["mbr_AAAAAAAAAAA1", "cus_ada"]]), new Set());
     expect(result.size).toBe(0);
+  });
+});
+
+describe("statusForTicket", () => {
+  const depositOnly = { kind: "deposit_only" as const, owedCents: 0, headline: "Deposit only", details: [] };
+  const behind = { kind: "behind" as const, owedCents: 100, headline: "Behind, owe $1.00", details: [] };
+
+  it("leaves Deposit only out of a comped, gifted or transferred ticket, whose balance was never meant to be billed", () => {
+    for (const source of ["comped", "gifted", "transferred"]) expect(statusForTicket(depositOnly, source)).toBeNull();
+  });
+
+  it("keeps it for a ticket with no source recorded, and keeps every other status", () => {
+    expect(statusForTicket(depositOnly, null)).toBe(depositOnly);
+    expect(statusForTicket(behind, "comped")).toBe(behind);
+    expect(statusForTicket(null, "comped")).toBeNull();
   });
 });

@@ -146,3 +146,12 @@ export async function eventPaymentStatuses(
   }
   return result;
 }
+
+/**
+ * Whether to show a status next to how the ticket was got. "Deposit only" says a balance is missing, which is the
+ * arrangement for a comped, gifted or transferred ticket (a partly paid ticket comped for the rest, a gift someone else
+ * paid), so it is left out there; the other statuses are facts about Stripe's billing and stay.
+ */
+export function statusForTicket(status: EventPaymentStatus | null, ticketSource: string | null): EventPaymentStatus | null {
+  return status?.kind === "deposit_only" && ticketSource !== null && ticketSource !== "purchased" ? null : status;
+}
