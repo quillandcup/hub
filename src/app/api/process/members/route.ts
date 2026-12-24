@@ -1,4 +1,5 @@
 import { createRepos } from "@/lib/data/repos";
+import { syncAuthAccess } from "@/lib/auth-provisioning";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { isMembershipOffer } from "@/lib/membership";
@@ -681,11 +682,21 @@ export async function POST(request: NextRequest) {
       lead: statusCounts.get("lead") ?? 0,
     };
 
+    // Keep each login in step with the new statuses (a member on hiatus is banned, an active one is open): the
+    // safety net behind recomputeMemberStatus. A failure here must not fail the reprocess.
+    let accessSync: Awaited<ReturnType<typeof syncAuthAccess>> | null = null;
+    try {
+      accessSync = await syncAuthAccess(createRepos(createServiceRoleClient()), { apply: true });
+    } catch (syncError) {
+      console.error("Could not sync sign-in access after the member reprocess:", syncError instanceof Error ? syncError.message : syncError);
+    }
+
     return NextResponse.json({
       success: true,
       processed: allMembers.length,
       emailConflicts,
       statusBreakdown,
+      accessSync,
     });
   } catch (error: any) {
     console.error("Error processing members:", error);

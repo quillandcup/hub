@@ -3,6 +3,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service";
 import { fetchMembershipHistory } from "@/lib/kajabi/membership-history";
 import { buildMembershipTimeline } from "@/lib/membership-timeline";
 import { loadMemberCoverage } from "@/lib/membership-coverage-loader";
+import { syncAuthAccess, type ProvisioningRepos } from "@/lib/auth-provisioning";
 
 type MemberStatusRepos = Pick<Repos, "aliases" | "billing" | "kajabiCourses" | "memberStatus" | "members" | "programs" | "sponsoredAccess">;
 
@@ -104,7 +105,9 @@ export async function memberStatusTimeline(
 // doesn't drift.
 export async function recomputeMemberStatus(
   repos: MemberStatusRepos,
-  memberId: string
+  memberId: string,
+  /** Where the sign-in is kept in step (service role: Auth's admin API); the service-role repositories when not given. */
+  accessRepos?: ProvisioningRepos
 ): Promise<MemberStatus | null> {
   const member = await repos.members.byId(memberId);
   if (!member) return null;
@@ -115,6 +118,14 @@ export async function recomputeMemberStatus(
 
   if (member.status !== status) {
     await repos.members.setStatus(memberId, status).catch(() => {});
+  }
+  // Also when the status did not change: a login that drifted (or a failed earlier sync) is repaired by the next write.
+  if (status === "active" || status === "on_hiatus") {
+    try {
+      await syncAuthAccess(accessRepos ?? createRepos(createServiceRoleClient()), { apply: true, memberId, createForActive: true });
+    } catch (error) {
+      console.error("Could not sync the sign-in with the member's status:", error instanceof Error ? error.message : error);
+    }
   }
   return status;
 }

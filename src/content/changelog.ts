@@ -80,6 +80,21 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     ].join("\n\n"),
   },
   {
+    slug: "hiatus-members-can-sign-in-again",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "fixed",
+    title: "A member who comes back from hiatus can sign in without asking us",
+    summary: "Members on hiatus have a login that is switched off, and it now switches back on by itself when they return, so nobody has to message the team for access.",
+    body: [
+      "Until now the switch-off was never undone: a member who came back from hiatus still could not sign in until someone cleared it by hand.",
+      "- When a member's status changes (a hiatus starts or ends, sponsored access, a program), their login follows: off while they are on hiatus, on when they are active again.",
+      "- Members on hiatus who had no login at all get one, switched off, so there is one ready on the day they return. A returning member with none gets one then.",
+      "- The member processing run checks every login against the member's status and repairs any that drifted. Staff and admins are never switched off.",
+      "- A member who is signed in when they go on hiatus cannot renew their session, so they are signed out when the current one runs out (a short while, not at once).",
+    ].join("\n"),
+  },
+  {
     slug: "penned-your-year-in-review",
     date: "2026-12-23",
     audience: "product",
