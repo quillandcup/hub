@@ -528,3 +528,32 @@ describe("a transferred ticket", () => {
     expect(writes[0].body).toEqual({ memberId: "mbr_AAAAAAAAAAA2", ticketSource: "comped" });
   });
 });
+
+describe("an attendee's payment status and what a comp was given in exchange for", () => {
+  it("shows them under the name, not among the ticket controls, so the controls line up from row to row", async () => {
+    const attendee = { ...ADA, payment: { kind: "behind", owedCents: 15400, headline: "Behind, owe $154.00", details: ["Payment plan: 1 of 4 paid"] }, ticketInExchangeFor: "editing a member's book" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({ event: EVENT, prickleId: "prkl_AAAAAAAAAAA1", hubSession: false, photos: [], badgeType: null, attendees: [attendee] }) }) as Response),
+    );
+    render(<EventDetailClient eventId={EVENT.id} />);
+
+    const select = await screen.findByLabelText("How Ada Example got in");
+    const row = select.closest("li") as HTMLElement;
+    const badge = within(row).getByText("Behind, owe $154.00");
+    const exchange = within(row).getByText("In exchange for editing a member's book");
+    const nameCell = within(row).getByRole("link", { name: "Ada Example" }).closest("span")!.parentElement as HTMLElement;
+    const controls = select.closest("span.ml-auto") as HTMLElement;
+
+    expect(nameCell).toContainElement(badge);
+    expect(nameCell).toContainElement(exchange);
+    expect(controls).not.toContainElement(badge);
+    expect(controls).not.toContainElement(exchange);
+  });
+
+  it("shows neither when there is nothing to say", async () => {
+    render(<EventDetailClient eventId={EVENT.id} />);
+    await screen.findByLabelText("How Ada Example got in");
+    expect(screen.queryByText(/In exchange for/)).toBeNull();
+  });
+});
