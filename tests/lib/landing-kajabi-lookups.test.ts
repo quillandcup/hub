@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { KAJABI_COURSES_URL } from "@/lib/config";
+import { KAJABI_COURSES_URL, SITE_URL } from "@/lib/config";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
-import { mapKajabiPage } from "@/lib/landing/kajabi-import";
+import { mapKajabiPage, relativeKajabiLink } from "@/lib/landing/kajabi-import";
 import { importKajabiExport, inspectKajabiExport } from "@/lib/landing/kajabi-import-service";
 import {
   defaultLookupFetchers,
@@ -231,13 +231,13 @@ describe("links to Kajabi pages", () => {
   it("lists the pages it would like looked up, without looking anything up itself", () => {
     const { result, inner, notes } = page(blocks);
     expect(result.references.landingPageIds).toEqual(["11", "12"]);
-    expect(inner.map((b) => b.props.href)).toEqual(["https://kajabi.example.test/resource_redirect/landing_pages/11", "https://kajabi.example.test/resource_redirect/landing_pages/11", "https://kajabi.example.test/resource_redirect/landing_pages/12"]);
+    expect(inner.map((b) => b.props.href)).toEqual(["/resource_redirect/landing_pages/11", "/resource_redirect/landing_pages/11", "/resource_redirect/landing_pages/12"]);
     expect(has(notes, "approximated", "goes to a Kajabi path")).toBe(true); // today's note, as before
   });
 
   it("links to the address the lookup found, and keeps today's link and note for one it did not find", () => {
     const { inner, notes } = page(blocks, lookups({ pagePaths: { "11": "/example-waitlist" } }));
-    expect(inner.map((b) => b.props.href)).toEqual(["/example-waitlist", "/example-waitlist", "https://kajabi.example.test/resource_redirect/landing_pages/12"]);
+    expect(inner.map((b) => b.props.href)).toEqual(["/example-waitlist", "/example-waitlist", "/resource_redirect/landing_pages/12"]);
     expect(has(notes, "approximated", "now go to the address Kajabi sends them to: /example-waitlist (2 links)")).toBe(true);
     expect(has(notes, "approximated", 'Button "Trial" goes to a Kajabi path')).toBe(true);
     expect(has(notes, "approximated", 'Button "Join" goes to a Kajabi path')).toBe(false);
@@ -250,20 +250,47 @@ describe("links to Kajabi offers", () => {
   it("goes to the offer's checkout page when the Hub knows the offer, and to the courses site's redirect (from config) when it does not", () => {
     const { result, inner, notes } = page(blocks, lookups({ offerLinks: { Known1: "https://kajabi.example.test/offers/Known1" } }));
     expect(result.references.offerCodes).toEqual(["Known1", "Unknown2"]);
-    expect(inner.map((b) => b.props.href)).toEqual(["https://kajabi.example.test/offers/Known1", "https://courses.example.test/resource_redirect/offers/Unknown2", "https://example.com/x"]);
+    expect(inner.map((b) => b.props.href)).toEqual(["/offers/Known1", "/resource_redirect/offers/Unknown2", "https://example.com/x"]);
     expect(has(notes, "approximated", "Offer links: 1 now go to the offer's checkout page")).toBe(true);
-    expect(has(notes, "approximated", "Offer links: 1 go to the offer through the courses site (https://courses.example.test)")).toBe(true);
+    expect(has(notes, "approximated", "Offer links: 1 go to the offer as a path on this site")).toBe(true);
   });
 
   it("uses the courses site for every offer when nothing was looked up", () => {
     const { inner } = page(blocks);
-    expect(inner.slice(0, 2).map((b) => b.props.href)).toEqual(["https://courses.example.test/resource_redirect/offers/Known1", "https://courses.example.test/resource_redirect/offers/Unknown2"]);
+    expect(inner.slice(0, 2).map((b) => b.props.href)).toEqual(["/resource_redirect/offers/Known1", "/resource_redirect/offers/Unknown2"]);
   });
 
   it("leaves a redirect it doesn't recognise as it was", () => {
     const { inner } = page({ a: cta("Odd", "/resource_redirect/offers/a?b=1") });
-    expect(inner[0].props.href).toBe("https://kajabi.example.test/resource_redirect/offers/a?b=1");
+    expect(inner[0].props.href).toBe("/resource_redirect/offers/a?b=1");
   });
+});
+
+describe("stored links to the Kajabi site are root-relative", () => {
+  it("keeps path, query and fragment of an unknown offer's link and of a known offer's checkout", () => {
+    const { inner } = page({ a: cta("Buy", "/resource_redirect/offers/Known1"), b: cta("Odd", "/offers/Unknown2/checkout?x=1#top") }, lookups({ offerLinks: { Known1: "https://kajabi.example.test/offers/Known1/checkout?x=1#top" } }));
+    expect(inner[0].props.href).toBe("/offers/Known1/checkout?x=1#top");
+    expect(inner[1].props.href).toBe("/offers/Unknown2/checkout?x=1#top");
+  });
+
+  it("turns the www host, the courses host and the apex into paths, and keeps other hosts absolute", () => {
+    const own = [`https://www.${new URL(SITE_URL).hostname.replace(/^www\./, "")}`, SITE_URL, KAJABI_COURSES_URL, "https://kajabi.example.test", "https://courses.example.test"];
+    for (const base of own) expect(relativeKajabiLink(`${base}/offers/abc/checkout?x=1#top`, "https://kajabi.example.test", "https://courses.example.test")).toBe("/offers/abc/checkout?x=1#top");
+    expect(relativeKajabiLink("https://www.instagram.com/example")).toBe("https://www.instagram.com/example");
+    expect(relativeKajabiLink("https://example.com/offers/abc")).toBe("https://example.com/offers/abc");
+    expect(relativeKajabiLink("http://kajabi.example.test/offers/abc", "https://kajabi.example.test")).toBe("http://kajabi.example.test/offers/abc");
+  });
+
+  it("keeps a link with no path absolute, because a bare host would become the Hub's own home", () => {
+    expect(relativeKajabiLink("https://kajabi.example.test", "https://kajabi.example.test")).toBe("https://kajabi.example.test");
+    expect(relativeKajabiLink("https://kajabi.example.test/", "https://kajabi.example.test")).toBe("https://kajabi.example.test/");
+  });
+
+  it("makes an absolute Kajabi link in a button relative, and leaves an external one", () => {
+    const { inner } = page({ a: cta("Own", "https://kajabi.example.test/pricing?p=1"), b: cta("Courses", `${KAJABI_COURSES_URL}/x`), c: cta("Out", "https://www.instagram.com/example") });
+    expect(inner.map((b) => b.props.href)).toEqual(["/pricing?p=1", "/x", "https://www.instagram.com/example"]);
+  });
+
 });
 
 describe("the sign-up form", () => {
@@ -358,8 +385,8 @@ describe("importKajabiExport looks up what the export names", () => {
     site.asked.length = 0;
     const { outcome, text } = await run("/example-program");
     if (outcome.status !== "imported") throw new Error(JSON.stringify(outcome));
-    expect(text).toContain(`"href":"${KAJABI_COURSES_URL}/offers/Known1"`);
-    expect(text).toContain(`"href":"${KAJABI_COURSES_URL}/resource_redirect/offers/Unknown2"`);
+    expect(text).toContain(`"href":"/offers/Known1"`);
+    expect(text).toContain(`"href":"/resource_redirect/offers/Unknown2"`);
     expect(text).toContain('"href":"/example-waitlist"');
     expect(text).toContain('"kajabiFormId":"555"');
     expect(text).toContain('"targetAt":"2031-07-19T12:00:00.000Z"');
@@ -372,7 +399,7 @@ describe("importKajabiExport looks up what the export names", () => {
     const dead: LookupFetchers = { finalUrl: async () => null, html: async () => null };
     const { outcome, text } = await run("/example-program", { lookupFetchers: dead });
     if (outcome.status !== "imported") throw new Error(JSON.stringify(outcome));
-    expect(text).toContain(`"href":"${KAJABI_COURSES_URL}/resource_redirect/landing_pages/11"`);
+    expect(text).toContain(`"href":"/resource_redirect/landing_pages/11"`);
     expect(text).toContain('"targetAt":""');
     expect(outcome.notes.some((n) => n.kind === "todo" && n.text.includes("the live page /example-program couldn't be read"))).toBe(true);
   });
