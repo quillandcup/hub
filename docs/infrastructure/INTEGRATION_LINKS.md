@@ -20,6 +20,7 @@ the step-by-step per-service runbook — this file has the dashboard links, that
 - [Kajabi](#kajabi)
 - [Vercel](#vercel)
   - [Always-on tracing](#always-on-tracing)
+- [Cloudflare (DNS) and Squarespace (registrar)](#cloudflare-dns-and-squarespace-registrar)
 - [Supabase](#supabase)
 - [Sentry](#sentry)
 - [Checkly](#checkly)
@@ -84,6 +85,7 @@ Alert destinations are configured per system and environment:
 | Hub app (failed Slack DMs, ambiguous member matches) | `src/lib/operations-alerts.ts` posts through Billie Bot; `ALERTS_EMAIL` is the fallback (see `docs/infrastructure/SLACK_OPERATIONS_ALERTS.md`) | the alerts channel (`slack.alertsChannelName` in `config/app.ts`) |
 | Scheduled scans (`.github/workflows/osv-scan.yml` and the other scan workflows) | `SLACK_ALERTS_WEBHOOK_URL` GitHub secret: an incoming webhook on Billie Bot (`incoming-webhook` scope; `docs/infrastructure/SLACK_MANIFEST.md`, "The #hub-alerts webhook") | the alerts channel (`slack.alertsChannelName` in `config/app.ts`) |
 | Sentry (other error alerts) | Sentry UI; Slack integration requires Team plan | Not routed to Slack on the current plan |
+| Cloudflare (zone status, DNS and security notices) | Email to the account's owners (two of them); the account has no Slack integration | Not routed to Slack |
 | Vercel (deploy failures) | Per-user notification settings; Vercel Alerts needs Observability Plus (not enabled) | Not routable per environment today |
 | GitHub Actions (failed runs) | Per-user notification settings | Not routable per environment today |
 
@@ -214,6 +216,33 @@ health-check style endpoint as another 0% rule *above* rule 2. The CLI (`vercel 
 rejects 0%, so the 0% rule has to be added in the dashboard; add it first, since new rules go to
 the bottom. Not wired up: `@vercel/otel` (framework and custom spans), because Sentry's own
 OpenTelemetry setup conflicts with it; see Vercel's tracing docs on using both.
+
+---
+
+## Cloudflare (DNS) and Squarespace (registrar)
+
+**Critical.** Cloudflare answers DNS for `quillandcup.com` (since 2026-12-24; before that the zone sat in Kajabi's own Cloudflare account). Every record for the site, the Hub, sign-in and notification email, `support@` forwarding, Stripe receipts and the newsletter lives there: a wrong or missing record breaks those, quietly. The registration stays at Squarespace, which only holds the name server setting and the email forwarding rules.
+
+**Account:** "Quill and Cup", Free plan, two owners, two-factor sign-in required for every member. No API token or secret exists for it in this repo; DNS is edited by hand in the dashboard.
+
+| Page | URL |
+|------|-----|
+| Account home | https://dash.cloudflare.com/34785ac0dc528d8de0a760658c2e2472/home |
+| Zone overview (quillandcup.com) | https://dash.cloudflare.com/34785ac0dc528d8de0a760658c2e2472/quillandcup.com |
+| DNS records | https://dash.cloudflare.com/34785ac0dc528d8de0a760658c2e2472/quillandcup.com/dns/records |
+| Members | https://dash.cloudflare.com/34785ac0dc528d8de0a760658c2e2472/members |
+| Audit log (who changed what) | https://dash.cloudflare.com/34785ac0dc528d8de0a760658c2e2472/audit-log |
+| Squarespace: name servers | https://account.squarespace.com/domains/managed/quillandcup.com/dns/domain-nameservers |
+| Squarespace: email forwarding rules | https://account.squarespace.com/domains/managed/quillandcup.com/dns/dns-settings (Manage Rules) |
+
+Name servers: `cory.ns.cloudflare.com` and `reza.ns.cloudflare.com`. Changing them at Squarespace asks for a code sent by text message to the account owner, and takes up to 48 hours to spread. DNSSEC is off.
+
+- **Every record is DNS only (grey cloud).** Mail, DKIM and verification records can't be proxied, and putting Cloudflare's proxy in front of Vercel has trade-offs we haven't decided (`docs/TODO.md`, "Move Quill & Cup DNS to Cloudflare").
+- **What must not be removed or changed:** the root MX and SPF (Squarespace forwarding to the team Google Group, through Mailgun), the two `stripe-verification` TXT records, every DKIM and DMARC record (Kajabi's mail, Mailchimp, Stripe's six, Resend's under `hub`), and the `hub` record that points at Vercel. The full list, with what each is for, is the table in `docs/runbooks/DOMAIN_MIGRATION.md`, Part 1.
+- **Adding a service that needs DNS** (a new Resend subdomain, a verification record): add it in Cloudflare as DNS only, then verify it at that provider. Squarespace's own DNS "presets" on its DNS Settings page are inactive while Cloudflare's name servers are used; don't add records there.
+- **The site records are temporary.** `www` and the bare root point at Kajabi (`endpoint.mykajabi.com`) until the cutover moves the root to Vercel (`docs/runbooks/DOMAIN_MIGRATION.md`).
+- **Rollback / backup.** Kajabi's own copy of the old zone is untouched: putting its two name servers (`jermaine.ns.cloudflare.com`, `joyce.ns.cloudflare.com`) back at Squarespace restores the old setup while Kajabi is still paid for. Don't edit Kajabi's DNS page. Export the zone as a BIND file from the DNS records page after any batch of changes, and keep it outside the repo.
+- **Checks after any DNS change:** `dig @cory.ns.cloudflare.com <name> <type>` for what Cloudflare serves, then a public resolver (`dig @1.1.1.1 ...`); send a test to `support@quillandcup.com` (it should reach the team Google Group with SPF and DKIM passing).
 
 ---
 
