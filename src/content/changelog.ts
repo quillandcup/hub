@@ -67,10 +67,12 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "product",
     category: "improved",
     title: "Check in and check out from the On Air light",
-    summary: "While a prickle is running, the On Air dropdown now has Check in and Check out buttons right under Join on Zoom.",
+    summary: "While a scheduled prickle is running, the On Air light at the top of the page now has Check in and Check out right under Join on Zoom.",
+    image: { src: "/changelog/check-in-from-the-on-air-light/01-on-air-check-in.webp", alt: "The On Air light open, with Check in and Check out buttons under Join on Zoom" },
     body: [
-      "Open the On Air light at the top of the page while a scheduled prickle is on and you will find **Check in** and **Check out** under **Join on Zoom**. They open the same check-in and check-out you already know, so you can answer without leaving the page you are on.",
-      "A Pop-Up Prickle (PUP) has no check-in, so the buttons only show for a scheduled prickle.",
+      "Open the On Air light, the red light at the top of the page, while a scheduled prickle is running. Under **Join on Zoom** you will find **Check in** and **Check out**. They open the same check-in and check-out you already use, so you can check in without leaving the page you are on.",
+      "![The On Air light open, with Check in and Check out buttons under Join on Zoom](/changelog/check-in-from-the-on-air-light/01-on-air-check-in.webp)",
+      "Pop-Up Prickles don't have a check-in, so these buttons only appear for scheduled prickles.",
     ].join("\n\n"),
   },
   {
