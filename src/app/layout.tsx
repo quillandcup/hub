@@ -13,6 +13,7 @@ import { AnimationsController } from "@/components/AnimationsController";
 import { ConsentBanner } from "@/components/ConsentBanner";
 import { AnalyticsIdentity } from "@/components/AnalyticsIdentity";
 import { AnalyticsEvents } from "@/components/AnalyticsEvents";
+import PageViewTracker from "@/components/PageViewTracker";
 import { getCurrentUser } from "@/lib/auth";
 import { isAnalyticsOptedOut } from "@/lib/analytics/opt-out";
 import { initialUserIdCommand } from "@/lib/analytics-identity";
@@ -95,6 +96,8 @@ export default async function RootLayout({
         </ThemeProvider>
         <SessionReplay needsConsent={eventsNeedConsent} optedOut={optedOut} />
         {signedIn && <AnalyticsEvents needsConsent={eventsNeedConsent} optedOut={optedOut} />}
+        {/* Every page, public ones included (privacy, security, compliance, public profiles): the trail must not depend on which layout a page sits in. */}
+        {signedIn && <PageViewTracker />}
         <Analytics />
         <SpeedInsights />
         {gaId && (

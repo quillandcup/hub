@@ -25,7 +25,6 @@ vi.mock("@/components/WithInAppNotifications", () => ({ default: ({ children }: 
 vi.mock("@/components/SudoBanner", () => ({ default: () => <p data-testid="sudo">sudo</p> }));
 vi.mock("@/components/TimezoneInitializer", () => ({ TimezoneInitializer: () => null }));
 vi.mock("@/components/FeedbackWidget", () => ({ default: () => null }));
-vi.mock("@/components/PageViewTracker", () => ({ default: () => null }));
 vi.mock("@/components/onboarding/OnboardingGuide", () => ({ default: () => null }));
 const render = (ui: React.ReactElement) => act(async () => { plainRender(ui); });
 import MemberLayout from "@/app/(member)/layout";

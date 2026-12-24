@@ -25,7 +25,6 @@ vi.mock("@/components/SudoBanner", () => ({ default: () => <p data-testid="bar">
 vi.mock("@/components/InstallAppPrompt", () => ({ InstallAppPrompt: () => <p data-testid="bar">install</p> }));
 vi.mock("@/components/TimezoneInitializer", () => ({ TimezoneInitializer: () => null }));
 vi.mock("@/components/FeedbackWidget", () => ({ default: () => null }));
-vi.mock("@/components/PageViewTracker", () => ({ default: () => null }));
 vi.mock("@/components/onboarding/OnboardingGuide", () => ({ default: () => null }));
 // The layout hands its lookups to Suspense-wrapped pieces, so render inside an awaited act.
 const render = (ui: React.ReactElement) => act(async () => { plainRender(ui); });

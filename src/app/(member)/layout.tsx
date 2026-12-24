@@ -30,7 +30,6 @@ import { SecondaryTimezoneProvider } from '@/components/SecondaryTimezone'
 import { TimezoneProvider } from '@/components/Timezone'
 import { resolveTimeZone } from '@/lib/timezone'
 import { isValidTimeZone } from '@/lib/time-zone'
-import PageViewTracker from '@/components/PageViewTracker'
 import OnboardingGuide from '@/components/onboarding/OnboardingGuide'
 import { getOnboardingState } from '@/lib/onboarding.server'
 import { Suspense, use } from 'react'
@@ -120,7 +119,6 @@ export default async function MemberLayout({
         </TimezoneProvider>
         <TimezoneInitializer storedTimezone={storedTimezone} isSudo={effectiveIdentity.isSudo} />
       </div>
-      <PageViewTracker />
       {showOnboarding && (
         <Suspense fallback={null}>
           <Tour extras={extras} />
