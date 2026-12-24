@@ -147,7 +147,6 @@ export const NOTIFICATION_KINDS = [
     label: "Replies to your comments",
     description: "Sent when someone replies to a comment you wrote under a course lesson, with a link to the reply. The reply itself isn't in the message.",
     defaultChannels: ["slack", "in_app"],
-    feature: "lesson_comments",
   },
   {
     id: "lesson_comment_instructor_reply",
@@ -155,7 +154,6 @@ export const NOTIFICATION_KINDS = [
     label: "Instructor replies",
     description: "Sent when an instructor answers your question, or replies in a lesson thread you follow. Turn it off to keep other members' replies but not the instructors'.",
     defaultChannels: ["slack", "in_app"],
-    feature: "lesson_comments",
   },
   {
     id: "lesson_comment_mention",
@@ -163,7 +161,6 @@ export const NOTIFICATION_KINDS = [
     label: "Mentions in lesson comments",
     description: "Sent when someone mentions you with @ in a comment under a lesson of a course you are in. The message links to the comment; it doesn't repeat what was written.",
     defaultChannels: ["slack", "in_app"],
-    feature: "lesson_comments",
   },
   {
     id: "lesson_comment_activity",
@@ -171,7 +168,6 @@ export const NOTIFICATION_KINDS = [
     label: "New comments on lessons you follow",
     description: "A note at most once a day, only on days when a lesson you follow has new comments. You follow a lesson by commenting on it or with the Follow button under its comments.",
     defaultChannels: ["slack", "in_app"],
-    feature: "lesson_comments",
   },
   {
     id: "lesson_comment_moderation",
@@ -179,7 +175,6 @@ export const NOTIFICATION_KINDS = [
     label: "Comments waiting for review",
     description: "For staff: a note at most once a day, while lesson comments that were reported or held for review are waiting for a look.",
     defaultChannels: ["slack", "in_app"],
-    feature: "lesson_comments",
     staffOnly: true,
   },
 ] as const satisfies readonly NotificationKindDef[];

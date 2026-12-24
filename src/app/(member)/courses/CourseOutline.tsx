@@ -13,7 +13,7 @@ interface Props {
   /** Staff: "Coming soon" lessons and drafts open too, as a preview. */
   previewComingSoon?: boolean;
   currentLessonId?: string;
-  /** Comments per lesson (flag `lesson_comments`); lessons with none are absent. Omitted when comments are off for the viewer. */
+  /** Comments per lesson ; lessons with none are absent. Omitted where the viewer can't open the lessons. */
   commentCounts?: ReadonlyMap<string, LessonCommentCounts>;
   /** Staff: also say how many questions are waiting for an answer. */
   showUnanswered?: boolean;

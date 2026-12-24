@@ -10,7 +10,6 @@ import { muxDataConsentFor } from "@/lib/mux-data.server";
 import { startSeconds } from "@/lib/courses/watch";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
-import { effectiveMemberHasFeature, getUserFeaturePreviews } from "@/lib/features.server";
 import { lessonPath } from "@/lib/chat/video-link";
 import { APP_URL } from "@/lib/config";
 import CopyLessonLink from "../../../CopyLessonLink";
@@ -138,13 +137,13 @@ export default async function LessonPage({
     shareButton = <CopyLessonLink url={`${APP_URL}${lessonPath(view.course.slug, lesson.id)}`} />;
   }
 
-  // Comments (flag `lesson_comments`): on a lesson members can open, and, read-only, on a staff preview of one that is not
+  // Comments: on a lesson members can open, and, read-only, on a staff preview of one that is not
   // (a draft or unreleased course), so staff can check imported or early comments. `loadLessonView` only answers `preview`
   // for staff acting as themselves; the check here is the second lock. The thread comes from the same repository call, so
   // held and hidden comments follow the same rules.
   const staffPreview = preview && caller.scope.isAdminActing;
   let comments: React.ReactNode = null;
-  if ((!preview || staffPreview) && (await effectiveMemberHasFeature("lesson_comments", caller.identity, await getUserFeaturePreviews(caller.userId)))) {
+  if (!preview || staffPreview) {
     const [thread, timezonePreference, following] = await Promise.all([
       repos.courseComments.threadFor(lesson.id, { memberId: caller.identity.memberId, isStaff: caller.scope.isAdminActing }),
       getUserTimezonePreference(),

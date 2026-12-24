@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The comments section of the member lesson page: behind the `lesson_comments` flag, read-only in sudo, read-only in a staff preview. */
+/** The comments section of the member lesson page: on for everyone who can open the lesson, read-only in sudo, read-only in a staff preview. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, screen, within } from "@testing-library/react";
 import { buildOutline, courseProgress, type OutlineLesson, type OutlineModule } from "@/lib/courses/outline";
@@ -22,11 +22,6 @@ vi.mock("@/lib/courses/member", async (importOriginal) => ({
 }));
 vi.mock("@/lib/courses/address-redirect", () => ({ redirectOldCourseAddress: vi.fn() }));
 
-const commenting = { on: false };
-vi.mock("@/lib/features.server", () => ({
-  getUserFeaturePreviews: async () => [],
-  effectiveMemberHasFeature: async (key: string) => key === "lesson_comments" && commenting.on,
-}));
 const thread = { entries: [] as unknown[], count: 0 };
 const read = { previous: null as string | null, following: false };
 const markRead = vi.fn(async (..._args: unknown[]) => read.previous);
@@ -71,7 +66,6 @@ beforeEach(() => {
   cleanup();
   resetServerPageMocks();
   loadLessonView.mockReset();
-  commenting.on = false;
   thread.entries = [];
   thread.count = 0;
   read.previous = null;
@@ -83,14 +77,7 @@ beforeEach(() => {
 });
 
 describe("lesson page comments", () => {
-  it("shows nothing about comments while the flag is off", async () => {
-    loadLessonView.mockResolvedValue(view());
-    await renderServerPage(LessonPage, params);
-    expect(screen.queryByRole("region", { name: /Comments/ })).not.toBeInTheDocument();
-  });
-
-  it("shows the thread under the lesson when the flag is on, a name's & and < as typed", async () => {
-    commenting.on = true;
+  it("shows the thread under the lesson with no flag involved, a name's & and < as typed", async () => {
     thread.entries = [
       {
         comment: { id: "cmnt_AAAAAAAAAAA1", lessonId: LESSON, memberId: "m2", parentId: null, authorName: "Ada <Quill> & Co", isInstructorReply: false, createdAt: "2027-03-01T12:00:00.000Z", editedAt: null, removed: false, body: "How do I start?" },
@@ -107,7 +94,6 @@ describe("lesson page comments", () => {
   });
 
   it("counts what is new since the last visit, marks the thread read and its notifications resolved", async () => {
-    commenting.on = true;
     read.previous = "2027-03-01T10:00:00.000Z";
     read.following = true;
     thread.entries = [
@@ -127,7 +113,6 @@ describe("lesson page comments", () => {
   });
 
   it("says nothing is new on a first visit", async () => {
-    commenting.on = true;
     thread.entries = [
       {
         comment: { id: "cmnt_AAAAAAAAAAA1", lessonId: LESSON, memberId: "m2", parentId: null, authorName: "Bea", isInstructorReply: false, createdAt: "2027-03-01T12:00:00.000Z", editedAt: null, removed: false, body: "Old news", hidden: false, held: false },
@@ -142,7 +127,6 @@ describe("lesson page comments", () => {
   });
 
   it("does not mark anything read in sudo", async () => {
-    commenting.on = true;
     caller.identity.isSudo = true;
     loadLessonView.mockResolvedValue(view());
     await renderServerPage(LessonPage, params);
@@ -151,7 +135,6 @@ describe("lesson page comments", () => {
   });
 
   it("is read-only in sudo", async () => {
-    commenting.on = true;
     caller.identity.isSudo = true;
     loadLessonView.mockResolvedValue(view());
     await renderServerPage(LessonPage, params);
@@ -165,7 +148,6 @@ describe("lesson page comments", () => {
   };
 
   it("shows the thread read-only on a staff preview, without recording a visit", async () => {
-    commenting.on = true;
     caller.scope.isAdminActing = true;
     read.previous = "2027-03-01T10:00:00.000Z";
     thread.entries = [entry];
@@ -187,15 +169,7 @@ describe("lesson page comments", () => {
     expect(resolveNotifications).not.toHaveBeenCalled();
   });
 
-  it("shows nothing on a staff preview while the flag is off", async () => {
-    caller.scope.isAdminActing = true;
-    loadLessonView.mockResolvedValue(view({ preview: true }));
-    await renderServerPage(LessonPage, params);
-    expect(screen.queryByRole("region", { name: /Comments/ })).not.toBeInTheDocument();
-  });
-
   it("never shows the thread on a preview to someone who is not staff acting as themselves", async () => {
-    commenting.on = true;
     thread.entries = [entry];
     thread.count = 1;
     loadLessonView.mockResolvedValue(view({ preview: true }));
@@ -209,7 +183,6 @@ describe("lesson page comments", () => {
   ])("placement %s", (_name, video) => {
     for (const preview of [false, true]) {
       it(`puts the comments after the lesson card, in the left column on an explicit row${preview ? " (staff preview)" : ""}`, async () => {
-        commenting.on = true;
         if (preview) caller.scope.isAdminActing = true;
         thread.entries = [entry];
         thread.count = 1;
@@ -228,7 +201,6 @@ describe("lesson page comments", () => {
   });
 
   it("leaves a member's own view of an open lesson interactive", async () => {
-    commenting.on = true;
     thread.entries = [entry];
     thread.count = 1;
     loadLessonView.mockResolvedValue(view({ preview: false }));

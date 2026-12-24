@@ -40,11 +40,15 @@ vi.mock("@/components/courses/LessonPlayer", () => ({
     </div>
   ),
 }));
-// Lesson comments are off on these pages (tests/components/pages/lesson-comments-page.test.tsx covers them on).
-vi.mock("@/lib/features.server", () => ({
-  getUserFeaturePreviews: async () => [],
-  effectiveMemberHasFeature: async () => false,
-}));
+// Lesson comments are on for everyone; these pages stub the thread (tests/components/pages/lesson-comments-page.test.tsx covers them).
+vi.mock("@/lib/data/repos", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/data/repos")>();
+  const courseComments = { threadFor: async () => ({ entries: [], count: 0 }), isFollowing: async () => false, markRead: async () => null, outlineCounts: async () => new Map() };
+  return { ...actual, createRepos: (client: never) => ({ ...actual.createRepos(client), courseComments }) };
+});
+vi.mock("@/lib/courses/comment-notifications", () => ({ resolveLessonCommentNotifications: vi.fn(async () => {}) }));
+vi.mock("@/lib/timezone", () => ({ getUserTimezonePreference: async () => "browser" }));
+vi.mock("@/components/courses/CommentThread", () => ({ default: () => <div data-testid="comment-thread" /> }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
 // A quiz lesson's questions come from the quiz tables (tests/lib/quiz-member.test.ts); these pages are plain lessons unless a test says otherwise.
 const loadMemberQuiz = vi.fn();
