@@ -129,10 +129,10 @@ describe("the sponsored access actions", () => {
     expect(await deleteSponsoredAccess("nope")).toEqual({ ok: false, error: "Not found. Reload the page." });
   });
 
-  it("delete an event ticket row without leaving the old comped source on the attendee row to read as a fallback, and keep a transferred one", async () => {
+  it("delete an event ticket row and leave the attendee rows as they were, a transferred one included", async () => {
     const EVENT = "evt_AAAAAAAAAAA1";
     own.eventAttendees.push(
-      { id: "a1", event_id: EVENT, member_id: ADA, created_at: "2026-01-01T00:00:00Z", created_by: null, ticket_source: "comped", ticket_giver_id: null } as never,
+      { id: "a1", event_id: EVENT, member_id: ADA, created_at: "2026-01-01T00:00:00Z", created_by: null, ticket_source: null } as never,
       { id: "a2", event_id: EVENT, member_id: BEA, created_at: "2026-01-01T00:00:00Z", created_by: null, ticket_source: "transferred", ticket_from_event_id: "evt_AAAAAAAAAAA2" } as never
     );
     const ticket = { covers: "event" as const, eventId: EVENT, kind: "comped" as const };

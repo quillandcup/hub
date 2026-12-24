@@ -275,12 +275,12 @@ describe("a sponsored purchase", () => {
   });
 
   it("covers an event ticket bought in Kajabi by its event", () => {
-    const rows = rowsFor(purchases({ purchases: [purchase("kp_t", 1, TICKET, { amountCents: 50_000 })], attendees: [{ eventId: EV1, memberId: M(1), source: null, giverId: null, fromEventId: null }], sponsored: [sponsoredPurchase(1, { eventId: EV1 })] }), 1);
+    const rows = rowsFor(purchases({ purchases: [purchase("kp_t", 1, TICKET, { amountCents: 50_000 })], attendees: [{ eventId: EV1, memberId: M(1), source: null, fromEventId: null }], sponsored: [sponsoredPurchase(1, { eventId: EV1 })] }), 1);
     expect(rows.map((r) => [r.status, r.needsAttention])).toEqual([["comped", false]]);
   });
 
   it("covers an attendee with no purchase at all by the event, instead of Missing payment", () => {
-    const attendees = [{ eventId: EV1, memberId: M(1), source: null, giverId: null, fromEventId: null }];
+    const attendees = [{ eventId: EV1, memberId: M(1), source: null, fromEventId: null }];
     expect(rowsFor(purchases({ attendees }), 1).map((r) => r.status)).toEqual(["missing_payment"]);
     const rows = rowsFor(purchases({ attendees, sponsored: [sponsoredPurchase(1, { eventId: EV1, kind: "gifted", phrase: "Gifted by Bea Example" })] }), 1);
     expect(rows).toEqual([expect.objectContaining({ status: "gifted", needsAttention: false, reason: "On the attendee list with no payment, and none is expected: Gifted by Bea Example." })]);

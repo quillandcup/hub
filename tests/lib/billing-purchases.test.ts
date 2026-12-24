@@ -34,7 +34,17 @@ const charge = (id: string, customer: number, createdAt: string, extra: Partial<
   description: "Spring Retreat",
   ...extra,
 });
-const attendee = (member: number, source: ReconAttendee["source"] = null, extra: Partial<ReconAttendee> = {}): ReconAttendee => ({ eventId: EV1, memberId: M(member), source, giverId: null, fromEventId: null, ...extra });
+const sponsoredTicket = (member: number, kind: "comped" | "gifted", giver: number | null = null) => ({
+  id: `spon_t${member}`,
+  covers: "event" as const,
+  memberId: M(member),
+  kajabiPurchaseId: null,
+  eventId: EV1,
+  kind,
+  giverId: giver === null ? null : M(giver),
+  phrase: kind === "gifted" ? "Gifted" : "Comped",
+});
+const attendee = (member: number, source: ReconAttendee["source"] = null, extra: Partial<ReconAttendee> = {}): ReconAttendee => ({ eventId: EV1, memberId: M(member), source, fromEventId: null, ...extra });
 
 const base = (over: Partial<PurchaseReconInput> = {}): PurchaseReconInput => ({
   today: "2026-06-01",
@@ -227,16 +237,18 @@ describe("events that sell nothing", () => {
 
 describe("tickets that expect no payment here", () => {
   it("accepts comped, gifted and transferred attendees with no payment, as neutral rows", () => {
-    const schedules = buildPurchaseSchedules(base({ attendees: [attendee(1, "comped"), attendee(2, "gifted", { giverId: M(3) }), attendee(3, "transferred", { fromEventId: EV2 })] }));
+    const schedules = buildPurchaseSchedules(
+      base({ attendees: [attendee(1), attendee(2), attendee(3, "transferred", { fromEventId: EV2 })], sponsored: [sponsoredTicket(1, "comped"), sponsoredTicket(2, "gifted", 3)] })
+    );
     expect(statuses(schedules, 1)).toEqual(["comped"]);
     expect(statuses(schedules, 2)).toEqual(["gifted"]);
     expect(statuses(schedules, 3)).toEqual(["transferred"]);
     expect(schedules.flatMap((s) => s.rows).some((r) => r.needsAttention)).toBe(false);
   });
 
-  it("flags a payment against a comped ticket", () => {
-    const schedules = buildPurchaseSchedules(base({ purchases: [purchase("p1", 1, "2026-02-01T15:00:00Z")], charges: [charge("ch_1", 1, "2026-02-01T15:00:00Z")], attendees: [attendee(1, "comped")] }));
-    expect(attention(schedules, 1)).toEqual(["unexplained_payment"]);
+  it("keeps a payment against a comped ticket as paid, with the rest comped (the deposit rule)", () => {
+    const schedules = buildPurchaseSchedules(base({ purchases: [purchase("p1", 1, "2026-02-01T15:00:00Z")], charges: [charge("ch_1", 1, "2026-02-01T15:00:00Z")], attendees: [attendee(1)], sponsored: [sponsoredTicket(1, "comped")] }));
+    expect(attention(schedules, 1)).toEqual([]);
   });
 });
 
@@ -257,7 +269,7 @@ describe("a payer who is not attending", () => {
   });
 
   it("is explained when their ticket went to a gifted attendee, or to another event", () => {
-    const gifted = buildPurchaseSchedules(base({ ...paid, attendees: [attendee(3, "gifted", { giverId: M(2) })] }));
+    const gifted = buildPurchaseSchedules(base({ ...paid, attendees: [attendee(3)], sponsored: [sponsoredTicket(3, "gifted", 2)] }));
     expect(statuses(gifted, 2)).toContain("gifted");
     expect(attention(gifted, 2)).toEqual([]);
     const moved = buildPurchaseSchedules(base({ ...paid, attendees: [attendee(2, "transferred", { eventId: EV2, fromEventId: EV1 })] }));

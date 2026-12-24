@@ -16,16 +16,29 @@ export const TICKET_SOURCE_LABELS: Record<TicketSource, string> = {
 
 export const TICKET_NOTE_MAX_LENGTH = 300;
 
-/** What the database holds as a source we still honor: older rows may hold "purchased" (now derived), which counts as nothing recorded. */
-export function recordedTicketSource(raw: string | null | undefined): TicketSource | null {
-  return isTicketSource(raw) ? raw : null;
+/**
+ * What an attendee row itself records: only a transferred ticket. Comped and gifted tickets are `sponsored_access` rows
+ * (`src/lib/event-ticket-sponsorship.ts`), so the attendee row never holds them.
+ */
+export type RecordedTicketSource = "transferred";
+
+/** What the attendee row says; any other value in the column (an older "purchased", "comped" or "gifted") counts as nothing recorded. */
+export function recordedTicketSource(raw: string | null | undefined): RecordedTicketSource | null {
+  return raw === "transferred" ? raw : null;
+}
+
+/** What the attendee row can be told to hold (`EventRepository.setAttendeeTicket`): the transferred source with its origin, and the note. */
+export interface AttendeeTicketInput {
+  source?: RecordedTicketSource | null;
+  note?: string | null;
+  fromEventId?: string | null;
 }
 
 export function isTicketSource(value: unknown): value is TicketSource {
   return typeof value === "string" && (TICKET_SOURCES as readonly string[]).includes(value);
 }
 
-/** What `setAttendeeTicket` did: "set", or why it refused (nothing was changed). */
+/** What `setAttendeeTicket` or `setAttendeeTicketSource` did: "set", or why it refused (nothing was changed). */
 export type SetTicketResult = "set" | "not_attendee" | "self_gift" | "not_gifted" | "unknown_giver" | "giver_required" | "origin_required" | "unknown_origin" | "same_event" | "not_transferred";
 
 /** The ticket fields a request set: a key that is absent is left as it is, null clears it. */

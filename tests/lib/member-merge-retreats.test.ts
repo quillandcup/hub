@@ -40,10 +40,10 @@ beforeEach(() => {
       { id: OTHER, name: "Other Member", email: "other@example.com" },
     ],
     eventAttendees: [
-      { id: "a1", event_id: SPRING, member_id: DUP, ticket_source: "gifted" },
+      { id: "a1", event_id: SPRING, member_id: DUP, ticket_source: "transferred", ticket_from_event_id: NEXT },
       { id: "a2", event_id: ARKANSAS, member_id: DUP },
       { id: "a3", event_id: ARKANSAS, member_id: KEEP },
-      { id: "a4", event_id: SPRING, member_id: OTHER, ticket_source: "gifted", ticket_giver_id: DUP },
+      { id: "a4", event_id: SPRING, member_id: OTHER },
     ],
     eventNotAttending: [
       { id: "n1", event_id: NEXT, member_id: DUP, reason: "forfeited", note: null, created_by: null, created_at: "2097-01-01T00:00:00Z" },
@@ -74,7 +74,7 @@ describe("POST /api/admin/members/merge keeps retreats, badges and Big Sister re
 
     const attendeesOfKeep = dataset.eventAttendees.filter((a) => a.member_id === KEEP);
     expect(attendeesOfKeep.map((a) => a.event_id).sort()).toEqual([SPRING, ARKANSAS]);
-    expect(attendeesOfKeep.find((a) => a.event_id === SPRING)?.ticket_source).toBe("gifted");
+    expect(attendeesOfKeep.find((a) => a.event_id === SPRING)?.ticket_source).toBe("transferred");
     expect(dataset.memberBadges.filter((b) => b.memberId === KEEP).map((b) => b.eventId).sort()).toEqual([SPRING, ARKANSAS]);
   });
 
@@ -84,15 +84,7 @@ describe("POST /api/admin/members/merge keeps retreats, badges and Big Sister re
     expect(dataset.eventNotAttending.map((n) => [n.event_id, n.member_id])).toEqual([[NEXT, KEEP]]);
   });
 
-  it("repoints the gifted-by link of tickets the duplicate gave, so deleting the duplicate does not clear it", async () => {
-    await merge();
-
-    expect(dataset.eventAttendees.find((a) => a.id === "a4")?.ticket_giver_id).toBe(KEEP);
-  });
-
   it("carries a transferred ticket's origin event along, since the link is to an event and not a member", async () => {
-    Object.assign(dataset.eventAttendees.find((a) => a.id === "a1")!, { ticket_source: "transferred", ticket_from_event_id: NEXT });
-
     await merge();
 
     const moved = dataset.eventAttendees.find((a) => a.id === "a1")!;

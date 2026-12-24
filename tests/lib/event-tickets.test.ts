@@ -69,9 +69,10 @@ describe("parseTicketInput", () => {
     expect(parseTicketInput({ ticketSource: "purchased" })).toEqual({ error: expect.stringContaining("ticketSource must be one of") });
   });
 
-  it("honors a stored comped or gifted source and treats anything else, such as an older stored purchased, as nothing recorded", () => {
-    expect(recordedTicketSource("comped")).toBe("comped");
-    expect(recordedTicketSource("gifted")).toBe("gifted");
+  it("honors a stored transferred source and treats anything else, such as an older stored purchased, comped or gifted, as nothing recorded", () => {
+    expect(recordedTicketSource("transferred")).toBe("transferred");
+    expect(recordedTicketSource("comped")).toBeNull();
+    expect(recordedTicketSource("gifted")).toBeNull();
     expect(recordedTicketSource("purchased")).toBeNull();
     expect(recordedTicketSource("donated")).toBeNull();
     expect(recordedTicketSource(null)).toBeNull();

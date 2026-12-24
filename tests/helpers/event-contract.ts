@@ -240,8 +240,11 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         ]);
       });
 
-      it("records how an attendee got in, changing only the fields given", async () => {
-        const ids = await ctx.seed([{ key: "e", title: "Comped guests", startsAt: "2097-03-01T09:00:00Z" }]);
+      it("records how an attendee got in (transferred, with its note), changing only the fields given", async () => {
+        const ids = await ctx.seed([
+          { key: "e", title: "Transferred guests", startsAt: "2097-03-01T09:00:00Z" },
+          { key: "from", title: "Origin", startsAt: "2097-02-01T09:00:00Z" },
+        ]);
         const ada = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
         const bo = await ctx.member({ name: "Bo Example", displayName: null, email: "bo@example.com" });
         await ctx.attend(ids.e, ada, "2097-01-01T00:00:00Z");
@@ -252,12 +255,11 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         };
 
         expect(await ticketOf(ada)).toEqual([null, null]);
-        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { source: "comped", note: "covered by staff" })).toBe("set");
-        expect(await ticketOf(ada)).toEqual(["comped", "covered by staff"]);
+        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { note: "covered by staff" })).toBe("set");
+        expect(await ticketOf(ada)).toEqual([null, "covered by staff"]);
+        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { source: "transferred", fromEventId: ids.from })).toBe("set");
+        expect(await ticketOf(ada)).toEqual(["transferred", "covered by staff"]);
         expect(await ticketOf(bo)).toEqual([null, null]);
-
-        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { source: "gifted" })).toBe("giver_required");
-        expect(await ticketOf(ada)).toEqual(["comped", "covered by staff"]);
 
         await ctx.repo().setAttendeeTicket(ids.e, ada, { source: null, note: null });
         expect(await ticketOf(ada)).toEqual([null, null]);
@@ -274,89 +276,17 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         await ctx.attend(ids.a, dup, "2097-01-01T00:00:00Z");
         await ctx.attend(ids.b, dup, "2097-01-01T00:00:00Z");
         await ctx.attend(ids.b, keep, "2097-01-02T00:00:00Z");
-        await ctx.repo().setAttendeeTicket(ids.a, dup, { source: "comped", note: "covered by staff" });
+        await ctx.repo().setAttendeeTicket(ids.a, dup, { source: "transferred", fromEventId: ids.c, note: "covered by staff" });
 
         expect(await ctx.repo().moveAttendances(dup, keep)).toBe(1);
 
         const ofKeep = async (eventId: string) => (await ctx.repo().attendeesOf(eventId)).filter((a) => a.member_id === keep).map((a) => [a.ticket_source, a.ticket_note]);
-        expect(await ofKeep(ids.a)).toEqual([["comped", "covered by staff"]]);
+        expect(await ofKeep(ids.a)).toEqual([["transferred", "covered by staff"]]);
         expect(await ofKeep(ids.b)).toEqual([[null, null]]);
         expect((await ctx.repo().attendeesOf(ids.a)).some((a) => a.member_id === dup)).toBe(false);
         // The one the target already attended stays with the source (it goes when the source is deleted).
         expect((await ctx.repo().attendeesOf(ids.b)).filter((a) => a.member_id === dup)).toHaveLength(1);
         expect(await ctx.repo().moveAttendances(dup, keep)).toBe(0);
-      });
-
-      it("records who gave a gifted ticket, clears it with the source, and refuses a self-gift or a giver without a gift", async () => {
-        const ids = await ctx.seed([{ key: "e", title: "Gifted guests", startsAt: "2097-03-01T09:00:00Z" }]);
-        const ada = await ctx.member({ name: "Ada Example", displayName: "Ada E", email: "ada@example.com" });
-        const bo = await ctx.member({ name: "Bo Example", displayName: null, email: "bo@example.com" });
-        await ctx.attend(ids.e, bo, "2097-01-01T00:00:00Z");
-        const giverOf = async () => (await ctx.repo().attendeesOf(ids.e)).find((x) => x.member_id === bo)!.ticket_giver;
-
-        expect(await giverOf()).toBeNull();
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { giverId: ada })).toBe("not_gifted");
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", giverId: bo })).toBe("self_gift");
-        expect(await giverOf()).toBeNull();
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", giverId: NONE })).toBe("unknown_giver");
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", giverId: ada })).toBe("set");
-        expect(await giverOf()).toEqual({ id: ada, name: "Ada Example", display_name: "Ada E" });
-
-        // A note change leaves the giver alone; a source other than gifted clears it.
-        await ctx.repo().setAttendeeTicket(ids.e, bo, { note: "thank you" });
-        expect((await giverOf())?.id).toBe(ada);
-        // A gifted ticket always has a giver: clearing it while gifted, or going gifted without one, is refused.
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { giverId: null })).toBe("giver_required");
-        expect((await giverOf())?.id).toBe(ada);
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: null, giverId: null })).toBe("set");
-        expect(await giverOf()).toBeNull();
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted" })).toBe("giver_required");
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", giverId: ada })).toBe("set");
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", note: "again" })).toBe("set");
-        await ctx.repo().setAttendeeTicket(ids.e, bo, { giverId: ada });
-        await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "comped" });
-        expect(await giverOf()).toBeNull();
-      });
-
-      it("clears a comped or gifted source (and giver) kept on the attendee row, and leaves a transferred or empty one alone", async () => {
-        const ids = await ctx.seed([
-          { key: "e", title: "Legacy tickets", startsAt: "2097-03-01T09:00:00Z" },
-          { key: "from", title: "Origin", startsAt: "2097-02-01T09:00:00Z" },
-        ]);
-        const ada = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
-        const bo = await ctx.member({ name: "Bo Example", displayName: null, email: "bo@example.com" });
-        const cy = await ctx.member({ name: "Cy Example", displayName: null, email: "cy@example.com" });
-        const dee = await ctx.member({ name: "Dee Example", displayName: null, email: "dee@example.com" });
-        for (const m of [ada, bo, cy]) await ctx.attend(ids.e, m, "2097-01-01T00:00:00Z");
-        await ctx.repo().setAttendeeTicket(ids.e, ada, { source: "gifted", giverId: dee });
-        await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "transferred", fromEventId: ids.from });
-        const source = async (m: string) => (await ctx.repo().attendeesOf(ids.e)).find((a) => a.member_id === m)!;
-
-        expect(await ctx.repo().clearLegacySponsoredTicket(ids.e, ada)).toBe(true);
-        expect(await source(ada)).toMatchObject({ ticket_source: null, ticket_giver: null });
-        expect(await ctx.repo().clearLegacySponsoredTicket(ids.e, ada)).toBe(false);
-        expect(await ctx.repo().clearLegacySponsoredTicket(ids.e, bo)).toBe(false);
-        expect((await source(bo)).ticket_source).toBe("transferred");
-        expect(await ctx.repo().clearLegacySponsoredTicket(ids.e, cy)).toBe(false);
-        expect(await ctx.repo().clearLegacySponsoredTicket(ids.e, dee)).toBe(false);
-      });
-
-      it("moves the gifted-by link from one member to another, never leaving a member their own giver", async () => {
-        const ids = await ctx.seed([{ key: "e", title: "Merge guests", startsAt: "2097-03-01T09:00:00Z" }]);
-        const dup = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
-        const keep = await ctx.member({ name: "Ada E", displayName: null, email: "ada.new@example.com" });
-        const bo = await ctx.member({ name: "Bo Example", displayName: null, email: "bo@example.com" });
-        await ctx.attend(ids.e, bo, "2097-01-01T00:00:00Z");
-        await ctx.attend(ids.e, keep, "2097-01-02T00:00:00Z");
-        await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", giverId: dup });
-        await ctx.repo().setAttendeeTicket(ids.e, keep, { source: "gifted", giverId: dup });
-
-        expect(await ctx.repo().moveTicketGiver(dup, keep)).toBe(2);
-
-        const attendees = await ctx.repo().attendeesOf(ids.e);
-        expect(attendees.find((a) => a.member_id === bo)!.ticket_giver?.id).toBe(keep);
-        expect(attendees.find((a) => a.member_id === keep)!.ticket_giver).toBeNull();
-        expect(await ctx.repo().moveTicketGiver(dup, keep)).toBe(0);
       });
 
       it("records the event a transferred ticket came from, refuses every misuse, clears it with the source, and keeps the attendee when the origin is deleted", async () => {
@@ -371,12 +301,10 @@ export function defineEventContract(name: string, setup: () => EventContractCont
 
         // Misuse is refused and changes nothing.
         expect(await set({ fromEventId: ids.from })).toBe("not_transferred");
-        expect(await set({ source: "comped", fromEventId: ids.from })).toBe("not_transferred");
+        expect(await set({ source: null, fromEventId: ids.from })).toBe("not_transferred");
         expect(await set({ source: "transferred" })).toBe("origin_required");
         expect(await set({ source: "transferred", fromEventId: ids.to })).toBe("same_event");
         expect(await set({ source: "transferred", fromEventId: NONE })).toBe("unknown_origin");
-        expect(await set({ source: "transferred", fromEventId: ids.from, giverId: bo })).toBe("self_gift");
-        expect(await set({ source: "transferred", fromEventId: ids.from, giverId: NONE })).toBe("not_gifted");
         expect((await row()).ticket_source).toBeNull();
 
         expect(await set({ source: "transferred", fromEventId: ids.from })).toBe("set");
@@ -393,8 +321,8 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         expect(await ctx.repo().ticketsMovedAwayFrom(ids.from)).toEqual([{ member_id: bo, event_id: ids.to, event_title: "Autumn retreat" }]);
         expect(await ctx.repo().ticketsMovedAwayFrom(ids.to)).toEqual([]);
 
-        // Another source clears the origin; so does going back to nothing.
-        expect(await set({ source: "comped" })).toBe("set");
+        // Going back to nothing clears the origin.
+        expect(await set({ source: null })).toBe("set");
         expect((await row()).ticket_from_event).toBeNull();
         expect(await ctx.repo().ticketsMovedAwayFrom(ids.from)).toEqual([]);
 
@@ -442,15 +370,15 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         const cy = await ctx.member({ name: "Cy Example", displayName: null, email: "cy@example.com" });
         await ctx.attend(ids.a, ada, "2097-01-01T00:00:00Z");
         await ctx.attend(ids.b, bo, "2097-01-02T00:00:00Z");
-        expect(await ctx.repo().setAttendeeTicket(ids.a, ada, { source: "gifted", giverId: bo })).toBe("set");
+        expect(await ctx.repo().setAttendeeTicket(ids.a, ada, { note: "a note" })).toBe("set");
         expect(await ctx.repo().setAttendeeTicket(ids.b, bo, { source: "transferred", fromEventId: ids.a })).toBe("set");
         await ctx.repo().markNotAttending(ids.a, cy, "forfeited", null, null);
 
         const records = await ctx.repo().ticketRecords({ memberIds: [ada, bo, cy] });
-        expect(records.map((r) => [r.event_id, r.member_id, r.ticket_source, r.ticket_giver_id, r.ticket_from_event_id]).sort()).toEqual(
+        expect(records.map((r) => [r.event_id, r.member_id, r.ticket_source, r.ticket_from_event_id]).sort()).toEqual(
           [
-            [ids.a, ada, "gifted", bo, null],
-            [ids.b, bo, "transferred", null, ids.a],
+            [ids.a, ada, null, null],
+            [ids.b, bo, "transferred", ids.a],
           ].sort()
         );
         expect((await ctx.repo().ticketRecords({ memberIds: [ada] })).map((r) => r.member_id)).toEqual([ada]);
@@ -488,8 +416,8 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         const ids = await ctx.seed([{ key: "e", title: "No guests", startsAt: "2097-03-01T09:00:00Z" }]);
         const ada = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
 
-        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { source: "comped" })).toBe("not_attendee");
-        expect(await ctx.repo().setAttendeeTicket(NONE, ada, { source: "comped" })).toBe("not_attendee");
+        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { note: "x" })).toBe("not_attendee");
+        expect(await ctx.repo().setAttendeeTicket(NONE, ada, { note: "x" })).toBe("not_attendee");
       });
 
       it("links Kajabi offers to an event, once each, and unlinks them", async () => {

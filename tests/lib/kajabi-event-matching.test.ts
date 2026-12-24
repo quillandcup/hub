@@ -49,6 +49,24 @@ function repos(over: Record<string, unknown> = {}) {
   );
 }
 
+/** A comped or gifted event ticket as a `sponsored_access` row (what comped and gifted tickets are stored as). */
+const sponsoredTicket = (id: string, member: string, kind: string, giver: string | null) => ({
+  id,
+  member_id: member,
+  covers: "event",
+  starts_on: null,
+  ends_on: null,
+  kajabi_purchase_id: null,
+  event_id: EVENT,
+  kind,
+  giver_member_id: giver,
+  in_exchange_for: null,
+  note: null,
+  created_by: null,
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+});
+
 describe("findKajabiMatchesForEvent", () => {
   it("says so when no offer is linked", async () => {
     const result = await findKajabiMatchesForEvent(repos({ eventOffers: [] }), EVENT);
@@ -120,9 +138,10 @@ describe("findKajabiMatchesForEvent", () => {
       eventAttendees: [
         { id: "a1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA1", ticket_source: null },
         { id: "a2", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA2", ticket_source: null },
-        { id: "a3", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: "comped" },
+        { id: "a3", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: null },
         { id: "a4", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA4", ticket_source: "purchased" },
       ],
+      sponsoredAccess: [sponsoredTicket("spon_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA3", "comped", null)],
     });
 
     const { attendeesWithoutTicket } = await findKajabiMatchesForEvent(r, EVENT);
@@ -219,7 +238,8 @@ describe("findKajabiMatchesForEvent", () => {
       const gifted = repos({
         ...events,
         kajabiPurchases: bought,
-        eventAttendees: [transferred(ADA, EVENT), { id: "g1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: "gifted", ticket_giver_id: ADA }],
+        eventAttendees: [transferred(ADA, EVENT), { id: "g1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: null }],
+        sponsoredAccess: [sponsoredTicket("spon_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA3", "gifted", ADA)],
       });
       const second = await findKajabiMatchesForEvent(gifted, EVENT);
       expect(second.passedOn.map((p) => p.giver_id)).toEqual([ADA]);
@@ -284,7 +304,8 @@ describe("findKajabiMatchesForEvent", () => {
       const r = repos({
         kajabiPurchases: bought,
         eventNotAttending: [mark(ADA, "forfeited")],
-        eventAttendees: [{ id: "a1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: "gifted", ticket_giver_id: ADA }],
+        eventAttendees: [{ id: "a1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: null }],
+        sponsoredAccess: [sponsoredTicket("spon_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA3", "gifted", ADA)],
       });
 
       const { passedOn, notAttending } = await findKajabiMatchesForEvent(r, EVENT);
@@ -311,12 +332,16 @@ describe("findKajabiMatchesForEvent", () => {
     });
   });
   describe("tickets passed on", () => {
-    const gifted = (member: string, giver: string | null, id: string) => ({ id, event_id: EVENT, member_id: member, ticket_source: "gifted", ticket_giver_id: giver });
+    const gifted = (member: string, giver: string | null, id: string) => ({
+      attendees: [{ id, event_id: EVENT, member_id: member, ticket_source: null }],
+      sponsoredAccess: [sponsoredTicket(`spon_${id}`, member, "gifted", giver)],
+    });
 
     it("takes a non-attendee buyer whose every ticket went to a gifted attendee out of the buyers", async () => {
       const r = repos({
         kajabiPurchases: [purchase("p1", "c1", FULL), purchase("p2", "c2", FULL)],
-        eventAttendees: [gifted("mbr_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA1", "a1")],
+        eventAttendees: gifted("mbr_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA1", "a1").attendees,
+        sponsoredAccess: gifted("mbr_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA1", "a1").sponsoredAccess,
       });
 
       const { buyers, passedOn } = await findKajabiMatchesForEvent(r, EVENT);
@@ -326,29 +351,13 @@ describe("findKajabiMatchesForEvent", () => {
     });
 
     it("reads a gift recorded as sponsored access for the event the same way, and a comped one as explained without a purchase", async () => {
-      const sponsored = (id: string, member: string, kind: string, giver: string | null) => ({
-        id,
-        member_id: member,
-        covers: "event",
-        starts_on: null,
-        ends_on: null,
-        kajabi_purchase_id: null,
-        event_id: EVENT,
-        kind,
-        giver_member_id: giver,
-        in_exchange_for: null,
-        note: null,
-        created_by: null,
-        created_at: "2026-01-01T00:00:00Z",
-        updated_at: "2026-01-01T00:00:00Z",
-      });
       const r = repos({
         kajabiPurchases: [purchase("p1", "c1", FULL), purchase("p2", "c2", FULL)],
         eventAttendees: [
           { id: "a1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: null },
           { id: "a2", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA4", ticket_source: null },
         ],
-        sponsoredAccess: [sponsored("spon_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA3", "gifted", "mbr_AAAAAAAAAAA1"), sponsored("spon_AAAAAAAAAAA2", "mbr_AAAAAAAAAAA4", "comped", null)],
+        sponsoredAccess: [sponsoredTicket("spon_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA3", "gifted", "mbr_AAAAAAAAAAA1"), sponsoredTicket("spon_AAAAAAAAAAA2", "mbr_AAAAAAAAAAA4", "comped", null)],
       });
 
       const { buyers, passedOn, attendeesWithoutTicket } = await findKajabiMatchesForEvent(r, EVENT);
@@ -362,7 +371,8 @@ describe("findKajabiMatchesForEvent", () => {
       // Access was revoked (a lapsed member), but the payment went through and the ticket went to someone.
       const r = repos({
         kajabiPurchases: [purchase("p1", "c1", FULL, { deactivated_at: "2097-01-20T00:00:00Z" }), purchase("p2", "c2", FULL)],
-        eventAttendees: [gifted("mbr_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA1", "a1")],
+        eventAttendees: gifted("mbr_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA1", "a1").attendees,
+        sponsoredAccess: gifted("mbr_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA1", "a1").sponsoredAccess,
       });
 
       const { buyers, passedOn } = await findKajabiMatchesForEvent(r, EVENT);
@@ -383,7 +393,8 @@ describe("findKajabiMatchesForEvent", () => {
     it("keeps a buyer who passed on only some of their tickets, and reports the rest as unexplained", async () => {
       const r = repos({
         kajabiPurchases: [purchase("p1", "c2", FULL), purchase("p2", "c2", FULL)],
-        eventAttendees: [gifted("mbr_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA2", "a1")],
+        eventAttendees: gifted("mbr_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA2", "a1").attendees,
+        sponsoredAccess: gifted("mbr_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA2", "a1").sponsoredAccess,
       });
 
       const { buyers, passedOn, multiTicketBuyers } = await findKajabiMatchesForEvent(r, EVENT);
@@ -396,7 +407,8 @@ describe("findKajabiMatchesForEvent", () => {
     it("explains nothing for a gifted attendee with no giver recorded", async () => {
       const r = repos({
         kajabiPurchases: [purchase("p1", "c1", FULL)],
-        eventAttendees: [gifted("mbr_AAAAAAAAAAA3", null, "a1")],
+        eventAttendees: gifted("mbr_AAAAAAAAAAA3", null, "a1").attendees,
+        sponsoredAccess: gifted("mbr_AAAAAAAAAAA3", null, "a1").sponsoredAccess,
       });
 
       const { buyers, passedOn } = await findKajabiMatchesForEvent(r, EVENT);
@@ -405,10 +417,11 @@ describe("findKajabiMatchesForEvent", () => {
       expect(buyers).toHaveLength(1);
     });
 
-    it("does not treat a giver of a non-gifted attendee as having passed a ticket on", async () => {
+    it("does not treat a comped ticket as one passed on", async () => {
       const r = repos({
         kajabiPurchases: [purchase("p1", "c1", FULL)],
-        eventAttendees: [{ id: "a1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: "comped", ticket_giver_id: "mbr_AAAAAAAAAAA1" }],
+        eventAttendees: [{ id: "a1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: null }],
+        sponsoredAccess: [sponsoredTicket("spon_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA3", "comped", null)],
       });
 
       expect((await findKajabiMatchesForEvent(r, EVENT)).passedOn).toEqual([]);
@@ -430,8 +443,9 @@ describe("findKajabiMatchesForEvent", () => {
         ],
         eventAttendees: [
           { id: "a1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA1", ticket_source: null },
-          { id: "a2", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA4", ticket_source: "gifted" },
+          { id: "a2", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA4", ticket_source: null },
         ],
+        sponsoredAccess: [sponsoredTicket("spon_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA4", "gifted", null)],
       });
 
       const { multiTicketBuyers } = await findKajabiMatchesForEvent(r, EVENT);
@@ -450,9 +464,10 @@ describe("findKajabiMatchesForEvent", () => {
         kajabiPurchases: [purchase("p1", "c1", FULL), purchase("p2", "c1", FULL), purchase("p3", "c1", FULL), purchase("p4", "c2", FULL), purchase("p5", "c2", FULL)],
         eventAttendees: [
           { id: "a1", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA1", ticket_source: null },
-          { id: "a2", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA4", ticket_source: "gifted", ticket_giver_id: "mbr_AAAAAAAAAAA1" },
-          { id: "a3", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: "gifted" },
+          { id: "a2", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA4", ticket_source: null },
+          { id: "a3", event_id: EVENT, member_id: "mbr_AAAAAAAAAAA3", ticket_source: null },
         ],
+        sponsoredAccess: [sponsoredTicket("spon_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA4", "gifted", "mbr_AAAAAAAAAAA1"), sponsoredTicket("spon_AAAAAAAAAAA2", "mbr_AAAAAAAAAAA3", "gifted", null)],
       });
 
       const { multiTicketBuyers } = await findKajabiMatchesForEvent(r, EVENT);
