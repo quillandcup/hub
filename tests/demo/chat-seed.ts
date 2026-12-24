@@ -1,6 +1,7 @@
 import { DEMO_COURSE_SOURCE_PREFIX, DEMO_SHARED_LESSON } from "./courses-seed";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { COMMUNITY } from "@/lib/data/profiles/community";
+import { APP_URL } from "@/lib/config";
 import { storeEmojiImage } from "@/lib/chat/emoji-copy";
 import { SLACK_EMOJI_BUCKET } from "@/lib/chat/emoji-url";
 import { SLACK_FILES_BUCKET } from "@/lib/slack-capture";
@@ -38,7 +39,13 @@ export const DEMO_ANIMATED_EMOJI = "party_disc";
 /** The craft-talk message that shares a lesson's video; `seedChatVideoShare` finds it by this text once the courses exist. */
 export const DEMO_SHARED_VIDEO_MESSAGE = "this lesson made the toast thing click for me 🍞 watch it right here";
 
-const DEMO_GIF = { id: "FDEMO0000001", name: "party-disc.gif", size: 160 };
+/**
+ * The craft-talk message that links to the Hub itself (a message, a prickle, a member). Its links need ids that exist only once everything
+ * is seeded, so it is written with these three markers and `seedChatHubLinks` swaps them for the real addresses.
+ */
+export const DEMO_HUB_LINKS_MESSAGE = "for anyone new: my favorite revision tip {{message}}, the Sprint Prickle I go to {{prickle}}, and Willa, who knows every cozy mystery trope {{member}}";
+
+const DEMO_GIF = { id:"FDEMO0000001", name: "party-disc.gif", size: 160 };
 
 interface DemoMessage {
   by: string;
@@ -171,6 +178,7 @@ export const DEMO_CHANNELS: DemoChannel[] = [
         reactions: [{ emoji: "ear", by: [who("regular1"), who("mabel")] }],
         replies: [{ by: who("regular1"), minutesAfter: 22, body: "every single time (poet problems). your ear catches what your eyes forgive 💫" }],
       },
+      { by: who("regular1"), hoursAgo: 2.5, body: DEMO_HUB_LINKS_MESSAGE },
       {
         by: who("willa"),
         hoursAgo: 2,
@@ -567,6 +575,32 @@ async function seedApp(admin: SupabaseClient, name: string, slackChannelId: stri
   if (membersError) throw new Error(`slack_channel_members (demo app): ${membersError.message}`);
   const { error: authorError } = await admin.from("chat_slack_authors").upsert({ slack_user_id: memberSlackUserId, member_id: demoMember }, { onConflict: "slack_user_id" });
   if (authorError) throw new Error(`chat_slack_authors (demo app): ${authorError.message}`);
+}
+
+/**
+ * Writes the real addresses into the craft-talk message that links to the Hub (`DEMO_HUB_LINKS_MESSAGE`): the revision-tip message
+ * above it, the next upcoming Sprint Prickle, and a member. They are on the Hub's own address (`APP_URL`), the only origin that gets a card.
+ * Runs after the calendar is processed (the prickle must exist), and again on every seed.
+ */
+export async function seedChatHubLinks(admin: SupabaseClient, now: Date) {
+  const { data: links, error: linksError } = await admin.from("chat_message_contents").select("message_id").eq("body", DEMO_HUB_LINKS_MESSAGE).maybeSingle();
+  if (linksError) throw new Error(`chat_message_contents: ${linksError.message}`);
+  const { data: tip, error: tipError } = await admin.from("chat_message_contents").select("message_id").like("body", "my revision trick%").limit(1).maybeSingle();
+  if (tipError) throw new Error(`chat_message_contents: ${tipError.message}`);
+  const { data: tipMessage, error: tipMessageError } = await admin.from("chat_messages").select("id, channel_id").eq("id", tip?.message_id ?? "").maybeSingle();
+  if (tipMessageError) throw new Error(`chat_messages: ${tipMessageError.message}`);
+  const { data: type, error: typeError } = await admin.from("prickle_types").select("id").eq("name", "Sprint Prickle").maybeSingle();
+  if (typeError) throw new Error(`prickle_types: ${typeError.message}`);
+  const { data: prickles, error: pricklesError } = await admin.from("prickles").select("id").eq("type_id", type?.id ?? "").gt("start_time", now.toISOString()).order("start_time").limit(1);
+  if (pricklesError) throw new Error(`prickles: ${pricklesError.message}`);
+  const { data: willa, error: willaError } = await admin.from("members").select("id").eq("email", "willa.placeholder@example.com").maybeSingle();
+  if (willaError) throw new Error(`members: ${willaError.message}`);
+  if (!links || !tipMessage || !prickles?.[0] || !willa) throw new Error("chat hub links: the demo message, prickle or member is missing");
+  const body = DEMO_HUB_LINKS_MESSAGE.replace("{{message}}", `${APP_URL}/chat/${tipMessage.channel_id}?m=${tipMessage.id}`)
+    .replace("{{prickle}}", `${APP_URL}/prickles/${prickles[0].id}`)
+    .replace("{{member}}", `${APP_URL}/members/${willa.id}`);
+  const { error } = await admin.from("chat_message_contents").update({ body }).eq("message_id", links.message_id);
+  if (error) throw new Error(`chat_message_contents: ${error.message}`);
 }
 
 /**

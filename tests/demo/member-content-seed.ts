@@ -107,6 +107,9 @@ export async function seedWritingGoals(admin: Admin, memberId: string, now: Date
   ].map((g) => ({ ...g, member_id: memberId, project_id: lighthouse.data.id, goal_type: "target", measure: "words", show_on_profile: true }));
   const { error } = await admin.from("writing_goals").insert(goals);
   if (error) throw new Error(`writing_goals: ${error.message}`);
+  // The words the novel already had before the member began logging (an earlier draft): a goal with a start date does not count them.
+  const { error: balanceError } = await admin.from("writing_project_starting_balances").insert({ member_id: memberId, project_id: lighthouse.data.id, measure: "words", amount: 8000 });
+  if (balanceError) throw new Error(`writing_project_starting_balances: ${balanceError.message}`);
 }
 
 /** Check-ins for the demo member on four past prickles, so the feeling question has "Frequently used" feelings. Replaces all of that member's check-ins. */
@@ -151,6 +154,57 @@ export async function seedBooks(admin: Admin, now: Date) {
     });
     if (error) throw new Error(`member_books ${book.title}: ${error.message}`);
   }
+}
+
+/** Three awards for the demo member, one at each visibility level, so My Awards and the year in review have something to show. */
+export async function seedAwards(admin: Admin, now: Date) {
+  const owner = "maya.example@example.com";
+  const memberId = (await memberIds(admin, [owner])).get(owner);
+  if (!memberId) return;
+  const rows = [
+    { award_name: "Lakeside Short Fiction Prize", category: "First place", work_title: "The Lighthouse Keeper's Letters", daysAgo: 60, visibility: "public" },
+    { award_name: "Hedgerow Flash Fiction Contest", category: "Honorable mention", work_title: "Kettle Songs", daysAgo: 150, visibility: "community" },
+    { award_name: "Midnight Pages Anthology", category: "Featured author", work_title: "Salt and Sourdough", daysAgo: 240, visibility: "private" },
+  ];
+  const { error: deleteError } = await admin.from("member_awards").delete().eq("member_id", memberId);
+  if (deleteError) throw new Error(`member_awards: ${deleteError.message}`);
+  const { error } = await admin.from("member_awards").insert(rows.map(({ daysAgo, ...award }) => ({ member_id: memberId, ...award, award_date: orgDate(-daysAgo, now) })));
+  if (error) throw new Error(`member_awards: ${error.message}`);
+}
+
+/**
+ * The members-only "Verified Service Providers" page (a page-builder page at `/verified-service-providers`, the address the sidebar's
+ * Explore link points to). Invented providers only: the real page lives in production and is not copied here.
+ */
+export async function seedServiceProvidersPage(admin: Admin, now: Date) {
+  const card = (icon: string, title: string, description: string, price: string) => ({ type: "GridCard", props: { alt: "", icon, title, description, price, buttonLabel: "How to claim", href: "" } });
+  const data = {
+    content: [
+      { type: "Heading", props: { id: "vsp-title", text: "Verified Service Providers", level: "h1", align: "center" } },
+      { type: "RichText", props: { id: "vsp-intro", html: "<p>Every provider here has been used and recommended by members of the Hedgie House. Most offer a Hedgie discount: each card says how to claim it.</p>", align: "center" } },
+      {
+        type: "CardGrid",
+        props: {
+          id: "vsp-grid",
+          columns: "3",
+          items: [
+            card("✏️", "Ada Example, developmental editor", "Big-picture edits for cozy mysteries and women's fiction. Booked two months ahead.", "10% off for Hedgies"),
+            card("🎨", "Bea Sample, cover designer", "Illustrated covers and series branding, with a mock-up in your first week.", "15% off for Hedgies"),
+            card("🧭", "Cleo Demo, writing coach", "Monthly one-to-one sessions to keep a first draft moving until THE END.", "First session free"),
+          ],
+        },
+      },
+      { type: "Spacer", props: { id: "vsp-space", size: "medium" } },
+      { type: "RichText", props: { id: "vsp-recommend", html: "<p>Worked with someone you would recommend? Put their name forward and we will take a look.</p>", align: "center" } },
+      { type: "Button", props: { id: "vsp-button", label: "Recommend a provider", href: "https://example.com/recommend", look: "inherit", color: "plum", shape: "pill", align: "center", full: false } },
+    ],
+    root: { props: {} },
+  };
+  const { error: wipe } = await admin.from("landing_pages").delete().eq("slug", "verified-service-providers");
+  if (wipe) throw new Error(`landing_pages clear: ${wipe.message}`);
+  const stamp = now.toISOString();
+  const { error } = await admin.from("landing_pages").insert({ slug: "verified-service-providers", title: "Verified Service Providers", status: "published", kind: "page", page_type: "website", audience: "members", draft_data: data as never, published_data: data as never, first_published_at: stamp, published_at: stamp });
+  if (error) throw new Error(`landing_pages: ${error.message}`);
 }
 
 export async function seedAliases(admin: Admin) {
