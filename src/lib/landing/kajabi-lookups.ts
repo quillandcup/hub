@@ -2,6 +2,7 @@ import { clock } from "@/lib/clock";
 import { KAJABI_SITE_URL, ORG_TIMEZONE } from "@/lib/config";
 import { safeHref } from "@/lib/landing/data";
 import { zonedLocalToUtc } from "@/lib/landing/countdown";
+import { readLivePage, type LivePage } from "@/lib/landing/kajabi-live";
 import { safeGet } from "@/lib/net/safe-fetch";
 
 /**
@@ -42,7 +43,12 @@ export type KajabiReferences = { landingPageIds: string[]; offerCodes: string[];
 
 export type CountdownLookup = { ok: true; at: string; path: string; readOn: string; past: boolean } | { ok: false; problem: string };
 
+/** What the live public page shows (kajabi-live.ts), read when the admin gives the page's address; or why it could not be read. */
+export type LiveLookup = { ok: true; path: string; readOn: string; page: LivePage } | { ok: false; problem: string };
+
 export type KajabiLookups = {
+  /** The live page, when its address was given (the mapper compares the export with it: forms, the header logo, buttons, blocks). */
+  live?: LiveLookup;
   /** Landing page id -> the path the Kajabi site sends it to (`/waitlist`). */
   pagePaths: Record<string, string>;
   /** Offer code -> the offer's checkout address as the Hub already holds it. */
@@ -187,6 +193,10 @@ export async function resolveReferences(refs: KajabiReferences, input: { origina
 
   const pages = refs.landingPageIds.filter((id) => /^\d{1,20}$/.test(id)).slice(0, MAX_LANDING_PAGES);
   const wantedCodes = refs.offerCodes.filter((code) => /^[A-Za-z0-9]{3,40}$/.test(code));
+  // The live page is fetched once, for the countdowns' dates and for the comparison with the export.
+  const path = input.originalPath ? validOriginalPath(input.originalPath) : null;
+  let htmlOnce: Promise<string | null> | null = null;
+  const liveHtml = () => (htmlOnce ??= path ? fetchers.html(new URL(path, siteUrl).href).catch(() => null) : Promise.resolve(null));
 
   await Promise.all([
     ...pages.map(async (id) => {
@@ -205,13 +215,22 @@ export async function resolveReferences(refs: KajabiReferences, input: { origina
       if (wantedCodes.length === 0 || !deps.offers) return;
       lookups.offerLinks = offerLinksFrom(await deps.offers().catch(() => []), wantedCodes);
     })(),
+    (async () => {
+      if (!input.originalPath) return;
+      if (!path) {
+        lookups.live = { ok: false, problem: "that isn't a page address on the Kajabi site" };
+        return;
+      }
+      const html = await liveHtml();
+      const page = html === null ? null : readLivePage(html);
+      lookups.live = html === null ? { ok: false, problem: `the live page ${path} couldn't be read` } : page ? { ok: true, path, readOn: dayOf(clock.now()), page } : { ok: false, problem: `${path} doesn't look like a Kajabi page` };
+    })(),
     ...refs.countdowns.map(async (ref) => {
-      const path = input.originalPath ? validOriginalPath(input.originalPath) : null;
       if (!path) {
         lookups.countdowns[ref.key] = { ok: false, problem: input.originalPath ? "that isn't a page address on the Kajabi site" : "no page address was given" };
         return;
       }
-      const html = await fetchers.html(new URL(path, siteUrl).href).catch(() => null);
+      const html = await liveHtml();
       if (html === null) {
         lookups.countdowns[ref.key] = { ok: false, problem: `the live page ${path} couldn't be read` };
         return;

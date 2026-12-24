@@ -3,6 +3,7 @@ import { BACKGROUNDS, type BackgroundKey } from "@/components/landing/theme";
 import { muxPlaybackId } from "./background-video";
 import { buttonStyleProblems } from "./button-contrast";
 import { normalizeLandingData, parseEmbed, safeHref } from "./data";
+import { plainHeading } from "./heading-emphasis";
 import { featuredOfferIndex } from "./journey";
 import { normalizeStyleOverride, pageOverrides, resolveStyle } from "./style";
 
@@ -194,8 +195,8 @@ export function checkLandingPage(value: unknown, siteStyle?: unknown): A11yIssue
         break;
       }
       case "Heading":
-        if (str(p.text)) target.push({ level: Number(String(p.level).replace("h", "")) || 2, text: str(p.text) });
-        if (place.popup && p.level === "h1" && str(p.text)) issues.push({ severity: "warning", block: "Exit popup", message: `"${str(p.text)}" is a page title (h1) inside the popup. Use Section heading, so the page keeps one title.` });
+        if (str(p.text)) target.push({ level: Number(String(p.level).replace("h", "")) || 2, text: plainHeading(str(p.text)) });
+        if (place.popup && p.level === "h1" && str(p.text)) issues.push({ severity: "warning", block: "Exit popup", message: `"${plainHeading(str(p.text))}" is a page title (h1) inside the popup. Use Section heading, so the page keeps one title.` });
         break;
       case "Button":
         if (str(p.label) && !safeHref(p.href)) issues.push({ severity: "error", block: "Button", message: `The button "${str(p.label)}" has no link.` });

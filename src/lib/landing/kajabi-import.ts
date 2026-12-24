@@ -5,8 +5,10 @@ import { ITEM_LIMITS } from "@/components/landing/item-limits";
 import type { SocialNetwork } from "@/components/landing/social-networks";
 import { safeHref, type LandingData } from "@/lib/landing/data";
 import { describeTarget } from "@/lib/landing/countdown";
+import { liveHref, type LiveBlock, type LiveButton, type LiveField, type LivePage } from "@/lib/landing/kajabi-live";
 import type { KajabiLookups, KajabiReferences, VideoRef } from "@/lib/landing/kajabi-lookups";
 import { presetPadding } from "@/lib/landing/layout";
+import { escapeHeading, plainHeading } from "@/lib/landing/heading-emphasis";
 import { sanitizeLandingData, sanitizeRichText } from "@/lib/landing/sanitize";
 
 /**
@@ -55,8 +57,8 @@ export function freeImportKey(base: string, used: Set<string>): string {
 export type PageStart = { heading: string; lines: string[] };
 
 export type ImportNote = {
-  /** "approximated": mapped to the nearest thing we have; "left_out": nothing to map it to; "hidden": hidden in Kajabi, not imported; "todo": to do in the editor. */
-  kind: "approximated" | "left_out" | "hidden" | "todo";
+  /** "approximated": mapped to the nearest thing we have; "left_out": nothing to map it to; "hidden": hidden in Kajabi, not imported; "todo": to do in the editor; "differs": the live page, read when its address was given, is not what the export says (shown first). */
+  kind: "approximated" | "left_out" | "hidden" | "todo" | "differs";
   text: string;
   /** Set on the note about a video (the id of the block that holds it): the import replaces it with what happened when it moves the video to Mux (kajabi-videos.ts). */
   video?: string;
@@ -194,6 +196,51 @@ const styleAlign = (node: Node5): "left" | "center" | "right" | null => {
 };
 const alignOf = (v: unknown): "left" | "center" | "right" => (v === "center" || v === "right" ? v : "left");
 
+const EM_TAGS = new Set(["em", "i"]);
+const STRONG_TAGS = new Set(["strong", "b"]);
+
+/**
+ * A heading's words with the emphasis it had: `<em>` or `<i>` as `*italic*`, `<strong>` or `<b>` as `**bold**` (heading-emphasis.ts), a literal
+ * asterisk escaped. Everything else (a span's colour, a link, a line break) is its words only. The marks go around the words, never around the
+ * spaces beside them, and neighbouring stretches of the same kind are one.
+ */
+type HeadingItem = { kind: "text" | "em" | "strong"; text: string };
+
+/** The stretches of a node's words, a span or other wrapper being only a way to reach them. */
+function headingItems(node: Node5): HeadingItem[] {
+  const items: HeadingItem[] = [];
+  const add = (item: HeadingItem) => {
+    const last = items[items.length - 1];
+    if (last && last.kind === item.kind) last.text += item.text;
+    else items.push(item);
+  };
+  for (const child of node.childNodes ?? []) {
+    const tag = child.tagName;
+    if (child.nodeName === "#comment" || (tag && NOT_TEXT.has(tag))) continue;
+    if (child.nodeName === "#text") add({ kind: "text", text: escapeHeading(child.value ?? "") });
+    else if (tag === "br") add({ kind: "text", text: " " });
+    else if (tag && EM_TAGS.has(tag)) add({ kind: "em", text: headingMarkup(child, false) });
+    else if (tag && STRONG_TAGS.has(tag)) add({ kind: "strong", text: headingMarkup(child, false) });
+    else headingItems(child).forEach(add);
+  }
+  return items;
+}
+
+function headingMarkup(node: Node5, top = true): string {
+  const items = headingItems(node);
+  // A heading is bold already: bold that covers all of it adds nothing, so it is left out (bold on part of it is kept).
+  const allBold = top && items.some((i) => i.kind === "strong") && items.every((i) => i.kind === "strong" || !i.text.trim());
+  return items
+    .map(({ kind, text }) => {
+      if (kind === "text" || (allBold && kind === "strong")) return text;
+      const words = text.trim();
+      if (!words) return text;
+      const mark = kind === "em" ? "*" : "**";
+      return `${text.slice(0, text.length - text.trimStart().length)}${mark}${words}${mark}${text.slice(text.trimEnd().length)}`;
+    })
+    .join("");
+}
+
 /**
  * A text block's HTML as blocks: h1 to h4 become Heading blocks (an h4 as our smallest, h3), a rule becomes a
  * Divider, and everything between is cleaned rich text. Empty paragraphs (Kajabi leaves comment markers) are dropped.
@@ -216,8 +263,8 @@ function textBlocks(html: string, align: "left" | "center" | "right", id: (type:
         continue;
       }
       if (tag && /^h[1-6]$/.test(tag)) {
-        const text = clean(textOf(node));
-        if (!text) continue;
+        if (!clean(textOf(node))) continue;
+        const text = clean(headingMarkup(node));
         flush();
         const level = tag === "h1" ? "h1" : tag === "h2" ? "h2" : "h3"; // h4 to h6 are our smallest heading
         out.push({ type: "Heading", props: { id: id("Heading"), text, level, align: styleAlign(node) ?? align } });
@@ -283,6 +330,8 @@ type Ctx = {
   coursesUrl: string;
   themeRadius: number | null;
   lookups: KajabiLookups | undefined;
+  /** The live page when it was read and is this page (kajabi-live.ts); the export's buttons follow it. */
+  live: LivePage | null;
   /** What the export refers to that only a lookup can answer (reported with the result). */
   refs: { landingPageIds: Set<string>; offerCodes: Set<string>; countdowns: KajabiReferences["countdowns"] };
   /** The videos the page plays: each is moved to Mux by the import, or keeps its note. */
@@ -485,7 +534,7 @@ function mapFeatureGrid(ctx: Ctx, features: { settings: Settings; name: string }
     const own = sectionTextTone([str(b.text)]);
     // A white card stays white in dark mode: the logos on it (black line art, dark squares) are made for a light background.
     const style = cardStyle(ctx.notes, b.background_color);
-    return [{ type: "Section", props: { ...BLOCK_DEFAULTS.Section, id: ctx.id("Section"), background: "none", overlay: "none", width: "wide", ...cellPadding(), align: alignOf(b.text_align) === "center" ? "center" : "left", place: "center", card: true, ...style, cardColor: style.cardColor === "default" ? "white" : style.cardColor, textTone: own.tone, stretch: true, content: made } }];
+    return [{ type: "Section", props: { ...BLOCK_DEFAULTS.Section, id: ctx.id("Section"), background: "none", overlay: "none", width: "wide", ...cellPadding(), align: alignOf(b.text_align) === "center" ? "center" : "left", place: "center", card: true, ...style, cardColor: style.cardColor === "default" ? "white" : style.cardColor, cardBorder: cardBorder(ctx.notes, b), textTone: own.tone, stretch: true, content: made } }];
   });
   const rows: Puck[] = [];
   for (let i = 0; i < cells.length; i += perRow) {
@@ -715,6 +764,24 @@ function cardStyle(notes: ImportNote[], fill: unknown): { cardColor: string; car
   return { cardColor: pick.key === "white" && alpha >= 0.95 ? "default" : pick.key, cardSoft: alpha < 0.95 };
 }
 
+/**
+ * Whether a filled block's card has a line around it, as Kajabi has (`border_type` solid, a `border_width` and a `border_color`). The card has one thin
+ * line in its text colour (dark on a light card); a border with no colour of its own (Kajabi then uses the theme's) or one that can't be told from
+ * the fill (a dark line on a dark card) is not drawn, and the width and colour are not carried over.
+ */
+function cardBorder(notes: ImportNote[], b: Settings): boolean {
+  if (str(b.border_type) !== "solid" || (num(b.border_width) ?? 0) < 1) return false;
+  const line = rgb(b.border_color);
+  const fill = rgb(b.background_color);
+  if (!line) return false;
+  const alpha = alphaOf(b.background_color);
+  const shown = fill ? (fill.map((c) => Math.round(c * alpha + 255 * (1 - alpha))) as Rgb) : ([255, 255, 255] as Rgb);
+  if (distance(line, shown) < 60) return false;
+  const text = "A card's border is a thin line in the card's text colour here: Kajabi's width and colour are not carried over.";
+  if (!notes.some((n) => n.text === text)) notes.push({ kind: "approximated", text });
+  return true;
+}
+
 /** A Section's padding with no space above and below (the card Section inside a band that has the space already). */
 const zeroVertical = () => {
   const p = presetPadding("medium");
@@ -726,6 +793,148 @@ function logoAlign(header: Settings | undefined, block: Settings): "left" | "cen
   const own = str(header?.horizontal);
   const picked = own === "left" || own === "center" || own === "right" ? own : str(block.alignment);
   return picked === "left" ? "left" : picked === "right" ? "right" : "center";
+}
+
+// ---- the live page ---------------------------------------------------------------------------------------------
+
+/** An export is a snapshot and the live page may have been edited since: what the two say differently is told first, in plain words. */
+const OLDER = "The export may be an older version of the page than the live one: export the page again from Kajabi for an exact copy.";
+
+const goesToCheckout = (href: string) => OFFER_REDIRECT.test(href.trim()) || /\/offers\/[A-Za-z0-9]+\/?$/.test(href.trim());
+const wordsIn = (text: string) => text.toLowerCase().replace(/[‘’']/g, "").match(/[a-z0-9]+/g) ?? [];
+const quoted = (label: string, href: string) => `"${label}"${href ? ` (${href})` : ""}`;
+
+type Followed = { on: boolean; label: string; href: string };
+
+/**
+ * One button of a block, as the live page has it. The live page is what visitors see, so where the export has a button the live page
+ * does not, or one with another label or link, the live page wins and the difference is told (never silently an enrolment button for what the live
+ * page shows as a waitlist); a button only the live page has is added.
+ */
+function followButton(ctx: Ctx, what: string, exp: Followed, live: LiveButton | undefined): Followed {
+  const host = new URL(ctx.siteUrl).hostname;
+  const seen = live && live.label ? live : undefined;
+  if (!seen) {
+    if (exp.on) ctx.notes.push({ kind: "differs", text: `The live page shows no button on ${what} where this export has ${quoted(exp.label, exp.href)}${goesToCheckout(exp.href) ? ", which goes to a checkout page" : ""}: the button is not imported.` });
+    return { ...exp, on: false };
+  }
+  const href = liveHref(seen.href, host);
+  if (exp.on && seen.label === exp.label && href === liveHref(exp.href, host)) return exp;
+  const from = exp.on ? ` where this export has ${quoted(exp.label, exp.href)}${goesToCheckout(exp.href) && !goesToCheckout(href) ? ", a checkout button" : ""}` : ", which this export doesn't have";
+  ctx.notes.push({ kind: "differs", text: `The live page shows ${quoted(seen.label, href)} on ${what}${from}: the live button is used.` });
+  return { on: true, label: seen.label, href };
+}
+
+/**
+ * The block's settings with its buttons as the live page has them, or null when a call-to-action block has no button there (nothing is left of
+ * it). Only what a visitor sees and the export can say differently is followed: buttons here, the words by `exportWords` (told, not replaced).
+ */
+function followLive(ctx: Ctx, type: string, what: string, b: Settings, live: LiveBlock): Settings | null {
+  const primary = live.buttons.find((x) => x.role === "primary") ?? (type === "cta" || type === "pricing" || type === "card" ? live.buttons.find((x) => x.role !== "secondary") : undefined);
+  const secondary = live.buttons.find((x) => x.role === "secondary");
+  const label = (v: unknown) => clean(textOfHtml(str(v)));
+  if (type === "cta") {
+    const got = followButton(ctx, what, { on: true, label: label(b.btn_text), href: str(b.btn_action) }, primary);
+    return got.on ? { ...b, btn_text: got.label, btn_action: got.href } : null;
+  }
+  if (type === "text" || type === "feature") {
+    const was = label(b.btn_text);
+    const on = b.use_btn === undefined ? Boolean(was && str(b.btn_action)) : flag(b.use_btn);
+    const got = followButton(ctx, what, { on: on && Boolean(was), label: was, href: str(b.btn_action) }, primary);
+    return { ...b, use_btn: got.on, btn_text: got.on ? got.label : b.btn_text, btn_action: got.on ? got.href : b.btn_action };
+  }
+  if (type === "card") {
+    const got = followButton(ctx, what, { on: flag(b.show_cta) && Boolean(label(b.btn_text)), label: label(b.btn_text), href: str(b.action) }, primary);
+    return { ...b, show_cta: got.on, btn_text: got.on ? got.label : b.btn_text, action: got.on ? got.href : b.action };
+  }
+  if (type === "pricing") {
+    const first = followButton(ctx, what, { on: flag(b.show_cta) && Boolean(label(b.btn_text)), label: label(b.btn_text), href: str(b.btn_action) }, primary);
+    const second = followButton(ctx, what, { on: flag(b.show_secondary_cta) && Boolean(label(b.secondary_btn_text)), label: label(b.secondary_btn_text), href: str(b.secondary_btn_action) }, secondary);
+    return {
+      ...b,
+      show_cta: first.on,
+      btn_text: first.on ? first.label : b.btn_text,
+      btn_action: first.on ? first.href : b.btn_action,
+      show_secondary_cta: second.on,
+      secondary_btn_text: second.on ? second.label : b.secondary_btn_text,
+      secondary_btn_action: second.on ? second.href : b.secondary_btn_action,
+    };
+  }
+  return b;
+}
+
+/** The words of a block that a visitor reads (its buttons only when they are on), to see whether the live page says something else. */
+function exportWords(type: string, b: Settings): string[] {
+  const html = (v: unknown) => textOfHtml(str(v));
+  const parts: string[] = [];
+  if (type === "text" || type === "feature") parts.push(html(b.text), flag(b.use_btn) ? html(b.btn_text) : "");
+  else if (type === "card") parts.push(html(b.description), flag(b.show_cta) ? html(b.btn_text) : "");
+  else if (type === "pricing") parts.push(html(b.name), html(b.price), html(b.heading), html(b.text), flag(b.show_cta) ? html(b.btn_text) : "", flag(b.show_secondary_cta) ? html(b.secondary_btn_text) : "");
+  else if (type === "accordion") parts.push(html(b.heading), html(b.body));
+  else if (type === "form") parts.push(html(b.text), html(b.btn_text));
+  return wordsIn(parts.join(" "));
+}
+
+/**
+ * A section's blocks as the live page shows them (when the live page has the section): a visible block the live page doesn't have is dropped, and
+ * a block's buttons become the live ones (`followLive`). The words of the others are checked and the blocks whose words differ are named. The
+ * blocks keep their keys, so everything after this reads them as if the export had said so.
+ */
+function applyLive(ctx: Ctx, live: LivePage, sectionId: string, blocks: Record<string, Block>, order: string[]): { blocks: Record<string, Block>; order: string[]; gone: string[]; reworded: string[] } {
+  const out = { blocks, order, gone: [] as string[], reworded: [] as string[] };
+  if (live.sections[sectionId] === undefined) return out;
+  out.blocks = {};
+  out.order = [];
+  for (const key of order) {
+    const block = blocks[key];
+    const type = str(block.type);
+    const b = settingsOf(block);
+    if (isHiddenBlock(block)) {
+      out.blocks[key] = block;
+      out.order.push(key);
+      continue;
+    }
+    const label = blockLabel(type, b, clean(str(block.name)));
+    const seen = live.blocks[key];
+    if (!seen) {
+      out.gone.push(label);
+      continue;
+    }
+    const followed = followLive(ctx, type, `the block ${label}`, b, seen);
+    if (!followed) continue; // a call-to-action block with no button on the live page: followButton said so
+    const mine = exportWords(type, followed);
+    if (mine.length >= 4 && mine.filter((w) => !seen.words.has(w)).length / mine.length > 0.15) out.reworded.push(label);
+    out.blocks[key] = { ...block, settings: followed };
+    out.order.push(key);
+  }
+  return out;
+}
+
+/**
+ * The Sign-up form's optional field from what the live form asks: the Instagram handle is the Kajabi custom field whose box says so (the number is read
+ * from the page, never guessed; the form can send one of the first three). Anything else the live form asks for has no counterpart and is said.
+ */
+function formInstagram(ctx: Ctx, fields: LiveField[]): "none" | "custom_1" | "custom_2" | "custom_3" {
+  let found: "none" | "custom_1" | "custom_2" | "custom_3" = "none";
+  const other: string[] = [];
+  for (const field of fields) {
+    if (field.name === "name" || field.name === "email") continue;
+    const custom = /^custom_([123])$/.exec(field.name);
+    if (custom && found === "none" && /instagram/i.test(field.placeholder)) found = `custom_${custom[1]}` as typeof found;
+    else other.push(`${field.placeholder ? `"${field.placeholder}"` : "a box"} (${field.name})`);
+  }
+  const has = (name: string) => fields.some((f) => f.name === name);
+  const asks = ["name", "email"].filter(has).concat(found === "none" ? [] : ["Instagram handle"]);
+  ctx.notes.push({ kind: "approximated", text: `The sign-up form asks for ${asks.join(", ")}, as the live form does${found === "none" ? "" : ` (the handle goes to Kajabi's field ${found}, read from the live page)`}.` });
+  if (!has("name") || !has("email")) ctx.notes.push({ kind: "differs", text: `The live form doesn't ask for ${!has("name") && !has("email") ? "a name or an email" : !has("name") ? "a name" : "an email"}, which the sign-up form always does: check it in the editor.` });
+  if (other.length > 0) ctx.notes.push({ kind: "left_out", text: `The live form also asks for ${other.join(", ")}, which the sign-up form can't ask: ${other.length === 1 ? "it is" : "they are"} not imported.` });
+  return found;
+}
+
+/** A short name for a block in the report: its kind and its first words. */
+function blockLabel(type: string, b: Settings, name: string): string {
+  const first = clean(textOfHtml(str(b.name) || str(b.heading) || str(b.description) || str(b.text) || str(b.body) || str(b.btn_text)));
+  return `${first ? `"${first.length > 48 ? `${first.slice(0, 47).trimEnd()}…` : first}" ` : ""}(${type === "cta" || !first ? name || type : type})`;
 }
 
 export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions): KajabiMapResult {
@@ -751,6 +960,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
     coursesUrl: options.coursesUrl,
     themeRadius,
     lookups: options.lookups,
+    live: null,
     refs: { landingPageIds: new Set(), offerCodes: new Set(), countdowns: [] },
     videos: [],
     moved: { pages: new Map(), knownOffers: 0, otherOffers: 0 },
@@ -759,6 +969,24 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
   const leftOutCode = { count: 0, hosts: new Set<string>() };
   /** Buttons found inside text blocks and made into Button blocks after their text. */
   let textButtons = 0;
+
+  // The live page, when the admin gave its address and it was read: it is used only if it is this page (most of the export's blocks are on it).
+  const liveLookup = options.lookups?.live;
+  const livePath = liveLookup?.ok ? liveLookup.path : "";
+  if (liveLookup?.ok) {
+    const shown = order.flatMap((sectionId) => {
+      const section = sections[sectionId];
+      if (!section || !isObject(section) || !isObject(section.blocks) || str(section.type) !== "section") return [];
+      return Object.entries(section.blocks).filter(([, block]) => !isHiddenBlock(block)).map(([key]) => key);
+    });
+    const found = shown.filter((key) => key in liveLookup.page.blocks).length;
+    if (shown.length > 0 && found / shown.length < 0.5) notes.push({ kind: "differs", text: `The live page ${livePath} doesn't look like this export (${found} of its ${shown.length} blocks are on it), so it was not used: the sign-up form's fields, the header logo and the buttons are as the export has them.` });
+    else ctx.live = liveLookup.page;
+  } else if (liveLookup) notes.push({ kind: "approximated", text: `The live page wasn't compared with the export: ${liveLookup.problem}.` });
+  /** What the live page says differently from the export, for the report. */
+  const gone: string[] = [];
+  const reworded: string[] = [];
+  const liveEmpty = new Set<string>();
 
   // The header's logo is the page's first picture (a banner in the page's own colour, as the export has it).
   const header = sections.header;
@@ -772,14 +1000,25 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
       const b = header.blocks?.[key];
       const s = b?.settings ?? {};
       if (!b || flag(b.hidden)) continue;
-      if (b.type === "logo" && str(s.logo_type) !== "text" && str(s.logo)) {
+      // An export of a page that uses the site's own header can carry the template's empty logo setting (the logo is chosen in the site's settings, not on the page): the live page shows it.
+      const fromLive = b.type === "logo" && str(s.logo_type) !== "text" && !str(s.logo) ? ctx.live?.logos[key] : undefined;
+      const liveSrc = fromLive && /^https:\/\//i.test(fromLive.src) ? fromLive.src : "";
+      const file = str(s.logo) || liveSrc;
+      if (b.type === "logo" && str(s.logo_type) !== "text" && file) {
         const width = num(s.logo_width) ?? 300;
-        headerLogoWhite = /white/i.test(str(s.logo).split("/").pop() ?? "");
-        if (!clean(str(s.image_alt)) || clean(str(s.image_alt)) === "Header Logo") notes.push({ kind: "todo", text: "The picture at the top has no description: add one in the editor (or mark it decorative) before publishing." });
+        // The file's name says it is the white version, which is made for a dark band: on a header the export gives a light colour it is not.
+        const headerBg = rgb(header.settings?.background_color);
+        const lightHeader = headerBg !== null && lightness(headerBg) >= 0.6;
+        headerLogoWhite = /white/i.test(file.split("/").pop() ?? "") && !lightHeader;
+        const alt = clean(str(s.image_alt)) || clean(fromLive?.alt ?? "");
+        if (!alt || alt === "Header Logo") notes.push({ kind: "todo", text: "The picture at the top has no description: add one in the editor (or mark it decorative) before publishing." });
+        if (liveSrc) notes.push({ kind: "approximated", text: `The picture at the top (the logo) is not in the export, which holds only the template's empty logo setting: it was copied from the live page ${livePath}, placed above the first heading at about the size it has there (${width} px wide in Kajabi's settings).` });
         headerLogo = {
           type: "Image",
-          props: { id: id("Image"), imageAssetId: pictures.add(s.logo), alt: clean(str(s.image_alt)) === "Header Logo" ? "" : clean(str(s.image_alt)), decorative: false, size: width <= 320 ? "small" : width <= 480 ? "medium" : "full", rounded: false, align: logoAlign(header.settings, s) },
+          props: { id: id("Image"), imageAssetId: pictures.add(file), alt: alt === "Header Logo" ? "" : alt, decorative: false, size: width <= 160 ? "tiny" : width <= 320 ? "small" : width <= 480 ? "medium" : "full", rounded: false, align: logoAlign(header.settings, s) },
         };
+      } else if (b.type === "logo" && str(s.logo_type) !== "text") {
+        notes.push({ kind: "todo", text: `The header shows a picture (the logo) that the export doesn't carry: its logo setting is empty, because the logo is chosen in the site's settings. ${liveLookup ? "It couldn't be read from the live page either" : "Give the live page's address in the import to copy it from there"}, or add the logo as a picture at the top in the editor.` });
       } else if (b.type === "logo") notes.push({ kind: "left_out", text: "The header shows the site name as text; it is not imported." });
       else notes.push({ kind: "left_out", text: `Header block "${clean(str(b.name)) || str(b.type)}" (${str(b.type)}) is not imported.` });
     }
@@ -793,8 +1032,8 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
       continue;
     }
     const s = section.settings ?? {};
-    const blocks = section.blocks;
-    const blockOrder = (Array.isArray(section.block_order) ? section.block_order : Object.keys(blocks)).filter((k): k is string => typeof k === "string" && k in blocks);
+    let blocks = section.blocks;
+    let blockOrder = (Array.isArray(section.block_order) ? section.block_order : Object.keys(blocks)).filter((k): k is string => typeof k === "string" && k in blocks);
     if (str(section.type) !== "section") {
       notes.push({ kind: "left_out", text: `Section ${sectionId} is a "${str(section.type)}" section, which is not imported (${blockOrder.length} blocks).` });
       continue;
@@ -804,11 +1043,20 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
       hiddenCount += blockOrder.length;
       continue;
     }
+    if (ctx.live) {
+      const followed = applyLive(ctx, ctx.live, sectionId, blocks, blockOrder);
+      ({ blocks, order: blockOrder } = followed);
+      gone.push(...followed.gone);
+      reworded.push(...followed.reworded);
+      const visible = Object.keys(section.blocks).filter((k) => !isHiddenBlock(section.blocks![k]));
+      if (followed.gone.length > 0 && followed.gone.length === visible.length) liveEmpty.add(sectionId);
+    }
 
     const inner: Puck[] = [];
     const widths: number[] = [];
     let boxed = false;
     let cardFill: unknown = "";
+    let cardLine = false;
     // A fill on every block of the section is the section's card; a fill on only some is a card around each of those blocks.
     const shown = blockOrder.filter((k) => !flag(blocks[k].hidden) && !(flag(settingsOf(blocks[k]).hide_on_desktop) && flag(settingsOf(blocks[k]).hide_on_mobile)));
     const hasFill = (k: string) => ["text", "form"].includes(str(blocks[k].type)) && rgb(settingsOf(blocks[k]).background_color) !== null;
@@ -975,11 +1223,13 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
         const usable = /^\d{1,20}$/.test(formId);
         if (usable) notes.push({ kind: "approximated", text: `The sign-up form is connected to the Kajabi form the export names (${formId}; the export doesn't carry its name): check in the editor that it is the form you want.` });
         else notes.push({ kind: "todo", text: `Choose the Kajabi form for the sign-up form${formId ? ` (the export names form ${formId}, not its name)` : ""} in the editor; until then it isn't shown to visitors.` });
-        notes.push({ kind: "todo", text: "The export doesn't list the form's fields. The sign-up form asks for name and email; turn on the Instagram handle in the editor if the Kajabi form asks for it." });
+        const asked = usable && ctx.live ? ctx.live.forms[formId] : undefined;
+        const instagram = asked ? formInstagram(ctx, asked) : "none";
+        if (!asked) notes.push({ kind: "todo", text: `The export doesn't list the form's fields. The sign-up form asks for name and email; turn on the Instagram handle in the editor if the Kajabi form asks for it.${ctx.live ? ` The live page ${livePath} has no form with that id to read them from.` : liveLookup ? "" : " Give the live page's address in the import to read the fields from it."}` });
         const thanks = resolveLink(b.thank_you, options.siteUrl);
         inner.push({
           type: "OptInForm",
-          props: { id: id("OptInForm"), ...BLOCK_DEFAULTS.OptInForm, kajabiFormId: usable ? formId : "", buttonLabel: clean(str(b.btn_text)) || BLOCK_DEFAULTS.OptInForm.buttonLabel, reassurance: clean(str(b.disclaimer_text)), href: thanks },
+          props: { id: id("OptInForm"), ...BLOCK_DEFAULTS.OptInForm, instagramField: instagram, kajabiFormId: usable ? formId : "", buttonLabel: clean(str(b.btn_text)) || BLOCK_DEFAULTS.OptInForm.buttonLabel, reassurance: clean(str(b.disclaimer_text)), href: thanks },
         });
       } else {
         notes.push({ kind: "left_out", text: `"${name}" (${type || "unknown"} block) is not imported: it has no counterpart here yet.` });
@@ -992,6 +1242,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
       if (filled && wholeCard) {
         boxed = true;
         cardFill ||= b.background_color;
+        cardLine ||= cardBorder(notes, b);
       } else if (filled) {
         // Only this block has a fill: it becomes a card of its own, as wide as the block, with its own text colour.
         const made = inner.splice(before);
@@ -999,7 +1250,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
         if (own.others.length > 0) notes.push({ kind: "approximated", text: `Coloured text (${own.others.join(", ")}) follows the Hub's text colours here; only plum is kept.` });
         inner.push({
           type: "Section",
-          props: { ...BLOCK_DEFAULTS.Section, id: id("Section"), background: "none", overlay: "none", width: width !== null && width <= 7 ? "narrow" : width !== null && width <= 9 ? "medium" : "wide", ...zeroVertical(), align: alignOf(b.text_align) === "center" ? "center" : "left", place: "center", card: true, ...cardStyle(notes, b.background_color), textTone: own.tone, content: made },
+          props: { ...BLOCK_DEFAULTS.Section, id: id("Section"), background: "none", overlay: "none", width: width !== null && width <= 7 ? "narrow" : width !== null && width <= 9 ? "medium" : "wide", ...zeroVertical(), align: alignOf(b.text_align) === "center" ? "center" : "left", place: "center", card: true, ...cardStyle(notes, b.background_color), cardBorder: cardBorder(notes, b), textTone: own.tone, content: made },
         });
       }
       if (!filled || wholeCard) {
@@ -1008,7 +1259,8 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
     }
 
     if (inner.length === 0) {
-      notes.push({ kind: "left_out", text: `Section ${sectionId} had nothing that could be imported; it is not in the page.` });
+      // A section the live page shows empty is told with the blocks it lost (below), not as a section with nothing in it.
+      if (!liveEmpty.has(sectionId)) notes.push({ kind: "left_out", text: `Section ${sectionId} had nothing that could be imported; it is not in the page.` });
       continue;
     }
 
@@ -1118,6 +1370,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
           card: boxed,
           cardColor,
           cardSoft,
+          cardBorder: boxed && cardLine,
           textTone: tone,
           ...(leftCard ? { span: Math.min(12, Math.round(common * 1.15)), spanMobile: 12 } : {}),
           content: inner,
@@ -1161,6 +1414,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
         card: boxed,
         cardColor,
         cardSoft,
+        cardBorder: boxed && cardLine,
         textTone: tone,
         content: inner,
       },
@@ -1175,6 +1429,20 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
   }
   if (ctx.moved.knownOffers > 0) notes.push({ kind: "approximated", text: `Offer links: ${ctx.moved.knownOffers} now go to the offer's checkout page, as the Hub already knows it (checkout stays in Kajabi).` });
   if (ctx.moved.otherOffers > 0) notes.push({ kind: "approximated", text: `Offer links: ${ctx.moved.otherOffers} go to the offer through the courses site (${ctx.coursesUrl}), where Kajabi stays, because the Hub doesn't know the offer; that address works once the courses site is set up.` });
+  if (!ctx.live && ctx.moved.knownOffers + ctx.moved.otherOffers > 0) {
+    const n = ctx.moved.knownOffers + ctx.moved.otherOffers;
+    notes.push({ kind: "todo", text: `${n} button${n === 1 ? " goes" : "s go"} to a checkout page. An export can be older than the live page (an offer may have closed since, and the page may now show a waitlist button instead): compare ${n === 1 ? "it" : "them"} with the live page, or give the page's address in the import to have it compared for you.` });
+  }
+  if (ctx.live) {
+    const kept = new Set(order.flatMap((sectionId) => (sections[sectionId]?.type === "section" ? Object.keys(sections[sectionId].blocks ?? {}) : [])));
+    const added = order.flatMap((sectionId) => (sections[sectionId]?.type === "section" ? (ctx.live!.sections[sectionId] ?? []) : [])).filter((key) => !kept.has(key));
+    if (gone.length > 0) notes.push({ kind: "differs", text: `The live page ${livePath} doesn't show ${gone.length === 1 ? "this block" : `these ${gone.length} blocks`} the export has, so ${gone.length === 1 ? "it is" : "they are"} not imported: ${gone.join("; ")}.` });
+    if (reworded.length > 0) notes.push({ kind: "differs", text: `The words of ${reworded.length === 1 ? "this block differ" : `these ${reworded.length} blocks differ`} from the live page (the export has older text; the export's words are imported): ${reworded.join("; ")}. Export the page again, or change ${reworded.length === 1 ? "it" : "them"} in the editor.` });
+    if (added.length > 0) notes.push({ kind: "differs", text: `The live page has ${added.length === 1 ? "a block" : `${added.length} blocks`} this export doesn't have, added after it was made: ${added.map((key) => { const live = ctx.live!.blocks[key]; return `${live.kind || "a block"}${live.snippet ? ` starting "${live.snippet}"` : ""}`; }).join("; ")}. Add ${added.length === 1 ? "it" : "them"} in the editor, or export the page again.` });
+    const differing = notes.filter((n) => n.kind === "differs").length;
+    if (differing > 0) notes.unshift({ kind: "differs", text: `This export is not the same as the live page ${livePath} (read ${liveLookup?.ok ? liveLookup.readOn : "today"}): ${differing} difference${differing === 1 ? "" : "s"} below. ${OLDER} Until then the draft follows the live page for its buttons, so nothing the live page shows as a waitlist becomes a checkout button.` });
+    else notes.push({ kind: "approximated", text: `No difference was found between the export and the live page ${livePath} in its blocks, buttons and words.` });
+  }
   if (leftOutCode.count > 0) {
     const hosts = [...leftOutCode.hosts].slice(0, 3).join(", ");
     notes.push({ kind: "left_out", text: `${leftOutCode.count} embedded code block${leftOutCode.count === 1 ? "" : "s"} ${leftOutCode.count === 1 ? "runs" : "run"} a script or load${leftOutCode.count === 1 ? "s" : ""} another site${hosts ? ` (${hosts})` : ""}, which the Hub never allows on a page. Add what they showed (products, buttons) with our blocks.` });
@@ -1230,7 +1498,7 @@ export function pageStart(data: LandingData): PageStart {
     if (!Array.isArray(blocks)) return;
     for (const block of blocks) {
       if (!isObject(block) || !isObject(block.props)) continue;
-      if (block.type === "Heading" && !heading) heading = clean(str(block.props.text));
+      if (block.type === "Heading" && !heading) heading = clean(plainHeading(str(block.props.text)));
       else if (block.type === "RichText" && lines.length < 3) {
         for (const node of parseFragment(str(block.props.html)).childNodes as unknown as Node5[]) {
           const line = clean(textOf(node));

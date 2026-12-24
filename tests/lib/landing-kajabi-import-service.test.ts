@@ -317,6 +317,41 @@ describe("inspectKajabiExport", () => {
   });
 });
 
+describe("importKajabiExport: the live page", () => {
+  // The page has the export's other blocks too (it is the same page), so the live page is used.
+  const livePage = `<html><body><div id="section-main_section"><div id="block-1600000000100_0">Write a little, every day</div><div id="block-1600000000200_0"></div><div id="block-1600000000300_0"></div><div id="block-1600000000600_0"></div><div id="block-1600000000500_0" class="block-type--form"><form action="https://www.kajabi.example.test/forms/123456/form_submissions"><input name="form_submission[name]" placeholder="Name" /><input name="form_submission[email]" type="email" placeholder="Email" /><input name="form_submission[custom_2]" placeholder="Instagram Handle" /></form></div></div></body></html>`;
+  const withLive = (originalPath: string | undefined, asked: string[] = []) =>
+    importKajabiExport(
+      { pages: repos.landingPages, media: repos.media, storage, fetchPicture: cdn, lookupFetchers: { finalUrl: async () => null, html: async (url) => (asked.push(url), livePage) } },
+      { archive: exportZip(), title: "Example Sprint", userId: USER, year: 2031, originalPath },
+    );
+  const notesOf = (outcome: Awaited<ReturnType<typeof withLive>>) => (outcome.status === "imported" ? outcome.notes : []);
+
+  it("is read when the page's address is given, even for an export with nothing else to look up, and the form takes its field from it", async () => {
+    const asked: string[] = [];
+    const outcome = await withLive("/example-sprint", asked);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatch(/\/example-sprint$/);
+    expect(outcome).toMatchObject({ status: "imported" });
+    expect(JSON.stringify((await pageOf("example-sprint")).draft_data)).toContain('"instagramField":"custom_2"');
+    expect(notesOf(outcome).some((n) => n.kind === "approximated" && n.text.includes("Kajabi's field custom_2"))).toBe(true);
+  });
+
+  it("is not read without an address, and the form keeps its old state", async () => {
+    const asked: string[] = [];
+    await withLive(undefined, asked);
+    expect(asked).toEqual([]);
+    expect(JSON.stringify((await pageOf("example-sprint")).draft_data)).toContain('"instagramField":"none"');
+  });
+
+  it("says when the address isn't a page on the Kajabi site, and imports as it would without it", async () => {
+    const asked: string[] = [];
+    const outcome = await withLive("https://evil.test/x", asked);
+    expect(asked).toEqual([]);
+    expect(notesOf(outcome).some((n) => n.text.includes("The live page wasn't compared with the export: that isn't a page address on the Kajabi site"))).toBe(true);
+  });
+});
+
 describe("sameDocument and layoutKeyOf", () => {
   it("compares documents whatever order their keys are in", () => {
     expect(sameDocument({ a: 1, b: { c: [1, 2] } }, { b: { c: [1, 2] }, a: 1 })).toBe(true);

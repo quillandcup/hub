@@ -62,6 +62,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
     card: toggle("Put the content on a card"),
     cardColor: select("Card colour", [{ label: "Standard (white, dark in dark mode)", value: "default" }, ...BACKGROUND_OPTIONS.filter((o) => o.value !== "none").map((o) => (o.value === "white" ? { ...o, label: "White (stays white in dark mode)" } : o))]),
     cardSoft: toggle("Let the picture show faintly through the card"),
+    cardBorder: toggle("A thin line around the card"),
     textTone: select("Text colour", [{ label: "Follows the background", value: "auto" }, { label: "Plum", value: "plum" }]),
     fadeIn: toggle("Fade in as it appears"),
     desktopHeading: heading("Desktop layout"),
@@ -85,7 +86,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
     col3: contentSlot(),
   },
   RichText: { html: richText("Text"), align: select("Alignment", opts("left", "center")) },
-  Heading: { text: text("Heading"), level: select("Level", [{ label: "Page title (h1)", value: "h1" }, { label: "Section heading (h2)", value: "h2" }, { label: "Subheading (h3)", value: "h3" }]), align: select("Alignment", opts("left", "center", "right")) },
+  Heading: { text: text("Heading (*word* for italics, **word** for bold)"), level: select("Level", [{ label: "Page title (h1)", value: "h1" }, { label: "Section heading (h2)", value: "h2" }, { label: "Subheading (h3)", value: "h3" }]), align: select("Alignment", opts("left", "center", "right")) },
   Button: { label: text("Label"), href: text("Link (https://, or a path on this site)"), look: LOOK, color: COLOR, shape: select("Shape", [{ label: "Pill", value: "pill" }, { label: "Rectangle", value: "rect" }]), align: select("Alignment", opts("left", "center", "right")), full: toggle("Full width") },
   ButtonRow: {
     items: itemsSlot("ButtonRow", "Buttons (1 to 3)"),
@@ -93,7 +94,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
     gap: select("Space between the buttons", opts("small", "medium")),
   },
   RowButton: { label: text("Label"), href: text("Link (https://, or a path on this site)"), look: LOOK, color: COLOR, shape: select("Shape", [{ label: "Pill", value: "pill" }, { label: "Rectangle", value: "rect" }]) },
-  Image: { imageAssetId: image("Picture"), alt: text("Describe the picture (for screen readers)"), decorative: toggle("Decoration only, no description needed"), size: select("Size", opts("small", "medium", "full")), rounded: toggle("Rounded corners"), align: select("Alignment", opts("left", "center", "right")) , fit: select("Fit", [{ label: "Whole picture", value: "whole" }, { label: "Fill a wide frame (cuts the edges)", value: "crop" }, { label: "Whole picture in a frame of one shape", value: "frame" }]) },
+  Image: { imageAssetId: image("Picture"), alt: text("Describe the picture (for screen readers)"), decorative: toggle("Decoration only, no description needed"), size: select("Size", opts("tiny", "small", "medium", "full")), rounded: toggle("Rounded corners"), align: select("Alignment", opts("left", "center", "right")) , fit: select("Fit", [{ label: "Whole picture", value: "whole" }, { label: "Fill a wide frame (cuts the edges)", value: "crop" }, { label: "Whole picture in a frame of one shape", value: "frame" }]) },
   Split: { imageAssetId: image("Picture"), alt: text("Describe the picture (for screen readers)"), decorative: toggle("Decoration only, no description needed"), imageSide: select("Picture on", opts("left", "right")), html: richText("Text") },
   List: {
     items: itemsSlot("List", "Items"),

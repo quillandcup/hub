@@ -28,6 +28,7 @@ type Imported = {
 type Answer = Inspected | Imported | { status: "choose"; matches: PageMatch[]; pages: ReplaceablePage[] } | { status: "error"; error: string };
 
 const GROUPS: { kind: ImportNote["kind"]; heading: string }[] = [
+  { kind: "differs", heading: "The live page is not the same as this export" },
   { kind: "todo", heading: "To do in the editor" },
   { kind: "approximated", heading: "Approximated" },
   { kind: "left_out", heading: "Left out" },
@@ -92,7 +93,7 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
     if (!ready) return;
     setPending(true);
     setError(null);
-    const answer = await ask(file, { ...(choice === "new" ? { title, asNew: "true" } : { title, replacePageId: replaceId }), ...((info?.countdowns || info?.videos) && originalPath.trim() ? { originalPath: originalPath.trim() } : {}), ...(info?.pictures?.length ? { altTexts: JSON.stringify(Object.fromEntries(Object.entries(alts).map(([id, a]) => [id, { alt: a.alt, decorative: a.decorative }]))) } : {}) });
+    const answer = await ask(file, { ...(choice === "new" ? { title, asNew: "true" } : { title, replacePageId: replaceId }), ...(originalPath.trim() ? { originalPath: originalPath.trim() } : {}), ...(info?.pictures?.length ? { altTexts: JSON.stringify(Object.fromEntries(Object.entries(alts).map(([id, a]) => [id, { alt: a.alt, decorative: a.decorative }]))) } : {}) });
     setPending(false);
     if (answer.status === "imported") setDone(answer);
     else if (answer.status === "choose") {
@@ -132,7 +133,7 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
         {GROUPS.map(({ kind, heading: groupHeading }) => {
           const rows = done.notes.filter((n) => n.kind === kind);
           return rows.length === 0 ? null : (
-            <div key={kind}>
+            <div key={kind} role={kind === "differs" ? "alert" : undefined} className={kind === "differs" ? "rounded border border-amber-400 bg-amber-50 p-3 text-amber-950 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-100" : undefined}>
               <h3 className="font-semibold">{groupHeading}</h3>
               <ul className="mt-1 list-disc space-y-1 pl-5">
                 {rows.map((n) => (
@@ -265,16 +266,15 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
 
       {info.pictures?.length > 0 && <ImportPictureDescriptions file={file} slots={info.pictures} value={alts} onChange={(next) => setAlts(next)} />}
 
-      {(info.countdowns > 0 || info.videos > 0) && (
         <label className="block font-medium">
           Address of the page on the Kajabi site (optional)
           <input value={originalPath} onChange={(e) => setOriginalPath(e.target.value)} maxLength={120} placeholder="/bff-program" autoComplete="off" spellCheck={false} className={`${INPUT} mt-1`} />
           <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-400">
+            An export is a snapshot, and the page may have been edited since. Give the page&apos;s path on the live Kajabi site and the import reads that page: the sign-up form&apos;s fields, the logo in the header and the buttons come from it, and the report says first where it differs from this export. {" "}
             {info.countdowns > 0 && <>This page has {info.countdowns === 1 ? "a countdown" : `${info.countdowns} countdowns`}, and the export names its event but not its date. Give the page&apos;s path on the live Kajabi site and the date is copied from it, as it shows today. Leave it empty to set the date in the editor. </>}
             {info.videos > 0 && <>This page has {info.videos === 1 ? "a video" : `${info.videos} videos`}, and the export has only Kajabi&apos;s id for {info.videos === 1 ? "it" : "each"}, not where {info.videos === 1 ? "it is" : "they are"}. The same path lets the import find {info.videos === 1 ? "it" : "them"} on the live page and move {info.videos === 1 ? "it" : "them"} to Mux (a clip over 3 minutes or 150 MB is not moved). Without it, a video block keeps its poster picture and a background video keeps its still.</>}
           </span>
         </label>
-      )}
 
       {error && (
         <p role="alert" className="text-red-700 dark:text-red-400">

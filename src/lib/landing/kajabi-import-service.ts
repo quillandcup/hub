@@ -219,7 +219,8 @@ export async function importKajabiExport(
   if (!read.ok) return { status: "error", error: read.error };
   // What the export only names (a page's address, an offer's checkout, a countdown's date) is looked up, and the page mapped again with the answers.
   const refs = read.mapped.references;
-  if (refs.landingPageIds.length > 0 || refs.offerCodes.length > 0 || refs.countdowns.length > 0) {
+  // The live page is read too when its address was given: the export is a snapshot, and the page may have been edited since (kajabi-live.ts).
+  if (refs.landingPageIds.length > 0 || refs.offerCodes.length > 0 || refs.countdowns.length > 0 || input.originalPath) {
     const lookups = await resolveReferences(refs, { originalPath: input.originalPath }, { fetchers: deps.lookupFetchers, offers: deps.billing ? () => deps.billing!.kajabiOfferRows() : undefined });
     const again = readExport(input.archive, input.year, lookups);
     if (again.ok) read = again;

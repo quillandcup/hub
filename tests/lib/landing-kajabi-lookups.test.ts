@@ -143,6 +143,39 @@ describe("resolveReferences", () => {
     expect(await reason("/gone")).toBe("the live page /gone couldn't be read");
     expect(await reason("/other", { "/other": "<html></html>" })).toContain("no countdown like this one");
   });
+
+  const LIVE = `<html><body><div id="section-s1"><div id="block-b1" class="block-type--cta"><a class="btn" kjb-settings-id="sections_s1_blocks_b1_settings_btn_text" href="/go">Go</a></div></div></body></html>`;
+
+  it("reads the live page once for the countdown and for the comparison with the export", async () => {
+    const f = fetchers({}, { "/example-program": PAGE("2031-200T07:00:00-05:00") + LIVE });
+    const out = await resolveReferences(refs({ countdowns: [countdown, { ...countdown, key: "S2:B2" }] }), { originalPath: "/example-program" }, deps(f));
+    expect(f.asked).toEqual(["https://kajabi.example.test/example-program"]);
+    expect(out.live).toMatchObject({ ok: true, path: "/example-program", readOn: "May 10, 2031" });
+    expect(out.live?.ok && out.live.page.blocks.b1.buttons).toEqual([{ label: "Go", href: "/go", role: "primary" }]);
+    expect(out.countdowns["S1:B1"]).toMatchObject({ ok: true });
+  });
+
+  it("reads the live page for an export with nothing else to look up, and only from the Kajabi site's own host", async () => {
+    const f = fetchers({}, { "/example-program": LIVE });
+    const out = await resolveReferences(refs(), { originalPath: "/example-program" }, deps(f));
+    expect(out.live?.ok).toBe(true);
+    expect(f.asked).toEqual(["https://kajabi.example.test/example-program"]);
+    const none = fetchers({}, {});
+    expect((await resolveReferences(refs(), {}, deps(none))).live).toBeUndefined();
+    expect(none.asked).toEqual([]);
+  });
+
+  it("says why the live page wasn't read: not a path, unreachable, or not a Kajabi page", async () => {
+    const why = async (originalPath: string, pages: Record<string, string | null> = {}) => {
+      const f = fetchers({}, pages);
+      const out = await resolveReferences(refs(), { originalPath }, deps(f));
+      return { problem: out.live && !out.live.ok ? out.live.problem : "ok", asked: f.asked };
+    };
+    expect(await why("https://evil.test/x")).toEqual({ problem: "that isn't a page address on the Kajabi site", asked: [] });
+    expect(await why("/resource_redirect/offers/x")).toMatchObject({ problem: "that isn't a page address on the Kajabi site" });
+    expect((await why("/gone")).problem).toBe("the live page /gone couldn't be read");
+    expect((await why("/other", { "/other": "<html><body>Not found</body></html>" })).problem).toBe("/other doesn't look like a Kajabi page");
+  });
 });
 
 describe("the default fetchers", () => {

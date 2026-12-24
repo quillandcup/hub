@@ -150,6 +150,21 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     body: "Paste the public Bookshelf address into a message or a post and the preview now carries the Quill & Cup picture, the same one other shared Hub links show. The picture also has a short description for people who use a screen reader.",
   },
   {
+    slug: "kajabi-import-live-page",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "improved",
+    title: "Importing a Kajabi page now checks it against the live page",
+    summary: "Give the importer the page's address on the Kajabi site and it reads the live page too: the sign-up form's Instagram box, the logo at the top and the buttons come from it, and the report says first where the export is not the page visitors see.",
+    body: [
+      "An export is a snapshot, and the page on Kajabi may have been edited since. **Address of the page on the Kajabi site** is now offered for every export, and the import uses the live page like this:",
+      "- **Sign-up form.** The form's real boxes are read, so the Instagram handle is switched on, in the right Kajabi field, when the live form asks for it.",
+      "- **Logo.** A page that uses the site's own header has no logo in its export. The live page's logo is brought in at the top, centred and small, as it is there.",
+      "- **Buttons.** A button that the live page shows differently, or not at all, follows the live page, so a page that shows a waitlist there never gets enrolment buttons from an older export. A box at the top of the report, **The live page is not the same as this export**, says what differs in plain words, and suggests exporting the page again.",
+      "- **Headings** keep an italic or bold word (write `*word*` or `**word**` in the Heading field), and a card keeps a thin line around it where the original had one.",
+    ].join("\n"),
+  },
+  {
     slug: "kajabi-import-videos",
     date: "2026-12-23",
     audience: "staff",
