@@ -5,6 +5,7 @@ import Link from "next/link";
 import DatePicker from "@/components/DatePicker";
 import { NOT_ATTENDING_LABELS, type NotAttendingReason } from "@/lib/event-not-attending";
 import { stripePaymentsText } from "@/lib/event-stripe-payments";
+import { showNoPaymentsLinkedNotice } from "@/lib/event-audience";
 import type { EventKajabiMatches } from "@/lib/kajabi-event-matching";
 import EventStripeProducts from "./EventStripeProducts";
 import EventZoomAttendees from "./EventZoomAttendees";
@@ -111,8 +112,9 @@ function NotAttendingControl({ name, busy, onSave }: { name: string; busy: boole
  * attendees yet, to add in one go as purchased tickets (the way a program cohort's matches are
  * enrolled), plus the gaps the other way round.
  */
-export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { eventId: string; onAttendeesChanged: () => Promise<void> | void }) {
+export default function EventKajabiTickets({ eventId, registration, onAttendeesChanged }: { eventId: string; registration?: string | null; onAttendeesChanged: () => Promise<void> | void }) {
   const [linked, setLinked] = useState<OfferRow[]>([]);
+  const [offersLoaded, setOffersLoaded] = useState(false);
   const [available, setAvailable] = useState<OfferRow[]>([]);
   const [filter, setFilter] = useState("");
   const [choice, setChoice] = useState("");
@@ -126,7 +128,7 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
   const [matches, setMatches] = useState<EventKajabiMatches | null>(null);
   const [loadingMatches, setLoadingMatches] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [stripeLinked, setStripeLinked] = useState(0);
+  const [stripeLinked, setStripeLinked] = useState<number | null>(null);
   const stripeChanged = useCallback(() => setMatches(null), []);
 
   const loadOffers = useCallback(async () => {
@@ -136,6 +138,7 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
       if (!res.ok) throw new Error(body.error || "Failed to load the Kajabi offers");
       setLinked(body.linked ?? []);
       setAvailable(body.available ?? []);
+      setOffersLoaded(true);
     } catch (err: any) {
       setError(err.message);
     }
@@ -379,7 +382,7 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
         >
           Link offer
         </button>
-        {(linked.length > 0 || stripeLinked > 0) && (
+        {(linked.length > 0 || (stripeLinked ?? 0) > 0) && (
           <button
             type="button"
             onClick={findMatches}
@@ -390,6 +393,10 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
           </button>
         )}
       </div>
+
+      {showNoPaymentsLinkedNotice(registration, offersLoaded ? linked.length : null, stripeLinked) && (
+        <p className="mb-3 text-sm text-gray-500 dark:text-slate-400">No offers or Stripe products are linked, so payments aren&apos;t shown.</p>
+      )}
 
       <EventStripeProducts eventId={eventId} onLinkedCount={setStripeLinked} onChanged={stripeChanged} />
 

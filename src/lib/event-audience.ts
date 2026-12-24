@@ -7,6 +7,19 @@ import { audienceChainError } from "@/lib/audience-rules";
 export const REGISTRATION_MODES = ["none", "signup", "application"] as const;
 export type RegistrationMode = (typeof REGISTRATION_MODES)[number];
 
+/** Whether people have to sign up or apply (the event takes sign-ups or has tickets): every mode but "none". */
+export function registersPeople(registration: string | null | undefined): boolean {
+  return registration === "signup" || registration === "application";
+}
+
+/**
+ * Whether the admin event page says nothing is linked to show payments: a sign-up or application event with no linked
+ * Kajabi offer and no linked Stripe product. A `null` count means not loaded yet, so the line never flashes.
+ */
+export function showNoPaymentsLinkedNotice(registration: string | null | undefined, offerCount: number | null, stripeProductCount: number | null): boolean {
+  return registersPeople(registration) && offerCount === 0 && stripeProductCount === 0;
+}
+
 export const SELECTION_MODES = ["first_come", "selected"] as const;
 export type SelectionMode = (typeof SELECTION_MODES)[number];
 

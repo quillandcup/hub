@@ -58,6 +58,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("the nothing-linked notice", () => {
+  const NOTICE = "No offers or Stripe products are linked, so payments aren't shown.";
+
+  it("shows for a sign-up event with no offer and no Stripe product linked", async () => {
+    linked = [];
+    render(<EventKajabiTickets eventId={EVENT} registration="signup" onAttendeesChanged={vi.fn()} />);
+    expect(await screen.findByText(NOTICE)).toBeInTheDocument();
+  });
+
+  it("stays away for an event nobody registers for", async () => {
+    linked = [];
+    render(<EventKajabiTickets eventId={EVENT} registration="none" onAttendeesChanged={vi.fn()} />);
+    await screen.findByRole("button", { name: "Link offer" });
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("stays away when an offer is linked", async () => {
+    render(<EventKajabiTickets eventId={EVENT} registration="signup" onAttendeesChanged={vi.fn()} />);
+    await screen.findAllByText("Summer Retreat");
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+});
+
 describe("Kajabi tickets on an event", () => {
   it("shows what the buyer paid in Stripe, or says none was found, never a Kajabi amount", async () => {
     render(<EventKajabiTickets eventId={EVENT} onAttendeesChanged={vi.fn()} />);
