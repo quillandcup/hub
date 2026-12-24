@@ -10,6 +10,11 @@ export type ZoomContractContext = {
   /** Two members and two prickles that exist (the ambiguous names and per-prickle ignores point at them). */
   members: [string, string];
   prickles: [string, string];
+  /** When those two calendar prickles run (an hour each, the second right after the first), and the name of the type both have. They have no title. */
+  prickleWindows: [{ start: string; end: string }, { start: string; end: string }];
+  typeName: string;
+  /** Makes a Pop-Up Prickle (source "zoom") for this meeting uuid, away from the two calendar prickles; returns its id. `clear` removes it. */
+  makePopUp: (meetingUuid: string) => Promise<string>;
   /** Queues an ambiguous name the way attendance processing does (nothing in the repository writes them). */
   seedAmbiguousName: (row: { zoomName: string; zoomEmail: string | null; candidates: string[]; status?: "unresolved" | "resolved" | "ignored"; resolvedMemberId?: string }) => Promise<void>;
   /** Every ambiguous-name row with this name, by email. */
@@ -574,6 +579,108 @@ export function defineZoomContract(name: string, setup: () => ZoomContractContex
         ]);
         expect(listed[0]).toMatchObject({ topic: `Topic ${m2}`, meetingId: m2, startTime: expect.stringContaining("T09:00:00") });
         expect(await ctx.repo().undecidedMeetingCount()).toBe(before - 2);
+      });
+
+      describe("the prickles a meeting maps to", () => {
+        const [calOne, calTwo] = [0, 1];
+        // A meeting by the minute: `from`/`to` are ISO instants, `id` is a digits-only Zoom meeting id (what a pin holds).
+        const meeting = (account: string, uuid: string, id: string, from: string, to: string | null) => ({
+          zoom_account: account,
+          meeting_uuid: uuid,
+          meeting_id: id,
+          topic: `Topic ${id}`,
+          start_time: from,
+          end_time: to,
+          data: {},
+        });
+        const windowOf = (m: ReturnType<typeof meeting>) => ({ meetingUuid: m.meeting_uuid, meetingId: m.meeting_id, startTime: m.start_time, endTime: m.end_time });
+        const mid = () => `97${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`;
+        const during = (i: number) => {
+          const w = ctx.prickleWindows[i];
+          return { from: new Date(ms(w.start) + 5 * 60_000).toISOString(), to: new Date(ms(w.end) - 5 * 60_000).toISOString() };
+        };
+
+        it("maps a meeting to the Pop-Up Prickle made from it, and to the calendar prickle it overlaps", async () => {
+          const second = await newAccount();
+          const [popped, overlapping, unrelated] = [ctx.unique("pop"), ctx.unique("ovl"), ctx.unique("none")];
+          const popId = await ctx.makePopUp(popped);
+          const m1 = meeting(second.id, popped, mid(), at(2, 9), at(2, 10));
+          const m2 = meeting(second.id, overlapping, mid(), during(calOne).from, during(calOne).to);
+          const m3 = meeting(second.id, unrelated, mid(), at(3, 9), at(3, 10));
+
+          const links = await ctx.repo().prickleLinksOf([m1, m2, m3].map(windowOf));
+
+          expect([...links.keys()].sort()).toEqual([popped, overlapping].sort());
+          expect(links.get(popped)).toEqual([{ prickleId: popId, title: null, typeName: ctx.typeName, startTime: expect.any(String), via: "popup" }]);
+          expect(links.get(overlapping)).toEqual([{ prickleId: ctx.prickles[calOne], title: null, typeName: ctx.typeName, startTime: expect.any(String), via: "time" }]);
+          expect(await ctx.repo().prickleLinksOf([])).toEqual(new Map());
+        });
+
+        it("maps a meeting spanning two prickles to both, oldest first, and a meeting with no end to the prickle it starts in", async () => {
+          const second = await newAccount();
+          const [wide, open] = [ctx.unique("wide"), ctx.unique("open")];
+          const spanning = meeting(second.id, wide, mid(), ctx.prickleWindows[calOne].start, ctx.prickleWindows[calTwo].end);
+          const noEnd = meeting(second.id, open, mid(), during(calTwo).from, null);
+
+          const links = await ctx.repo().prickleLinksOf([spanning, noEnd].map(windowOf));
+
+          expect(links.get(wide)?.map((l) => l.prickleId)).toEqual([ctx.prickles[calOne], ctx.prickles[calTwo]]);
+          expect(links.get(open)?.map((l) => l.prickleId)).toEqual([ctx.prickles[calTwo]]);
+        });
+
+        it("keeps a pinned link to its pinned prickles, and keeps other meetings off a prickle that is pinned to a link", async () => {
+          const second = await newAccount();
+          const [pinnedUuid, otherUuid] = [ctx.unique("pinned"), ctx.unique("other")];
+          const pinnedLink = mid();
+          // Both meetings overlap both prickles in time; the pin ties the first to prickle one only.
+          const wide = [ctx.prickleWindows[calOne].start, ctx.prickleWindows[calTwo].end] as const;
+          const pinned = meeting(second.id, pinnedUuid, pinnedLink, ...wide);
+          const other = meeting(second.id, otherUuid, mid(), ...wide);
+          await ctx.repo().addMeetingPin({ zoomMeetingId: pinnedLink, prickleId: ctx.prickles[calOne], createdBy: null });
+
+          const links = await ctx.repo().prickleLinksOf([pinned, other].map(windowOf));
+
+          expect(links.get(pinnedUuid)).toEqual([expect.objectContaining({ prickleId: ctx.prickles[calOne], via: "pin" })]);
+          expect(links.get(otherUuid)).toEqual([expect.objectContaining({ prickleId: ctx.prickles[calTwo], via: "time" })]);
+        });
+
+        it("lists, for a prickle, the kept meetings of reviewed accounts that map to it, newest first, and not undecided or ignored ones", async () => {
+          const second = await newAccount();
+          const [popped, pinnedUuid, keptUuid, undecided, ignored, elsewhere] = ["pop", "pin", "kept", "undec", "ign", "else"].map((l) => ctx.unique(l));
+          const popId = await ctx.makePopUp(popped);
+          const pinnedLink = mid();
+          const window = during(calOne);
+          // The pop-up's meeting is far from the prickle's window; the pinned one overlaps; both are kept.
+          await ctx.repo().upsertMeeting(meeting(second.id, popped, mid(), at(2, 9), at(2, 10)));
+          await ctx.repo().upsertMeeting(meeting(second.id, pinnedUuid, pinnedLink, window.from, window.to));
+          await ctx.repo().upsertMeeting(meeting(second.id, keptUuid, mid(), window.from, window.to));
+          await ctx.repo().upsertMeeting(meeting(second.id, undecided, mid(), window.from, window.to));
+          await ctx.repo().upsertMeeting(meeting(second.id, ignored, mid(), window.from, window.to));
+          await ctx.repo().upsertMeeting(meeting(second.id, elsewhere, mid(), at(4, 9), at(4, 10)));
+          await ctx.repo().setDecision({ zoomAccount: second.id, scope: "instance", zoomKey: popped, decision: "kept", decidedBy: null });
+          await ctx.repo().setDecision({ zoomAccount: second.id, scope: "instance", zoomKey: pinnedUuid, decision: "kept", decidedBy: null });
+          await ctx.repo().setDecision({ zoomAccount: second.id, scope: "instance", zoomKey: keptUuid, decision: "kept", decidedBy: null });
+          await ctx.repo().setDecision({ zoomAccount: second.id, scope: "instance", zoomKey: ignored, decision: "ignored", decidedBy: null });
+          await ctx.repo().setDecision({ zoomAccount: second.id, scope: "instance", zoomKey: elsewhere, decision: "kept", decidedBy: null });
+          // A pin makes prickle one count only meetings on its link: the kept meeting that overlaps it no longer maps to it.
+          await ctx.repo().addMeetingPin({ zoomMeetingId: pinnedLink, prickleId: ctx.prickles[calOne], createdBy: null });
+
+          const one = await ctx.repo().reviewMeetingsOfPrickle({ id: ctx.prickles[calOne], startTime: ctx.prickleWindows[calOne].start, endTime: ctx.prickleWindows[calOne].end });
+          expect(one.map((m) => m.meetingUuid)).toEqual([pinnedUuid]);
+          expect(one[0]).toMatchObject({ zoomAccount: second.id, meetingId: pinnedLink, topic: `Topic ${pinnedLink}` });
+
+          const pop = await ctx.repo().reviewMeetingsOfPrickle({ id: popId, startTime: at(2, 9), endTime: at(2, 10), zoomMeetingUuid: popped });
+          expect(pop.map((m) => m.meetingUuid)).toEqual([popped]);
+
+          // Nothing kept falls in prickle two's hour.
+          const two = await ctx.repo().reviewMeetingsOfPrickle({ id: ctx.prickles[calTwo], startTime: ctx.prickleWindows[calTwo].start, endTime: ctx.prickleWindows[calTwo].end });
+          expect(two).toEqual([]);
+        });
+
+        it("lists no meetings for a prickle when no account is reviewed", async () => {
+          const one = await ctx.repo().reviewMeetingsOfPrickle({ id: ctx.prickles[calOne], startTime: ctx.prickleWindows[calOne].start, endTime: ctx.prickleWindows[calOne].end });
+          expect(one).toEqual([]);
+        });
       });
 
       it("gives the first start and last end of the meetings a decision covers", async () => {

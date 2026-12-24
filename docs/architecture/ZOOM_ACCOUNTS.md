@@ -1,6 +1,6 @@
 # Zoom Accounts: more than one account, and which meetings are kept
 
-> **Status:** living. **Last reviewed:** 2026-12-19. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Explains how the Hub imports meetings from more than one Zoom account and which of them count as community business. Quill & Cup hosts prickles and events on a primary Zoom account. A staff member also has a personal Zoom account whose link is sometimes used for a Quill & Cup session when the main link is occupied. The Hub imports meetings from more than one account, but most meetings on a secondary account are not community business, so they stay out of the Silver layer until an admin keeps them.
 
@@ -42,7 +42,7 @@ Attendance matching used to attach a Zoom meeting to every calendar prickle that
 
 ## Review page
 
-Admin → Health Check → **Zoom Meetings** (`/admin/hygiene/zoom-meetings`): meetings of accounts whose default is `exclude`, filterable by account, state (undecided, kept, ignored), date and a search over topic and meeting id. Select rows and **Keep**, **Ignore** or **Back to default** (instance decisions), or **Keep / Ignore every occurrence of these links** (series decisions). The Health Check page shows how many meetings are undecided. Decisions are audited (`zoom_meeting_decision`) and recorded as the outcome `zoom_meetings_decided`.
+Admin → Health Check → **Zoom Meetings** (`/admin/hygiene/zoom-meetings`): meetings of accounts whose default is `exclude`, filterable by account, state (undecided, kept, ignored), date and a search over topic and meeting id. Select rows and **Keep**, **Ignore** or **Back to default** (instance decisions), or **Keep / Ignore every occurrence of these links** (series decisions). A **Prickle** column links each kept meeting to what it became or is attached to (`ZoomRepository.prickleLinksOf`, computed in bulk): the Pop-Up Prickle whose `zoom_meeting_uuid` is the meeting, a calendar prickle the meeting's Zoom meeting id is pinned to, or, for an unpinned link, the calendar prickles its time overlaps that are not pinned elsewhere (the same rule as `pricklesForMeeting`). A meeting that is not kept reads "Not kept", one with no prickle yet "No prickle yet". The admin prickle page lists the kept meetings behind it (`reviewMeetingsOfPrickle`) and links back to this page with `?meeting=<Zoom meeting id>`. The Health Check page shows how many meetings are undecided. Decisions are audited (`zoom_meeting_decision`) and recorded as the outcome `zoom_meetings_decided`.
 
 ## Setting up a second account (owner steps)
 

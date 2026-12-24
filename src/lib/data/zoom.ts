@@ -3,7 +3,7 @@ import { upsertInChunks } from "./query";
 import type { Database } from "./database.types";
 import type { Db } from "./db";
 import type { InMemoryDataset } from "./in-memory";
-import { normalizeZoomMeetingId } from "@/lib/zoom-pins";
+import { buildZoomPinIndex, normalizeZoomMeetingId, pricklesForMeeting } from "@/lib/zoom-pins";
 import {
   buildKeepPolicy,
   isMeetingKept,
@@ -48,6 +48,36 @@ export interface ZoomReviewMeeting {
   /** `kept` and `ignored` are decisions; `undecided` means the account's default applies. */
   state: ZoomMeetingState;
 }
+
+/** A meeting as the prickle lookup reads it. */
+export interface ZoomMeetingWindow {
+  meetingUuid: string;
+  meetingId: string;
+  startTime: string;
+  endTime: string | null;
+}
+/** A prickle a Zoom meeting became or is attached to, and how it is tied to it. */
+export interface ZoomMeetingPrickle {
+  prickleId: string;
+  title: string | null;
+  /** The prickle type's name ("Writing sprint"), when it has a type. */
+  typeName: string | null;
+  startTime: string;
+  /** `popup`: the Pop-Up Prickle made from the meeting. `pin`: staff pinned the meeting's link to it. `time`: a calendar prickle the meeting overlaps, which attendance processing attaches it to. */
+  via: "popup" | "pin" | "time";
+}
+/** A prickle as the derivation reads it (a calendar prickle, or a Pop-Up Prickle with its meeting uuid). */
+interface PrickleInfo {
+  id: string;
+  title: string | null;
+  typeName: string | null;
+  startTime: string;
+  endTime: string;
+  zoomMeetingUuid: string | null;
+}
+/** A review-account meeting that maps to a prickle, for the prickle's own page. */
+export type ZoomMeetingOfPrickle = Pick<ZoomReviewMeeting, "zoomAccount" | "meetingUuid" | "meetingId" | "topic" | "startTime">;
+type MeetingColumns = Pick<ZoomMeetingRow, "zoom_account" | "meeting_uuid" | "meeting_id" | "topic" | "start_time" | "end_time">;
 
 /** The Bronze row types as seeds: a row with no `zoom_account` is the primary account's (the column's default). */
 type WithOptionalAccount<T> = Omit<T, "zoom_account"> & { zoom_account?: string };
@@ -168,6 +198,14 @@ export interface ZoomRepository {
   clearDecision(input: { zoomAccount: string; scope: ZoomDecisionScope; zoomKey: string }): Promise<void>;
   /** The meetings of accounts whose default is to exclude them, newest first, each with its state. */
   reviewMeetings(): Promise<ZoomReviewMeeting[]>;
+  /**
+   * For each of these meetings (keyed by uuid), the prickles it became or is attached to, oldest first; a meeting with none is left out.
+   * It is the rule attendance processing uses: the Pop-Up Prickle made from the meeting; a pinned link keeps only its own pinned
+   * prickles; any other meeting goes to the calendar prickles it overlaps that are not pinned to another link. Computed in bulk.
+   */
+  prickleLinksOf(meetings: ZoomMeetingWindow[]): Promise<Map<string, ZoomMeetingPrickle[]>>;
+  /** The kept meetings of the reviewed accounts that map to this prickle (see `prickleLinksOf`), newest first. */
+  reviewMeetingsOfPrickle(prickle: { id: string; startTime: string; endTime: string; zoomMeetingUuid?: string | null }): Promise<ZoomMeetingOfPrickle[]>;
   /** How many of those meetings no one has decided about. */
   undecidedMeetingCount(): Promise<number>;
   /** The first start and last end of the meetings a decision covers (the range to reprocess), or null when there are none. */
@@ -313,6 +351,65 @@ export class SupabaseZoomRepository implements ZoomRepository {
 
   async undecidedMeetingCount() {
     return (await this.reviewMeetings()).filter((m) => m.state === "undecided").length;
+  }
+
+  async prickleLinksOf(meetings: ZoomMeetingWindow[]) {
+    const span = spanOf(meetings.map((m) => ({ start_time: m.startTime, end_time: m.endTime })));
+    if (!span) return new Map<string, ZoomMeetingPrickle[]>();
+    type R = { id: string; title: string | null; start_time: string; end_time: string; zoom_meeting_uuid: string | null; prickle_type: { name: string } | null };
+    const toInfo = (r: R): PrickleInfo => ({ id: r.id, title: r.title, typeName: r.prickle_type?.name ?? null, startTime: r.start_time, endTime: r.end_time, zoomMeetingUuid: r.zoom_meeting_uuid });
+    const columns = "id, title, start_time, end_time, zoom_meeting_uuid, prickle_type:prickle_types(name)";
+    const uuids = [...new Set(meetings.map((m) => m.meetingUuid))];
+    const [calendar, pins, popups] = await Promise.all([
+      fetchAllRows<R>(
+        (a, b) =>
+          this.db
+            .from("prickles")
+            .select(columns)
+            .eq("source", "calendar")
+            .lte("start_time", span.to)
+            .gt("end_time", span.from)
+            .order("start_time")
+            .order("id")
+            .range(a, b)
+      ),
+      this.meetingPins(),
+      Promise.all(
+        chunk(uuids, PAGE_CHUNK).map((part) =>
+          fetchAllRows<R>((a, b) => this.db.from("prickles").select(columns).in("zoom_meeting_uuid", part).order("id").range(a, b))
+        )
+      ),
+    ]);
+    return linkMeetingsToPrickles(meetings, calendar.map(toInfo), popups.flat().map(toInfo), pins);
+  }
+
+  async reviewMeetingsOfPrickle(prickle: { id: string; startTime: string; endTime: string; zoomMeetingUuid?: string | null }) {
+    const policy = await this.keepPolicy();
+    const accountIds = [...policy.accounts.values()].filter((a) => a.defaultPolicy === "exclude").map((a) => a.id);
+    if (accountIds.length === 0) return [];
+    const columns = "zoom_account, meeting_uuid, meeting_id, topic, start_time, end_time";
+    const pinnedIds = (await this.meetingPins({ prickleIds: [prickle.id] })).map((p) => p.zoomMeetingId);
+    const popupUuid = prickle.zoomMeetingUuid;
+    const [inWindow, openEnded, ofPopup, pinned] = await Promise.all([
+      fetchAllRows<MeetingColumns>((a, b) =>
+        this.meetings.select(columns).in("zoom_account", accountIds).lt("start_time", prickle.endTime).gt("end_time", prickle.startTime).order("id").range(a, b)
+      ),
+      // A meeting with no end time counts where it starts.
+      fetchAllRows<MeetingColumns>((a, b) =>
+        this.meetings.select(columns).in("zoom_account", accountIds).gte("start_time", prickle.startTime).lt("start_time", prickle.endTime).is("end_time", null).order("id").range(a, b)
+      ),
+      popupUuid
+        ? fetchAllRows<MeetingColumns>((a, b) => this.meetings.select(columns).in("zoom_account", accountIds).eq("meeting_uuid", popupUuid).order("id").range(a, b))
+        : Promise.resolve([] as MeetingColumns[]),
+      pinnedIds.length > 0
+        ? fetchAllRows<MeetingColumns>((a, b) => this.meetings.select(columns).in("zoom_account", accountIds).in("meeting_id", pinnedIds).order("id").range(a, b))
+        : Promise.resolve([] as MeetingColumns[]),
+    ]);
+    const candidates = [...new Map([...inWindow, ...openEnded, ...ofPopup, ...pinned].map((r) => [r.meeting_uuid, r])).values()].filter((r) =>
+      isMeetingKept(policy, { zoomAccount: r.zoom_account, meetingUuid: r.meeting_uuid, meetingId: r.meeting_id })
+    );
+    const links = await this.prickleLinksOf(candidates.map((m) => ({ meetingUuid: m.meeting_uuid, meetingId: m.meeting_id, startTime: m.start_time, endTime: m.end_time })));
+    return pickMeetingsMappingTo(prickle.id, candidates, links);
   }
 
   async meetingSpan({ zoomAccount, scope, zoomKey }: { zoomAccount: string; scope: ZoomDecisionScope; zoomKey: string }) {
@@ -716,6 +813,42 @@ function replaceCandidate(ids: string[], from: string, to: string): string[] {
   return without.includes(to) ? without : [...without, to];
 }
 
+/** The prickles each meeting maps to: one rule for both repositories (they only differ in how they read the prickles and pins). */
+function linkMeetingsToPrickles(meetings: ZoomMeetingWindow[], calendar: PrickleInfo[], popups: PrickleInfo[], pins: ZoomMeetingPin[]): Map<string, ZoomMeetingPrickle[]> {
+  const index = buildZoomPinIndex(pins);
+  const popupsByUuid = new Map<string, PrickleInfo[]>();
+  for (const p of popups) {
+    if (!p.zoomMeetingUuid) continue;
+    popupsByUuid.set(p.zoomMeetingUuid, [...(popupsByUuid.get(p.zoomMeetingUuid) ?? []), p]);
+  }
+  const link = (p: PrickleInfo, via: ZoomMeetingPrickle["via"]): ZoomMeetingPrickle => ({ prickleId: p.id, title: p.title, typeName: p.typeName, startTime: p.startTime, via });
+  const result = new Map<string, ZoomMeetingPrickle[]>();
+  for (const m of meetings) {
+    const start = new Date(m.startTime).getTime();
+    const end = m.endTime && new Date(m.endTime).getTime() > start ? new Date(m.endTime).getTime() : start + 1;
+    const overlapping = calendar.filter((p) => new Date(p.startTime).getTime() < end && new Date(p.endTime).getTime() > start);
+    const pinned = index.byMeeting.has(normalizeZoomMeetingId(m.meetingId) ?? "");
+    const links = new Map<string, ZoomMeetingPrickle>();
+    for (const p of popupsByUuid.get(m.meetingUuid) ?? []) links.set(p.id, link(p, "popup"));
+    for (const p of pricklesForMeeting(m.meetingId, overlapping, index)) if (!links.has(p.id)) links.set(p.id, link(p, pinned ? "pin" : "time"));
+    if (links.size > 0) {
+      result.set(
+        m.meetingUuid,
+        [...links.values()].sort((a, b) => (a.startTime < b.startTime ? -1 : a.startTime > b.startTime ? 1 : a.prickleId < b.prickleId ? -1 : 1))
+      );
+    }
+  }
+  return result;
+}
+
+/** The meetings whose links include this prickle, newest first. */
+function pickMeetingsMappingTo(prickleId: string, meetings: MeetingColumns[], links: Map<string, ZoomMeetingPrickle[]>): ZoomMeetingOfPrickle[] {
+  return meetings
+    .filter((m) => links.get(m.meeting_uuid)?.some((l) => l.prickleId === prickleId))
+    .sort((a, b) => (a.start_time < b.start_time ? 1 : a.start_time > b.start_time ? -1 : a.meeting_uuid < b.meeting_uuid ? -1 : 1))
+    .map((m) => ({ zoomAccount: m.zoom_account, meetingUuid: m.meeting_uuid, meetingId: m.meeting_id, topic: m.topic, startTime: m.start_time }));
+}
+
 function toPin(row: ZoomMeetingPinRow): ZoomMeetingPin {
   return { id: row.id, zoomMeetingId: row.zoom_meeting_id, prickleId: row.prickle_id, createdAt: row.created_at };
 }
@@ -784,6 +917,39 @@ export class InMemoryZoomRepository implements ZoomRepository {
 
   async undecidedMeetingCount() {
     return (await this.reviewMeetings()).filter((m) => m.state === "undecided").length;
+  }
+
+  async prickleLinksOf(meetings: ZoomMeetingWindow[]) {
+    if (meetings.length === 0) return new Map<string, ZoomMeetingPrickle[]>();
+    const typeNames = new Map(this.data.prickleTypes.map((t) => [t.id, t.name]));
+    const toInfo = (p: InMemoryDataset["prickles"][number]): PrickleInfo => ({
+      id: p.id,
+      title: p.title,
+      typeName: p.typeId ? (typeNames.get(p.typeId) ?? null) : null,
+      startTime: p.startTime,
+      endTime: p.endTime,
+      zoomMeetingUuid: p.zoomMeetingUuid ?? null,
+    });
+    const uuids = new Set(meetings.map((m) => m.meetingUuid));
+    return linkMeetingsToPrickles(
+      meetings,
+      this.data.prickles.filter((p) => p.source === "calendar").map(toInfo),
+      this.data.prickles.filter((p) => p.zoomMeetingUuid && uuids.has(p.zoomMeetingUuid)).map(toInfo),
+      await this.meetingPins()
+    );
+  }
+
+  async reviewMeetingsOfPrickle(prickle: { id: string; startTime: string; endTime: string; zoomMeetingUuid?: string | null }) {
+    const policy = await this.keepPolicy();
+    const accountIds = new Set([...policy.accounts.values()].filter((a) => a.defaultPolicy === "exclude").map((a) => a.id));
+    const pinnedIds = new Set((await this.meetingPins({ prickleIds: [prickle.id] })).map((p) => p.zoomMeetingId));
+    const candidates = this.kept(this.data.zoomMeetings).filter(
+      (m) =>
+        accountIds.has(m.zoom_account) &&
+        ((m.start_time < prickle.endTime && (m.end_time === null ? m.start_time >= prickle.startTime : m.end_time > prickle.startTime)) || (!!prickle.zoomMeetingUuid && m.meeting_uuid === prickle.zoomMeetingUuid) || pinnedIds.has(m.meeting_id))
+    );
+    const links = await this.prickleLinksOf(candidates.map((m) => ({ meetingUuid: m.meeting_uuid, meetingId: m.meeting_id, startTime: m.start_time, endTime: m.end_time })));
+    return pickMeetingsMappingTo(prickle.id, candidates, links);
   }
 
   async meetingSpan({ zoomAccount, scope, zoomKey }: { zoomAccount: string; scope: ZoomDecisionScope; zoomKey: string }) {

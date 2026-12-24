@@ -427,6 +427,19 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
 - **Detail.** \`docs/architecture/ZOOM_ACCOUNTS.md\`, "Pinning a Zoom link to a prickle".`,
   },
   {
+    slug: "zoom-meetings-link-to-their-prickles",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "improved",
+    title: "From a kept Zoom meeting you can go to the prickle it became",
+    summary: "On the Zoom Meetings review page, a meeting you kept now links to the prickle it became or counts toward, and that prickle's page links back to the meeting.",
+    body: [
+      "Staff who keep a meeting from a second Zoom account can now see what it turned into.",
+      "- **On Zoom Meetings.** A new **Prickle** column links a kept meeting to its Pop-Up Prickle, or to the calendar prickle it is pinned to or runs during. A meeting that is not kept says \"Not kept\"; one kept but with no prickle yet says \"No prickle yet\".",
+      "- **On the prickle's page.** A box lists the kept meetings behind it, each linking to Zoom Meetings filtered to that Zoom meeting ID. You see it if you can manage data health.",
+    ].join("\n\n"),
+  },
+  {
     slug: "verified-service-providers",
     date: "2026-12-19",
     audience: "product",

@@ -11,7 +11,30 @@ defineZoomContract("InMemoryZoomRepository", () => {
     unique: (label) => `zoom-${label}-${++n}`,
     members: ["mbr_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA2"],
     prickles: ["prkl_AAAAAAAAAAA1", "prkl_AAAAAAAAAAA2"],
+    prickleWindows: [
+      { start: "2097-09-01T09:00:00.000Z", end: "2097-09-01T10:00:00.000Z" },
+      { start: "2097-09-01T10:00:00.000Z", end: "2097-09-01T11:00:00.000Z" },
+    ],
+    typeName: "Zoom Contract",
+    makePopUp: async (meetingUuid) => {
+      const id = `prkl_POPUP${++n}`;
+      data.prickles.push({ id, typeId: "ptyp_ZoomContract", hostId: null, title: null, startTime: "2097-07-02T09:00:00.000Z", endTime: "2097-07-02T10:00:00.000Z", source: "zoom", calendarEventId: null, zoomMeetingUuid: meetingUuid });
+      return id;
+    },
     clear: async () => {
+      data.prickleTypes = [
+        { id: "ptyp_ZoomContract", name: "Zoom Contract", normalizedName: "zoom-contract", purpose: "writing", requiresHost: false, soloTaskFriendly: false, listedInEvents: false, announcedPublicly: false, guestsAllowed: false },
+      ];
+      data.prickles = ["prkl_AAAAAAAAAAA1", "prkl_AAAAAAAAAAA2"].map((id, i) => ({
+        id,
+        typeId: "ptyp_ZoomContract",
+        hostId: null,
+        title: null,
+        startTime: `2097-09-01T${String(9 + i).padStart(2, "0")}:00:00.000Z`,
+        endTime: `2097-09-01T${String(10 + i).padStart(2, "0")}:00:00.000Z`,
+        source: "calendar",
+        calendarEventId: null,
+      }));
       data.zoomAttendees = [];
       data.zoomMeetings = [];
       data.ignoredZoomNames = [];
