@@ -1,6 +1,6 @@
 # Integration Links
 
-> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-24. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Dashboard links and quick facts for every external service the Hub integrates with, such as Zoom, Slack, Kajabi, Vercel and Supabase. These dashboards are hard to find — bookmark this file.
 
@@ -222,10 +222,13 @@ OpenTelemetry setup conflicts with it; see Vercel's tracing docs on using both.
 | Environment | URL |
 |-------------|-----|
 | Production | https://supabase.com/dashboard/project/bxwtougjidectvjegdlr |
-| Development | https://supabase.com/dashboard/project/odgzkogzmzcnwgyfqvvt |
 
-The production database password (`SUPABASE_DB_PASSWORD`) lives in `.env.prod` only: preview
-uses the separate Development project. CI needs it for `supabase db push` (migrations connect
+There is one cloud project. Local development uses the local stack (`pnpm dev`, `.env.local`), and
+Vercel Preview has no backend of its own yet (its Supabase URL is the local address, so a preview
+cannot sign in or load data; see `docs/TODO.md`, "Multi-Environment Setup"). An empty
+development project that nothing used was deleted in December 2026.
+
+The production database password (`SUPABASE_DB_PASSWORD`) lives in `.env.prod` only. CI needs it for `supabase db push` (migrations connect
 straight to Postgres); everything else goes through the Management API with
 `SUPABASE_ACCESS_TOKEN`.
 

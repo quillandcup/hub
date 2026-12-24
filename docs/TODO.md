@@ -817,6 +817,8 @@ what the page shows and when, and check whether the alias row is gone at that mo
 ### Multi-Environment Setup
 **Status:** Documentation created, awaiting implementation
 
+**Found 2026-12-24: Vercel Preview has no working backend.** Its `NEXT_PUBLIC_SUPABASE_URL` is the local stack's address (`http://127.0.0.1:54321`), so a deployed preview cannot reach any database, and the last preview builds on pull requests failed. The empty development project that was meant for it was deleted the same day (it had no tables, users or migrations). Deferred because nothing is waiting on previews today and a second project costs money. To pick this up: decide whether previews should exist at all; if so, create a project (or Supabase branch) with the migrations pushed, point the Preview variables in `config/env-vars.ts` and `.env.preview` at it, and note the cost (compute is billed per project; PITR stays off for it).
+
 **Setup Tasks:**
 1. [ ] Add custom domain to Vercel project
    - Configure DNS records (CNAME or A record)
