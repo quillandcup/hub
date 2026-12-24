@@ -1,6 +1,6 @@
 # Integration Links
 
-> **Status:** living. **Last reviewed:** 2026-12-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Dashboard links and quick facts for every external service the Hub integrates with, such as Zoom, Slack, Kajabi, Vercel and Supabase. These dashboards are hard to find — bookmark this file.
 
@@ -14,6 +14,7 @@ the step-by-step per-service runbook — this file has the dashboard links, that
 - [Secrets at a glance](#secrets-at-a-glance)
 - [Alert routing](#alert-routing)
 - [Zoom](#zoom)
+  - [Second Zoom account](#second-zoom-account)
 - [Slack](#slack)
 - [Google Calendar / Google Cloud](#google-calendar--google-cloud)
 - [Kajabi](#kajabi)
@@ -42,6 +43,8 @@ Vercel values. `config/env-vars.ts` is the source of truth for which var goes wh
 | `SUPABASE_DB_PASSWORD` | https://supabase.com/dashboard/project/bxwtougjidectvjegdlr/settings/database -> Reset database password (`.env.prod` only) | `pnpm env:sync:github`, then re-link the local CLI (see Supabase below) |
 | `ZOOM_CLIENT_SECRET` | https://marketplace.zoom.us/develop/apps/gcFgx-76S8aaL4AiYqaHng/credentials | `pnpm env:sync` |
 | `ZOOM_WEBHOOK_SECRET_TOKEN` | https://marketplace.zoom.us/develop/apps/gcFgx-76S8aaL4AiYqaHng/event-subscriptions | `pnpm env:sync` |
+| `ZOOM_SECONDARY_CLIENT_SECRET` | https://marketplace.zoom.us/develop/apps/_wPfwewARviVrZZZfUryWg/credentials (signed in to the second Zoom account) | `pnpm env:sync` |
+| `ZOOM_SECONDARY_WEBHOOK_SECRET_TOKEN` | https://marketplace.zoom.us/develop/apps/_wPfwewARviVrZZZfUryWg/event-subscriptions (second Zoom account) | `pnpm env:sync` |
 | `KAJABI_CLIENT_SECRET` | https://app.kajabi.com/admin/settings/public_api | `pnpm env:sync` |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | https://console.cloud.google.com/iam-admin/serviceaccounts?project=quillandcup -> Keys | `pnpm env:sync` |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | https://console.cloud.google.com/apis/credentials?project=quillandcup | `pnpm env:sync` |
@@ -96,6 +99,19 @@ Alert destinations are configured per system and environment:
 
 Webhook URL: `https://hub.quillandcup.com/api/webhooks/zoom`
 Webhook secret env var: `ZOOM_WEBHOOK_SECRET_TOKEN`
+
+### Second Zoom account
+
+A staff member's personal Zoom account also hosts some Quill & Cup sessions (a virtual retreat ran there), so it has its own Server-to-Server OAuth app. You have to be signed in to **that** account to open these pages. Its meetings are imported but stay out of the Hub until an admin keeps them (`docs/architecture/ZOOM_ACCOUNTS.md`).
+
+**App:** https://marketplace.zoom.us/develop/apps/_wPfwewARviVrZZZfUryWg/credentials
+
+| Page | URL |
+|------|-----|
+| Credentials | https://marketplace.zoom.us/develop/apps/_wPfwewARviVrZZZfUryWg/credentials |
+| Event Subscriptions (same webhook URL, same events) | https://marketplace.zoom.us/develop/apps/_wPfwewARviVrZZZfUryWg/event-subscriptions |
+
+Env vars (`ZOOM_SECONDARY_*`, from the account's `credentials_prefix` in `zoom_accounts`): `ZOOM_SECONDARY_ACCOUNT_ID`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_USER_EMAIL` and `_WEBHOOK_SECRET_TOKEN`. The webhook handler tries each registered account's secret, so one URL serves both apps. Review and decide its meetings at `/admin/hygiene/zoom-meetings`.
 
 ---
 
