@@ -1,6 +1,7 @@
 import { parseFragment } from "parse5";
 import { aiConfigured, completeWithClaude, type ClaudeTool, type Complete } from "@/lib/landing/ai";
 import type { LandingData } from "@/lib/landing/data";
+import { plainHeading } from "@/lib/landing/heading-emphasis";
 import { PICTURE_PREFIX, type PictureSource } from "@/lib/landing/kajabi-import";
 
 /**
@@ -77,13 +78,13 @@ export function pictureSlots(data: LandingData, input: { logoBlockId: string | n
   /** The text of a section's first heading, shallow: the headings that sit directly in its content. */
   const sectionHeading = (content: unknown): string => {
     const found = (Array.isArray(content) ? content : []).find((b) => isObject(b) && b.type === "Heading" && isObject(b.props) && clean(str(b.props.text)));
-    return found && isObject(found.props) ? short(clean(str(found.props.text))) : "";
+    return found && isObject(found.props) ? short(clean(plainHeading(str(found.props.text)))) : "";
   };
 
   const walk = (blocks: unknown, enclosing: string) => {
     if (!Array.isArray(blocks)) return;
     const list = blocks.filter((b): b is Block & { props: Record<string, unknown> } => isObject(b) && isObject(b.props));
-    const headingAt = (i: number) => (list[i].type === "Heading" ? short(clean(str(list[i].props.text))) : "");
+    const headingAt = (i: number) => (list[i].type === "Heading" ? short(clean(plainHeading(str(list[i].props.text)))) : "");
     list.forEach((block, i) => {
       const p = block.props;
       const type = str(block.type);

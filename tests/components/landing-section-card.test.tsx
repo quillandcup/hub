@@ -34,6 +34,14 @@ describe("a Section's card", () => {
     expect(card.className).not.toContain("/80");
   });
 
+  it("has a thin line around it only when asked (a stored page without the option has none)", () => {
+    expect(render(<Section {...base} card />).container.querySelector(".rounded-xl")!.className).not.toContain("border-2");
+    expect(render(<Section {...base} card cardBorder={false} />).container.querySelector(".rounded-xl")!.className).not.toContain("border-2");
+    const lined = render(<Section {...base} card cardColor="mist" cardBorder />).container.querySelector(".rounded-xl")!.className;
+    expect(lined).toContain("border-2");
+    expect(lined).toContain("border-current");
+  });
+
   it("is a theme colour with that colour's own readable text, solid or softened", () => {
     const solid = render(<Section {...base} card cardColor="blush" />);
     expect(solid.container.querySelector(".rounded-xl")!.className).toMatch(/bg-blush(?!\/)/);

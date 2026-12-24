@@ -8,6 +8,7 @@ import ExitPopupEditing from "./ExitPopupEditing";
 import OptInForm, { type OptInFormProps } from "./OptInForm";
 import SectionVideo from "./SectionVideo";
 import { describeExitPopup, normalizeExitPopup, normalizeFormIds } from "@/lib/landing/exit-popup";
+import { headingPieces, type HeadingPiece } from "@/lib/landing/heading-emphasis";
 import { sectionPadding } from "@/lib/landing/layout";
 import { SocialMark } from "./social-marks";
 import { SOCIAL_NETWORKS, socialLookOf, socialNetworkOf, type SocialLook } from "./social-networks";
@@ -112,6 +113,8 @@ export type SectionProps = {
   cardColor?: string;
   /** Let the picture show faintly through the card (80% solid). */
   cardSoft?: boolean;
+  /** A thin line around the card, in the card's text colour (dark on a light card). Off unless it is exactly `true`. */
+  cardBorder?: boolean;
   /** Where the content sits when it is narrower than the page. Unset means the middle. */
   place?: "left" | "center" | "right";
   /** `plum` sets the text in the brand's plum; `auto` leaves it to the background. */
@@ -132,7 +135,7 @@ export type SectionProps = {
 const SECTION_GRID = "grid grid-cols-12 gap-x-4 @split:gap-x-6";
 
 /** A full-width band with a background colour or picture, and a 12-column grid of other blocks inside it. */
-export function Section({ background: bg, backgroundImageAssetId, backgroundVideoPlaybackId, backgroundPosition, backgroundFixed, overlay, width, paddingDesktop, paddingMobile, hideOnDesktop, hideOnMobile, align, card, cardColor, cardSoft, place, textTone, fadeIn, fill, stretch, verticalAlign, content: Content, editing }: SectionProps) {
+export function Section({ background: bg, backgroundImageAssetId, backgroundVideoPlaybackId, backgroundPosition, backgroundFixed, overlay, width, paddingDesktop, paddingMobile, hideOnDesktop, hideOnMobile, align, card, cardColor, cardSoft, cardBorder, place, textTone, fadeIn, fill, stretch, verticalAlign, content: Content, editing }: SectionProps) {
   const theme = background(bg);
   const image = pageImage(backgroundImageAssetId, "event_hero");
   const video = backgroundVideoSrc(backgroundVideoPlaybackId);
@@ -152,7 +155,7 @@ export function Section({ background: bg, backgroundImageAssetId, backgroundVide
   // A stretched section stacks its blocks (all full width) so the last one, a Button, can take the free height above it.
   const slotClass = tall ? "flex flex-1 flex-col [&>:last-child:has(.lp-btn)]:mt-auto" : SECTION_GRID;
   const body = card ? (
-    <div className={`rounded-xl p-6 shadow-lg @pair:p-10 ${tall ? "flex flex-1 flex-col" : ""} ${cardClass}`}>
+    <div className={`rounded-xl p-6 shadow-lg @pair:p-10 ${cardBorder === true ? "border-2 border-current" : ""} ${tall ? "flex flex-1 flex-col" : ""} ${cardClass}`}>
       <Content className={slotClass} collisionAxis="dynamic" />
     </div>
   ) : (
@@ -217,9 +220,11 @@ export function RichText({ html, align }: RichTextProps) {
 
 export type HeadingProps = { text: string; level: "h1" | "h2" | "h3"; align: "left" | "center" | "right" };
 const HEADING_SIZE = { h1: "text-4xl @pair:text-5xl", h2: "text-3xl @pair:text-4xl", h3: "text-2xl @pair:text-3xl" } as const;
+/** A heading's words with their emphasis (`*italic*`, `**bold**`, heading-emphasis.ts) as elements, never as HTML. */
+const emphasised = (pieces: HeadingPiece[]): ReactNode[] => pieces.map((piece, i) => (typeof piece === "string" ? piece : piece.tag === "em" ? <em key={i}>{emphasised(piece.children)}</em> : <strong key={i}>{emphasised(piece.children)}</strong>));
 export function Heading({ text, level, align }: HeadingProps) {
   const Tag = level === "h1" || level === "h3" ? level : "h2";
-  return text ? <Tag className={`my-3 font-display font-semibold leading-tight ${HEADING_SIZE[Tag]} ${alignClass(align)}`}>{text}</Tag> : null;
+  return text ? <Tag className={`my-3 font-display font-semibold leading-tight ${HEADING_SIZE[Tag]} ${alignClass(align)}`}>{emphasised(headingPieces(text))}</Tag> : null;
 }
 
 // ---- Button --------------------------------------------------------------------------------------------------
@@ -301,8 +306,8 @@ export function RowButton({ label, href, look, color, shape, dragRef, editing }:
 
 // ---- Image ---------------------------------------------------------------------------------------------------
 
-export type ImageProps = { imageAssetId?: string; alt: string; decorative: boolean; size: "small" | "medium" | "full"; rounded: boolean; align: "left" | "center" | "right"; fit?: "whole" | "crop" | "frame" };
-const IMAGE_SIZE = { small: "max-w-xs", medium: "max-w-xl", full: "max-w-full" } as const;
+export type ImageProps = { imageAssetId?: string; alt: string; decorative: boolean; size: "tiny" | "small" | "medium" | "full"; rounded: boolean; align: "left" | "center" | "right"; fit?: "whole" | "crop" | "frame" };
+const IMAGE_SIZE = { tiny: "max-w-32", small: "max-w-xs", medium: "max-w-xl", full: "max-w-full" } as const;
 const IMAGE_ALIGN = { left: "mr-auto", center: "mx-auto", right: "ml-auto" } as const;
 
 /** The whole picture at its own shape by default (a logo or a wide banner must not lose its ends); `fit: "crop"` fills a 16:9 frame instead, and `fit: "frame"` puts the whole picture, centred, in a frame of one shape (4:3), so pictures of different shapes side by side take the same space. */

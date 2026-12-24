@@ -231,11 +231,31 @@ describe("New page with Import from Kajabi", () => {
 });
 
 describe("the page address for a countdown's date", () => {
-  it("is not asked for when the export has no countdown", async () => {
+  it("is always offered, so the live page can be compared with the export, and says why", async () => {
     server(inspected(), imported());
     await openDialog();
     await screen.findByText(/This export starts with/);
-    expect(screen.queryByLabelText(/Address of the page on the Kajabi site/)).toBeNull();
+    expect(screen.getByLabelText(/Address of the page on the Kajabi site/)).toBeInTheDocument();
+    expect(screen.getByText(/the page may have been edited since/)).toBeInTheDocument();
+    expect(screen.queryByText(/has a countdown/)).toBeNull();
+  });
+
+  it("sends the typed path even when the export has no countdown or video", async () => {
+    server(inspected(), imported());
+    const user = await openDialog();
+    await user.type(await screen.findByLabelText(/Address of the page on the Kajabi site/), "/example-program");
+    await user.click(screen.getByRole("button", { name: /^Import/ }));
+    await screen.findByRole("status");
+    expect(sent(1).get("originalPath")).toBe("/example-program");
+  });
+
+  it("shows where the live page differs first, in its own alert", async () => {
+    server(inspected(), imported({ notes: [{ kind: "approximated", text: "Fonts follow the theme." }, { kind: "differs", text: "The live page shows a waitlist button where this export has a checkout button." }] }));
+    const user = await openDialog();
+    await user.click(await screen.findByRole("button", { name: /^Import/ }));
+    const box = await screen.findByText("The live page is not the same as this export");
+    expect(box.closest("[role=alert]")).toHaveTextContent("waitlist button");
+    expect(box.compareDocumentPosition(screen.getByText("Approximated")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("is asked for when it has one, and sent with the import only when typed", async () => {
