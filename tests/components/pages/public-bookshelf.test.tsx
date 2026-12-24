@@ -162,7 +162,7 @@ describe("search tags and sitemap", () => {
     expect(metadata.robots).toEqual({ index: true, follow: true });
   });
 
-  it("is in the site's sitemap at its public address", () => {
-    expect(sitemap()).toEqual([{ url: `${APP_URL}/bookshelf` }]);
+  it("is in the site's sitemap at its public address", async () => {
+    expect(await sitemap()).toEqual([{ url: `${APP_URL}/bookshelf` }]);
   });
 });

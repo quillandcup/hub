@@ -684,6 +684,11 @@ Production (2026-11-10): lesson thumbnails are all copied into the media library
 
 ## Infrastructure & Deployment
 
+### Public Hedgie Bookshelf on the root host
+`/bookshelf` is the public Hedgie Bookshelf for a signed-out visitor (the proxy rewrites it to `/public-bookshelf`) and the member page for a signed-in one. When the public site moved to the root domain, it was left Hub-only (`bookshelf` and `public-bookshelf` in `HUB_ONLY_SEGMENTS`, `src/lib/root-routing.ts`): the root host sends `/bookshelf` to the Hub host, where the page, its canonical address and the site sitemap stay. `docs/product/WRITER_PROFILES.md` had planned for it to move with the public pages.
+- Why deferred: it needs a decision on where members open the Bookshelf (the same address means two pages depending on sign-in, and nobody is signed in on the root host), and the move changes a search-indexed address.
+- Where to start: serve the public page at `/bookshelf` on the root host (move the segment to `ROOT_SERVED_SEGMENTS`, rewrite to `/public-bookshelf` for the root host in `src/lib/supabase/middleware.ts`'s `continueSignedOut`), point `publicBookshelfUrl()` and `src/app/sitemap.ts` at `siteUrl`, and decide what a signed-in member on the Hub host gets.
+
 ### Root domain: old addresses that end in an image extension
 `src/proxy.ts` does not run for paths ending in an image extension (its matcher skips them), so an old Kajabi address like `/something.png` on the root host answers 404 instead of going to Kajabi. Kajabi serves its images from a CDN, so none is expected, and it only matters if one turns up in the redirect check.
 - Why deferred: no known case.

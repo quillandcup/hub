@@ -56,7 +56,7 @@ describe("the proxy and a members-only page's address", () => {
 });
 
 describe("the sitemap", () => {
-  it("lists no landing page, so a members-only page is never offered to a search engine", () => {
-    expect(sitemap().every((entry) => !new URL(entry.url).pathname.startsWith("/p/"))).toBe(true);
+  it("lists no landing page, so a members-only page is never offered to a search engine", async () => {
+    expect((await sitemap()).every((entry) => !new URL(entry.url).pathname.startsWith("/p/"))).toBe(true);
   });
 });
