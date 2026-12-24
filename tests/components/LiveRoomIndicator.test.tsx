@@ -6,6 +6,14 @@ import LiveRoomIndicator from "@/components/LiveRoomIndicator";
 import type { LiveRoom } from "@/lib/live-room";
 import * as analytics from "@/lib/analytics/client";
 
+vi.mock("@/components/writing/PrickleCheckModal", () => ({
+  default: ({ prickleId, half, onClose }: { prickleId: string; half: string; onClose: () => void }) => (
+    <div role="dialog" aria-label={`${half} for ${prickleId}`}>
+      <button onClick={onClose}>Close modal</button>
+    </div>
+  ),
+}));
+
 const join = { url: "https://zoom.example/j/1", meetingId: "123", passcode: "pw" };
 
 function mockRoom(room: LiveRoom) {
@@ -129,5 +137,38 @@ describe("LiveRoomIndicator", () => {
       await userEvent.click(button);
       expect(track).not.toHaveBeenCalled();
     });
+  });
+
+  it("offers Check in and Check out under Join on Zoom, and opens the modal for the running prickle", async () => {
+    mockRoom({
+      live: true,
+      count: 1,
+      members: [{ memberId: "m1", name: "Alice" }],
+      guests: 0,
+      prickle: { id: "p1", title: "Morning Writing", hostName: null },
+      join,
+    });
+    const track = vi.spyOn(analytics, "track").mockImplementation(() => {});
+    render(<LiveRoomIndicator />);
+    await userEvent.click(await screen.findByRole("button", { name: /on air/i }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Check out" }));
+    expect(track).toHaveBeenCalledWith("onair_check_clicked", { half: "checkout", room_size: 1 });
+    expect(screen.queryByRole("dialog", { name: "Prickle room" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "checkout for p1" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
+    expect(screen.queryByRole("dialog", { name: "checkout for p1" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: /on air/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Check in" }));
+    expect(screen.getByRole("dialog", { name: "checkin for p1" })).toBeInTheDocument();
+  });
+
+  it("has no check-in buttons for a Pop-Up Prickle or an empty room", async () => {
+    mockRoom({ live: true, count: 1, members: [], guests: 1, prickle: null, join });
+    render(<LiveRoomIndicator />);
+    await userEvent.click(await screen.findByRole("button", { name: /on air/i }));
+    expect(screen.queryByRole("button", { name: "Check in" })).toBeNull();
   });
 });

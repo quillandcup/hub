@@ -305,6 +305,7 @@ export const EVENTS = {
   onair_popover_opened: { live: bool(), room_size: int() },
   /** "Join on Zoom" when live; "Start a PUP on Zoom" when off air. */
   onair_join_clicked: { live: bool(), room_size: int() },
+  onair_check_clicked: { half: oneOf("checkin", "checkout"), room_size: int() },
   onair_prickle_clicked: { room_size: int() },
   onair_member_clicked: { room_size: int() },
 
