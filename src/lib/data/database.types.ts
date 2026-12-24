@@ -3954,7 +3954,6 @@ export type Database = {
           id: string
           member_id: string
           ticket_from_event_id: string | null
-          ticket_giver_id: string | null
           ticket_note: string | null
           ticket_source: string | null
         }
@@ -3965,7 +3964,6 @@ export type Database = {
           id?: string
           member_id: string
           ticket_from_event_id?: string | null
-          ticket_giver_id?: string | null
           ticket_note?: string | null
           ticket_source?: string | null
         }
@@ -3976,7 +3974,6 @@ export type Database = {
           id?: string
           member_id?: string
           ticket_from_event_id?: string | null
-          ticket_giver_id?: string | null
           ticket_note?: string | null
           ticket_source?: string | null
         }
@@ -4014,13 +4011,6 @@ export type Database = {
             columns: ["ticket_from_event_id"]
             isOneToOne: false
             referencedRelation: "community_events"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "event_attendees_ticket_giver_id_fkey"
-            columns: ["ticket_giver_id"]
-            isOneToOne: false
-            referencedRelation: "members"
             referencedColumns: ["id"]
           },
         ]
