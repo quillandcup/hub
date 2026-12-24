@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The one-line text field with placeholders as pills: what it stores, how pills are added, edited and removed, and that it stays one line. */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -116,10 +116,12 @@ describe("PlaceholderTextField", () => {
   it("keeps what is typed when the parent hands the value back late (a keystroke between a change and its re-render is not lost)", async () => {
     // The parent applies each change only when told to, so the box is ahead of the value it is given, as it is when React renders between two keystrokes under load.
     const changes: string[] = [];
-    let apply: (value: string) => void = () => {};
+    const control = { apply: (_value: string) => {} };
     function Late() {
       const [value, setValue] = useState("");
-      apply = setValue;
+      useEffect(() => {
+        control.apply = setValue;
+      }, [setValue]);
       return <PlaceholderTextField label="Footer text" value={value} onChange={(v) => changes.push(v)} placeholders={FOOTER_TEXT_PLACEHOLDERS} />;
     }
     const user = userEvent.setup();
@@ -129,14 +131,14 @@ describe("PlaceholderTextField", () => {
     await user.keyboard("abc");
     expect(changes).toEqual(["a", "ab", "abc"]);
     for (const value of changes) {
-      act(() => apply(value)); // the stale values arrive in order
+      act(() => control.apply(value)); // the stale values arrive in order
       expect(editor.editor.getText()).toBe("abc");
     }
     // A change that really comes from outside still replaces the text.
-    act(() => apply("reset"));
+    act(() => control.apply("reset"));
     expect(editor.editor.getText()).toBe("reset");
     // And so does going back to a text typed earlier, once the typing has been handed back.
-    act(() => apply("abc"));
+    act(() => control.apply("abc"));
     expect(editor.editor.getText()).toBe("abc");
   });
 
