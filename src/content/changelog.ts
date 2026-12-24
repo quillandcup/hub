@@ -91,7 +91,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "- When a member's status changes (a hiatus starts or ends, sponsored access, a program), their login follows: off while they are on hiatus, on when they are active again.",
       "- Members on hiatus who had no login at all get one, switched off, so there is one ready on the day they return. A returning member with none gets one then.",
       "- The member processing run checks every login against the member's status and repairs any that drifted. Staff and admins are never switched off.",
-      "- A member who is signed in when they go on hiatus stays signed in until their session ends.",
+      "- A member who is signed in when they go on hiatus cannot renew their session, so they are signed out when the current one runs out (a short while, not at once).",
     ].join("\n"),
   },
   {
