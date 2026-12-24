@@ -4913,4 +4913,20 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
       "The logic is in `src/lib/courses/migrate.ts` with the terminal, `fetch` and the capture child process injected, so it is tested without a server or a browser. A step is an object in `buildSteps()`: a new one (the quiz capture) is one more entry. The capture runs as a dry run first and asks before writing; a new course asks for its access length and launch day before it is published; the video upload asks first because Mux bills it. `--yes` skips the questions but refuses to guess what only a person can decide. Per-lesson progress (captured, then merged into the Hub as a union: a lesson completed in either place counts, nothing is lowered) and lesson comments (captured to Bronze only) are optional steps: a failure there is reported and the run carries on to the media, with exit code 1.\n\n" +
       "The routes it calls take the cron secret or service role key as a Bearer token, so it works against the local stack or a deployed app (`--env .env.prod`). Details are in `docs/product/COURSES.md`, section \"One command\".",
   },
+  {
+    slug: "event-payment-status-from-kajabi-offers",
+    date: "2026-12-24",
+    audience: "staff",
+    category: "fixed",
+    title: "Event attendees: the payment badge now counts what was paid for the Kajabi offers",
+    summary: "On an event's attendee list, someone who paid in full for a ticket sold as a Kajabi offer now shows Paid instead of Deposit only, and you no longer need to link a Stripe product to get a badge.",
+    body: `On the admin event page, the payment badge next to an attendee now reads the money paid for the event's linked Kajabi offers, as well as the linked Stripe products.
+
+- **A one-off ticket** whose payment is found in Stripe shows **Paid**. A payment that was fully refunded does not count.
+- **A payment plan sold through a Kajabi offer** shows **Behind**, **On track** or **Paid**, like a plan made in Stripe.
+- **Deposit only** now appears only when the event has a Stripe product linked for the balance and nothing has been invoiced for it yet.
+- If the payment can't be found (the member has no Stripe customer, or the charge isn't named after the offer), there is no badge rather than a guess.
+
+Link a Stripe product only for a balance or plan you made by hand in Stripe, never for what Kajabi sells.`,
+  },
 ];
