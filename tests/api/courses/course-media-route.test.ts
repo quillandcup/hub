@@ -251,8 +251,8 @@ describe('/api/process/course-media', () => {
       const { videos } = await (await post({ course: SLUG, action: 'plan' })).json()
       const copy = videos.find((v: { mediaId: string }) => v.mediaId === COPY)
       expect(copy).toMatchObject({ state: 'ready_to_upload' })
-      // MEDIA is in Mux with a length of 90 seconds. Whether the sizes agree is not known to the server here (the source is unreachable).
-      expect(copy.likelyCopyOf).toContainEqual(expect.objectContaining({ mediaId: MEDIA, sameSize: null }))
+      // MEDIA is in Mux with a length of 90 seconds, and the stubbed source answers the same size (1234) for every link.
+      expect(copy.likelyCopyOf).toContainEqual(expect.objectContaining({ mediaId: MEDIA, sameSize: true }))
       // Nothing waiting that is far in length from every video gets a list.
       expect(videos.find((v: { mediaId: string }) => v.mediaId === MEDIA)).toMatchObject({ state: 'uploaded', likelyCopyOf: [] })
     } finally {
