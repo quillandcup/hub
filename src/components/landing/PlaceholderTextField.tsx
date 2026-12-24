@@ -174,7 +174,8 @@ export default function PlaceholderTextField({ value, onChange, label, placehold
     return def;
   });
   const containerRef = useRef<HTMLDivElement>(null);
-  const lastText = useRef(value);
+  /** The texts the box sent through `onChange` that the parent has not handed back yet, oldest first. */
+  const sent = useRef<string[]>([]);
   const onChangeRef = useRef(onChange);
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -236,7 +237,8 @@ export default function PlaceholderTextField({ value, onChange, label, placehold
     },
     onUpdate: ({ editor: e }) => {
       const text = toText(e.getJSON());
-      lastText.current = text;
+      sent.current.push(text);
+      if (sent.current.length > 100) sent.current.shift();
       onChangeRef.current(text);
     },
   });
@@ -266,8 +268,15 @@ export default function PlaceholderTextField({ value, onChange, label, placehold
 
   // A value changed from outside (reset, bringing a version back) replaces what is in the box.
   useEffect(() => {
-    if (!editor || editor.isDestroyed || value === lastText.current) return;
-    lastText.current = value;
+    if (!editor || editor.isDestroyed) return;
+    // A value that is one the box itself sent is the parent handing it back, possibly after later keystrokes (React can render between
+    // two of them): the box is ahead of it, so it is not a change from outside and must not roll the text back.
+    const echoed = sent.current.indexOf(value);
+    if (echoed >= 0) {
+      sent.current.splice(0, echoed + 1);
+      return;
+    }
+    sent.current = [];
     if (value !== toText(editor.getJSON())) editor.commands.setContent(toDoc(value), { emitUpdate: false });
   }, [value, editor]);
 

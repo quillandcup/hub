@@ -113,6 +113,33 @@ describe("PlaceholderTextField", () => {
     expect(stored()).toBe("A  B");
   });
 
+  it("keeps what is typed when the parent hands the value back late (a keystroke between a change and its re-render is not lost)", async () => {
+    // The parent applies each change only when told to, so the box is ahead of the value it is given, as it is when React renders between two keystrokes under load.
+    const changes: string[] = [];
+    let apply: (value: string) => void = () => {};
+    function Late() {
+      const [value, setValue] = useState("");
+      apply = setValue;
+      return <PlaceholderTextField label="Footer text" value={value} onChange={(v) => changes.push(v)} placeholders={FOOTER_TEXT_PLACEHOLDERS} />;
+    }
+    const user = userEvent.setup();
+    render(<Late />);
+    const editor = await box();
+    await user.click(editor);
+    await user.keyboard("abc");
+    expect(changes).toEqual(["a", "ab", "abc"]);
+    for (const value of changes) {
+      act(() => apply(value)); // the stale values arrive in order
+      expect(editor.editor.getText()).toBe("abc");
+    }
+    // A change that really comes from outside still replaces the text.
+    act(() => apply("reset"));
+    expect(editor.editor.getText()).toBe("reset");
+    // And so does going back to a text typed earlier, once the typing has been handed back.
+    act(() => apply("abc"));
+    expect(editor.editor.getText()).toBe("abc");
+  });
+
   it("does not add a line or submit the form on Enter", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
