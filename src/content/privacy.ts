@@ -123,6 +123,14 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
             ],
           },
           {
+            id: "collect-lesson-comments",
+            cells: [
+              "Comments on course lessons",
+              "What you write under a lesson, who it replies to, who you mention, any report you make about someone else's comment, and which lessons you follow. Only members of that course and our team can read a comment. Deleting your own comment takes it off the lesson. Comments carried over from our previous course site are shown the same way.",
+              "So members can ask and answer questions together, and so you hear when someone replies. If you ask us to remove your account, the words of your comments are removed and replies to them stay.",
+            ],
+          },
+          {
             id: "collect-video-quality",
             cells: [
               "How well course videos play",
