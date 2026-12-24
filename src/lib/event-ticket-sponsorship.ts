@@ -1,6 +1,6 @@
 import type { Repos } from "@/lib/data/repos";
 import type { EventAttendeeEntry } from "@/lib/data/events";
-import { originRefusal, type SetTicketResult, type TicketInput, type TicketSource } from "@/lib/event-tickets";
+import { originRefusal, type AttendeeTicketInput, type SetTicketResult, type TicketInput, type TicketSource } from "@/lib/event-tickets";
 import type { SponsoredAccess, SponsoredAccessInput } from "@/lib/sponsored-access";
 
 /**
@@ -8,9 +8,8 @@ import type { SponsoredAccess, SponsoredAccessInput } from "@/lib/sponsored-acce
  * `kind`, `giver_member_id`), the same record membership comps use. Only `transferred` stays on the attendee row
  * (`event_attendees.ticket_source`), because it is not who paid. docs/architecture/BILLING_RECONCILIATION.md, "Sponsored access".
  *
- * Reads: a member's sponsored row for the event says comped or gifted; without one, the attendee row's own comped or gifted
- * source still counts (the fallback until the columns are dropped: docs/TODO.md, "Sponsored access: the rest of the series").
- * Writes: comped and gifted go to `sponsored_access` and clear the attendee row's old columns, so one place holds the answer.
+ * Reads: a member's sponsored row for the event says comped or gifted; the attendee row says transferred or nothing.
+ * Writes: comped and gifted go to `sponsored_access`, transferred and an empty source to the attendee row, so one place holds the answer.
  */
 
 /** The kinds of sponsored row that read as an attendee's ticket source. */
@@ -61,9 +60,8 @@ const isUser = (id: string | null) => !!id && id !== "service-role" && id !== "c
 
 /**
  * Records how an attendee got in (the ticket routes). Comped and gifted are written to `sponsored_access` (a row for this
- * member and event, made or updated) and the attendee row's old comped or gifted columns are cleared; transferred and an
- * empty source stay on the attendee row, and choosing either removes the member's comped or gifted row. The note stays on
- * the attendee row. The refusals are the ones `setAttendeeTicket` gives, so the routes answer the same.
+ * member and event, made or updated); transferred and an empty source stay on the attendee row, and choosing either
+ * removes the member's comped or gifted row. The note stays on the attendee row. The refusals are the ones `setAttendeeTicket` gives, so the routes answer the same.
  * `actorId` is the person making the change (null for the service role), stored as the row's `created_by` when it is new.
  */
 export async function setAttendeeTicketSource(repos: Repos, eventId: string, memberId: string, ticket: TicketInput, actorId: string | null): Promise<SetTicketResult> {
@@ -75,17 +73,18 @@ export async function setAttendeeTicketSource(repos: Repos, eventId: string, mem
 
   const current: TicketSource | null = row ? (row.kind as TicketSource) : attendee.ticket_source;
   const source = ticket.source !== undefined ? ticket.source : current;
-  const sponsored = source === "comped" || source === "gifted";
+    if (ticket.giverId && ticket.giverId === memberId) return "self_gift";
+  if (ticket.giverId && source !== "gifted") return "not_gifted";
 
-  if (!sponsored) {
+  if (source !== "comped" && source !== "gifted") {
     // Transferred or nothing: the attendee row holds it, and a sponsored row for the member would say otherwise.
     if (ticket.source !== undefined) for (const r of mine) await repos.sponsoredAccess.remove(r.id);
-    return repos.events.setAttendeeTicket(eventId, memberId, ticket);
+    const recorded: AttendeeTicketInput = { ...(ticket.note !== undefined && { note: ticket.note }), ...(ticket.fromEventId !== undefined && { fromEventId: ticket.fromEventId }) };
+    if (ticket.source === null || ticket.source === "transferred") recorded.source = ticket.source;
+    return repos.events.setAttendeeTicket(eventId, memberId, recorded);
   }
 
-  if (ticket.giverId && ticket.giverId === memberId) return "self_gift";
-  if (ticket.giverId && source !== "gifted") return "not_gifted";
-  const giver = source === "gifted" ? (ticket.giverId !== undefined ? ticket.giverId : (row?.giverMemberId ?? attendee.ticket_giver_id)) : null;
+  const giver = source === "gifted" ? (ticket.giverId !== undefined ? ticket.giverId : (row?.giverMemberId ?? null)) : null;
   // A gifted ticket needs a giver: checked here, not by a CHECK, because the link is ON DELETE SET NULL. Only a request
   // that touches the source or the giver is held to it, so a note edit on an older gifted row without one still saves.
   if (source === "gifted" && (ticket.source !== undefined || ticket.giverId !== undefined) && !giver) return "giver_required";
@@ -109,12 +108,9 @@ export async function setAttendeeTicketSource(repos: Repos, eventId: string, mem
     if (row.kind !== source || row.giverMemberId !== giver || row.note !== note) await repos.sponsoredAccess.update(row.id, input);
   } else await repos.sponsoredAccess.add(memberId, input, isUser(actorId) ? actorId : null);
 
-  // The attendee row no longer holds the source: a new source replaces whatever it held (a transfer and its origin too), and a
-  // request that leaves the source alone only drops a comped or gifted one kept from before. The note stays on the attendee row.
+  // The attendee row does not hold the source: a new source replaces whatever it held (a transfer and its origin too).
+  // The note stays on the attendee row.
   if (ticket.source !== undefined) await repos.events.setAttendeeTicket(eventId, memberId, { source: null, ...(ticket.note !== undefined && { note: ticket.note }) });
-  else {
-    await repos.events.clearLegacySponsoredTicket(eventId, memberId);
-    if (ticket.note !== undefined) await repos.events.setAttendeeTicket(eventId, memberId, { note: ticket.note });
-  }
+  else if (ticket.note !== undefined) await repos.events.setAttendeeTicket(eventId, memberId, { note: ticket.note });
   return "set";
 }

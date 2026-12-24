@@ -80,12 +80,12 @@ describe("overlayTickets and attendeesWithSponsoredTickets", () => {
     expect(entries.find((e) => e.member_id === CY)).toMatchObject({ ticket_source: null, ticket_giver: null });
   });
 
-  it("falls back to the attendee row's own comped source when there is no sponsored row, and keeps a transferred one", async () => {
+  it("ignores a comped value an old attendee row still holds, and keeps a transferred one", async () => {
     attendeeOf(BO).ticket_source = "comped";
     attendeeOf(CY).ticket_source = "transferred";
     attendeeOf(CY).ticket_from_event_id = OTHER;
     const entries = await attendeesWithSponsoredTickets(repos, EVENT);
-    expect(entries.find((e) => e.member_id === BO)?.ticket_source).toBe("comped");
+    expect(entries.find((e) => e.member_id === BO)?.ticket_source).toBeNull();
     expect(entries.find((e) => e.member_id === CY)).toMatchObject({ ticket_source: "transferred", ticket_from_event: { id: OTHER, title: "Spring retreat" } });
   });
 
@@ -104,7 +104,7 @@ describe("setAttendeeTicketSource", () => {
   it("records comped as sponsored access for the event, as the person who made it, and leaves the attendee row without a source", async () => {
     expect(await setAttendeeTicketSource(repos, EVENT, BO, { source: "comped", note: "Guest of the host" }, STAFF)).toBe("set");
     expect(rowsOf(BO)).toEqual([expect.objectContaining({ covers: "event", kind: "comped", giver_member_id: null, note: "Guest of the host", created_by: STAFF, kajabi_purchase_id: null })]);
-    expect(attendeeOf(BO)).toMatchObject({ ticket_source: null, ticket_giver_id: null, ticket_note: "Guest of the host" });
+    expect(attendeeOf(BO)).toMatchObject({ ticket_source: null, ticket_note: "Guest of the host" });
   });
 
   it("does not record the service role or a cron job as a person", async () => {
@@ -122,12 +122,11 @@ describe("setAttendeeTicketSource", () => {
     expect(rowsOf(BO)).toEqual([expect.objectContaining({ id: first.id, kind: "comped", giver_member_id: null })]);
   });
 
-  it("moves a legacy comped or gifted attendee into sponsored access the first time it is touched", async () => {
-    attendeeOf(BO).ticket_source = "gifted";
-    attendeeOf(BO).ticket_giver_id = ADA;
+  it("a note edit on a transferred ticket keeps the transfer and makes no sponsored row", async () => {
+    await setAttendeeTicketSource(repos, EVENT, BO, { source: "transferred", fromEventId: OTHER }, STAFF);
     expect(await setAttendeeTicketSource(repos, EVENT, BO, { note: "thanks" }, STAFF)).toBe("set");
-    expect(rowsOf(BO)).toEqual([expect.objectContaining({ kind: "gifted", giver_member_id: ADA, note: "thanks" })]);
-    expect(attendeeOf(BO)).toMatchObject({ ticket_source: null, ticket_giver_id: null, ticket_note: "thanks" });
+    expect(rowsOf(BO)).toEqual([]);
+    expect(attendeeOf(BO)).toMatchObject({ ticket_source: "transferred", ticket_from_event_id: OTHER, ticket_note: "thanks" });
   });
 
   it("a note edit on an unchanged row writes nothing new to it", async () => {
@@ -151,13 +150,6 @@ describe("setAttendeeTicketSource", () => {
     expect(await setAttendeeTicketSource(repos, EVENT, BO, { source: null, note: null }, STAFF)).toBe("set");
     expect(rowsOf(BO)).toEqual([]);
     expect(attendeeOf(BO)).toMatchObject({ ticket_source: null });
-  });
-
-  it("clears a legacy comped source with an empty one too", async () => {
-    attendeeOf(BO).ticket_source = "comped";
-    expect(await setAttendeeTicketSource(repos, EVENT, BO, { source: null }, STAFF)).toBe("set");
-    expect(attendeeOf(BO).ticket_source).toBeNull();
-    expect(dataset.sponsoredAccess).toEqual([]);
   });
 
   it("refuses what setAttendeeTicket refuses, and changes nothing", async () => {

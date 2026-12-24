@@ -40,7 +40,26 @@ beforeEach(() => {
       { id: ADA, name: "Ada Example", displayName: "Ada E", email: "ada@example.com" },
       { id: BO, name: "Bo Example", displayName: null, email: "bo@example.com" },
     ],
-    eventAttendees: [{ id: "a1", event_id: EVENT, member_id: BO, created_at: "2097-01-02T00:00:00Z", created_by: null, ticket_source: "gifted" }],
+    eventAttendees: [{ id: "a1", event_id: EVENT, member_id: BO, created_at: "2097-01-02T00:00:00Z", created_by: null, ticket_source: null }],
+    // Bo's ticket is a gift with nobody recorded as the giver.
+    sponsoredAccess: [
+      {
+        id: "spon_AAAAAAAAAAA1",
+        member_id: BO,
+        covers: "event",
+        starts_on: null,
+        ends_on: null,
+        kajabi_purchase_id: null,
+        event_id: EVENT,
+        kind: "gifted",
+        giver_member_id: null,
+        in_exchange_for: null,
+        note: null,
+        created_by: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+    ],
   } as never);
   state.repos = createInMemoryRepos(dataset);
 });
@@ -71,7 +90,7 @@ describe("ticket giver routes", () => {
     expect((await patch({ ticketNote: "thanks" })).status).toBe(200);
     // Comped and gifted are sponsored access for the event; the attendee row keeps only the note.
     expect(ticketRow()).toMatchObject({ kind: "gifted", giver_member_id: ADA, covers: "event", event_id: EVENT, member_id: BO });
-    expect(dataset.eventAttendees[0]).toMatchObject({ ticket_source: null, ticket_giver_id: null, ticket_note: "thanks" });
+    expect(dataset.eventAttendees[0]).toMatchObject({ ticket_source: null, ticket_note: "thanks" });
     expect(dataset.sponsoredAccess).toHaveLength(1);
   });
 

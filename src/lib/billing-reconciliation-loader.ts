@@ -267,7 +267,7 @@ export async function loadPurchaseSchedules(
     offers,
     events: events.map((e) => ({ id: e.id, slug: e.slug, title: e.title, startsAt: e.starts_at })),
     eventLinks: links.flatMap((l) => (eventById.has(l.event_id) ? [{ eventId: l.event_id, offerId: l.kajabi_offer_id, purchasedFrom: l.purchased_from, purchasedUntil: l.purchased_until }] : [])),
-    attendees: tickets.map((t) => ({ eventId: t.event_id, memberId: t.member_id, source: t.ticket_source, giverId: t.ticket_giver_id, fromEventId: t.ticket_from_event_id })),
+    attendees: tickets.map((t) => ({ eventId: t.event_id, memberId: t.member_id, source: t.ticket_source, fromEventId: t.ticket_from_event_id })),
     notAttending: marks.map((m) => ({ eventId: m.event_id, memberId: m.member_id, reason: m.reason, note: m.note })),
     invoices: invoices.map(toReconInvoice),
     charges: charges.map(toReconCharge),

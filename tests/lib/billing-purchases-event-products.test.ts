@@ -79,7 +79,7 @@ const paidCharge = (invoice: ReconInvoice, refunded = 0): ReconCharge => ({
   failureCode: null,
   createdAt: invoice.createdAt,
 });
-const attendee = (member: number, eventId = EV1, source: ReconAttendee["source"] = null, extra: Partial<ReconAttendee> = {}): ReconAttendee => ({ eventId, memberId: M(member), source, giverId: null, fromEventId: null, ...extra });
+const attendee = (member: number, eventId = EV1, source: ReconAttendee["source"] = null, extra: Partial<ReconAttendee> = {}): ReconAttendee => ({ eventId, memberId: M(member), source, fromEventId: null, ...extra });
 
 const base = (over: Partial<PurchaseReconInput> = {}): PurchaseReconInput => ({
   today: "2026-06-01",
@@ -312,7 +312,7 @@ describe("who paid through a linked product and is not attending", () => {
   });
 
   it("is explained when the ticket went to a gifted attendee (the product is one ticket)", () => {
-    const schedules = buildPurchaseSchedules(base({ ...paid, attendees: [attendee(2, EV1, "gifted", { giverId: M(1) })] }));
+    const schedules = buildPurchaseSchedules(base({ ...paid, attendees: [attendee(2)], sponsored: [{ id: "spon_t2", covers: "event", memberId: M(2), kajabiPurchaseId: null, eventId: EV1, kind: "gifted", giverId: M(1), phrase: "Gifted" }] }));
     expect(attention(schedules, 1)).toEqual([]);
     expect(of(schedules, 1).flatMap((s) => s.rows.map((r) => r.status))).toContain("gifted");
   });

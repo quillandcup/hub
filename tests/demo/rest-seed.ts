@@ -255,7 +255,7 @@ async function seedTicketOffer(admin: Admin, key: string, prickleId: string, che
 
 /**
  * Four attendees on the demo retreat, one of each way in that adds a field to the admin row: comped (with a note),
- * gifted (a giver), transferred (an earlier event) and not recorded. The row grows with them, so the phone checks
+ * gifted (a giver; both are sponsored access rows), transferred (an earlier event) and not recorded. The row grows with them, so the phone checks
  * (tests/demo/scenes/phone-overflow.spec.ts) have the widest case to look at. Replaces its own rows.
  */
 async function seedRetreatAttendees(admin: Admin, prickleId: string) {
@@ -270,12 +270,20 @@ async function seedRetreatAttendees(admin: Admin, prickleId: string) {
   const { error: clearError } = await admin.from("event_attendees").delete().eq("event_id", event.id);
   if (clearError) throw new Error(`event_attendees clear: ${clearError.message}`);
   const { error } = await admin.from("event_attendees").insert([
-    { event_id: event.id, member_id: comped, ticket_source: "comped", ticket_note: "Hostess for the Sunday show-and-tell" },
-    { event_id: event.id, member_id: gifted, ticket_source: "gifted", ticket_giver_id: giver },
+    { event_id: event.id, member_id: comped, ticket_note: "Hostess for the Sunday show-and-tell" },
+    { event_id: event.id, member_id: gifted },
     { event_id: event.id, member_id: transferred, ticket_source: "transferred", ticket_from_event_id: other[0].id },
     { event_id: event.id, member_id: plain },
   ]);
   if (error) throw new Error(`event_attendees: ${error.message}`);
+  // Comped and gifted tickets are sponsored access for the event, not a source on the attendee row.
+  const { error: sponsoredClearError } = await admin.from("sponsored_access").delete().eq("covers", "event").eq("event_id", event.id);
+  if (sponsoredClearError) throw new Error(`sponsored_access clear: ${sponsoredClearError.message}`);
+  const { error: sponsoredError } = await admin.from("sponsored_access").insert([
+    { member_id: comped, covers: "event", event_id: event.id, kind: "comped" },
+    { member_id: gifted, covers: "event", event_id: event.id, kind: "gifted", giver_member_id: giver },
+  ]);
+  if (sponsoredError) throw new Error(`sponsored_access: ${sponsoredError.message}`);
 }
 
 export async function seedEventDetails(admin: Admin) {

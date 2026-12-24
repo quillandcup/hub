@@ -114,10 +114,8 @@ export interface ReconEventLink {
 export interface ReconAttendee {
   eventId: string;
   memberId: string;
-  /** How they got in; null is a ticket they bought. */
-  source: "comped" | "gifted" | "transferred" | null;
-  /** The member who gave the ticket (a gifted source). */
-  giverId: string | null;
+  /** What the attendee row records: transferred, or null (a ticket they bought, or one covered by a sponsored access row). */
+  source: "transferred" | null;
   /** The event the ticket was bought for (a transferred source). */
   fromEventId: string | null;
 }
@@ -466,12 +464,10 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
   const selling = new Set([...input.eventLinks.map((l) => l.eventId), ...productLinks.map((l) => l.eventId)]);
   const eventIds = new Set([...input.attendees.map((a) => a.eventId), ...blocks.flatMap((b) => (b.eventId ? [b.eventId] : []))].filter((id) => selling.has(id)));
   const receivers = new Map<string, number>();
-  // Tickets given: a gifted event row of sponsored access, or (until the columns are dropped) a gifted attendee row with no event row.
+  // Tickets given: a gifted event row of sponsored access.
   const ticketRows = sponsored.filter((s) => s.covers === "event" && s.eventId);
-  const hasTicketRow = (eventId: string, memberId: string) => ticketRows.some((s) => s.eventId === eventId && s.memberId === memberId);
   const giveTicket = (eventId: string, giverId: string) => receivers.set(`${eventId}:${giverId}`, (receivers.get(`${eventId}:${giverId}`) ?? 0) + 1);
   for (const s of ticketRows) if (s.kind === "gifted" && s.giverId && s.eventId && attendeeOf(s.memberId, s.eventId)) giveTicket(s.eventId, s.giverId);
-  for (const a of input.attendees) if (a.source === "gifted" && a.giverId && !hasTicketRow(a.eventId, a.memberId)) giveTicket(a.eventId, a.giverId);
   const movedAway = new Set(input.attendees.filter((a) => a.source === "transferred" && a.fromEventId).map((a) => `${a.fromEventId}:${a.memberId}`));
   const markOf = new Map(input.notAttending.map((m) => [`${m.eventId}:${m.memberId}`, m]));
 
@@ -499,15 +495,12 @@ export function buildPurchaseSchedules(input: PurchaseReconInput): PurchaseSched
         verdict(cover.kind, `Paid so far, and nothing more is owed: ${cover.phrase}.`, false);
         continue;
       }
-      const legacyKind = attendee?.source === "comped" || attendee?.source === "gifted" ? attendee.source : null;
       // A payment on a whole-purchase row (a course, a program) is flagged by its block, not here.
       const ticketCover = paid ? null : cover;
-      const sponsorKind = ticketCover ? ticketCover.kind : legacyKind;
-      if (attendee && attendee.source !== "transferred" && sponsorKind) {
-        if (paid) verdict("unexplained_payment", `Recorded as a ${sponsorKind} ticket, which expects no payment here, but Stripe shows a payment.`, true);
-        else if (ticketCover ? !mine.some((b) => b.purchase) : mine.length === 0) {
+      if (attendee && attendee.source !== "transferred" && ticketCover) {
+        if (!mine.some((b) => b.purchase)) {
           // Someone else paid for the ticket: a block for the purchase already says so; an attendee with none gets the row here.
-          verdict(sponsorKind, ticketCover ? `On the attendee list with no payment, and none is expected: ${ticketCover.phrase}.` : `A ${sponsorKind} ticket: no payment is expected.`, false);
+          verdict(ticketCover.kind, `On the attendee list with no payment, and none is expected: ${ticketCover.phrase}.`, false);
         }
       } else if (attendee && attendee.source === null) {
         if (!mine.some((b) => b.purchase) && payments.length === 0) verdict("missing_payment", "On the attendee list as a ticket they bought, but there is no Kajabi purchase or Stripe payment for this event.", true);

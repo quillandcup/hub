@@ -41,7 +41,7 @@ const schedules = buildPurchaseSchedules({
   events: [{ id: EVENT, slug: "spring-retreat", title: "Spring Retreat", startsAt: "2026-07-10" }],
   eventLinks: [{ eventId: EVENT, offerId: "offer_deposit", purchasedFrom: null, purchasedUntil: null }],
   eventProducts: [{ eventId: EVENT, productId: "prod_plan", name: "Retreat Payment Plan" }],
-  attendees: [{ eventId: EVENT, memberId: MEMBER, source: null, giverId: null, fromEventId: null }],
+  attendees: [{ eventId: EVENT, memberId: MEMBER, source: null, fromEventId: null }],
   notAttending: [],
   invoices: [instalment("2026-02", "paid"), instalment("2026-03", "open"), instalment("2026-04", "open")],
   charges: [{ stripeChargeId: "ch_dep", stripeCustomerId: "cus_1", stripeInvoiceId: null, status: "succeeded", amountCents: 25_000, amountRefundedCents: 0, failureCode: null, createdAt: "2026-01-05T15:00:05Z", kajabiOfferId: "offer_deposit", description: "Retreat Deposit" }],

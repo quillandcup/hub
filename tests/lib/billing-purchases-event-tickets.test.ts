@@ -54,7 +54,7 @@ const balanceInvoice = (member: number, status: string, extra: Partial<ReconInvo
   collectionMethod: "send_invoice",
   ...extra,
 });
-const attendee = (member: number, source: ReconAttendee["source"] = null, extra: Partial<ReconAttendee> = {}): ReconAttendee => ({ eventId: EV1, memberId: M(member), source, giverId: null, fromEventId: null, ...extra });
+const attendee = (member: number, source: ReconAttendee["source"] = null, extra: Partial<ReconAttendee> = {}): ReconAttendee => ({ eventId: EV1, memberId: M(member), source, fromEventId: null, ...extra });
 const ticket = (member: number, extra: Partial<ReconSponsoredPurchase> = {}): ReconSponsoredPurchase => ({
   id: `spon_t${member}`,
   covers: "event",
@@ -96,16 +96,13 @@ describe("a comped or gifted ticket recorded as sponsored access for the event",
     expect(attention(schedules, 1)).toEqual([]);
   });
 
-  it("says gifted for a gift, and the attendee row's own comped source still works when no row exists", () => {
+  it("says gifted for a gift", () => {
     expect(statuses(buildPurchaseSchedules(base({ attendees: [attendee(1)], sponsored: [ticket(1, { kind: "gifted", giverId: M(2), phrase: "Gifted by Bea E." })] })), 1)).toEqual(["gifted"]);
-    const legacy = buildPurchaseSchedules(base({ attendees: [attendee(1, "comped")] }));
-    expect(statuses(legacy, 1)).toEqual(["comped"]);
-    expect(rows(legacy, 1)[0].reason).toBe("A comped ticket: no payment is expected.");
   });
 
-  it("is the same whether the row or the old attendee source says it, and the row wins over a different old source", () => {
-    const both = buildPurchaseSchedules(base({ attendees: [attendee(1, "gifted", { giverId: M(2) })], sponsored: [ticket(1)] }));
-    expect(statuses(both, 1)).toEqual(["comped"]);
+  it("reads an attendee with no sponsored row as a ticket they bought: no payment is missing_payment", () => {
+    const schedules = buildPurchaseSchedules(base({ attendees: [attendee(1)] }));
+    expect(statuses(schedules, 1)).toEqual(["missing_payment"]);
   });
 
   it("counts a gifted row's giver as having passed the ticket on: a giver who paid and is not attending is gifted, not unexplained", () => {
@@ -121,12 +118,13 @@ describe("a comped or gifted ticket recorded as sponsored access for the event",
     expect(attention(schedules, 2)).toEqual([]);
   });
 
-  it("falls back to the old gifted attendee for a giver's receivers only when no event row exists for that attendee", () => {
-    const input = base({ purchases: [deposit(2)], charges: [depositCharge(2)], attendees: [attendee(1, "gifted", { giverId: M(2) })] });
-    expect(attention(buildPurchaseSchedules(input), 2)).toEqual([]);
-    // With the row recorded as comped (no giver), the old giver link no longer counts.
-    const rowWins = buildPurchaseSchedules({ ...input, sponsored: [ticket(1)] });
-    expect(attention(rowWins, 2)).toEqual(["unexplained_payment"]);
+  it("counts a giver's receivers from the event rows only", () => {
+    const input = base({ purchases: [deposit(2)], charges: [depositCharge(2)], attendees: [attendee(1)] });
+    expect(attention(buildPurchaseSchedules(input), 2)).toEqual(["unexplained_payment"]);
+    const gifted = buildPurchaseSchedules({ ...input, sponsored: [ticket(1, { kind: "gifted", giverId: M(2), phrase: "Gifted by Bea E." })] });
+    expect(attention(gifted, 2)).toEqual([]);
+    // A comped row has no giver, so the payer is still unexplained.
+    expect(attention(buildPurchaseSchedules({ ...input, sponsored: [ticket(1)] }), 2)).toEqual(["unexplained_payment"]);
   });
 
   it("reads the same row once when it arrives twice (a member's own rows and the event rows)", () => {
