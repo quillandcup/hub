@@ -66,6 +66,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     date: "2026-12-23",
     audience: "product",
     category: "new",
+    major: true,
     title: "Ask a question or join the conversation under any course lesson",
     summary: "Every lesson now has a Comments section. Ask a question, reply to someone, and see your instructor's answer right where you asked.",
     body: [
