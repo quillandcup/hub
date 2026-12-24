@@ -73,6 +73,7 @@
     "courses:migrate": "tsx scripts/courses-migrate.ts",
     "covers:adopt": "tsx scripts/adopt-book-covers.ts",
     "photos:adopt": "tsx scripts/adopt-member-photos.ts",
+    "penned:hiatus-links": "tsx scripts/penned-hiatus-links.ts",
     "books:import": "tsx scripts/import-storefront-books.ts",
     "books:authors": "tsx scripts/set-book-authors.ts",
     "config:diff": "dotenv run -f .env.prod -- supabase config diff",
