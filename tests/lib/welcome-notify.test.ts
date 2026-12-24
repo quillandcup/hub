@@ -45,10 +45,11 @@ afterEach(() => resetClock());
 describe("the message", () => {
   it("welcomes, says how to sign in and links to the sign-in page, without promising anything it cannot keep", () => {
     const m = welcomeMessage();
-    expect(m.title).toBe("Welcome home, writer");
+    expect(m.title).toBe("Welcome home, Hedgie!");
     expect(m.url).toBe(`${APP_URL}/login`);
     expect(m.text).toMatch(/enter your email address on the sign-in page/);
     expect(m.text).toMatch(/writing home/);
+    expect(m.text).toMatch(/magic link/);
     expect(m.text).not.toMatch(/\bAI\b|private|automatically/i);
   });
 

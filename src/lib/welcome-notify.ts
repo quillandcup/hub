@@ -24,12 +24,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export function welcomeMessage(): OutboundMessage {
   return {
-    title: "Welcome home, writer",
+    title: "Welcome home, Hedgie!",
     text:
-      "You have a place of your own here: a writing home online, where you write beside other writers, keep your projects close and cheer each other on, all the way to THE END. " +
-      "To come in, enter your email address on the sign-in page and we will send you a code or a link.",
+      "You have a place of your own here: a writing home online, where you make progress alongside other writers and cheer each other on, all the way to THE END. " +
+      "To come in, enter your email address on the sign-in page and we will send you a magic link. There's no password to remember.",
     url: `${APP_URL}/login`,
-    linkLabel: "Come on in",
+    linkLabel: "Come on in!",
   };
 }
 

@@ -6,8 +6,8 @@ import type { NotificationEmailProps } from "./NotificationEmail";
 /** What a new member can do first, each as a benefit with one plain line. The same for every member. */
 const FIRST_THINGS = [
   { lead: "Write beside someone.", line: "Prickles are our small, friendly writing sessions. Pick one and put it on your calendar." },
-  { lead: "Keep your work close.", line: "Add a project and a goal under Writing, so your progress has a home." },
-  { lead: "Meet your people.", line: "Browse Members to find writers who are working on the same kind of thing." },
+  { lead: "Commit to a project.", line: "Add a project and a goal under Writing, so your progress has a home." },
+  { lead: "Meet your people.", line: "Browse Members to find writers you might want to connect with." },
 ] as const;
 
 /**
@@ -17,16 +17,18 @@ const FIRST_THINGS = [
 export function WelcomeEmail({ text, title, url, footerLinks, postalAddress }: NotificationEmailProps) {
   return (
     <EmailLayout preview={text} footerLinks={footerLinks} postalAddress={postalAddress}>
-      <EmailHeading>{title ?? "Welcome home, writer"}</EmailHeading>
+      <EmailHeading>{title ?? "Welcome home, Hedgie!"}</EmailHeading>
 
       <EmailBody>{text}</EmailBody>
 
       <Text style={{ fontSize: "16px", color: colors.headingText, margin: "24px 0 8px" }}>Three good things to try first</Text>
-      {FIRST_THINGS.map((item) => (
-        <Text key={item.lead} style={{ fontSize: "16px", lineHeight: "1.6", color: colors.bodyText, margin: "0 0 12px" }}>
-          <strong style={{ color: colors.headingText }}>{item.lead}</strong> {item.line}
-        </Text>
-      ))}
+      <ul style={{ margin: "0 0 8px", paddingLeft: "22px", fontSize: "16px", lineHeight: "1.6", color: colors.bodyText }}>
+        {FIRST_THINGS.map((item) => (
+          <li key={item.lead} style={{ margin: "0 0 10px" }}>
+            <strong style={{ color: colors.headingText }}>{item.lead}</strong> {item.line}
+          </li>
+        ))}
+      </ul>
 
       {url && (
         <>
@@ -46,10 +48,10 @@ export function WelcomeEmail({ text, title, url, footerLinks, postalAddress }: N
               textDecoration: "none",
             }}
           >
-            Come on in
+            Come on in!
           </Button>
 
-          <EmailBody>We are so glad you are here.</EmailBody>
+          <EmailBody>We're so glad you're here!</EmailBody>
 
           <EmailDivider />
 

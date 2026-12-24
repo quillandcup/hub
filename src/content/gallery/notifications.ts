@@ -1882,10 +1882,10 @@ export const NOTIFICATION_FIXTURES = [
         "label": "A new member's welcome",
         "description": "Once, when a member joins: how to sign in and a few things to try first.",
         "message": {
-          "title": "Welcome home, writer",
-          "text": "You have a place of your own here: a writing home online, where you write beside other writers, keep your projects close and cheer each other on, all the way to THE END. To come in, enter your email address on the sign-in page and we will send you a code or a link.",
+          "title": "Welcome home, Hedgie!",
+          "text": "You have a place of your own here: a writing home online, where you make progress alongside other writers and cheer each other on, all the way to THE END. To come in, enter your email address on the sign-in page and we will send you a magic link. There's no password to remember.",
           "url": "https://hub.quillandcup.com/login",
-          "linkLabel": "Come on in",
+          "linkLabel": "Come on in!",
           "footerLinks": [
             {
               "label": "Notification settings",
