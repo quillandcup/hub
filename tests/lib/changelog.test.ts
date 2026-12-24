@@ -179,6 +179,7 @@ describe("the category filter", () => {
 
   it("reads a category from the query, and anything else as no filter", () => {
     expect(parseCategoryFilter("new")).toBe("new");
+    expect(parseCategoryFilter("major")).toBe("major");
     expect(parseCategoryFilter(["fixed", "new"])).toBe("fixed");
     for (const bad of [undefined, "", "all", "toString", "__proto__", "NEW"]) expect(parseCategoryFilter(bad as string | undefined)).toBeNull();
   });
@@ -186,6 +187,11 @@ describe("the category filter", () => {
   it("keeps one category, or everything for null", () => {
     expect(filterByCategory(entries, "improved").map((e) => e.slug)).toEqual(["i"]);
     expect(filterByCategory(entries, null).map((e) => e.slug)).toEqual(["n", "i", "f"]);
+  });
+
+  it("keeps only the major entries for major, whatever their category", () => {
+    const withMajor = [entry({ slug: "n", category: "new" }), entry({ slug: "m", category: "new", major: true }), entry({ slug: "i", category: "improved", major: true })];
+    expect(filterByCategory(withMajor, "major").map((e) => e.slug)).toEqual(["m", "i"]);
   });
 });
 
