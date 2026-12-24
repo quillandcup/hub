@@ -62,6 +62,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "event-roster-from-zoom",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "new",
+    title: "Add everyone who came on Zoom to an event's attendee list",
+    summary: "On an event page, Kajabi tickets now shows the members who were in the Zoom room and are not on the list yet, so you can add them in one go instead of one by one.",
+    body: [
+      "For a virtual retreat or any event held on Zoom, the page now has **Attended on Zoom, not on the roster**. Nothing is added until you click.",
+      "- Each member says **Bought a ticket** or **No ticket recorded**, with how long they were in the room. Everyone is ticked to start with, except the person hosting the session.",
+      "- Members who stayed under 5 minutes are left out, and the page says how many.",
+      "- **Add** puts the ticked members on the attendee list. Anyone already on it is skipped, and buyers who came drop out of **Bought a ticket, not an attendee**.",
+      "- The section does not appear for an event with no Zoom attendance, such as one held in person.",
+      "Adding also gives the event's badge, if it has one, as adding by hand does.",
+    ].join("\n\n"),
+  },
+  {
     slug: "welcome-email-dry-run",
     date: "2026-12-23",
     audience: "engineering",

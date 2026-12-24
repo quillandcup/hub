@@ -52,6 +52,41 @@ export type Attendee = {
   email: string | null;
 };
 
+/** One member's time in a prickle's Zoom room: every join and leave of theirs merged into one entry. */
+export type ZoomPresence = {
+  memberId: string;
+  /** Seconds in the room; stretches where two of their records overlap (two devices) count once. */
+  seconds: number;
+  /** Their earliest join (ISO). */
+  firstJoin: string;
+};
+
+/** Folds attendance records (several per member allowed) into one entry per member, earliest join first. */
+export function presenceFrom(records: { memberId: string; joinTime: string; leaveTime: string }[]): ZoomPresence[] {
+  const byMember = new Map<string, { start: number; end: number }[]>();
+  for (const r of records) {
+    const start = new Date(r.joinTime).getTime();
+    const end = new Date(r.leaveTime).getTime();
+    byMember.set(r.memberId, [...(byMember.get(r.memberId) ?? []), { start, end: Number.isFinite(end) && end > start ? end : start }]);
+  }
+  const out: ZoomPresence[] = [];
+  for (const [memberId, spans] of byMember) {
+    spans.sort((a, b) => a.start - b.start);
+    let total = 0;
+    let current = spans[0];
+    for (const span of spans.slice(1)) {
+      if (span.start <= current.end) current = { start: current.start, end: Math.max(current.end, span.end) };
+      else {
+        total += current.end - current.start;
+        current = span;
+      }
+    }
+    total += current.end - current.start;
+    out.push({ memberId, seconds: Math.round(total / 1000), firstJoin: new Date(spans[0].start).toISOString() });
+  }
+  return out.sort((a, b) => a.firstJoin.localeCompare(b.firstJoin) || a.memberId.localeCompare(b.memberId));
+}
+
 /** Narrow a member's attendance to the records at certain prickles. */
 export type MemberAttendanceFilter = {
   /** Only prickles whose type has this purpose, e.g. "writing". */
@@ -101,6 +136,8 @@ export interface AttendanceRepository {
    * the members table; otherwise names come from the public member directory and `email` is null.
    */
   attendeesOf(prickleId: string, options?: { includeEmail?: boolean }): Promise<Attendee[]>;
+  /** Each member who attended the prickle once, with their total time in the room and first join, earliest first. Read in pages. */
+  presenceOf(prickleId: string): Promise<ZoomPresence[]>;
   /** Other members' records at these prickles (never the member's own), with their public names. */
   coAttendees(memberId: string, prickleIds: string[]): Promise<Attendee[]>;
   /** Records that began between the two instants (ISO, inclusive), with the attendee's public name. */
@@ -213,6 +250,13 @@ export class SupabaseAttendanceRepository implements AttendanceRepository {
       for (const row of rows) attended.add(row.prickle_id);
     }
     return attended;
+  }
+
+  async presenceOf(prickleId: string): Promise<ZoomPresence[]> {
+    const rows = await fetchAllRows((from, to) =>
+      this.db.from("prickle_attendance").select("member_id, join_time, leave_time").eq("prickle_id", prickleId).order("id").range(from, to),
+    );
+    return presenceFrom(rows.map((r) => ({ memberId: r.member_id, joinTime: r.join_time, leaveTime: r.leave_time })));
   }
 
   async attendedAmong(memberId: string, prickleIds: string[]): Promise<Set<string>> {
@@ -441,6 +485,10 @@ export class InMemoryAttendanceRepository implements AttendanceRepository {
   async prickleIdsWithAttendance(prickleIds: string[]) {
     const wanted = new Set(prickleIds);
     return new Set(this.rows.filter((row) => wanted.has(row.prickleId)).map((row) => row.prickleId));
+  }
+
+  async presenceOf(prickleId: string) {
+    return presenceFrom(this.rows.filter((row) => row.prickleId === prickleId));
   }
 
   async attendedAmong(memberId: string, prickleIds: string[]) {

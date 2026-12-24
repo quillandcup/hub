@@ -83,6 +83,23 @@ export function defineAttendanceContract(name: string, setup: () => AttendanceCo
       expect(await ctx.repo().forPrickles([])).toEqual([]);
     });
 
+    it("folds a member's records at a prickle into one entry: time in the room (overlaps once) and first join", async () => {
+      await ctx.seed([
+        { member: 0, prickle: 0, join: at(1), leave: at(1.5) },
+        { member: 0, prickle: 0, join: at(0), leave: at(0.25) },
+        { member: 0, prickle: 0, join: at(1.25), leave: at(2) }, // overlaps the 1 to 1.5 stay
+        { member: 0, prickle: 1, join: at(30), leave: at(31) }, // another prickle: not counted here
+        { member: 1, prickle: 0, join: at(0.5), leave: at(0.75) },
+      ]);
+
+      const presence = await ctx.repo().presenceOf(ctx.prickleIds[0]);
+
+      expect(presence).toHaveLength(2);
+      expect(presence[0]).toEqual({ memberId: ctx.memberIds[0], seconds: 4500, firstJoin: at(0) }); // 15 min + 1 h
+      expect(presence[1]).toEqual({ memberId: ctx.memberIds[1], seconds: 900, firstJoin: at(0.5) });
+      expect(await ctx.repo().presenceOf(ctx.prickleIds[2])).toEqual([]);
+    });
+
     it("lists every record, including ones for prickles nobody asked about", async () => {
       await ctx.seed([
         { member: 0, prickle: 0, join: at(0) },

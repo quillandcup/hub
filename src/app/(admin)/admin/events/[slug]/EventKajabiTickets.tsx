@@ -7,6 +7,7 @@ import { NOT_ATTENDING_LABELS, type NotAttendingReason } from "@/lib/event-not-a
 import { stripePaymentsText } from "@/lib/event-stripe-payments";
 import type { EventKajabiMatches } from "@/lib/kajabi-event-matching";
 import EventStripeProducts from "./EventStripeProducts";
+import EventZoomAttendees from "./EventZoomAttendees";
 
 interface OfferRow {
   kajabiOfferId: string;
@@ -391,6 +392,15 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
       </div>
 
       <EventStripeProducts eventId={eventId} onLinkedCount={setStripeLinked} onChanged={stripeChanged} />
+
+      <EventZoomAttendees
+        eventId={eventId}
+        onAttendeesChanged={async () => {
+          await onAttendeesChanged();
+          // Buyers who were added drop out of "Bought a ticket, not an attendee".
+          await loadMatches();
+        }}
+      />
 
       {loadingMatches && !matches && <p className="mt-4 text-sm text-gray-500 dark:text-slate-400 min-h-12">Loading tickets...</p>}
 
