@@ -1,4 +1,4 @@
-import { KAJABI_COURSES_URL, KAJABI_PHOTO_HOSTS, KAJABI_SITE_URL, WISTIA_DELIVERY_HOSTS } from "@/lib/config";
+import { KAJABI_COURSES_URL, KAJABI_PHOTO_HOSTS, WISTIA_DELIVERY_HOSTS } from "@/lib/config";
 import type { BillingRepository } from "@/lib/data/billing";
 import { LandingPageSlugTakenError, type LandingPage, type LandingPageRepository, type LandingPageSummary } from "@/lib/data/landing-pages";
 import type { LandingVideoImportRepository } from "@/lib/data/landing-video-imports";
@@ -167,7 +167,7 @@ function readExport(archive: Uint8Array, year: number, lookups?: KajabiLookups):
   } catch {
     return { ok: false, error: "The page's settings in that export couldn't be read." };
   }
-  const mapped = mapKajabiPage(settings, { siteUrl: KAJABI_SITE_URL, cdnBase: `https://${KAJABI_PHOTO_HOSTS[0]}/${CDN_PATH}`, year, coursesUrl: KAJABI_COURSES_URL, lookups });
+  const mapped = mapKajabiPage(settings, { siteUrl: KAJABI_COURSES_URL, cdnBase: `https://${KAJABI_PHOTO_HOSTS[0]}/${CDN_PATH}`, year, coursesUrl: KAJABI_COURSES_URL, lookups });
   return mapped.ok ? { ok: true, zip, mapped } : { ok: false, error: mapped.error };
 }
 

@@ -684,6 +684,11 @@ Production (2026-11-10): lesson thumbnails are all copied into the media library
 
 ## Infrastructure & Deployment
 
+### Root domain: old addresses that end in an image extension
+`src/proxy.ts` does not run for paths ending in an image extension (its matcher skips them), so an old Kajabi address like `/something.png` on the root host answers 404 instead of going to Kajabi. Kajabi serves its images from a CDN, so none is expected, and it only matters if one turns up in the redirect check.
+- Why deferred: no known case.
+- Where to start: if a real case appears, drop the extension exclusion on the root host in `src/proxy.ts` (and `PROXY_SKIPPED_SOURCES` in `next.config.ts`, tests/lib/csp.test.ts) and add the path to `scripts/data/redirect-check-urls.txt`.
+
 ### Stop the help pages from tracing the whole project into the server output
 Every production build warns "Dynamic filesystem access causes tracing of the whole project" at `listHelpArticles` in `src/lib/help.ts` (`existsSync`/`readdirSync` on a directory passed as a parameter), reached from `src/app/(member)/help/[slug]/page.tsx` and `src/app/(member)/help/images/[scene]/[file]/route.ts`. Turbopack then copies every source file, the `public` folder included, into those functions. The first archived deploy (2026-11-30) extracted 9,387 files from a 57.4 MB archive, and the shared server function is about 42 MB (`vercel inspect`). Vercel's limits are 250 MB uncompressed per function and 15,000 files per CLI deployment; the file limit no longer applies now that the deploy uploads one `tgz` archive, but the function limit does. Count with `find -L .vercel/output -type f`: the provenance manifest (`build-output.sha256`) lists only about 488 files, most likely because its `find -type f` skips the symlinks inside `.vercel/output/functions`.
 - Why deferred: the warning predates the 2026-11-30 deploy failures (it is in the last good deploy too). Those failures were the per-file upload of about 9,400 files hanging or aborting, not a size limit, and uploading one archive (`.github/workflows/deploy.yml`) fixed them on the first attempt. Worth doing before the function nears 250 MB, or if deploys slow down.

@@ -50,6 +50,7 @@
     "brand-icons:update": "tsx scripts/update-brand-icons.ts",
     "changelog:draft": "tsx scripts/changelog-draft.ts",
     "check:migrations": "tsx scripts/check-migration-order.ts",
+    "check:redirects": "tsx scripts/check-root-redirects.ts",
     "migrations:renumber": "tsx scripts/renumber-migrations.ts",
     "check:licenses": "tsx scripts/check-licenses.ts",
     "check:pvtr": "tsx scripts/pvtr-scan.ts",

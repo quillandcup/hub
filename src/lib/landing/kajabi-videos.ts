@@ -1,4 +1,4 @@
-import { KAJABI_SITE_URL, WISTIA_DELIVERY_HOSTS, WISTIA_EMBED_HOST } from "@/lib/config";
+import { KAJABI_COURSES_URL, WISTIA_DELIVERY_HOSTS, WISTIA_EMBED_HOST } from "@/lib/config";
 import type { LandingVideoImportRepository } from "@/lib/data/landing-video-imports";
 import { defaultLookupFetchers, validOriginalPath, type LookupFetchers, type VideoRef } from "@/lib/landing/kajabi-lookups";
 import type { ImportNote } from "@/lib/landing/kajabi-import";
@@ -208,7 +208,7 @@ export async function migrateVideos(refs: VideoRef[], input: { originalPath?: st
   }
   let html: string | null = null;
   try {
-    html = await fetchers.html(new URL(path, deps.siteUrl ?? KAJABI_SITE_URL).href);
+    html = await fetchers.html(new URL(path, deps.siteUrl ?? KAJABI_COURSES_URL).href);
   } catch {
     html = null;
   }

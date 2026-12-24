@@ -45,6 +45,15 @@ function continueWithPath(request: NextRequest, extraHeaders: Record<string, str
 }
 
 /**
+ * For a request on the public site's root host (src/lib/root-routing.ts): no session is read or refreshed, because the session
+ * cookie belongs to the app host and nobody is signed in here, and no sign-in redirect applies. Otherwise the same as
+ * updateSession: the page gets the address being asked for and `requestHeaders`.
+ */
+export function continueSignedOut(request: NextRequest, requestHeaders: Record<string, string> = {}): NextResponse {
+  return continueWithPath(request, requestHeaders)
+}
+
+/**
  * Rewrites to another page, with the same request headers `continueWithPath` hands over (the address asked for, and the script nonce
  * of src/lib/csp.ts). Without them Next cannot read the nonce, puts none on its own scripts and styles, and the browser blocks
  * them while the response's policy names the nonce: the page is drawn but never comes alive.

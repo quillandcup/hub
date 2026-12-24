@@ -1,5 +1,5 @@
 import { clock } from "@/lib/clock";
-import { KAJABI_SITE_URL, ORG_TIMEZONE } from "@/lib/config";
+import { KAJABI_COURSES_URL, ORG_TIMEZONE } from "@/lib/config";
 import { safeHref } from "@/lib/landing/data";
 import { zonedLocalToUtc } from "@/lib/landing/countdown";
 import { readLivePage, type LivePage } from "@/lib/landing/kajabi-live";
@@ -12,7 +12,7 @@ import { safeGet } from "@/lib/net/safe-fetch";
  * what it needs (`KajabiReferences`) and takes the answers (`KajabiLookups`). Whatever cannot be looked up is simply
  * absent, and the mapper falls back to what it did before (the link as it was, a countdown without a date, each with a note).
  *
- * The only addresses fetched are on the Kajabi site's own host (`kajabiSiteUrl` in config/app.ts): a landing page's
+ * The only addresses fetched are on the Kajabi site's own host (`kajabiCoursesUrl` in config/app.ts): a landing page's
  * redirect and the public page the admin names by its path. Never an address that came from the export or from a
  * typed URL: the ids and the path are checked against fixed shapes and put after the host from config.
  */
@@ -188,7 +188,7 @@ const dayOf = (instant: number) => new Intl.DateTimeFormat("en-US", { timeZone: 
  */
 export async function resolveReferences(refs: KajabiReferences, input: { originalPath?: string }, deps: ResolveDeps = {}): Promise<KajabiLookups> {
   const fetchers = deps.fetchers ?? defaultLookupFetchers;
-  const siteUrl = deps.siteUrl ?? KAJABI_SITE_URL;
+  const siteUrl = deps.siteUrl ?? KAJABI_COURSES_URL;
   const lookups: KajabiLookups = { pagePaths: {}, offerLinks: {}, countdowns: {} };
 
   const pages = refs.landingPageIds.filter((id) => /^\d{1,20}$/.test(id)).slice(0, MAX_LANDING_PAGES);

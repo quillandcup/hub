@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { KAJABI_COURSES_URL, KAJABI_SITE_URL } from "@/lib/config";
+import { KAJABI_COURSES_URL } from "@/lib/config";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
 import { mapKajabiPage } from "@/lib/landing/kajabi-import";
@@ -341,11 +341,11 @@ describe("importKajabiExport looks up what the export names", () => {
     asked: [],
     finalUrl: async (url) => {
       site.asked.push(url);
-      return url.endsWith("/11") ? `${KAJABI_SITE_URL}/example-waitlist` : null;
+      return url.endsWith("/11") ? `${KAJABI_COURSES_URL}/example-waitlist` : null;
     },
     html: async (url) => (site.asked.push(url), PAGE("2031-07-19T07:00:00-05:00").replace("S1", "more").replace("B1", "c1")),
   };
-  const billing = { kajabiOfferRows: async () => [{ data: { attributes: { checkout_url: `${KAJABI_SITE_URL}/offers/Known1` } } }] as never };
+  const billing = { kajabiOfferRows: async () => [{ data: { attributes: { checkout_url: `${KAJABI_COURSES_URL}/offers/Known1` } } }] as never };
 
   const run = async (originalPath?: string, over: { lookupFetchers?: LookupFetchers } = {}) => {
     const repos = createInMemoryRepos(new InMemoryDataset());
@@ -358,7 +358,7 @@ describe("importKajabiExport looks up what the export names", () => {
     site.asked.length = 0;
     const { outcome, text } = await run("/example-program");
     if (outcome.status !== "imported") throw new Error(JSON.stringify(outcome));
-    expect(text).toContain(`"href":"${KAJABI_SITE_URL}/offers/Known1"`);
+    expect(text).toContain(`"href":"${KAJABI_COURSES_URL}/offers/Known1"`);
     expect(text).toContain(`"href":"${KAJABI_COURSES_URL}/resource_redirect/offers/Unknown2"`);
     expect(text).toContain('"href":"/example-waitlist"');
     expect(text).toContain('"kajabiFormId":"555"');
@@ -372,7 +372,7 @@ describe("importKajabiExport looks up what the export names", () => {
     const dead: LookupFetchers = { finalUrl: async () => null, html: async () => null };
     const { outcome, text } = await run("/example-program", { lookupFetchers: dead });
     if (outcome.status !== "imported") throw new Error(JSON.stringify(outcome));
-    expect(text).toContain(`"href":"${KAJABI_SITE_URL}/resource_redirect/landing_pages/11"`);
+    expect(text).toContain(`"href":"${KAJABI_COURSES_URL}/resource_redirect/landing_pages/11"`);
     expect(text).toContain('"targetAt":""');
     expect(outcome.notes.some((n) => n.kind === "todo" && n.text.includes("the live page /example-program couldn't be read"))).toBe(true);
   });
