@@ -7,6 +7,7 @@ import Link from "next/link";
 import { track } from "@/lib/analytics/client";
 import PhotoLightbox from "@/components/PhotoLightbox";
 import MemberSearch from "@/components/MemberSearch";
+import { IN_EXCHANGE_FOR_MAX } from "@/lib/sponsored-access";
 import { TICKET_NOTE_MAX_LENGTH, TICKET_SOURCES, TICKET_SOURCE_LABELS, isTicketSource, type TicketSource } from "@/lib/event-tickets";
 import EventKajabiTickets from "./EventKajabiTickets";
 import EventDetailsCard, { type EventData, type EventForm, type EventOverrides } from "./EventDetailsCard";
@@ -155,7 +156,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
   };
 
   /** Saves the ticket fields it is given (the source, the note, or both); null clears one. */
-  const saveTicket = async (memberId: string, ticket: { ticketSource?: TicketSource | null; ticketNote?: string | null; ticketGiverId?: string | null; ticketFromEventId?: string | null }) => {
+  const saveTicket = async (memberId: string, ticket: { ticketSource?: TicketSource | null; ticketNote?: string | null; ticketInExchangeFor?: string | null; ticketGiverId?: string | null; ticketFromEventId?: string | null }) => {
     setError(null);
     try {
       const response = await fetch(`/api/admin/events/${eventId}/attendees/${memberId}`, {
@@ -414,7 +415,6 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                     )}
                   </span>
                   {attendee.payment && <AttendeePaymentStatus payment={attendee.payment} />}
-                  {attendee.ticketInExchangeFor && <span className="text-xs text-slate-500 dark:text-slate-400">In exchange for {attendee.ticketInExchangeFor}</span>}
                 </span>
                 <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
                 {(attendee.ticketSource === "gifted" || pendingGiftFor === attendee.memberId) && (
@@ -481,6 +481,23 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                       ))}
                     </select>
                   </div>
+                )}
+                {(attendee.ticketSource === "comped" || attendee.ticketSource === "gifted") && (
+                  <input
+                    key={`${attendee.id}:exchange:${attendee.ticketInExchangeFor ?? ""}`}
+                    type="text"
+                    aria-label={`In exchange for, ${attendee.memberName}`}
+                    defaultValue={attendee.ticketInExchangeFor ?? ""}
+                    maxLength={IN_EXCHANGE_FOR_MAX}
+                    placeholder="In exchange for (a trade, a favor)"
+                    onBlur={(e) => {
+                      if (e.target.value.trim() !== (attendee.ticketInExchangeFor ?? "")) saveTicket(attendee.memberId, { ticketInExchangeFor: e.target.value });
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
+                    className="px-1 py-0.5 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900 w-56 max-w-full"
+                  />
                 )}
                 {attendee.ticketSource && (
                   <input

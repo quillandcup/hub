@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { IN_EXCHANGE_FOR_MAX } from "@/lib/sponsored-access";
 import { TICKET_NOTE_MAX_LENGTH, isTicketSource, originRefusal, parseTicketInput, recordedTicketSource } from "@/lib/event-tickets";
+
+describe("parseTicketInput: in exchange for", () => {
+  it("reads it trimmed, clears it when empty or null, and counts it as mentioning a ticket", () => {
+    expect(parseTicketInput({ ticketInExchangeFor: "  editing a member's book " })).toEqual({ inExchangeFor: "editing a member's book" });
+    expect(parseTicketInput({ ticketInExchangeFor: "  " })).toEqual({ inExchangeFor: null });
+    expect(parseTicketInput({ ticketInExchangeFor: null })).toEqual({ inExchangeFor: null });
+  });
+
+  it("refuses text that is not text or is over the limit", () => {
+    expect(parseTicketInput({ ticketInExchangeFor: 5 })).toEqual({ error: "ticketInExchangeFor must be text" });
+    expect(parseTicketInput({ ticketInExchangeFor: "x".repeat(IN_EXCHANGE_FOR_MAX + 1) })).toEqual({ error: `ticketInExchangeFor must be at most ${IN_EXCHANGE_FOR_MAX} characters` });
+    expect(parseTicketInput({ ticketInExchangeFor: "x".repeat(IN_EXCHANGE_FOR_MAX) })).toEqual({ inExchangeFor: "x".repeat(IN_EXCHANGE_FOR_MAX) });
+  });
+});
 
 describe("parseTicketInput", () => {
   it("is undefined when the body does not mention a ticket", () => {
