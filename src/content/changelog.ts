@@ -68,9 +68,14 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     category: "new",
     major: true,
     title: "Ask a question or join the conversation under any course lesson",
+    image: {
+      src: "/changelog/lesson-comments/01-lesson-comments.webp",
+      alt: "The Comments section under a lesson: a member's question, a reply from another member, and a reply from the instructor marked with an Instructor label.",
+    },
     summary: "Every lesson now has a Comments section. Ask a question, reply to someone, and see your instructor's answer right where you asked.",
     body: [
       "Open a lesson in any course you're in and scroll to **Comments**. Ask what you're stuck on, answer someone else, or say how the lesson went for you. Instructors answer in the same place, so everyone with the same question can see the answer.",
+      "![The Comments section under a lesson: a member's question, a reply from another member, and a reply from the instructor marked with an Instructor label.](/changelog/lesson-comments/01-lesson-comments.webp)",
       "- **Your instructor's replies stand out.** They carry an Instructor label, and you can show only the conversations your instructor has joined.",
       "- **Mention someone** with @ to bring them in, and type a time like 2:15 to make a link that starts the video at that moment.",
       "- **You're told when it matters.** When someone replies to you, or your instructor replies in a conversation you follow, you get a note. Follow any lesson to get one short daily note about its new comments. By default they arrive in Slack and in the Hub; change that in Settings → Notifications.",
