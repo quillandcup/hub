@@ -1767,7 +1767,7 @@ Sentry HUB-G: `count_activity_feed` (member page, Activity tab) was cancelled by
 
 **What it needs:** (1) one place that notices a member who is newly active and has not been welcomed, as a claim taken before sending so a repeat run is safe (like `notification_log` for Penned); (2) create their login (the same open login `createForActive` makes, no Supabase email) and send one welcome through `createNotifier` with a new kind, by email since a new member is not on Slack yet: what the Hub is, how to sign in (the code or link on the sign-in page, which only works once the login exists), and the first things to try; (3) the dry-run rollout in `.claude/rules/member-notifications.md`, and a staff view of who was welcomed and who bounced; (4) never to members on hiatus, former members or staff. **Why it was deferred:** the owner confirmed (2026-12-24) that the Kajabi welcome still covers it until Kajabi goes, and the copy and the first-things list are a decision for the owner.
 
-**Where to start:** `src/lib/auth-provisioning.ts`, `src/lib/notifier` (`createNotifier`, kinds, channels), `docs/runbooks/INVITING_USERS.md`, `src/lib/penned-notify.ts` for the once-per-member claim.
+**Where to start:** `src/lib/auth-provisioning.ts`, `src/lib/notifications/notify.ts` (`createNotifier`, kinds, channels), `docs/runbooks/INVITING_USERS.md`, `src/lib/penned-notify.ts` for the once-per-member claim.
 
 ### Notifications: staged channels, and a reminder for members who have not seen it _(Idea)_
 
