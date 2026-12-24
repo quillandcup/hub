@@ -62,6 +62,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "lesson-comments",
+    date: "2026-12-23",
+    audience: "product",
+    category: "new",
+    major: true,
+    title: "Ask a question or join the conversation under any course lesson",
+    summary: "Every lesson now has a Comments section. Ask a question, reply to someone, and see your instructor's answer right where you asked.",
+    body: [
+      "Open a lesson in any course you're in and scroll to **Comments**. Ask what you're stuck on, answer someone else, or say how the lesson went for you. Instructors answer in the same place, so everyone with the same question can see the answer.",
+      "- **Your instructor's replies stand out.** They carry an Instructor label, and you can show only the conversations your instructor has joined.",
+      "- **Mention someone** with @ to bring them in, and type a time like 2:15 to make a link that starts the video at that moment.",
+      "- **You're told when it matters.** When someone replies to you, or your instructor replies in a conversation you follow, you get a note. Follow any lesson to get one short daily note about its new comments. By default they arrive in Slack and in the Hub; change that in Settings → Notifications.",
+      "- **Fix a typo, or take it back.** You can edit a comment for 15 minutes and delete your own comment at any time.",
+      "- **Keep it kind.** Report a comment that doesn't belong, and our team will look at it.",
+      "Comments are just words, and only members of that course and our team can see them. If you ask us to remove your account, the words of your comments are removed too. Other people's replies stay.",
+    ].join("\n\n"),
+  },
+  {
     slug: "penned-your-year-in-review",
     date: "2026-12-23",
     audience: "product",
