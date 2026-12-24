@@ -1,6 +1,6 @@
 # The welcome email
 
-> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-24. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 The Hub welcomes each new member once: a warm welcome to a writing home of their own, how to sign in, and three things to try first. It is the notification kind `welcome` (`src/lib/notifications/registry.ts`), by email and in the Hub, sent by `sendWelcomes` (`src/lib/welcome-notify.ts`) through `createNotifier`. It ships in **dry run** and welcomes nobody for real until the `welcome_email` flag is widened.
 
@@ -26,11 +26,11 @@ It runs at the end of the nightly member reprocess (`/api/process/members`, star
 
 The `welcome_email` flag (`src/lib/features.ts`) says who gets it for real. A new member has no Hub account yet, so a personal preview cannot apply: it is on for everyone when the flag is switched on globally, otherwise for members in a segment linked to the flag. For everyone else the run only logs one line per member (member id, kind, why, channels and the message text, never an email or a name), creates no login, writes no claim and sends nothing, so switching it on later starts from a clean slate. Nights in the window repeat the line; that is expected.
 
-To go live: read the logs for a run or two, have the owner approve the copy (`welcomeMessage()`), try it on yourself with Admin → Test Notifications (`/admin/notifications`), then link a segment (a test group) to the flag, and finally switch it on globally. Kajabi's own welcome still covers new members until Kajabi goes, so do not widen it before then.
+To go live: read the logs for a run or two, have the owner approve the copy (`welcomeMessage()`), try it on yourself with Admin → Test Notifications (`/admin/notifications`), then link a segment (a test group) to the flag, and finally switch it on globally. The owner is fine with new members getting two welcomes while Kajabi's own still goes out (2026-12-24): each points to different places to find things, so the Hub welcome does not wait for Kajabi to go. The copy was approved on the same day.
 
 ## Copy
 
-The copy is a draft for the owner to approve. The email is laid out to skim (`src/emails/notifications/welcome.tsx`): a short welcome, three bullets (write beside someone in a prickle, commit to a project and goal under Writing, meet members), a button and a sign-off; the in-Hub text is the first paragraph only. Every feature it names is in the member navigation for everyone (`src/lib/site-pages.ts`, no flag).
+The copy was approved by the owner on 2026-12-24. The email is laid out to skim (`src/emails/notifications/welcome.tsx`): a short welcome, three bullets (write beside someone in a prickle, commit to a project and goal under Writing, meet members), a button and a sign-off; the in-Hub text is the first paragraph only. Every feature it names is in the member navigation for everyone (`src/lib/site-pages.ts`, no flag).
 
 ## Not done yet
 
