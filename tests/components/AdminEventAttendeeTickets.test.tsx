@@ -541,19 +541,47 @@ describe("an attendee's payment status and what a comp was given in exchange for
     const select = await screen.findByLabelText("How Ada Example got in");
     const row = select.closest("li") as HTMLElement;
     const badge = within(row).getByText("Behind, owe $154.00");
-    const exchange = within(row).getByText("In exchange for editing a member's book");
+    const exchange = within(row).getByLabelText("In exchange for, Ada Example");
     const nameCell = within(row).getByRole("link", { name: "Ada Example" }).closest("span")!.parentElement as HTMLElement;
     const controls = select.closest("span.ml-auto") as HTMLElement;
 
     expect(nameCell).toContainElement(badge);
-    expect(nameCell).toContainElement(exchange);
+    expect(exchange).toHaveValue("editing a member's book");
+    expect(controls).toContainElement(exchange);
     expect(controls).not.toContainElement(badge);
-    expect(controls).not.toContainElement(exchange);
   });
 
-  it("shows neither when there is nothing to say", async () => {
+  it("edits what a comped ticket was given in exchange for, saving it on blur", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method) writes.push({ url, method: init.method, body: init.body ? JSON.parse(String(init.body)) : undefined });
+        return { ok: true, json: async () => ({ event: EVENT, prickleId: "prkl_AAAAAAAAAAA1", hubSession: false, photos: [], badgeType: null, attendees: [{ ...ADA, ticketInExchangeFor: null }] }) } as Response;
+      }),
+    );
+    render(<EventDetailClient eventId={EVENT.id} />);
+
+    const field = await screen.findByLabelText("In exchange for, Ada Example");
+    await userEvent.type(field, "editing a member's book");
+    await userEvent.tab();
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toEqual({ url: `/api/admin/events/${EVENT.id}/attendees/${ADA.memberId}`, method: "PATCH", body: { ticketInExchangeFor: "editing a member's book" } });
+  });
+
+  it("offers the field for comped and gifted tickets only", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({ event: EVENT, prickleId: "prkl_AAAAAAAAAAA1", hubSession: false, photos: [], badgeType: null, attendees: [{ ...ADA, ticketSource: "transferred" }] }) }) as Response),
+    );
     render(<EventDetailClient eventId={EVENT.id} />);
     await screen.findByLabelText("How Ada Example got in");
-    expect(screen.queryByText(/In exchange for/)).toBeNull();
+    expect(screen.queryByLabelText("In exchange for, Ada Example")).toBeNull();
+  });
+
+  it("leaves the exchange field empty when there is nothing to say", async () => {
+    render(<EventDetailClient eventId={EVENT.id} />);
+    await screen.findByLabelText("How Ada Example got in");
+    expect(screen.getByLabelText("In exchange for, Ada Example")).toHaveValue("");
   });
 });

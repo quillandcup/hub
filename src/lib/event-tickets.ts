@@ -1,4 +1,5 @@
 import { isId } from "@/lib/ids";
+import { IN_EXCHANGE_FOR_MAX } from "@/lib/sponsored-access";
 
 /**
  * How an event attendee got in when it was not a purchase (`event_attendees.ticket_source`); null means
@@ -45,6 +46,8 @@ export type SetTicketResult = "set" | "not_attendee" | "self_gift" | "not_gifted
 export interface TicketInput {
   source?: TicketSource | null;
   note?: string | null;
+  /** What a comped or gifted ticket was given in exchange for (the sponsored access record's field); ignored for a ticket that is neither. */
+  inExchangeFor?: string | null;
   /** The member who gave the ticket (member id); only with the source gifted. Null clears it. */
   giverId?: string | null;
   /** The event the ticket was bought for (event id); only with the source transferred. Null clears it. */
@@ -55,8 +58,8 @@ export interface TicketInput {
  * Reads the ticket fields of a request body. `undefined` means the body doesn't mention a ticket
  * at all; an error string is for the 400. An empty source or note clears the field.
  */
-export function parseTicketInput(body: { ticketSource?: unknown; ticketNote?: unknown; ticketGiverId?: unknown; ticketFromEventId?: unknown }): TicketInput | undefined | { error: string } {
-  if (body.ticketSource === undefined && body.ticketNote === undefined && body.ticketGiverId === undefined && body.ticketFromEventId === undefined) return undefined;
+export function parseTicketInput(body: { ticketSource?: unknown; ticketNote?: unknown; ticketInExchangeFor?: unknown; ticketGiverId?: unknown; ticketFromEventId?: unknown }): TicketInput | undefined | { error: string } {
+  if (body.ticketSource === undefined && body.ticketNote === undefined && body.ticketInExchangeFor === undefined && body.ticketGiverId === undefined && body.ticketFromEventId === undefined) return undefined;
   const out: TicketInput = {};
   if (body.ticketSource !== undefined) {
     if (body.ticketSource !== null && body.ticketSource !== "" && !isTicketSource(body.ticketSource)) {
@@ -69,6 +72,12 @@ export function parseTicketInput(body: { ticketSource?: unknown; ticketNote?: un
     const note = (body.ticketNote ?? "").trim();
     if (note.length > TICKET_NOTE_MAX_LENGTH) return { error: `ticketNote must be at most ${TICKET_NOTE_MAX_LENGTH} characters` };
     out.note = note || null;
+  }
+  if (body.ticketInExchangeFor !== undefined) {
+    if (body.ticketInExchangeFor !== null && typeof body.ticketInExchangeFor !== "string") return { error: "ticketInExchangeFor must be text" };
+    const exchange = (body.ticketInExchangeFor ?? "").trim();
+    if (exchange.length > IN_EXCHANGE_FOR_MAX) return { error: `ticketInExchangeFor must be at most ${IN_EXCHANGE_FOR_MAX} characters` };
+    out.inExchangeFor = exchange || null;
   }
   if (body.ticketGiverId !== undefined) {
     if (body.ticketGiverId === null || body.ticketGiverId === "") out.giverId = null;

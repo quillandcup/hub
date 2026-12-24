@@ -107,6 +107,27 @@ describe("overlayTickets and attendeesWithSponsoredTickets", () => {
   });
 });
 
+describe("setAttendeeTicketSource: in exchange for", () => {
+  it("saves it on the sponsored row, keeps it through other edits, and clears it with null", async () => {
+    await setAttendeeTicketSource(repos, EVENT, BO, { source: "comped", inExchangeFor: "editing a member's book" }, STAFF);
+    expect(rowsOf(BO)).toEqual([expect.objectContaining({ kind: "comped", in_exchange_for: "editing a member's book" })]);
+
+    await setAttendeeTicketSource(repos, EVENT, BO, { note: "agreed in December" }, STAFF);
+    expect(rowsOf(BO)).toEqual([expect.objectContaining({ in_exchange_for: "editing a member's book", note: "agreed in December" })]);
+
+    await setAttendeeTicketSource(repos, EVENT, BO, { inExchangeFor: "hosting a prickle" }, STAFF);
+    expect(rowsOf(BO)[0]).toMatchObject({ in_exchange_for: "hosting a prickle" });
+
+    await setAttendeeTicketSource(repos, EVENT, BO, { inExchangeFor: null }, STAFF);
+    expect(rowsOf(BO)[0]).toMatchObject({ in_exchange_for: null });
+  });
+
+  it("works for a gifted ticket too", async () => {
+    await setAttendeeTicketSource(repos, EVENT, BO, { source: "gifted", giverId: ADA, inExchangeFor: "a favor" }, STAFF);
+    expect(rowsOf(BO)).toEqual([expect.objectContaining({ kind: "gifted", giver_member_id: ADA, in_exchange_for: "a favor" })]);
+  });
+});
+
 describe("setAttendeeTicketSource", () => {
   it("records comped as sponsored access for the event, as the person who made it, and leaves the attendee row without a source", async () => {
     expect(await setAttendeeTicketSource(repos, EVENT, BO, { source: "comped", note: "Guest of the host" }, STAFF)).toBe("set");
