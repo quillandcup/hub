@@ -8204,6 +8204,41 @@ export type Database = {
           },
         ]
       }
+      video_aliases: {
+        Row: {
+          created_at: string
+          id: string
+          source_key: string
+          source_kind: string
+          source_sha256: string
+          video_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          source_key: string
+          source_kind: string
+          source_sha256: string
+          video_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          source_key?: string
+          source_kind?: string
+          source_sha256?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "video_aliases_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       video_text_tracks: {
         Row: {
           created_at: string

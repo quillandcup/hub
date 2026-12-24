@@ -233,4 +233,30 @@ describe('/api/process/course-media', () => {
     expect(body.refresh.ready).toBeGreaterThanOrEqual(1)
     expect((await supabase.from('videos').select('status, mux_playback_id').eq('source_key', MEDIA).single()).data).toEqual({ status: 'ready', mux_playback_id: 'signed-pb' })
   })
+
+  it('lists, when planning, the videos in Mux that a waiting video looks like a copy of (same length), without downloading anything', async () => {
+    vi.stubEnv('MUX_TOKEN_ID', '')
+    const COPY = `${COURSE}-media-copy`
+    await bronze.from('kajabi_course_lessons').insert({
+      kajabi_id: `${COURSE}-copy`,
+      course_kajabi_id: COURSE,
+      position: 9,
+      title: 'Copy L',
+      publishing_option: 'published',
+      video_media_id: COPY,
+      video_duration_seconds: 91,
+      video_source: { download_url: 'https://kajabi.test/copy?sig=1', download_url_expires_at: new Date(Date.now() + 5 * 86_400_000).toISOString() },
+    })
+    try {
+      const { videos } = await (await post({ course: SLUG, action: 'plan' })).json()
+      const copy = videos.find((v: { mediaId: string }) => v.mediaId === COPY)
+      expect(copy).toMatchObject({ state: 'ready_to_upload' })
+      // MEDIA is in Mux with a length of 90 seconds, and the stubbed source answers the same size (1234) for every link.
+      expect(copy.likelyCopyOf).toContainEqual(expect.objectContaining({ mediaId: MEDIA, sameSize: true }))
+      // Nothing waiting that is far in length from every video gets a list.
+      expect(videos.find((v: { mediaId: string }) => v.mediaId === MEDIA)).toMatchObject({ state: 'uploaded', likelyCopyOf: [] })
+    } finally {
+      await bronze.from('kajabi_course_lessons').delete().eq('kajabi_id', `${COURSE}-copy`)
+    }
+  })
 })

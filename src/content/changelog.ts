@@ -62,6 +62,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "identical-course-videos-share-one-asset",
+    date: "2026-12-23",
+    audience: "engineering",
+    category: "improved",
+    title: "Identical course videos share one Mux asset",
+    summary: "When Kajabi holds the same recording under two media ids (a duplicated course), the upload now recognises it and links the second to the first instead of paying for a second copy in Mux.",
+    body: [
+      "Step D of the course import (`src/lib/courses/media.ts`) no longer creates a Mux asset for a media id whose bytes are already in Mux. It shortlists existing videos by what costs nothing to know (a length within two seconds and the same size), and only then hashes the sources by streaming, so most uploads download nothing extra. Equal hashes record a `video_aliases` row, and the lessons that use the media id play the shared video.",
+      "- **Rule:** a possible copy is never uploaded as a fallback. When the other video's download link is missing or expired, the upload reports `needsNewLink` for it and waits for a fresh link.",
+      "- **Hooks:** `resolveVideosBySourceKeys` (`src/lib/courses/video-match.ts`) turns a media id into the video it plays, and step C and the plan both use it. The `plan` action lists `likelyCopyOf` for videos not yet in Mux.",
+      "Design and limits: `docs/product/COURSES.md`, step D.",
+    ].join("\n\n"),
+  },
+  {
     slug: "event-roster-from-zoom",
     date: "2026-12-23",
     audience: "staff",

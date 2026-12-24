@@ -5,6 +5,7 @@ import { loadHolderMatcher } from "@/lib/courses/offer-holders";
 import { sanitizeLessonHtml } from "@/lib/courses/sanitize";
 import { lessonExcerpt, plainDescription } from "@/lib/courses/excerpt";
 import { planFullTree, slugifyTitle } from "@/lib/courses/visibility";
+import { resolveVideosBySourceKeys } from "@/lib/courses/video-match";
 import { syncCourseQuizzes, type QuizSyncSummary } from "@/lib/courses/quiz-sync";
 
 export type ProcessRepos = Pick<Repos, "aliases" | "billing" | "courseProgress" | "courses" | "kajabiCourses" | "members" | "programs" | "quizzes">;
@@ -286,7 +287,8 @@ export async function processCourses(
     // upserted without a video_id column at all, so a link made earlier isn't wiped by a re-run.
     const mediaIds = Array.from(new Set(lessons.map((l) => l.video_media_id).filter(Boolean)));
     const videoIdByMedia = new Map<string, string>();
-    for (const v of await repos.courses.videosBySourceKeys("kajabi", mediaIds as string[])) videoIdByMedia.set(v.source_key, v.id);
+    // A media id that shares another's recording (`video_aliases`) plays that video.
+    for (const [mediaId, { video }] of await resolveVideosBySourceKeys(repos.courses, "kajabi", mediaIds as string[])) videoIdByMedia.set(mediaId, video.id);
     const lessonRow = (l: any) => ({
       course_id: courseId,
       module_id: l.module_kajabi_id ? moduleIds.get(l.module_kajabi_id) ?? null : null,
