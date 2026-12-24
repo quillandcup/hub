@@ -20,6 +20,9 @@ export type NewLesson = Insert<"course_lessons">;
 export type NewLessonFile = Insert<"course_lesson_files">;
 export type NewVideo = Insert<"videos">;
 export type VideoPatch = Update<"videos">;
+/** A source media id that is the same recording as an existing video and shares its Mux asset (`video_aliases`). */
+export type VideoAliasRecord = Row<"video_aliases">;
+export type NewVideoAlias = Insert<"video_aliases">;
 export type TextTrackRecord = Row<"video_text_tracks">;
 export type NewTextTrack = Insert<"video_text_tracks">;
 
@@ -167,6 +170,12 @@ export interface CourseRepository {
   videosByIds(ids: string[]): Promise<VideoRecord[]>;
   /** The videos of one kind (`kajabi`, `upload`) with these source keys, in chunks. */
   videosBySourceKeys(kind: string, keys: string[]): Promise<VideoRecord[]>;
+  /** The videos of kind `kajabi` that have a Mux asset and have not errored: what a new upload could be a copy of. */
+  kajabiVideosInMux(): Promise<VideoRecord[]>;
+  /** The aliases (media ids without a video of their own) of one kind with these source keys, in chunks. */
+  videoAliasesBySourceKeys(kind: string, keys: string[]): Promise<VideoAliasRecord[]>;
+  /** Records that a media id shares a video; a media id that already has an alias keeps it, so a repeat changes nothing. */
+  createVideoAlias(alias: NewVideoAlias): Promise<void>;
   /** Adds a video and returns its id. */
   createVideo(video: NewVideo): Promise<string>;
   updateVideo(id: string, patch: VideoPatch): Promise<void>;
@@ -514,6 +523,22 @@ export class SupabaseCourseRepository implements CourseRepository {
   async videosBySourceKeys(kind: string, keys: string[]) {
     const rows = await inChunks(keys, ID_CHUNK, async (part) => must(await this.db.from("videos").select("*").eq("source_kind", kind).in("source_key", part)) ?? []);
     return rows.sort((a, b) => compareText(a.id, b.id));
+  }
+
+  async kajabiVideosInMux() {
+    return fetchAllRows<VideoRecord>((from, to) =>
+      this.db.from("videos").select("*").eq("source_kind", "kajabi").not("mux_asset_id", "is", null).neq("status", "errored").order("id").range(from, to)
+    );
+  }
+
+  async videoAliasesBySourceKeys(kind: string, keys: string[]) {
+    const rows = await inChunks(keys, ID_CHUNK, async (part) => must(await this.db.from("video_aliases").select("*").eq("source_kind", kind).in("source_key", part)) ?? []);
+    return rows.sort((a, b) => compareText(a.id, b.id));
+  }
+
+  async createVideoAlias(alias: NewVideoAlias) {
+    const { error } = await this.db.from("video_aliases").upsert(alias, { onConflict: "source_kind,source_key", ignoreDuplicates: true });
+    if (error) throw new Error(error.message);
   }
 
   async createVideo(video: NewVideo) {
@@ -1119,6 +1144,26 @@ export class InMemoryCourseRepository implements CourseRepository {
       .filter((v) => v.source_kind === kind && wanted.has(v.source_key))
       .map(copy)
       .sort((a, b) => compareText(a.id, b.id));
+  }
+
+  async kajabiVideosInMux() {
+    return this.data.videos
+      .filter((v) => v.source_kind === "kajabi" && v.mux_asset_id !== null && v.status !== "errored")
+      .map(copy)
+      .sort((a, b) => compareText(a.id, b.id));
+  }
+
+  async videoAliasesBySourceKeys(kind: string, keys: string[]) {
+    const wanted = new Set(keys);
+    return this.data.videoAliases
+      .filter((a) => a.source_kind === kind && wanted.has(a.source_key))
+      .map(copy)
+      .sort((a, b) => compareText(a.id, b.id));
+  }
+
+  async createVideoAlias(alias: NewVideoAlias) {
+    if (this.data.videoAliases.some((a) => a.source_kind === alias.source_kind && a.source_key === alias.source_key)) return;
+    this.data.videoAliases.push({ id: newCourseId("vali"), created_at: now(), ...alias });
   }
 
   async createVideo(video: NewVideo) {

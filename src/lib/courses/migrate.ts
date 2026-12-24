@@ -149,6 +149,8 @@ export interface MigrateSummary {
     total: number;
     alreadyInMux: number;
     uploaded: number;
+    /** Identical to a video already in Mux: linked to it, not uploaded again. */
+    shared?: number;
     /** Visible lessons' videos still not in Mux (declined, no usable link, or failed). */
     pending: number;
     needsNewLink: number;
@@ -833,7 +835,7 @@ const stepFiles: MigrateStep = {
   },
 };
 
-type PlannedVideoRow = { mediaId: string; draft: boolean; state: string; durationSeconds: number | null; videoStatus: string | null };
+type PlannedVideoRow = { mediaId: string; draft: boolean; state: string; durationSeconds: number | null; videoStatus: string | null; likelyCopyOf?: unknown[] };
 
 async function planVideos(ctx: Context): Promise<PlannedVideoRow[]> {
   const result = await callStep(ctx, "Step D (videos)", "/api/process/course-media", { course: ctx.slug, action: "plan" }, "Fix that and re-run.");
@@ -852,6 +854,7 @@ const stepVideos: MigrateStep = {
       total: visible.length,
       alreadyInMux: visible.filter((v) => v.state === "uploaded").length,
       uploaded: 0,
+      shared: 0,
       pending: 0,
       needsNewLink: visible.filter((v) => v.state === "link_expired" || v.state === "no_link").length,
       failed: 0,
@@ -870,6 +873,8 @@ const stepVideos: MigrateStep = {
       ctx.io.log("No videos to upload.");
     } else {
       ctx.io.log(`${todo.length} videos, ${summary.minutes} minutes to upload to Mux.`);
+      const lookLikeCopies = todo.filter((v) => (v.likelyCopyOf ?? []).length > 0).length;
+      if (lookLikeCopies > 0) ctx.io.log(`${lookLikeCopies} of them look like copies of a video already in Mux (same length and size): the upload checks their bytes first and shares the existing video instead of uploading when they are identical, so the cost is an upper bound.`);
       if (!ctx.args.yes && !(await ctx.io.confirm(`Upload ${todo.length} videos (${summary.minutes} minutes)? Mux bills for every upload.`))) {
         throw new MigrateStop(`Stopped before uploading ${todo.length} videos. Nothing was uploaded or billed. Run the command again when you are ready.`, "declined");
       }
@@ -881,6 +886,7 @@ const stepVideos: MigrateStep = {
         try {
           const result = await call(ctx, "/api/process/course-media", { course: ctx.slug, action: "upload" });
           summary.uploaded += (result.upload?.uploaded ?? []).length;
+          summary.shared += (result.upload?.shared ?? []).length;
           lastFailed = result.upload?.failed ?? [];
         } catch (error) {
           // A timed-out call may still have uploaded some: look again before deciding.

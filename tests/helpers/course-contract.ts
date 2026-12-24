@@ -974,6 +974,35 @@ export function defineCourseContract(name: string, setup: () => CourseContractCo
       expect((await repo.preparingVideos()).some((v) => v.id === id1)).toBe(false);
     });
 
+    it("lists the Kajabi videos in Mux, and keeps one alias per media id that points at its video", async () => {
+      const repo = ctx.courses();
+      const inMux = ctx.unique("media");
+      const failed = ctx.unique("media");
+      const noAsset = ctx.unique("media");
+      const copy = ctx.unique("media");
+      const upload = ctx.unique("upload");
+      const ids = {
+        inMux: await repo.createVideo({ source_kind: "kajabi", source_key: inMux, mux_asset_id: ctx.unique("asset"), status: "ready" }),
+        failed: await repo.createVideo({ source_kind: "kajabi", source_key: failed, mux_asset_id: ctx.unique("asset"), status: "errored" }),
+        noAsset: await repo.createVideo({ source_kind: "kajabi", source_key: noAsset }),
+        upload: await repo.createVideo({ source_kind: "upload", source_key: upload, mux_asset_id: ctx.unique("asset"), status: "ready" }),
+      };
+      await ctx.seed.forget({ videos: Object.values(ids) });
+      const listed = (await repo.kajabiVideosInMux()).map((v) => v.id);
+      expect(listed).toContain(ids.inMux);
+      expect([ids.failed, ids.noAsset, ids.upload].filter((id) => listed.includes(id))).toEqual([]);
+
+      await repo.createVideoAlias({ source_kind: "kajabi", source_key: copy, video_id: ids.inMux, source_sha256: "sha-a" });
+      // A repeat, even with other values, keeps the first alias.
+      await repo.createVideoAlias({ source_kind: "kajabi", source_key: copy, video_id: ids.failed, source_sha256: "sha-b" });
+      const aliases = await repo.videoAliasesBySourceKeys("kajabi", [copy, inMux]);
+      expect(aliases).toHaveLength(1);
+      expect(aliases[0]).toMatchObject({ source_key: copy, video_id: ids.inMux, source_sha256: "sha-a" });
+      expect(aliases[0].id).toMatch(/^vali_/);
+      expect(await repo.videoAliasesBySourceKeys("upload", [copy])).toEqual([]);
+      expect(await repo.videoAliasesBySourceKeys("kajabi", [])).toEqual([]);
+    });
+
     it("points a Hub-owned lesson at a video, copies the video's length onto it, and takes the video off again", async () => {
       const repo = ctx.courses();
       const hub = newCourse("lesson-video");
