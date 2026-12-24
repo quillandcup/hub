@@ -202,11 +202,11 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "product",
     category: "improved",
     title: "A shared Hedgie Bookshelf link now comes with a picture",
-    image: { src: "/changelog/bookshelf-link-shows-a-picture/01-shared-picture.webp", alt: "The Quill & Cup picture: our hedgehog helper in glasses and a pink jacket above the Quill & Cup logo." },
+    image: { src: "/changelog/bookshelf-link-shows-a-picture/01-preview-card.webp", alt: "A Hub Chat message with the Bookshelf link, and under it a preview card titled The Hedgie Bookshelf, with its description and the Quill & Cup picture: our hedgehog helper in glasses and a pink jacket above the Quill & Cup logo." },
     summary: "When you share a link to the public Hedgie Bookshelf, the preview now shows the Quill & Cup picture above the title instead of words alone.",
     body: [
       "Paste the public Bookshelf address into a message or a post and the preview now carries the Quill & Cup picture, the same one other shared Hub links show. The picture also has a short description for people who use a screen reader.",
-      "![The Quill & Cup picture: our hedgehog helper in glasses and a pink jacket above the Quill & Cup logo.](/changelog/bookshelf-link-shows-a-picture/01-shared-picture.webp)",
+      "![A Hub Chat message with the Bookshelf link, and under it a preview card titled The Hedgie Bookshelf, with its description and the Quill & Cup picture: our hedgehog helper in glasses and a pink jacket above the Quill & Cup logo.](/changelog/bookshelf-link-shows-a-picture/01-preview-card.webp)",
     ].join("\n\n"),
   },
   {

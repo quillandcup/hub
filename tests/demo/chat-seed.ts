@@ -198,6 +198,18 @@ export const DEMO_CHANNELS: DemoChannel[] = [
         },
       },
       {
+        by: who("member"),
+        hoursAgo: 3.8,
+        body: "my book is on the bookshelf now 📚 https://hub.quillandcup.com/bookshelf",
+        linkPreview: {
+          url: "https://hub.quillandcup.com/bookshelf",
+          title: "The Hedgie Bookshelf",
+          description: "Books written by the members of the Quill & Cup writing community: covers, titles, authors and where to get each one.",
+          siteName: "Hedgie Hub",
+          imageUrl: "https://hub.quillandcup.com/opengraph-image.jpg",
+        },
+      },
+      {
         by: who("host"),
         hoursAgo: 3,
         body: "my revision trick: search the draft for `suddenly` and `very`, then cut them. a bigger one is to paste the opening line here:\n```\nIt was a dark and stormy night.\n```\nand ask what the reader wants to know next",
