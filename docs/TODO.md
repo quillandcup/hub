@@ -1292,6 +1292,21 @@ Production has point-in-time recovery on (`docs/infrastructure/DEPLOYMENT.md`, "
 - **Uploaded files.** Supabase's documentation says database backups hold only the metadata of objects in Storage, not the files, and that restoring an old backup does not bring back files deleted since. Confirm what that means for our buckets (lesson files, media library, avatars), then decide: nothing, a periodic copy of the buckets somewhere outside Supabase, or a rule that deletes are soft. Update the Security page item (its "open" list) with the answer.
 - **Where to start:** `docs/infrastructure/DEPLOYMENT.md`, `src/content/security.ts` (item `backups`), `supabase backups list --remote=<ref>` (read-only).
 
+### Switch from permanent to temporary point-in-time recovery _(Needs Scheduling, after the Kajabi migration)_
+
+Point-in-time recovery (PITR) is the largest line on the Supabase bill (about $100 of about $150 a month in December 2026, 7-day window), and it is on all the time. Decided (December 2026): keep it on through the Kajabi migration and the backfills around it, where a bad bulk write is most likely, then stop paying for it permanently. Deferred until the migration is done; the saving is the reason it is worth doing.
+
+**The idea.** Without PITR the project falls back to Supabase's daily backups (7 days on Pro, no choosing a moment, up to a day of changes lost). PITR is billed by the hour and stops billing when removed, so it can be switched on just before a risky change (a migration that rewrites rows, a backfill, a bulk import or removal) and off again once the change has proven good. Add a step to `.claude/rules/migrations.md` and the runbook for such changes: turn PITR on, confirm a recovery point exists, run the change, check, turn it off.
+
+**Needs testing before we rely on it. Nothing here is verified yet.** Supabase's documentation does not say:
+- whether enabling PITR causes downtime or a restart;
+- how long after enabling it the first recovery point exists (protection may start only after a first base backup), so how far ahead of a change to switch it on;
+- whether the daily backups resume at once when it is switched off, and whether the PITR window is kept or dropped.
+
+Test it once at a quiet time and write down what is seen (time to the first recovery point, any connection drop, what `supabase backups list --remote=<ref>` shows before and after). If enabling causes downtime or takes hours to be covered, a toggle around each migration is not workable and the choice is permanent PITR or daily backups only. Switching it on relies on someone remembering; a rule or a CI reminder on migration PRs would make it harder to forget.
+
+**Do first or together:** "Rehearse a database restore, and find out whether uploaded files are backed up" and "A database restore brings removed members back" (both in this file), since daily backups are a coarser net and the restore has never been tried. When PITR is dropped, update the claims that say it is on: the Security page (`src/content/security.ts`, item `backups`), `docs/infrastructure/DEPLOYMENT.md` ("Restoring the database", "Plans and headroom") and `docs/checklists/SUPABASE_PRODUCTION_CHECKLIST.md`.
+
 ## Security & Access Control
 
 ### Two notions of "who is on the team": the staff roster and the account role _(Needs Scheduling)_
