@@ -45,3 +45,11 @@
 /admin hub
 /privacy serve
 /robots.txt serve
+/security serve
+/compliance serve
+/sitemap.xml serve
+/bookshelf hub
+/penned/share?c=example hub
+/public-bookshelf hub
+/settings hub
+/help hub
