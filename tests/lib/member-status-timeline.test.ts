@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
 import { memberStatusTimeline, recomputeMemberStatus } from "@/lib/member-status";
@@ -116,6 +116,21 @@ describe("memberStatusTimeline", () => {
     it("lets a hiatus win over the grant", async () => {
       const { repos: r } = granted({}, [hiatus("2026-03-01", null)]);
       expect((await memberStatusTimeline(r, ADA))?.statusAt(at("2026-03-15"))).toBe("on_hiatus");
+    });
+
+    it("bans the login when the member goes on hiatus and lifts it when they are active again, and a failing sync never fails the status", async () => {
+      const { repos: r, data } = granted({}, [hiatus("2026-03-01", null)]);
+      expect(await recomputeMemberStatus(r, ADA, r)).toBe("on_hiatus");
+      const login = data.authUsers.find((u) => u.email === "ada@example.test");
+      expect(login?.bannedUntil).toBeTruthy();
+      data.memberHiatuses = [];
+      expect(await recomputeMemberStatus(r, ADA, r)).toBe("active");
+      expect(data.authUsers.find((u) => u.id === login!.id)?.bannedUntil).toBeNull();
+
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(r.authUsers, "all").mockRejectedValue(new Error("boom"));
+      vi.spyOn(r.authUsers, "byId").mockRejectedValue(new Error("boom"));
+      expect(await recomputeMemberStatus(r, ADA, r)).toBe("active");
     });
 
     it("reads a revoked grant as cancelled after it ended, not as a lead", async () => {

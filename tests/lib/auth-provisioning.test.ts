@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuthUser } from "@/lib/data/auth-users";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
-import { ACTIVE_HOLD_BAN, HIATUS_BAN, provisionAuthUsers, releaseAuthUsers } from "@/lib/auth-provisioning";
+import { ACTIVE_HOLD_BAN, HIATUS_BAN, provisionAuthUsers, releaseAuthUsers, syncAuthAccess } from "@/lib/auth-provisioning";
 
 const authUser = (id: string, email: string): AuthUser => ({ id, email, confirmed: true, createdAt: "2026-10-01T00:00:00Z", bannedUntil: null, lastSignInAt: null, appMetadata: {} });
 
@@ -148,5 +148,79 @@ describe("releaseAuthUsers", () => {
     setBan.mockRejectedValue(new Error("boom"));
     const report = await releaseAuthUsers(repos, { apply: true });
     expect(report).toMatchObject({ released: 0, failed: 1, failedMemberIds: ["mbr_AAAAAAAAAAA1"] });
+  });
+});
+
+describe("syncAuthAccess", () => {
+  const ADA = "mbr_AAAAAAAAAAA1";
+  const BO = "mbr_AAAAAAAAAAA2";
+  const user = (data: ReturnType<typeof setup>["data"], email: string) => data.authUsers.find((u) => u.email === email);
+
+  it("bans a hiatus login for good, opens an active one, and creates the hiatus member's missing login", async () => {
+    const { data, repos } = setup([authUser("u-ada", "ada@example.test")]);
+    data.authUsers[0].bannedUntil = "2099-01-01T00:00:00Z";
+    data.members[0].userId = "u-ada";
+    const report = await syncAuthAccess(repos, { apply: true });
+    expect(report).toMatchObject({ considered: 3, released: 1, created: 1, staff: 1, banned: 0, failed: 0 });
+    expect(user(data, "ada@example.test")?.bannedUntil).toBeNull();
+    const bo = user(data, "bo@example.test");
+    expect(new Date(bo!.bannedUntil!).getFullYear()).toBeGreaterThan(2100);
+    expect((await repos.members.list()).find((m) => m.id === BO)?.userId).toBe(bo!.id);
+  });
+
+  it("re-bans a returning-then-lapsed member whose ban is only the launch hold, and is idempotent", async () => {
+    const { data, repos, setBan, create } = setup([authUser("u-bo", "bo@example.test")]);
+    data.authUsers[0].bannedUntil = new Date(Date.now() + 365 * 86_400_000).toISOString();
+    expect(await syncAuthAccess(repos, { apply: true, memberId: BO })).toMatchObject({ banned: 1, considered: 1 });
+    expect(setBan).toHaveBeenCalledWith("u-bo", HIATUS_BAN);
+    expect((await repos.members.list()).find((m) => m.id === BO)?.userId).toBe("u-bo");
+    setBan.mockClear();
+    expect(await syncAuthAccess(repos, { apply: true, memberId: BO })).toMatchObject({ banned: 0, alreadyRight: 1 });
+    expect(setBan).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("lifts the ban of a member who comes back from hiatus", async () => {
+    const { data, repos } = setup();
+    await provisionAuthUsers(repos, { apply: true });
+    data.members.find((m) => m.id === BO)!.status = "active";
+    const report = await syncAuthAccess(repos, { apply: true, memberId: BO });
+    expect(report.released).toBe(1);
+    expect(user(data, "bo@example.test")?.bannedUntil).toBeNull();
+  });
+
+  it("creates an open login for a returning member only when asked, and leaves an active member without one alone in a sweep", async () => {
+    const { data, repos, create } = setup();
+    data.members.find((m) => m.id === BO)!.status = "active";
+    expect(await syncAuthAccess(repos, { apply: true, memberId: BO })).toMatchObject({ noAuthUser: 1, created: 0 });
+    expect(create).not.toHaveBeenCalled();
+    expect(await syncAuthAccess(repos, { apply: true, memberId: BO, createForActive: true })).toMatchObject({ created: 1 });
+    expect(create).toHaveBeenCalledWith({ email: "bo@example.test" });
+    expect(user(data, "bo@example.test")?.bannedUntil).toBeNull();
+  });
+
+  it("never touches staff or admins", async () => {
+    const { data, repos, setBan } = setup([authUser("u-di", "di@example.test"), authUser("u-ada", "ada@example.test")]);
+    data.authUsers[0].bannedUntil = "2099-01-01T00:00:00Z";
+    data.members[3].userId = "u-di";
+    data.members[0].userId = "u-ada";
+    data.userProfiles.push({ id: "u-ada", email: "ada@example.test", role: "admin" });
+    const report = await syncAuthAccess(repos, { apply: true });
+    expect(report.staff).toBe(2);
+    expect(setBan).not.toHaveBeenCalled();
+  });
+
+  it("dry run writes nothing, a missing member id does nothing, and failures are reported by id", async () => {
+    const { data, repos, create, setBan } = setup([authUser("u-ada", "ada@example.test")]);
+    data.authUsers[0].bannedUntil = "2099-01-01T00:00:00Z";
+    expect(await syncAuthAccess(repos, { apply: false })).toMatchObject({ released: 1, created: 1 });
+    expect(create).not.toHaveBeenCalled();
+    expect(setBan).not.toHaveBeenCalled();
+    expect(await syncAuthAccess(repos, { apply: true, memberId: "mbr_ZZZZZZZZZZZZ" })).toMatchObject({ considered: 0 });
+    setBan.mockRejectedValue(new Error("boom"));
+    create.mockRejectedValue(new Error("boom"));
+    const report = await syncAuthAccess(repos, { apply: true });
+    expect(report.failedMemberIds.sort()).toEqual([ADA, BO]);
+    expect(JSON.stringify(report)).not.toContain("@");
   });
 });
