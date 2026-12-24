@@ -150,14 +150,21 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     category: "new",
     major: true,
     title: "Penned: your year at Quill & Cup, step by step",
+    image: {
+      src: "/changelog/penned-your-year-in-review/01-first-card.webp",
+      alt: "The first card of Penned: the year 2026 in large gold numbers, a greeting that says look what you did, and a hedgehog in glasses and pearls.",
+    },
     summary: "Open Penned to look back on your year, from the prickles you joined to the books you published, and share a picture of it if you want to.",
     body: [
       "Open [Penned](/penned) and tap through your year, one card at a time. The year runs on the calendar, in Eastern time, and a card only appears when you have something to look back on.\n\nPenned does not use AI, and it never reads what you write: for your writing it only uses the number of words you logged.",
+      "![The first card of Penned: the year 2026 in large gold numbers, a greeting that says look what you did, and a hedgehog in glasses and pearls.](/changelog/penned-your-year-in-review/01-first-card.webp)",
       "- The prickles you joined, and your favorite day and time to show up.",
       "- Your longest run of weeks in a row.",
       "- The words you logged, and the books you published.",
       "- Your awards, the retreats you went on, and the programs and courses you signed up for.",
+      "![A Penned card showing 12,330 words logged, with a line saying every one of them counts and the project they went into.](/changelog/penned-your-year-in-review/02-words-card.webp)",
       "The last card is a picture of your year that you can share. You choose what goes on it, and nothing is shared until you press a share button: Instagram, Facebook, X, LinkedIn, Bluesky, Threads, or your phone's own share menu.",
+      "![The last Penned card: tick boxes for the numbers, books and award to include, the picture of the year that will be shared, and the share buttons underneath.](/changelog/penned-your-year-in-review/03-share-card.webp)",
       "A shared picture shows your name and the things you chose to include. Only books and awards you have made public can appear on it. If you make a book or an award private later, it drops off a picture you already shared.",
     ].join("\n\n"),
   },
@@ -248,9 +255,14 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "staff",
     category: "new",
     title: "Start a marketing email from a layout, and keep your own",
+    image: {
+      src: "/changelog/email-layouts/01-layout-picker.webp",
+      alt: "A new email in Admin, Email, with a Start with a layout section showing starter layouts: a plain letter, an announcement and a story, each with a small preview and a Use this layout button.",
+    },
     summary: "A new email opens at a picker with six starting points, and any email you like can be saved as a layout for the team.",
     body: [
       "Open **Admin → Email** and choose a layout instead of facing a blank page: a plain letter, an announcement, a story, an offer, two columns or a win-back note. Every word is a placeholder to write over. **Layouts** above the editor swaps the body of a draft for another layout (it asks first if there is anything to lose), and **Save as layout** keeps the email on screen for the next ones.",
+      "![A new email in Admin, Email, with a Start with a layout section showing starter layouts: a plain letter, an announcement and a story, each with a small preview and a Use this layout button.](/changelog/email-layouts/01-layout-picker.webp)",
       "- **Plain letter** is the safest: one column and no pictures, so it looks the same in every mail app.",
       "- **Two columns** says it has not been checked in mail apps yet; the other five are single column.",
       "- A layout keeps only the words and blocks: never the subject, and never who an email goes to.",
@@ -277,9 +289,15 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "product",
     category: "improved",
     title: "Choose who sees each award",
+    image: {
+      src: "/changelog/choose-who-sees-your-awards/01-my-awards.webp",
+      alt: "The My Awards list with three awards. Each has an icon and a label beside it: a globe for Everyone, a house for Other members and a lock for Only me.",
+    },
     summary: "Each award now has a lock, house or globe, like your books. Pick whether only you, other members or everyone can see it. New awards start on the globe.",
     body: [
       "When you add or edit an award in My Awards, you can choose who sees it. The same icon sits on each award in your list, and one click changes it.",
+      "![The My Awards list with three awards. Each has an icon and a label beside it: a globe for Everyone, a house for Other members and a lock for Only me.](/changelog/choose-who-sees-your-awards/01-my-awards.webp)",
+      "![The Edit Award form, with a Who can see this award choice at the bottom, set to Everyone.](/changelog/choose-who-sees-your-awards/02-edit-an-award.webp)",
       "- **Lock:** only you.\n- **House:** other members, on your profile.\n- **Globe:** everyone, including people outside the Hub. It tells us you are fine with the award being shared.",
       "New awards start with the globe, like your books, so check the icon before you save if you would rather keep one private. Awards you added before this change are still shown only to other members, so nothing you recorded became more public.",
     ].join("\n\n"),
@@ -330,9 +348,14 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "staff",
     category: "new",
     title: "Demo gallery: see what members see, in every state",
+    image: {
+      src: "/changelog/demo-gallery/01-gallery.webp",
+      alt: "The Demo gallery in Admin: a list of things to look at on the left, and the first card of the Your year in review story for an invented member on the right, with choices for persona, starting slide, light or dark, and device.",
+    },
     summary: "Open Admin, Demo gallery to look at the Your year in review story for five invented members, every notification the Hub sends, the sign-in and account emails, and what a shared Hub link looks like, in light or dark, on a phone, a tablet or a desktop, without running anything.",
     body: [
       "Open **Admin → Demo gallery**. The tree on the left lists what can be looked at (**Penned → Your year in review**, one entry for every kind of notification under **Notifications**, and the emails Supabase sends for sign-in and account changes under **Sign-in and account emails**, and what happens when a link is shared under **Link previews and embeds**) and the search box narrows it.",
+      "![The Demo gallery in Admin: a list of things to look at on the left, and the first card of the Your year in review story for an invented member on the right, with choices for persona, starting slide, light or dark, and device.](/changelog/demo-gallery/01-gallery.webp)",
       "- **Persona.** Choose a member: a big year, a single prickle, a quiet year, one book, or five awards with one very long name. Each is invented, so you can see the in-between states that are hard to find on a real account.",
       "- **Start on.** Jump to any slide of the story.",
       "- **Notifications.** Pick a kind (a prickle check-in, a direct message, a Big Sister introduction), then the version and the **Channel**: the email, the Slack message (the window on a computer, the app on a phone), the browser push (drawn for the device and model you pick) and how it looks in the Hub, with a **Surface** control for the banner under the header, the bell, or the notification center row. They are drawn by the same code that sends them, from invented people.",
@@ -432,9 +455,14 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "staff",
     category: "new",
     title: "Limit a page to signed-in members",
+    image: {
+      src: "/changelog/members-only-pages/01-who-can-see-it.webp",
+      alt: "The page details dialog in the page editor, with Who can see it set to Signed-in members and a line explaining what that means.",
+    },
     summary: "In a page's Details, \"Who can see it\" now lets you keep a page for signed-in members only, so it can hold things like member discount codes.",
     body: [
       "Open a page in **Admin → Pages**, then **Details**, and choose **Signed-in members** under **Who can see it**. It takes effect at once, for a page that is already live too.",
+      "![The page details dialog in the page editor, with Who can see it set to Signed-in members and a line explaining what that means.](/changelog/members-only-pages/01-who-can-see-it.webp)",
       "- **Where it shows.** A members-only page opens inside the member area, with the sidebar, at its plain address (for example `/discounts`), not at `/p/`. Anyone who isn't signed in is asked to sign in first, and the old `/p/` address no longer shows it.",
       "- **Search engines.** They are asked to skip it, and it is left out of the sitemap.",
       "- **Pictures.** The pictures on it stay private to signed-in members.",
@@ -475,8 +503,12 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "product",
     category: "new",
     title: "Find verified service providers in the Hub",
+    image: {
+      src: "/changelog/verified-service-providers/01-verified-service-providers.webp",
+      alt: "The Verified Service Providers page, with a card for each provider showing what they do and their Hedgie discount, and a Recommend a provider button at the bottom.",
+    },
     summary: "The list of verified service providers, editors, coaches, cover designers and more recommended by your fellow hedgies, now lives in the Hub, with their Hedgie discounts.",
-    body: "Under **Explore** in the sidebar there is now a **Verified Service Providers** page. Every provider on it has been used and recommended by members of the Hedgie House, and most offer a Hedgie discount: the page says how to claim each one.\n\nIf you have worked with someone you would recommend, the button at the bottom of the page lets you put their name forward. You can also find the page by searching for it.",
+    body: "Under **Explore** in the sidebar there is now a **Verified Service Providers** page. Every provider on it has been used and recommended by members of the Hedgie House, and most offer a Hedgie discount: the page says how to claim each one.\n\n![The Verified Service Providers page, with a card for each provider showing what they do and their Hedgie discount, and a Recommend a provider button at the bottom.](/changelog/verified-service-providers/01-verified-service-providers.webp)\n\nIf you have worked with someone you would recommend, the button at the bottom of the page lets you put their name forward. You can also find the page by searching for it.",
   },
   {
     slug: "fold-away-other-works-and-hibernating",
@@ -494,8 +526,12 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "product",
     category: "improved",
     title: "Change how long a commitment runs",
+    image: {
+      src: "/changelog/change-commitment-length/01-commitments.webp",
+      alt: "The Commitments tab with an active commitment and a Change length button beside Cancel.",
+    },
     summary: "On the Commitments tab you can now make an active commitment longer or shorter, from 1 to 12 weeks, without cancelling it and starting over.",
-    body: "On **My Prickles → Commitments**, an active commitment now has a **Change length** button. Pick the number of weeks (1 to 12) and save. The prickles and the start date stay the same, and the weeks you have already kept still count.\n\nA commitment can't be stretched into another commitment you have on the same prickles, and it can't be shortened to end before today. If you want to stop, use **Cancel**.",
+    body: "On **My Prickles → Commitments**, an active commitment now has a **Change length** button.\n\n![The Commitments tab with an active commitment and a Change length button beside Cancel.](/changelog/change-commitment-length/01-commitments.webp)\n\nPick the number of weeks (1 to 12) and save. The prickles and the start date stay the same, and the weeks you have already kept still count.\n\n![The commitment with a Weeks choice and Save and Never mind buttons in place of Change length.](/changelog/change-commitment-length/02-change-length.webp)\n\nA commitment can't be stretched into another commitment you have on the same prickles, and it can't be shortened to end before today. If you want to stop, use **Cancel**.",
   },
   {
     slug: "staff-login-role-makes-team",
@@ -1123,9 +1159,13 @@ Detail: "Phase 4, as built" in \`docs/product/COURSES.md\`.`,
     audience: "product",
     category: "improved",
     title: "Tags you type turn into pills",
+    image: {
+      src: "/changelog/tags-as-pills/01-tag-pills.webp",
+      alt: "The Log progress form with three tags, editing, chapter 3 and morning pages, each shown as a pill with an x to remove it.",
+    },
     summary:
       "When you add tags to a progress entry, each one becomes a pill as soon as you press Enter, Tab or comma, and a tap on the x removes it.",
-    body: "Progress entries now use the same tag box as \"Ask me about\" on your profile. Paste a comma-separated list and it splits into pills too.",
+    body: "Progress entries now use the same tag box as \"Ask me about\" on your profile. Paste a comma-separated list and it splits into pills too.\n\n![The Log progress form with three tags, editing, chapter 3 and morning pages, each shown as a pill with an x to remove it.](/changelog/tags-as-pills/01-tag-pills.webp)",
   },
   {
     slug: "footer-year-token",
@@ -1204,8 +1244,14 @@ Detail: "Phase 4, as built" in \`docs/product/COURSES.md\`.`,
     audience: "product",
     category: "new",
     title: "Choose who can see each of your books",
+    image: {
+      src: "/changelog/choose-who-sees-each-of-your-books/01-my-books.webp",
+      alt: "The Books tab of My Writing, with two books. Each has a globe icon and the word Everyone beside it, with Edit and Remove links.",
+    },
     summary: "Each book in My Writing now has a setting for who can see it: only you, other members, or anyone on the web.",
     body: `In **My Writing**, under **Books**, each book has a small lock, house or globe beside it. Click it to change who can see that book:
+
+![The Books tab of My Writing, with two books. Each has a globe icon and the word Everyone beside it, with Edit and Remove links.](/changelog/choose-who-sees-each-of-your-books/01-my-books.webp)
 
 - **Lock:** only you.
 - **House:** other members, on the Hedgie Bookshelf and on your profile.
@@ -1340,9 +1386,15 @@ To check what they see, an admin opens the user menu, chooses **Preview as...**,
     audience: "product",
     category: "new",
     title: "Upload your own photo",
+    image: {
+      src: "/changelog/upload-your-own-photo/01-profile-photo.webp",
+      alt: "The Profile tab of Settings. The Photo area shows initials in a circle, a line saying where the picture comes from, and an Upload a photo button.",
+    },
     summary: "In Settings, Profile, you can now see the photo other members see, say where it comes from, and upload a different one or take yours away.",
     body: [
       "Your photo now has its own place in Settings, under Profile.",
+      "",
+      "![The Profile tab of Settings. The Photo area shows initials in a circle, a line saying where the picture comes from, and an Upload a photo button.](/changelog/upload-your-own-photo/01-profile-photo.webp)",
       "",
       "- **See it and change it.** The picture other members see is shown, with a line saying where it comes from. Upload a photo of up to 4 MB, replace it later, or remove it.",
       "- **Your privacy.** We make your photo smaller and remove hidden details from the file, such as where it was taken.",
@@ -1932,8 +1984,14 @@ Open a project from [your Projects page](/projects) to see its goals. Reordering
     audience: "product",
     category: "improved",
     title: "A goal with a start date now says when your starting words aren't counted",
+    image: {
+      src: "/changelog/goal-start-date-starting-count-note/01-goal-note.webp",
+      alt: "A project's goals. Under each goal's progress bar is a note saying the starting 8,000 words aren't counted because the goal is for what you log in a specific time frame.",
+    },
     summary: "A goal with a start date counts only the words you log from that day on, so your project's starting word count (or another starting count) is left out. The goal now shows a note saying so.",
     body: `If you gave a project a starting word count (or another starting count) and then set a start date on its goal, the goal counts only what you log from that date on. It now shows a note under the progress bar, such as "Your starting 20,000 words aren't counted because this goal is for what you log in a specific time frame."
+
+![A project's goals. Under each goal's progress bar is a note saying the starting 8,000 words aren't counted because the goal is for what you log in a specific time frame.](/changelog/goal-start-date-starting-count-note/01-goal-note.webp)
 
 To count your starting words, clear the goal's start date. A goal without one counts everything on the project.`,
   },
@@ -3623,10 +3681,15 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     audience: "product",
     category: "new",
     title: "Links to a message, a prickle or a member show a card in Hub Chat",
+    image: {
+      src: "/changelog/hub-link-cards-in-chat/01-hub-link-cards.webp",
+      alt: "A Hub Chat message with three links to the Hub and a card under each: a quoted chat message, a prickle with its name and time, and a member with their name and photo.",
+    },
     summary:
       "When you paste a link to a chat message, a prickle or someone's profile in Hub Chat, it now shows as a small card under your message, so people can see what it points to.",
     body: [
       "Paste a link from the Hub into a message in Hub Chat and the people reading it see what it points to:",
+      "![A Hub Chat message with three links to the Hub and a card under each: a quoted chat message, a prickle with its name and time, and a member with their name and photo.](/changelog/hub-link-cards-in-chat/01-hub-link-cards.webp)",
       "- **A message** (from \"Copy link\" on a message): who wrote it, when, and the first lines of it.\n- **A prickle**: its name and when it starts.\n- **A member**: their name and photo.",
       "- **Private stays private.** Each reader sees what they could see on the page itself. If you are not in that conversation, the card just says \"Link to the Hub\" and tells you nothing about what is in it.\n- **Don't want the card?** If you wrote the message, tap the X on the card to remove it. Your link stays in your message.\n- **In Slack**, nothing changes: the link looks the way it always has.",
     ].join("\n\n"),

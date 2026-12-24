@@ -28,9 +28,9 @@ import { seedShowcaseCourse } from "./showcase-courses";
 import { DEMO_TOPIC_PREFIX, attendanceRows } from "./attendance";
 import { DEMO_EVENTS, eventCalendarRows, seedEventDetails, seedKajabiContact, withFormattedDescription } from "./rest-seed";
 import { addLivePrickleToCalendar, liveCalendarEvent, seedLiveRoom, withLapsedStreak } from "./live-seed";
-import { seedChat, seedChatVideoShare } from "./chat-seed";
+import { seedChat, seedChatHubLinks, seedChatVideoShare } from "./chat-seed";
 import { seedCourses } from "./courses-seed";
-import { seedAliases, seedBooks, seedCheckinHistory, seedGuestSpeaker, seedNewcomerTour, seedProfileLinks, seedWritingGoals } from "./member-content-seed";
+import { seedAliases, seedAwards, seedBooks, seedCheckinHistory, seedGuestSpeaker, seedNewcomerTour, seedProfileLinks, seedServiceProvidersPage, seedWritingGoals } from "./member-content-seed";
 import { giveRoles } from "../helpers/user-roles";
 
 /** Today's date in the org's timezone as YYYY-MM-DD, plus a number of days. */
@@ -164,6 +164,8 @@ export async function seed(now: Date = new Date()) {
 
   // Books with covers, alternate names, the demo member's profile links, and the newcomer's tour.
   await seedBooks(admin, now);
+  await seedAwards(admin, now);
+  await seedServiceProvidersPage(admin, now);
   await seedAliases(admin);
   if (memberEmail) {
     await seedProfileLinks(admin, memberEmail);
@@ -250,6 +252,8 @@ export async function seed(now: Date = new Date()) {
   if (!res.ok) throw new Error(`/api/process/calendar ${res.status}: ${await res.text()}`);
   console.log("Seeded:", await res.json());
   await seedGuestSpeaker(admin, now);
+  // The craft-talk message that links to a chat message, a prickle and a member needs the prickle, so it comes after the calendar.
+  await seedChatHubLinks(admin, now);
   await seedEventDetails(admin);
   await announceDemoEvents(admin);
 
