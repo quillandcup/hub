@@ -246,8 +246,8 @@ export interface MemberSuggestion {
  * (e.g. for data hygiene UIs where the operator needs candidates to pick from).
  *
  * Whole-name similarity alone penalizes the common case where the input is
- * just a first name or nickname ("Elze") and the candidate has a long full
- * name ("Elze Albada Jelgersma/Elin Sage") — the length mismatch swamps the
+ * just a first name or nickname ("Annelies") and the candidate has a long full
+ * name ("Annelies Brouwer Terpstra/Ann Fernby") — the length mismatch swamps the
  * edit distance even though one name's tokens are an exact match. So this
  * also scores at the token level and takes the best of the two views.
  *

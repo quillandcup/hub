@@ -1,6 +1,7 @@
 import { createRepos } from "@/lib/data/repos";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { NextRequest, NextResponse } from "next/server";
+import { buildZoomPinIndex, pricklesForMeeting } from "@/lib/zoom-pins";
 import { matchAttendeeToMember, type MatchResult, type MemberEmailAlias } from "@/lib/member-matching";
 import {
   chunkAttendanceWrites,
@@ -252,11 +253,15 @@ export async function POST(request: NextRequest) {
       type_id: p.typeId,
     }));
 
-    const [members, aliases, emailAliases] = await Promise.all([
+    // Staff's pins of a Zoom link to a prickle (Local layer). All of them, not only those of prickles in range: a meeting
+    // pinned to a prickle outside the range is still pinned, so it must not attach to the prickles it overlaps here.
+    const [members, aliases, emailAliases, meetingPins] = await Promise.all([
       createRepos(supabase).members.identities(),
       createRepos(supabase).aliases.nameAliases({ activeOnly: true }),
       createRepos(supabase).aliases.emailAliases({ activeOnly: true }),
+      createRepos(supabase).zoom.meetingPins(),
     ]);
+    const pinIndex = buildZoomPinIndex(meetingPins);
 
     // Helper to find overlapping prickles in memory
     function findOverlappingPricklesInMemory(start: string, end: string): any[] {
@@ -303,10 +308,14 @@ export async function POST(request: NextRequest) {
       const meetingStart = new Date(Math.min(...joinTimes.map(d => d.getTime())));
       const meetingEnd = new Date(Math.max(...leaveTimes.map(d => d.getTime())));
 
-      // Find overlapping scheduled prickles (in memory for performance)
-      const scheduledPrickles = findOverlappingPricklesInMemory(
-        meetingStart.toISOString(),
-        meetingEnd.toISOString()
+      // Find overlapping scheduled prickles (in memory for performance), then apply the pins: a pinned meeting
+      // attaches only to the prickles it is pinned to, a pinned prickle only to meetings pinned to it. Time the
+      // pinned prickles don't cover is handled like any meeting's: a Pop-Up Prickle of that meeting alone, never
+      // attendance at another prickle.
+      const scheduledPrickles = pricklesForMeeting(
+        attendees[0].meeting_id,
+        findOverlappingPricklesInMemory(meetingStart.toISOString(), meetingEnd.toISOString()),
+        pinIndex
       );
 
       // Split meeting into segments

@@ -5,6 +5,9 @@ import Modal from "@/components/Modal";
 import { addAward, updateAward, type AwardInput, type MyAwardRow } from "@/app/(member)/awards/actions";
 import type { MyBookRow } from "@/app/(member)/bookshelf/actions";
 import Kbd from "@/components/Kbd";
+import VisibilityControl from "@/components/writing/VisibilityControl";
+import { AWARD_LEVEL_LINES, describeAwardLevel } from "@/lib/award-visibility";
+import type { Visibility } from "@/lib/writing-visibility";
 
 interface AwardFormModalProps {
   isOpen: boolean;
@@ -24,6 +27,8 @@ export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBook
   const [awardDate, setAwardDate] = useState(award?.awardDate ?? "");
   const [url, setUrl] = useState(award?.url ?? "");
   const [notes, setNotes] = useState(award?.notes ?? "");
+  // A new award starts public, like a book: the member is saying it may be shared.
+  const [visibility, setVisibility] = useState<Visibility>(award?.visibility ?? "public");
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,6 +53,7 @@ export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBook
       awardDate,
       url,
       notes,
+      visibility,
     };
 
     setIsPending(true);
@@ -158,6 +164,19 @@ export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBook
             rows={2}
             className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-sm"
           />
+        </div>
+
+        <div>
+          <p className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Who can see this award</p>
+          <VisibilityControl
+            visibility={visibility}
+            onChange={setVisibility}
+            noun="award"
+            describe={describeAwardLevel}
+            withText
+            className="text-sm text-slate-700 dark:text-slate-300"
+          />
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{AWARD_LEVEL_LINES[visibility]}</p>
         </div>
 
         {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}

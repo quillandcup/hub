@@ -28,7 +28,16 @@ export interface ResendEventRepository {
   eventsForEmails(emailIds: string[]): Promise<ResendEvent[]>;
   /** The ids of the emails that had an event at or after this time (ISO), paginated past 1000, sorted. */
   emailIdsSince(sinceIso: string): Promise<string[]>;
+  /**
+   * The addresses (lower-cased) that must not be mailed again: one that complained (marked an email as spam) or whose
+   * email bounced for good (a "Permanent" or "Undetermined" bounce; a "Transient" one, such as a full inbox, is not held against it).
+   */
+  suppressedAddresses(): Promise<Set<string>>;
 }
+
+const SUPPRESSING_EVENTS = ["email.bounced", "email.complained"];
+const suppresses = (event: { event_type: string; bounce_type: string | null }) =>
+  event.event_type === "email.complained" || (event.event_type === "email.bounced" && event.bounce_type !== "Transient");
 
 export class SupabaseResendEventRepository implements ResendEventRepository {
   constructor(private readonly db: Db) {}
@@ -53,6 +62,13 @@ export class SupabaseResendEventRepository implements ResendEventRepository {
       this.db.schema("bronze").from("resend_events").select("id, email_id").gte("occurred_at", sinceIso).order("id").range(from, to),
     );
     return [...new Set(rows.map((r) => r.email_id))].sort(compareText);
+  }
+
+  async suppressedAddresses() {
+    const rows = await fetchAllRows((from, to) =>
+      this.db.schema("bronze").from("resend_events").select("id, event_type, bounce_type, recipients").in("event_type", SUPPRESSING_EVENTS).order("id").range(from, to),
+    );
+    return new Set(rows.filter(suppresses).flatMap((r) => r.recipients.map((a) => a.toLowerCase())));
   }
 }
 
@@ -102,5 +118,9 @@ export class InMemoryResendEventRepository implements ResendEventRepository {
   async emailIdsSince(sinceIso: string) {
     const ids = this.data.resendEvents.filter((r) => r.occurred_at >= sinceIso).map((r) => r.email_id);
     return [...new Set(ids)].sort(compareText);
+  }
+
+  async suppressedAddresses() {
+    return new Set(this.data.resendEvents.filter(suppresses).flatMap((r) => r.recipients.map((a) => a.toLowerCase())));
   }
 }

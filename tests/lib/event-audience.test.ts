@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audienceSummary, parseEventAudience, parseGuestSpeakers } from "@/lib/event-audience";
+import { audienceSummary, parseEventAudience, parseGuestSpeakers, registersPeople, showNoPaymentsLinkedNotice } from "@/lib/event-audience";
 
 describe("parseEventAudience", () => {
   it("returns only the fields the body names", () => {
@@ -79,5 +79,33 @@ describe("audienceSummary", () => {
   it("leaves out how places go when nobody registers, or the mode is unknown", () => {
     expect(audienceSummary({ ...base, capacity: 20 })).toEqual(["20 places"]);
     expect(audienceSummary({ ...base, registration: "signup", capacity: 20, selection: "mystery" })).toEqual(["Sign-up required", "20 places"]);
+  });
+});
+
+describe("showNoPaymentsLinkedNotice", () => {
+  it("shows for a sign-up or application event with nothing linked", () => {
+    expect(showNoPaymentsLinkedNotice("signup", 0, 0)).toBe(true);
+    expect(showNoPaymentsLinkedNotice("application", 0, 0)).toBe(true);
+  });
+
+  it("hides for an event nobody registers for, or when anything is linked", () => {
+    expect(showNoPaymentsLinkedNotice("none", 0, 0)).toBe(false);
+    expect(showNoPaymentsLinkedNotice(undefined, 0, 0)).toBe(false);
+    expect(showNoPaymentsLinkedNotice("signup", 1, 0)).toBe(false);
+    expect(showNoPaymentsLinkedNotice("signup", 0, 2)).toBe(false);
+  });
+
+  it("waits until both counts are loaded", () => {
+    expect(showNoPaymentsLinkedNotice("signup", null, 0)).toBe(false);
+    expect(showNoPaymentsLinkedNotice("signup", 0, null)).toBe(false);
+  });
+});
+
+describe("registersPeople", () => {
+  it("is every registration mode but none", () => {
+    expect(registersPeople("signup")).toBe(true);
+    expect(registersPeople("application")).toBe(true);
+    expect(registersPeople("none")).toBe(false);
+    expect(registersPeople(null)).toBe(false);
   });
 });

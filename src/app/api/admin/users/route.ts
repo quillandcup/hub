@@ -100,7 +100,6 @@ export async function GET(request: NextRequest) {
       lastActivityAt: latestOf(lastSeen.get(u.id), u.lastSignInAt),
       staffId: staff?.id ?? null,
       staffName: staff?.name ?? null,
-      staffRole: staff?.role ?? null,
       memberId: member?.id ?? null,
       memberName: member?.name ?? null,
       memberDisplayName: member?.displayName ?? null,

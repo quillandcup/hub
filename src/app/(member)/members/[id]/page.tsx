@@ -91,7 +91,8 @@ export default async function MemberProfilePage({
   const [booksData, awards, tzPref, askMeAbout, noteRow, milestones] = await Promise.all([
     // A private book is listed only on its own member's profile, whoever else looks (an admin included).
     createRepos(supabase).books.ofMember(id, effectiveIdentity.memberId),
-    createRepos(supabase).awards.ofMember(id),
+    // Same rule as the books: a private award is listed only on its own member's profile, whoever else looks (an admin included).
+    createRepos(supabase).awards.ofMember(id, effectiveIdentity.memberId),
     getUserTimezonePreference(),
     createRepos(supabase).memberProfile.askMeAbout(id),
     showNotes ? createRepos(supabase).memberProfile.noteAbout(effectiveIdentity.memberId, id) : Promise.resolve(null),
@@ -130,7 +131,7 @@ export default async function MemberProfilePage({
   // A direct message needs the DM preview, and never starts in sudo (read-only) or with yourself.
   const canMessage =
     member.id !== effectiveIdentity.memberId &&
-    canStartDirectMessage(effectiveIdentity, ownFeatures)
+    canStartDirectMessage(effectiveIdentity)
 
   // No fallback to joined_at (Kajabi contact creation) — a lead who never
   // had a real subscription has no first_joined_at, and isn't a member, so

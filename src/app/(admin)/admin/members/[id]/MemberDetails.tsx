@@ -20,7 +20,8 @@ import ActivityFilters from "@/app/(admin)/admin/activity/ActivityFilters";
 import ActivityRangeSummary from "@/app/(admin)/admin/activity/ActivityRangeSummary";
 import { ALL_TIME_DAYS, feedSearch, MEMBER_DEFAULTS, type FeedFilters, type FeedPage } from "@/lib/activity-feed";
 import MemberBadgesPanel from "./MemberBadgesPanel";
-import MemberNotificationsPanel, { type NotificationKindRow } from "./MemberNotificationsPanel";
+import MemberTransactions from "./MemberTransactions";
+import MemberNotifications from "./MemberNotifications";
 import MemberIdentityPanel, { type NameAliasRow, type EmailAliasRow } from "./MemberIdentityPanel";
 import type { EarnedBadge } from "@/lib/badges";
 import { formatDateInZone } from "@/lib/formatters";
@@ -28,6 +29,7 @@ import RemoveMemberPanel from "./RemoveMemberPanel";
 import { useTimeZone } from "@/components/Timezone";
 import type { AdminMember } from "@/lib/data/members";
 import type { StaffFeature } from "@/lib/staff-access";
+import type { CoverageWindow } from "@/lib/membership-coverage";
 
 /** The member as the page shows them: the admin view plus the engagement numbers computed for this page. */
 export type MemberView = AdminMember & {
@@ -58,7 +60,8 @@ interface MemberDetailsProps {
   userTimezonePreference?: string; // User's timezone preference from profile
   membershipHistory: any[];
   programOverrides?: { id: string; starts_at: string; expires_at: string | null; reason: string | null }[];
-  statusOverrides?: { id: string; override_type: string; reason: string | null; starts_at: string; expires_at: string | null }[];
+  /** Sponsored access periods and direct Stripe memberships, for the timeline (src/lib/membership-coverage.ts). */
+  otherCoverage?: CoverageWindow[];
   earnedBadges: EarnedBadge[];
   /** The address of each event an earned badge is linked to, by event id. */
   eventSlugs?: Record<string, string>;
@@ -76,8 +79,6 @@ interface MemberDetailsProps {
   }[];
   nameAliases: NameAliasRow[];
   emailAliases: EmailAliasRow[];
-  /** The Notifications tab's data; null off that tab or when the viewer may not see it. */
-  notificationsInfo?: { devices: string[]; newcomer: boolean; kinds: NotificationKindRow[] } | null;
   /** What the viewer may see or do beyond reading (src/lib/staff-access.ts): everything else is hidden. */
   features: readonly StaffFeature[];
 }
@@ -99,14 +100,13 @@ export default function MemberDetails({
   userTimezonePreference = "browser",
   membershipHistory,
   programOverrides = [],
-  statusOverrides = [],
+  otherCoverage = [],
   earnedBadges,
   eventSlugs,
   awardableBadgeTypes,
   awards,
   nameAliases,
   emailAliases,
-  notificationsInfo = null,
   features,
 }: MemberDetailsProps) {
   const can = (feature: StaffFeature) => features.includes(feature);
@@ -145,6 +145,7 @@ export default function MemberDetails({
     ...(!showActivity ? [] : [{ id: "activity" as const, label: MEMBER_TAB_LABELS.activity }]),
     ...(!can("member.account_tab") ? [] : [{ id: "account" as const, label: MEMBER_TAB_LABELS.account }]),
     ...(!can("member.push_devices") ? [] : [{ id: "notifications" as const, label: MEMBER_TAB_LABELS.notifications }]),
+    ...(!can("member.transactions_tab") ? [] : [{ id: "transactions" as const, label: MEMBER_TAB_LABELS.transactions }]),
   ];
 
   return (
@@ -155,12 +156,12 @@ export default function MemberDetails({
           <StatItem label="Status">
             <div className="flex flex-col gap-0.5">
               <MemberStatusBadge status={status} />
-              {statusOverrides.length > 0 && (
+              {otherCoverage.some((w) => w.source === "sponsored") && (
                 <Link
-                  href="/admin/member-overrides"
+                  href={`/admin/members/${member.id}/transactions#sponsored-access-heading`}
                   className="text-xs text-plum-600 hover:text-plum-700 dark:text-plum-400 dark:hover:text-plum-300 hover:underline"
                 >
-                  Status Overrides
+                  Sponsored access
                 </Link>
               )}
             </div>
@@ -261,7 +262,7 @@ export default function MemberDetails({
             hiatusHistory={hiatusHistory}
             membershipHistory={membershipHistory}
             programOverrides={programOverrides}
-            statusOverrides={statusOverrides}
+            otherCoverage={otherCoverage}
             readOnly={!can("member.timeline_edit")}
           />
 
@@ -292,9 +293,9 @@ export default function MemberDetails({
         <RemoveMemberPanel member={{ id: member.id, name: member.name, removed: member.email.endsWith("@removed.invalid") }} />
       )}
 
-      {activeTab === "notifications" && notificationsInfo && (
-        <MemberNotificationsPanel email={member.email} {...notificationsInfo} />
-      )}
+      {activeTab === "notifications" && can("member.push_devices") && <MemberNotifications memberId={member.id} email={member.email} />}
+
+      {activeTab === "transactions" && can("member.transactions_tab") && <MemberTransactions memberId={member.id} />}
 
       {activeTab === "attendance" && (
         <MemberAttendanceView

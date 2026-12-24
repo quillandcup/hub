@@ -5,6 +5,31 @@ export const SLUG_MAX = 80;
 /** Addresses the admin routes use themselves (/admin/pages/new). */
 export const RESERVED_SLUGS = ["new", "templates", "landing", "website", "design"];
 
+/**
+ * Every address the app itself answers at the top level (a folder or route file under `src/app`, a folder under `public/`, and the
+ * paths the proxy and the platform handle). A members-only page is served at the bare address `/<address>` (docs/product/LANDING_PAGES.md,
+ * "Who can see a page"), so its address must not be one of these: a static route always wins, and the page would be unreachable (or worse,
+ * would look as if it were). `tests/lib/landing-reserved-addresses.test.ts` fails when a new top-level entry is missing from here, so a
+ * new route forces the decision. Public pages live under /p/ and are not limited by this.
+ */
+export const RESERVED_TOP_LEVEL_ADDRESSES: readonly string[] = [
+  // Entries of src/app (route groups flattened).
+  "actions", "admin", "api", "auth", "awards", "big-sisters", "bookshelf", "changelog", "chat", "compliance", "course-preview", "courses", "email-layouts",
+  "dashboard", "events", "help", "hosting", "icon", "lesson-preview", "login", "manifest", "members", "mfa", "my-prickles", "no-access",
+  "notifications", "opengraph-image", "p", "penned", "prickle-picker", "prickles", "privacy", "projects", "providers", "public-bookshelf", "robots",
+  "search", "security", "settings", "sitemap", "streaks", "unsubscribe", "verify-email", "w", "wheel-of-wonder", "writer-profile",
+  // Folders of public/, and what the proxy and the platform answer.
+  "favicon", "monitoring", "sw",
+];
+
+/** Where a published page is served: /p/<address> for everyone, the bare /<address> inside the member area for a members-only page. */
+export const landingPagePath = (slug: string, audience: string | null | undefined): string => (audience === "members" ? `/${slug}` : `/p/${slug}`);
+
+/** Why this address can't be a members-only page's, or null when it can. Plain words, for the editor. */
+export function memberAddressProblem(slug: string): string | null {
+  return RESERVED_TOP_LEVEL_ADDRESSES.includes(slug) ? `“${slug}” is already used by the app, so a members-only page can't have it as its address. Choose another.` : null;
+}
+
 export function isValidSlug(value: string | null | undefined): value is string {
   return Boolean(value && value.length <= SLUG_MAX && SLUG_PATTERN.test(value) && !RESERVED_SLUGS.includes(value));
 }

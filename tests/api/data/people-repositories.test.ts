@@ -60,7 +60,7 @@ defineStaffContract("SupabaseStaffRepository", () => ({
   },
   seed: async (staff) => {
     if (staffIds.length > 0) must((await db.from("staff").delete().in("id", staffIds.splice(0))).error);
-    const rows = staff.map((s, i) => ({ name: s.name, email: `people-repo-staff-${RUN}-${i}@example.com`, role: s.role, hire_date: s.hireDate ?? null }));
+    const rows = staff.map((s, i) => ({ name: s.name, email: `people-repo-staff-${RUN}-${i}@example.com`, hire_date: s.hireDate ?? null }));
     const { data, error } = await db.from("staff").insert(rows).select("id, email");
     must(error);
     const created = rows.map((r) => data!.find((d) => d.email === r.email)!.id);

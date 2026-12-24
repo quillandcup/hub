@@ -1,8 +1,8 @@
 # Member Reminders
 
-> **Status:** living. **Last reviewed:** 2026-11-08. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-22. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-Two reminders the Hub sends on its own, from one hourly job.
+The Hub nudges members on its own to introduce themselves on Slack and to put a prickle on their calendar, from one hourly job.
 
 | Kind | Says | Stops |
 |------|------|-------|
@@ -20,12 +20,8 @@ Both are notification kinds (`src/lib/notifications/registry.ts`), so members ch
 - **Links**: the intro reminder links to #start-here in Slack (an allowed external link in the in-app channel, `src/lib/notification-links.ts`); the prickle one links to `/my-prickles`.
 - Code: `src/lib/member-reminders.ts`, route `src/app/api/internal/member-reminders/route.ts`, pg_cron job `send-member-reminders`, log table `member_reminder_log`, heartbeat `member-reminders` (see `docs/infrastructure/INTEGRATION_LINKS.md`).
 
-## Feature flags and rollout
+## Rollout
 
-Intro reminders go to everyone (their flag, `intro_reminders`, was switched on for everyone and removed). Prickle reminders have one flag, `prickle_reminders`. For anyone it doesn't cover, the job only logs `[member-reminders] DRY RUN <kind> {...}` (who, channels, why, text, url) and sends, records and marks nothing, so the log shows what would go out.
+Both reminders go to everyone the rules above cover. They had flags, `intro_reminders` (switched on for everyone and removed) and `prickle_reminders` (on for everyone since 2026-11-01, retired 2026-12-22 together with its dry-run mode: the job no longer logs `DRY RUN` lines, it sends).
 
-1. Leave the prickle flag off and read the dry-run lines in the Vercel logs for a few days.
-2. Turn `prickle_reminders` on for yourself (a personal preview) to see it live on your own account.
-3. Turn it on for a segment, then globally.
-
-The job only sends to members who are due, in their hour. To see either reminder yourself on any channel without waiting, use **Admin → Test Notifications** (`/admin/notifications`): a grid of every notification kind by every channel (Slack, In the Hub, Browser, Email), each cell sending that sample to your own accounts, marked "[Test]". It ignores your notification settings and the flags above, but not what a channel needs to reach you (a matched Slack account, an email address, a subscribed device, the In-app notifications preview), and says why when it can't. Outside production Slack and email are redirected to the dev address.
+The job only sends to members who are due, in their hour. To see either reminder yourself on any channel without waiting, use **Admin → Test Notifications** (`/admin/notifications`): a grid of every notification kind by every channel (Slack, In the Hub, Browser, Email), each cell sending that sample to your own accounts, marked "[Test]". It ignores your notification settings, but not what a channel needs to reach you (a matched Slack account, an email address, a subscribed device, the In-app notifications preview), and says why when it can't. Outside production Slack and email are redirected to the dev address.

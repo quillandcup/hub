@@ -16,9 +16,12 @@ import { prickleTitle } from "@/lib/domain/prickle";
 import { computeHostStatus } from "@/lib/hosting-stats";
 import { requirePermission } from "@/lib/admin-auth";
 import { staffCan, type StaffFeature } from "@/lib/staff-access";
+import { can as hasPermission } from "@/lib/permissions";
+import { formatZoomMeetingId } from "@/lib/zoom-pins";
 import TestCheckinDMs from "./TestCheckinDMs";
 import ShowInEvents from "./ShowInEvents";
-import { updatePrickle } from "./actions";
+import { updatePrickle, pinZoomLink, unpinZoomLink } from "./actions";
+import ZoomLinkPin from "./ZoomLinkPin";
 import { loadEventDecision } from "@/lib/prickle-event-decisions";
 import { getServiceRepos } from "@/lib/data/server";
 import { loadLiveAttendance } from "@/lib/live-attendance";
@@ -112,6 +115,15 @@ export default async function AdminPrickleDetailPage({
     console.error("Live attendance for the admin prickle page failed:", error);
   }
 
+  // The kept meetings of reviewed Zoom accounts behind this prickle, one line per Zoom link (a link used on several days is one).
+  const zoomMeetings = hasPermission(viewer, "data.hygiene.manage")
+    ? [
+        ...new Map(
+          (await createRepos(supabase).zoom.reviewMeetingsOfPrickle({ id: prickle.id, startTime: prickle.startTime, endTime: prickle.endTime, zoomMeetingUuid: prickle.zoomMeetingUuid })).map((m) => [m.meetingId, m])
+        ).values(),
+      ]
+    : [];
+
   const hostId = prickle.host?.id;
   let hostMissing = false;
   let hostLate = false;
@@ -126,13 +138,14 @@ export default async function AdminPrickleDetailPage({
 
   const userTimezone = await getUserTimezonePreference();
 
-  const [zoomResult, membersResult, aliasesResult, ignoredResult, ignoredHereResult, staffResult] = await Promise.all([
+  const [zoomResult, membersResult, aliasesResult, ignoredResult, ignoredHereResult, staffResult, pinsResult] = await Promise.all([
     createRepos(supabase).zoom.attendeeNamesOverlapping(prickle.startTime, prickle.endTime),
     Promise.resolve(identities),
     createRepos(supabase).aliases.nameAliases(),
     createRepos(supabase).zoom.ignoredNames(),
     createRepos(supabase).zoom.ignoredAppearancesOf(prickle.id),
     createRepos(supabase).staff.all(),
+    can("prickle.zoom_link") ? createRepos(supabase).zoom.meetingPins({ prickleIds: [prickle.id] }) : Promise.resolve([]),
   ]);
 
   const members = membersResult;
@@ -227,6 +240,29 @@ export default async function AdminPrickleDetailPage({
           )}
           {can("prickle.test_dms") && <TestCheckinDMs prickleId={prickle.id} />}
           {can("prickle.ignore_names") && <IgnoredZoomNames prickleId={prickle.id} items={ignoredHere} />}
+          {can("prickle.zoom_link") && prickle.calendarEventId && (
+            <ZoomLinkPin
+              items={pinsResult.map((p) => ({ zoomMeetingId: p.zoomMeetingId }))}
+              onPin={pinZoomLink.bind(null, prickle.id)}
+              onUnpin={unpinZoomLink.bind(null, prickle.id)}
+            />
+          )}
+          {zoomMeetings.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-1">Zoom meetings kept for this prickle</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">Meetings from a reviewed Zoom account that became this prickle or count as its attendance.</p>
+              <ul className="space-y-1 text-sm">
+                {zoomMeetings.map((m) => (
+                  <li key={m.meetingId}>
+                    <Link href={`/admin/hygiene/zoom-meetings?meeting=${m.meetingId}`} className="text-plum-600 hover:text-plum-700 dark:text-plum-400 hover:underline">
+                      {m.topic}
+                    </Link>
+                    <span className="text-xs text-slate-500"> Meeting ID {formatZoomMeetingId(m.meetingId)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {can("prickle.alias_form") && unmatchedZoomAttendees.length > 0 && (
             <AliasSearchForm
               unmatchedAttendees={unmatchedZoomAttendees}

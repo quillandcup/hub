@@ -6,9 +6,8 @@ import { mayWatchSharedVideo } from "@/lib/chat/video-access";
 import { lessonPath } from "@/lib/chat/video-link";
 import { createRepos } from "@/lib/data/repos";
 import { isId } from "@/lib/ids";
-import { createMuxClient, signPlaybackTokens } from "@/lib/mux";
+import { createMuxClient, playbackRestrictionId, signPlaybackTokens } from "@/lib/mux";
 import { muxDataConsentFor } from "@/lib/mux-data.server";
-import { restrictionIdForViewer } from "@/lib/mux-restriction.server";
 import { resumeSeconds } from "@/lib/courses/watch";
 import { hitRateLimits } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
@@ -72,14 +71,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 }
 
 /**
- * Playback links for the lesson video a chat message shares, minted when the viewer presses play. Playing needs no
- * `chat_videos` flag (that decides who can share). Two checks, in this order: the viewer can read the message (the
+ * Playback links for the lesson video a chat message shares, minted when the viewer presses play. Two checks, in this order: the viewer can read the message (the
  * share row is read as them, so row-level security applies the channel rule); then the same course checks as the
  * lesson page and `/api/courses/playback-tokens` (course access, an open lesson, a ready video), unless an admin shared
  * it open to the channel (`open_to_channel`: any reader may play it, but still only an open lesson of a published
  * course; `mayWatchSharedVideo`). A viewer who can read the message but may not watch gets 403 `no_access`, which only
  * says the video is part of a course (the message itself already told them there is a video). Everything else after sign-in is the same 404. Nothing is stored in the message, and a link only
- * works for the viewer it was minted for (`restrictionIdForViewer`).
+ * works for the viewer it was minted for (the referrer restriction, `playbackRestrictionId`).
  */
 export async function POST(_request: NextRequest, { params }: { params: Promise<{ messageId: string }> }) {
   const { messageId } = await params;
@@ -108,7 +106,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   const video = (await repos.courses.videosByIds([lesson.video_id]))[0];
   if (!video || video.status !== "ready" || !video.mux_playback_id) return notFound();
 
-  const restrictionId = await restrictionIdForViewer(caller.userId, caller.identity);
+  const restrictionId = playbackRestrictionId();
   // Mux Data, as on the lesson page: null in sudo; the player still waits for consent.
   const muxData = await muxDataConsentFor(caller.userId, caller.identity);
   try {

@@ -1,8 +1,29 @@
 # Moving quillandcup.com from Kajabi to the Hub
 
-> **Status:** living. **Last reviewed:** 2026-11-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it. Delete it once Kajabi is retired and the "End state" section is done.
+> **Status:** living. **Last reviewed:** 2026-12-24. Review: yearly. Kept up to date with the code; if it is wrong, fix it. Delete it once Kajabi is retired and the "End state" section is done.
 
-A checklist to follow by hand. Target: **Dec 3 to 5, 2026** (the retreat is Dec 12, so there is a week of buffer). Where this says "verify in your dashboard", nobody has checked that screen while writing this page, so trust what the screen says over this page.
+Step-by-step checklist for moving quillandcup.com from Kajabi to the Hub while courses stay on a Kajabi subdomain. A checklist to follow by hand. Target: **Dec 3 to 5, 2026** (the retreat is Dec 12, so there is a week of buffer). Where this says "verify in your dashboard", nobody has checked that screen while writing this page, so trust what the screen says over this page.
+
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
+- [The plan in one picture](#the-plan-in-one-picture)
+- [Why DNS has to move first](#why-dns-has-to-move-first)
+- [Part 1. Prep (Nov 21 to Nov 30)](#part-1-prep-nov-21-to-nov-30)
+  - [1.1 Save the "before" picture](#11-save-the-before-picture)
+  - [1.2 Decide and prepare](#12-decide-and-prepare)
+  - [1.3 Member heads-up (draft)](#13-member-heads-up-draft)
+- [Part 2. Email safety](#part-2-email-safety)
+- [Part 3. Move DNS to Squarespace (as early as you like, ideally the week of Nov 24; invisible to members)](#part-3-move-dns-to-squarespace-as-early-as-you-like-ideally-the-week-of-nov-24-invisible-to-members)
+- [Part 4. Code (before the cutover)](#part-4-code-before-the-cutover)
+- [Part 5. The cutover (Dec 3 to 5, early morning Eastern)](#part-5-the-cutover-dec-3-to-5-early-morning-eastern)
+- [Part 6. Sign-in, cookies, payments](#part-6-sign-in-cookies-payments)
+- [Part 7. Verify right after the cutover](#part-7-verify-right-after-the-cutover)
+- [Part 8. Rollback and the alternative](#part-8-rollback-and-the-alternative)
+- [Part 9. After launch (first weeks)](#part-9-after-launch-first-weeks)
+- [End state: retiring Kajabi pages one at a time](#end-state-retiring-kajabi-pages-one-at-a-time)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
 ## The plan in one picture
 
@@ -69,7 +90,7 @@ Do all of these; they are your rollback.
 6. Check this table against Kajabi's page line by line (the page's A Record and SRV Record sections are empty). Also check Resend (Domains) and Mailchimp (Domains) for any record they list that is not in the table.
 
 ### 1.2 Decide and prepare
-- Pick a **quiet time** for the cutover: early morning Eastern, mid-week (Dec 3 or 4), not a billing day. Check Kajabi → Sales for when subscriptions renew in bulk.
+- Pick a **quiet time** for the cutover: early morning Eastern, inside the target window (Dec 3 to 5), not a billing day. Check Kajabi → Sales for when subscriptions renew in bulk.
 - The **top pages** come from Google Analytics (Kajabi's own numbers are inflated), 30 days to 2026-11-22: `/login`, `/library`, `/` , `/products/quill-cup-membership`, `/products/the-ready-writer`, `/waitlist`, `/hedgie-books`, `/blog`, `/products/the-ready-writer/categories/<id>`, `/about`, plus `/free-trial` (the Join link). They are in `scripts/data/redirect-check-urls.txt` with the expected outcome (`kajabi`, except `/` and `/login`). Kajabi → Website → Pages lists 16 website pages (some are System pages) and Kajabi → Pages → Landing lists the landing pages: write down each page's address and add any that is not in the list, since Analytics only shows pages someone visited. Add anything from Google Search Console → Performance → Pages, your Instagram bio, and the links in your welcome and automation emails. Only about 1,300 page views a month are tracked, so a handful of real visitors is a big share: check each of these by hand too (Part 7).
 - Draft the **member heads-up** (below). Send it 2 days before.
 - Check whether your Vercel account can add the root domain (you must be an owner or member of the project's team).
@@ -133,11 +154,11 @@ Three pull requests, stacked (#1648, then #1651 on it, then #1717 on that). **Al
 
 - **While it is `false`** (the committed state): nothing changes for members or visitors. The Hub host keeps serving `/p/<slug>`, `/w/<handle>` and their sitemaps itself; their canonical addresses, sitemaps and `robots.txt` name the Hub host; the Kajabi site, the Courses waitlist link, the importer and `joinUrl` keep today's `www.quillandcup.com` addresses; the login page and the trailing-slash behavior are as before. The root and `www` hosts are not this app's yet, so their rules (the redirect fallback to Kajabi, the `www` alias, the bare `/<slug>` landing page address, `pnpm check:redirects`) are off.
 - **Before the flip, in the Hub**: publish the landing page with the slug `home` (built at `/admin/pages/home`; with none published the root shows a plain fallback), and any page that should take over an old Kajabi address (the slug is the address).
-- **The flip** is Part 5, step 8: a one-line PR that sets `publicSiteLive` to `true`. It changes `kajabiSiteUrl` to `https://courses.quillandcup.com` and `siteUrl` to `https://quillandcup.com` (and everything derived: the Courses waitlist link, the importer, the Kajabi sign-in link, `joinUrl`), turns the root-host rules on, makes the Hub host send `/w` and `/p` to the root host, and moves the public pages' canonical addresses to the root. `joinUrl` is `<siteUrl>/free-trial`: it lands on Kajabi's free-trial page through the redirect fallback until a Hub page with the slug `free-trial` is published.
+- **The flip** is Part 5, step 8: a one-line PR that sets `publicSiteLive` to `true`. It changes `kajabiCoursesUrl` to `https://courses.quillandcup.com` and `siteUrl` to `https://quillandcup.com` (and everything derived: the Courses waitlist link, the importer, the Kajabi sign-in link, `joinUrl`), turns the root-host rules on, makes the Hub host send `/w` and `/p` to the root host, and moves the public pages' canonical addresses to the root. `joinUrl` is `<siteUrl>/free-trial`: it lands on Kajabi's free-trial page through the redirect fallback until a Hub page with the slug `free-trial` is published.
 
 ---
 
-## Part 5. The cutover (Dec 3 or 4, early morning Eastern)
+## Part 5. The cutover (Dec 3 to 5, early morning Eastern)
 
 Keep the gap, between Kajabi leaving the root and the Hub taking over, to a few minutes. Open these in tabs first: Squarespace DNS, Kajabi Domain Settings, Vercel → the Hub project → Settings → Domains.
 
@@ -213,10 +234,11 @@ Keep the gap, between Kajabi leaving the root and the Hub taking over, to a few 
 - Update the Instagram bio, email templates and Kajabi's own internal links (Kajabi → Website → navigation and email footers) so they point to their new addresses directly. Fewer redirects, fewer surprises.
 - **Kajabi's "system" pages stay up.** Kajabi marks some website pages as System (Home, Blog, Blog Post, and probably Login and Library) and says it "cannot change statuses of system pages", so they can't be unpublished. After the cutover `courses.quillandcup.com/` still shows Kajabi's old home page, and every "Home" link or logo in Kajabi's header, footer and automated emails still lands on it, not on the Hub's homepage. In Kajabi → Website → Navigation (and Settings → Site details / email footers; verify the menus in your dashboard) point the logo and "Home" links at `https://quillandcup.com`. Kajabi's other website pages (About, Contact, Verified Service Providers, and so on) are ordinary pages that stay reachable at the same path on `courses`; the root redirects to them until the Hub has its own.
 - Change `joinUrl` and the homepage content in `config/app.ts` and `src/app` as pages are rebuilt.
+- **Pages imported from Kajabi** (`docs/product/LANDING_PAGES.md`, "Importing from Kajabi") link to other Kajabi pages by their root-relative path (`/waitlist`, `/free-trial`) and to offers by their checkout address or by `kajabiCoursesUrl`. After the cutover, click each such button once: a path with a Hub page at that address opens it, any other opens the Kajabi page on the courses site. A Hub landing page lives at `/p/<address>` unless its address is also named in `src/lib/root-routing.ts`, so a Hub page meant to answer at `/waitlist` needs that.
 
 ## End state: retiring Kajabi pages one at a time
 
 1. Build the Hub page at the same path (a new top-level page must be named in `src/lib/root-routing.ts`; a test fails if it is not).
 2. Merge it. From then on that path is served by the Hub; every other path still redirects.
 3. When a Kajabi page is gone for good, add an entry in `src/lib/root-redirects.ts` with `permanent: true` (308) pointing at its replacement. Use permanent only for these; browsers cache it and search engines move the ranking.
-4. When the last page is gone and no member uses Kajabi: stop the fallback (the Kajabi branch of `decideRoute` in `src/lib/root-routing.ts`; unknown paths then 404), cancel the Kajabi plan, and remove `courses.quillandcup.com`'s DNS record and the Kajabi DKIM, `email.kjbm` and `k1` records. Keep the MX/SPF, Stripe, Resend and Mailchimp records. Remove `kajabiSiteUrl` and related config in the same PR.
+4. When the last page is gone and no member uses Kajabi: stop the fallback (the Kajabi branch of `decideRoute` in `src/lib/root-routing.ts`; unknown paths then 404), cancel the Kajabi plan, and remove `courses.quillandcup.com`'s DNS record and the Kajabi DKIM, `email.kjbm` and `k1` records. Keep the MX/SPF, Stripe, Resend and Mailchimp records. Remove `kajabiCoursesUrl` and related config in the same PR.

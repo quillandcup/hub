@@ -38,7 +38,7 @@ const doc = (text: string) => ({ content: [{ type: "Heading", props: { id: "h", 
 
 async function makeHome(text: string, { publish = true, slug = "home" } = {}) {
   const page = await state.repos.landingPages.create({ title: "Home", slug, data: doc(text) as never, createdBy: null });
-  await state.repos.landingPages.updateDetails(page.id, { title: "Home", slug, seoTitle: "Welcome to Quill and Cup", seoDescription: "Writers, together", socialImageAssetId: null }, null);
+  await state.repos.landingPages.updateDetails(page.id, { title: "Home", slug, seoTitle: "Welcome to Quill and Cup", seoDescription: "Writers, together", socialImageAssetId: null, audience: "public" }, null);
   if (publish) await state.repos.landingPages.publish(page.id);
   return page;
 }

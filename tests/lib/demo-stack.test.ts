@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { ORG_TIMEZONE } from "@/lib/config";
-import { DEMO_APP_PORT, DEMO_PROJECT_ID, demoConfig } from "@/tests/demo/stack";
+import { DEMO_APP_PORT, DEMO_PROJECT_ID, PASSTHROUGH_KEYS, demoConfig, parseEnvText, passthroughLines } from "@/tests/demo/stack";
 import { orgDate } from "@/tests/demo/seed";
 import { assertLocal } from "@/tests/demo/env";
 import { PERSONAS, demoEvents, persona } from "@/tests/demo/personas";
@@ -31,6 +31,64 @@ describe("demoConfig", () => {
     expect(config).not.toMatch(/^\[remotes\./m);
     const seed = config.slice(config.indexOf("[db.seed]"));
     expect(seed).toMatch(/^enabled = false$/m);
+  });
+});
+
+describe("parseEnvText", () => {
+  it("reads plain, quoted and exported lines and ignores comments", () => {
+    const text = ["# comment", "A=1", 'B="two words"', "C='x'", "export D=4", "  E = 5  ", "lower=nope", "F=a=b=="].join("\n");
+    expect(parseEnvText(text)).toEqual({ A: "1", B: "two words", C: "x", D: "4", E: "5", F: "a=b==" });
+  });
+
+  it("keeps a value that only starts with a quote", () => {
+    expect(parseEnvText('A="open')).toEqual({ A: '"open' });
+  });
+});
+
+describe("passthroughLines", () => {
+  const full = { MUX_SIGNING_KEY_ID: "id-1", MUX_SIGNING_KEY_PRIVATE: "cHJpdmF0ZQ==" };
+
+  it("writes both keys from the first source that has the whole set", () => {
+    const result = passthroughLines([
+      { name: "the environment", values: {} },
+      { name: ".env.local", values: full },
+    ]);
+    expect(result.from).toBe(".env.local");
+    expect(result.lines).toEqual(PASSTHROUGH_KEYS.map((key) => `${key}=${full[key]}`));
+  });
+
+  it("prefers the environment over .env.local", () => {
+    const result = passthroughLines([
+      { name: "the environment", values: { ...full, MUX_SIGNING_KEY_ID: "from-shell" } },
+      { name: ".env.local", values: full },
+    ]);
+    expect(result.from).toBe("the environment");
+    expect(result.lines[0]).toBe("MUX_SIGNING_KEY_ID=from-shell");
+  });
+
+  it("prefers a DEMO_ pair over the plain one in the same source, and writes it under the plain names", () => {
+    const result = passthroughLines([
+      { name: ".env.local", values: { ...full, DEMO_MUX_SIGNING_KEY_ID: "demo-id", DEMO_MUX_SIGNING_KEY_PRIVATE: "ZGVtbw==" } },
+    ]);
+    expect(result.lines).toEqual(["MUX_SIGNING_KEY_ID=demo-id", "MUX_SIGNING_KEY_PRIVATE=ZGVtbw=="]);
+    expect(result.from).toContain("DEMO_MUX_SIGNING_KEY_ID");
+  });
+
+  it("falls back to the plain pair when the DEMO_ pair is only half there", () => {
+    const result = passthroughLines([{ name: ".env.local", values: { ...full, DEMO_MUX_SIGNING_KEY_ID: "demo-id" } }]);
+    expect(result.lines).toEqual(PASSTHROUGH_KEYS.map((key) => `${key}=${full[key]}`));
+  });
+
+  it("never mixes halves of two sources, and writes nothing for a half pair", () => {
+    const result = passthroughLines([
+      { name: "the environment", values: { MUX_SIGNING_KEY_ID: "only-id" } },
+      { name: ".env.local", values: { MUX_SIGNING_KEY_PRIVATE: "only-private" } },
+    ]);
+    expect(result).toEqual({ lines: [], from: null });
+  });
+
+  it("writes nothing when neither source has them", () => {
+    expect(passthroughLines([{ name: "the environment", values: { MUX_SIGNING_KEY_ID: "" } }])).toEqual({ lines: [], from: null });
   });
 });
 

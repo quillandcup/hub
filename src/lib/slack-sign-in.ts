@@ -9,7 +9,6 @@ import {
   normalizeSlackSignInCode,
 } from "@/lib/slack-sign-in-code";
 import type { RateLimit } from "@/lib/rate-limit";
-import type { FeatureKey } from "@/lib/features";
 import type { Button, KnownBlock } from "@slack/types";
 import { getSlackBotToken } from "@/lib/slack-bot-token";
 
@@ -25,12 +24,12 @@ import { getSlackBotToken } from "@/lib/slack-bot-token";
  * Slack-verified profile email matches a Hub account (sign-in email, the member's canonical
  * email, or one of their active email aliases; see findProfileForSlackEmail); after that the
  * binding holds by id even if either email changes. Never handles, display names or member-managed
- * aliases, and never the fuzzy name matching src/lib/slack-matching.ts uses for analytics. Admins are
- * left out by default: they keep the normal email login, because Slack sign-in hands their whole
- * admin account to whoever can use their Slack. An admin can opt in for themselves with the
- * slack_admin_sign_in feature preview (only their own user_feature_previews row counts, never the
- * global switch or a segment); their links then last SLACK_ADMIN_SIGN_IN_TTL_MINUTES. Turning the
- * preview off revokes outstanding links, since the role and opt-in are re-checked when one is spent.
+ * aliases, and never the fuzzy name matching src/lib/slack-matching.ts uses for analytics. Admins sign
+ * in this way too, with shorter links (SLACK_ADMIN_SIGN_IN_TTL_MINUTES), because a stray link is worth
+ * more. The session a link makes is an ordinary one (aal1), so the staff two-step sign-in still
+ * applies to it: before any admin page the proxy sends the admin to the code challenge, or to set up
+ * an authenticator if they have none (src/lib/staff-mfa.ts, docs/trust/STAFF_MFA.md). The role is
+ * re-checked when a link is spent, so removing it from an admin changes what the link does.
  *
  * Credentials: each issue creates one row in public.slack_sign_in_tokens holding the hash of a
  * 256-bit URL token (the button) and of a 10-character code (for typing into /login elsewhere --
@@ -40,9 +39,8 @@ import { getSlackBotToken } from "@/lib/slack-bot-token";
  */
 
 export const SLACK_SIGN_IN_TTL_MINUTES = 60;
-/** Shorter-lived links for admins who opted in: a stray admin link is worth more. */
+/** Shorter-lived links for admins: a stray admin link is worth more. */
 export const SLACK_ADMIN_SIGN_IN_TTL_MINUTES = 10;
-const ADMIN_OPT_IN_FEATURE: FeatureKey = "slack_admin_sign_in";
 export const SLACK_SEND_LINK_ACTION_ID = "hub_send_sign_in_link";
 
 /**
@@ -59,9 +57,8 @@ export function slackCodeRateLimits(clientIp: string): RateLimit[] {
 export { normalizeSlackSignInCode, formatSlackSignInCode };
 
 export type SlackSignInResolution =
-  /** `admin` is set only for an admin who opted in; their links use the admin TTL. */
+  /** `admin` is set for an admin; their links use the admin TTL. */
   | { status: "ok"; userId: string; email: string; admin?: true }
-  | { status: "admin" }
   | { status: "no_account" };
 
 export interface IssuedSlackSignIn {
@@ -159,20 +156,9 @@ async function findBoundProfile(service: SupabaseClient, slackUserId: string): P
   return binding?.userId ? findProfileById(service, binding.userId) : null;
 }
 
-/** Whether this admin turned on Slack sign-in for themselves (their own preview row only). */
-async function adminOptedIn(service: SupabaseClient, userId: string): Promise<boolean> {
-  try {
-    return (await createRepos(service).featureFlags.previewKeys(userId)).includes(ADMIN_OPT_IN_FEATURE);
-  } catch (error) {
-    console.error("slack-sign-in: admin opt-in lookup failed for %s:", userId, error);
-    return false;
-  }
-}
-
 async function toResolution(service: SupabaseClient, profile: ProfileRow | null): Promise<SlackSignInResolution> {
   if (!profile?.email) return { status: "no_account" };
   if (await createRepos(service).profiles.isAdmin(profile.id)) {
-    if (!(await adminOptedIn(service, profile.id))) return { status: "admin" };
     return { status: "ok", userId: profile.id, email: profile.email, admin: true };
   }
   return { status: "ok", userId: profile.id, email: profile.email };
@@ -325,21 +311,15 @@ export function buildSlackSignInBlocks(
   resolution: SlackSignInResolution,
   issued: IssuedSlackSignIn | null,
   origin: string,
-  { withRefresh }: { withRefresh: boolean }
+  { withRefresh, messagesLink = slackAppDeepLink("messages") }: { withRefresh: boolean; /** The slack:// link behind the copy button; the app's own from the environment unless given (`null` for none: the Demo gallery's fixture, which must not differ per environment). */ messagesLink?: string | null }
 ): KnownBlock[] {
-  const loginUrl = new URL("/login", origin).toString();
-
   if (resolution.status !== "ok" || !issued) {
-    const text =
-      resolution.status === "admin"
-        ? `Admins sign in to Hedgie Hub by email: <${loginUrl}|go to the sign-in page>. To sign in from here instead, turn on *Slack Sign-In for Admins* in your Feature Previews.`
-        : `We couldn't match your Slack account to a Hedgie Hub account. Connect Slack in <${new URL("/settings#slack-connect-heading", origin).toString()}|Settings> once (you'll sign in first) and this button will work.`;
+    const text = `We couldn't match your Slack account to a Hedgie Hub account. Connect Slack in <${new URL("/settings#slack-connect-heading", origin).toString()}|Settings> once (you'll sign in first) and this button will work.`;
     return [{ type: "section", text: { type: "mrkdwn", text } }];
   }
 
   // A button with a url still posts block_actions, so one click DMs the link and, where the
   // deep link is configured, flips the member to the Messages tab to find it.
-  const messagesLink = slackAppDeepLink("messages");
   const buttons: Button[] = [
     {
       type: "button",

@@ -4,6 +4,7 @@ import {
   computeMemberTenure,
   computeCumulativeHiatusMonths,
   computeInactiveGaps,
+  computeTotalActiveMonths,
   calendarMonthsBetween,
   mergeInactivePeriods,
   toInactivePeriods,
@@ -124,6 +125,78 @@ describe("computeMemberTenure", () => {
       new Date("2024-07-01T00:00:00Z")
     );
     expect(result.mostRecentJoinedAt).toBe(result.firstJoinedAt);
+  });
+});
+
+describe("computeMemberTenure with program and gift coverage", () => {
+  const asOf = new Date("2026-11-25T12:00:00Z");
+
+  it("a program cohort that hands off to a membership the next day is the first-joined date, and not a return", () => {
+    const result = computeMemberTenure(
+      [stint("2026-07-16T10:00:00Z", null)],
+      [],
+      asOf,
+      [{ start: "2026-01-18", end: "2026-07-15" }]
+    );
+    expect(result.firstJoinedAt).toBe("2026-01-18");
+    expect(result.mostRecentJoinedAt).toBe("2026-01-18");
+  });
+
+  it("a program after a long lapse is the most recent join", () => {
+    const result = computeMemberTenure(
+      [stint("2023-04-18T10:00:00Z", "2023-09-18T10:00:00Z")],
+      [],
+      asOf,
+      [{ start: "2026-06-14", end: null }]
+    );
+    expect(result.firstJoinedAt).toBe("2023-04-18");
+    expect(result.mostRecentJoinedAt).toBe("2026-06-14");
+  });
+
+  it("a program fully inside a membership changes nothing", () => {
+    const stints = [stint("2024-01-01T10:00:00Z", null)];
+    const withProgram = computeMemberTenure(stints, [], asOf, [{ start: "2024-03-01", end: "2024-08-30" }]);
+    expect(withProgram).toEqual(computeMemberTenure(stints, [], asOf));
+  });
+
+  it("a gift or direct Stripe window before the first stint moves first-joined", () => {
+    const result = computeMemberTenure([stint("2025-05-01T10:00:00Z", null)], [], asOf, [
+      { start: "2025-02-10T08:00:00Z", end: "2025-04-30T08:00:00Z" },
+    ]);
+    expect(result.firstJoinedAt).toBe("2025-02-10");
+    expect(result.mostRecentJoinedAt).toBe("2025-02-10");
+  });
+
+  it("a 24-day lapse ended by a program counts as a return", () => {
+    const result = computeMemberTenure(
+      [stint("2025-01-01T10:00:00Z", "2025-03-01T10:00:00Z")],
+      [],
+      asOf,
+      [{ start: "2025-03-25", end: "2025-09-01" }]
+    );
+    expect(result.firstJoinedAt).toBe("2025-01-01");
+    expect(result.mostRecentJoinedAt).toBe("2025-03-25");
+  });
+
+  it("a two-day gap counts as a return, a one-day gap does not", () => {
+    const stints = [stint("2025-01-01T10:00:00Z", "2025-03-01T10:00:00Z")];
+    expect(computeMemberTenure(stints, [], asOf, [{ start: "2025-03-03", end: null }]).mostRecentJoinedAt).toBe("2025-03-03");
+    expect(computeMemberTenure(stints, [], asOf, [{ start: "2025-03-02", end: null }]).mostRecentJoinedAt).toBe("2025-01-01");
+  });
+
+  it("a later ended hiatus still wins over an earlier program return", () => {
+    const result = computeMemberTenure(
+      [stint("2023-01-01T10:00:00Z", "2023-02-01T10:00:00Z")],
+      [{ startsAt: "2026-02-01", endsAt: "2026-03-01" }],
+      asOf,
+      [{ start: "2025-06-01", end: null }]
+    );
+    expect(result.mostRecentJoinedAt).toBe("2026-03-01");
+  });
+
+  it("gives no dates to a member with program time but no membership stint", () => {
+    const result = computeMemberTenure([], [], asOf, [{ start: "2026-01-18", end: "2026-07-15" }]);
+    expect(result).toEqual({ firstJoinedAt: null, mostRecentJoinedAt: null, totalActiveMonths: 0 });
   });
 });
 
@@ -277,6 +350,67 @@ describe("computeInactiveGaps", () => {
       stint("2024-01-01T10:00:00Z", null),
     ];
     expect(computeInactiveGaps(stints, "2023-06-01")).toEqual([{ start: "2023-09-01", end: "2024-01-01" }]);
+  });
+});
+
+describe("computeInactiveGaps with program and override coverage", () => {
+  const stints = [stint("2023-04-18T10:00:00Z", "2023-09-18T10:00:00Z")];
+  const program = { start: "2026-06-14", end: "2026-12-10" };
+
+  it("finds the trailing gap before a program cohort that no later Kajabi stint closes", () => {
+    expect(computeInactiveGaps(stints, "2023-04-18", [program])).toEqual([{ start: "2023-09-18", end: "2026-06-14" }]);
+  });
+
+  it("moves the next Hedgieversary from the 4-year mark to the 6-month one for that member", () => {
+    const gaps = computeInactiveGaps(stints, "2023-04-18", [program]);
+    const hiatus: HiatusWindow[] = [{ startsAt: "2023-04-18", endsAt: "2023-09-18" }];
+    const periods = toInactivePeriods(hiatus, gaps);
+    const next = nextHedgieversaryDate("2023-04-18", periods, false, new Date("2026-11-25T12:00:00Z"));
+    expect(next.milestoneMonths).toBe(6);
+    expect(next.nextDate && next.nextDate >= "2026-12-01" && next.nextDate <= "2027-01-31").toBe(true);
+
+    const stale = nextHedgieversaryDate("2023-04-18", toInactivePeriods(hiatus, []), false, new Date("2026-11-25T12:00:00Z"));
+    expect(stale.milestoneMonths).not.toBe(6);
+  });
+
+  it("counts gift and direct Stripe windows (timestamps and open ends) as coverage", () => {
+    expect(
+      computeInactiveGaps(stints, null, [
+        { start: "2024-01-01T00:00:00Z", end: "2024-03-01T00:00:00Z" },
+        { start: "2024-05-01T00:00:00Z", end: null },
+      ])
+    ).toEqual([
+      { start: "2023-09-18", end: "2024-01-01" },
+      { start: "2024-03-01", end: "2024-05-01" },
+    ]);
+  });
+
+  it("leaves no gap where windows overlap or touch", () => {
+    expect(
+      computeInactiveGaps(stints, null, [
+        { start: "2023-09-01", end: "2023-12-01" },
+        { start: "2023-12-01", end: "2024-02-01" },
+      ])
+    ).toEqual([]);
+  });
+
+  it("drops a gap that ends on or before the first-joined date", () => {
+    expect(computeInactiveGaps(stints, "2026-06-14", [program])).toEqual([]);
+  });
+
+  it("reports no trailing gap after the last coverage, and handles a member with no stints", () => {
+    expect(computeInactiveGaps(stints, null, [])).toEqual([]);
+    expect(computeInactiveGaps([], null, [])).toEqual([]);
+    expect(computeInactiveGaps([], null, [program])).toEqual([]);
+    expect(computeInactiveGaps([], null, [{ start: "2025-01-01", end: "2025-03-01" }, program])).toEqual([
+      { start: "2025-03-01", end: "2026-06-14" },
+    ]);
+  });
+
+  it("lets an open-ended stint cover a later cancelled stint (no gap after it)", () => {
+    expect(
+      computeInactiveGaps([stint("2023-01-01T10:00:00Z", null), stint("2023-03-01T10:00:00Z", "2023-04-01T10:00:00Z")])
+    ).toEqual([]);
   });
 });
 
@@ -522,5 +656,82 @@ describe("milestones and inactive periods (the spreadsheet rule)", () => {
     expect(result.recentMilestoneMonths).toBe(6);
     expect(result.milestoneMonths).toBe(12);
     expect(result.nextDate).toBe("2025-04-01");
+  });
+});
+
+describe("computeTotalActiveMonths", () => {
+  const asOf = new Date("2026-11-25T12:00:00Z");
+  const total = (
+    stints: ReturnType<typeof stint>[],
+    other: { start: string; end: string | null }[] = [],
+    hiatus: HiatusWindow[] = [],
+    override: string | null = null,
+    at: Date = asOf
+  ) => computeTotalActiveMonths(stints, other, hiatus, override, at);
+
+  it("is 0 with no coverage", () => {
+    expect(total([])).toBe(0);
+  });
+
+  it("adds a program that does not overlap the membership (5 + 5 months)", () => {
+    const membership = stint("2023-04-18", "2023-09-18");
+    expect(total([membership])).toBe(5);
+    expect(total([membership], [{ start: "2026-06-14", end: "2026-12-14" }])).toBe(10);
+  });
+
+  it("counts a program or gift inside a membership once", () => {
+    const membership = stint("2024-01-01", "2024-07-01");
+    expect(total([membership], [{ start: "2024-02-01", end: "2024-04-01" }])).toBe(total([membership]));
+  });
+
+  it("counts two stints running side by side once", () => {
+    const a = stint("2024-01-01", null);
+    const b = stint("2024-03-01", null);
+    expect(total([a, b])).toBe(total([a]));
+  });
+
+  it("counts a 2-day plan-change overlap once", () => {
+    // 180 days each, overlapping 2 days: 358 days together is 11 months, not 6 + 6
+    const first = stint("2024-01-01", "2024-06-29");
+    const second = stint("2024-06-27", "2024-12-24");
+    expect(total([first, second], [], [], null, new Date("2025-01-01"))).toBe(11);
+    expect(Math.floor(181 / 30) + Math.floor(181 / 30)).toBe(12);
+  });
+
+  it("with a join-date override equals the time since the override, minus hiatus", () => {
+    const hiatus: HiatusWindow[] = [{ startsAt: "2024-01-01", endsAt: "2024-03-01" }];
+    const days = (asOf.getTime() - new Date("2022-01-01").getTime()) / 86400000 - 60;
+    expect(total([stint("2023-01-01", null)], [], hiatus, "2022-01-01")).toBe(Math.floor(days / 30));
+  });
+
+  it("subtracts a hiatus that overlaps a stint, and counts overlapping hiatus windows once", () => {
+    const s = stint("2024-01-01", "2024-07-01"); // 182 days
+    expect(total([s], [], [{ startsAt: "2024-02-01", endsAt: "2024-03-02" }])).toBe(Math.floor(152 / 30));
+    expect(
+      total([s], [], [
+        { startsAt: "2024-02-01", endsAt: "2024-03-02" },
+        { startsAt: "2024-02-15", endsAt: "2024-03-02" },
+      ])
+    ).toBe(Math.floor(152 / 30));
+  });
+
+  it("treats a hiatus open at asOf as running until asOf", () => {
+    expect(total([stint("2026-01-01", null)], [], [{ startsAt: "2026-05-01", endsAt: null }], null, new Date("2026-09-01"))).toBe(
+      Math.floor(120 / 30)
+    );
+  });
+
+  it("ignores a program that starts after asOf and clips one that ends after it", () => {
+    expect(total([], [{ start: "2026-12-01", end: "2027-06-01" }])).toBe(0);
+    expect(total([], [{ start: "2026-08-26", end: "2027-06-01" }])).toBe(3); // 91.5 days to asOf
+  });
+
+  it("rounds down at the 30 day boundary", () => {
+    expect(total([stint("2024-01-01", "2024-01-30")])).toBe(0); // 29 days
+    expect(total([stint("2024-01-01", "2024-01-31")])).toBe(1); // 30 days
+  });
+
+  it("never goes negative when hiatus covers everything", () => {
+    expect(total([stint("2024-01-01", "2024-03-01")], [], [{ startsAt: "2023-01-01", endsAt: null }])).toBe(0);
   });
 });

@@ -85,15 +85,15 @@ export async function ownDirectMessages(service: CareDmServiceRepos, slackUserId
 }
 
 /**
- * Whether her own Slack DMs can fill in her care plans, from her Slack connection and whether the Slack DM bridge is on for her:
- * `ready`, `needs_slack` (not connected, the DM permissions not granted, or the bridge not on for her: the page offers to connect
+ * Whether her own Slack DMs can fill in her care plans, from her Slack connection:
+ * `ready`, `needs_slack` (not connected or the DM permissions not granted: the page offers to connect
  * Slack) or `no_member` (her account has no member profile, so there is no Slack account to connect: nothing is offered).
  */
 export type OwnDmAccess = "ready" | "needs_slack" | "no_member";
 
-export function ownDmAccess(own: OwnSlackIdentity, bridgeOn: boolean): OwnDmAccess {
+export function ownDmAccess(own: OwnSlackIdentity): OwnDmAccess {
   if (!own.memberId) return "no_member";
-  if (!bridgeOn || !own.connected || !own.slackUserId || !own.hasDmScopes) return "needs_slack";
+  if (!own.connected || !own.slackUserId || !own.hasDmScopes) return "needs_slack";
   return "ready";
 }
 

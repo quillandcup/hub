@@ -16,6 +16,11 @@ vi.mock("next/server", async (importOriginal) => ({
   after: vi.fn(),
 }));
 
+// This suite is about who may reach /admin. The staff two-step requirement is switched on in config/app.ts, so pin it off
+// here (an admin with no factor would otherwise be sent to the set-up screen in every test); the tests under "the staff
+// two-step sign-in" turn it on themselves.
+vi.mock("@/lib/config", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/config")>()), STAFF_MFA_REQUIRED_FROM: null }));
+
 const state: {
   user: { id: string; factors?: { factor_type: string; status: string }[] } | null;
   getUserFails: boolean;
@@ -295,7 +300,7 @@ describe("proxy second sign-in step for staff (src/lib/staff-mfa.ts)", () => {
     expect(await redirectedTo("/admin/members")).toBeNull();
   });
 
-  it("lets an admin with no factor through while the requirement is off (the default)", async () => {
+  it("lets an admin with no factor through while the requirement is off (pinned off in this suite)", async () => {
     signInStaff("admin", { aal: "aal1" });
     expect(await redirectedTo("/admin/members")).toBeNull();
   });
@@ -312,6 +317,23 @@ describe("proxy second sign-in step for staff (src/lib/staff-mfa.ts)", () => {
       vi.setSystemTime(new Date("2027-02-01T00:30:00-05:00"));
       const location = (await freshProxy(request("/admin/members"))).headers.get("location");
       expect(new URL(location!).pathname).toBe("/mfa");
+    } finally {
+      vi.doUnmock("@/lib/config");
+      vi.resetModules();
+    }
+  });
+
+  it("stops an admin signed in through a Slack link (an aal1 session) at the code screen or the set-up screen, with the requirement as configured", async () => {
+    const { appConfig } = await import("@/config/app");
+    vi.doMock("@/lib/config", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/config")>()), STAFF_MFA_REQUIRED_FROM: appConfig.staffMfaRequiredFrom }));
+    vi.resetModules();
+    try {
+      const { proxy: freshProxy } = await import("@/proxy");
+      for (const factors of [TOTP, undefined]) {
+        signInStaff("admin", { aal: "aal1", factors });
+        const location = (await freshProxy(request("/admin/members"))).headers.get("location");
+        expect(new URL(location!).pathname).toBe("/mfa");
+      }
     } finally {
       vi.doUnmock("@/lib/config");
       vi.resetModules();

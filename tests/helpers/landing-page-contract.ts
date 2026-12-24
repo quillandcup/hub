@@ -51,27 +51,27 @@ export function defineLandingPageContract(name: string, setup: () => LandingPage
       const after = await ctx.repo().bySlug(slug);
       expect(after?.draft_data).toEqual(doc("second"));
       expect(after?.published_data).toEqual(doc("first"));
-      expect((await ctx.repo().published(slug))?.data).toEqual(normalizeLandingData(doc("first")));
+      expect((await ctx.repo().published(slug, "public"))?.data).toEqual(normalizeLandingData(doc("first")));
       expect(await ctx.repo().saveDraft(`lpg_${"A".repeat(12)}`, doc("x"), null)).toBeNull();
     });
 
     it("shows a signed-out visitor only a published page", async () => {
       const slug = ctx.unique("public");
       const page = await ctx.repo().create({ title: "Public", slug, data: doc("hello"), createdBy: null });
-      expect(await ctx.repo().published(slug)).toBeNull();
+      expect(await ctx.repo().published(slug, "public")).toBeNull();
 
       const published = await ctx.repo().publish(page.id);
       expect(published).toMatchObject({ status: "published" });
       expect(published?.first_published_at).toEqual(expect.any(String));
-      expect(await ctx.repo().published(slug)).toMatchObject({ slug, title: "Public", data: doc("hello") });
+      expect(await ctx.repo().published(slug, "public")).toMatchObject({ slug, title: "Public", data: doc("hello") });
 
       await ctx.repo().unpublish(page.id, null);
-      expect(await ctx.repo().published(slug)).toBeNull();
+      expect(await ctx.repo().published(slug, "public")).toBeNull();
       expect((await ctx.repo().bySlug(slug))?.published_data).toEqual(doc("hello"));
 
       await ctx.repo().publish(page.id);
       await ctx.repo().remove(page.id, null);
-      expect(await ctx.repo().published(slug)).toBeNull();
+      expect(await ctx.repo().published(slug, "public")).toBeNull();
     });
 
     it("keeps a version at each publish and restores one into the draft without publishing it", async () => {
@@ -91,7 +91,7 @@ export function defineLandingPageContract(name: string, setup: () => LandingPage
 
       expect(restored?.draft_data).toEqual(doc("one"));
       expect(restored?.restored_from_version_id).toBe(oldest.id);
-      expect((await ctx.repo().published(slug))?.data).toEqual(normalizeLandingData(doc("two")));
+      expect((await ctx.repo().published(slug, "public"))?.data).toEqual(normalizeLandingData(doc("two")));
       expect(await ctx.repo().versions(page.id)).toHaveLength(2);
       expect(await ctx.repo().restoreVersion(`lpgv_${"A".repeat(12)}`)).toBeNull();
     });
@@ -106,7 +106,7 @@ export function defineLandingPageContract(name: string, setup: () => LandingPage
       const reset = await ctx.repo().resetDraftToPublished(page.id, null);
 
       expect(reset?.draft_data).toEqual(doc("one"));
-      expect((await ctx.repo().published(slug))?.data).toEqual(normalizeLandingData(doc("one")));
+      expect((await ctx.repo().published(slug, "public"))?.data).toEqual(normalizeLandingData(doc("one")));
       expect(await ctx.repo().versions(page.id)).toHaveLength(1);
       expect(await ctx.repo().resetDraftToPublished(`lpg_${"A".repeat(12)}`, null)).toBeNull();
     });
@@ -118,13 +118,51 @@ export function defineLandingPageContract(name: string, setup: () => LandingPage
       await ctx.repo().create({ title: "Other", slug: other, createdBy: null });
       const moved = ctx.unique("moved");
 
-      const changed = await ctx.repo().updateDetails(page.id, { title: "New", slug: moved, seoTitle: "SEO", seoDescription: "About", socialImageAssetId: null }, null);
+      const changed = await ctx.repo().updateDetails(page.id, { title: "New", slug: moved, seoTitle: "SEO", seoDescription: "About", socialImageAssetId: null, audience: "public" }, null);
 
       expect(changed).toMatchObject({ title: "New", slug: moved, seo_title: "SEO", seo_description: "About" });
       expect(await ctx.repo().bySlug(slug)).toBeNull();
       await expect(
-        ctx.repo().updateDetails(page.id, { title: "New", slug: other, seoTitle: null, seoDescription: null, socialImageAssetId: null }, null),
+        ctx.repo().updateDetails(page.id, { title: "New", slug: other, seoTitle: null, seoDescription: null, socialImageAssetId: null, audience: "public" }, null),
       ).rejects.toBeInstanceOf(LandingPageSlugTakenError);
+    });
+
+    it("is public until set to members, at once and for the published copy, and each audience is served only to its own route", async () => {
+      const slug = ctx.unique("audience");
+      const page = await ctx.repo().create({ title: "Codes", slug, data: doc("hello"), createdBy: null });
+      expect(page.audience).toBe("public");
+      await ctx.repo().publish(page.id);
+      expect(await ctx.repo().published(slug, "public")).toMatchObject({ slug, audience: "public" });
+      expect(await ctx.repo().published(slug, "members")).toBeNull();
+
+      const details = { title: "Codes", slug, seoTitle: null, seoDescription: null, socialImageAssetId: null };
+      const limited = await ctx.repo().updateDetails(page.id, { ...details, audience: "members" }, null);
+      expect(limited?.audience).toBe("members");
+      expect(await ctx.repo().published(slug, "public")).toBeNull();
+      expect(await ctx.repo().published(slug, "members")).toMatchObject({ slug, audience: "members", data: normalizeLandingData(doc("hello")) });
+      expect((await ctx.repo().list("page")).find((p) => p.id === page.id)?.audience).toBe("members");
+
+      // A draft, a taken-down page and a deleted one are not served to members either.
+      await ctx.repo().unpublish(page.id, null);
+      expect(await ctx.repo().published(slug, "members")).toBeNull();
+      await ctx.repo().publish(page.id);
+      await ctx.repo().remove(page.id, null);
+      expect(await ctx.repo().published(slug, "members")).toBeNull();
+    });
+
+    it("lists the live pages, not templates or deleted pages, with both documents, for the popup names", async () => {
+      const slug = ctx.unique("popups");
+      const page = await ctx.repo().create({ title: "With popup", slug, createdBy: null, data: { content: [{ type: "ExitPopup", props: { id: "p", popupName: "Newsletter" } }], root: { props: {} } } });
+      const template = await ctx.repo().create({ title: "Kit", slug: ctx.unique("popups-t"), createdBy: null, kind: "template" });
+      const gone = await ctx.repo().create({ title: "Gone", slug: ctx.unique("popups-g"), createdBy: null });
+      await ctx.repo().remove(gone.id, null);
+      const sources = await ctx.repo().popupSources();
+      const mine = sources.find((s) => s.slug === slug);
+      expect(mine).toMatchObject({ title: "With popup", published_data: null });
+      expect(JSON.stringify(mine?.draft_data)).toContain("Newsletter");
+      expect(sources.find((s) => s.slug === template.slug)).toBeUndefined();
+      expect(sources.find((s) => s.slug === gone.slug)).toBeUndefined();
+      expect(page.id).toBeTruthy();
     });
 
     it("is a landing page unless made a website page, and lists and offers templates by that type", async () => {
@@ -184,7 +222,7 @@ export function defineLandingPageContract(name: string, setup: () => LandingPage
       expect(replaced).toMatchObject({ id: page.id, title: "Title", slug, status: "published" });
       expect(replaced?.draft_data).toEqual(doc("second"));
       expect(replaced?.published_data).toEqual(doc("first"));
-      expect((await ctx.repo().published(slug))?.data).toEqual(normalizeLandingData(doc("first")));
+      expect((await ctx.repo().published(slug, "public"))?.data).toEqual(normalizeLandingData(doc("first")));
       expect(await ctx.repo().versions(page.id)).toHaveLength(1);
       expect(await ctx.repo().replaceImportedDraft(`lpg_${"A".repeat(12)}`, doc("x"), null)).toBeNull();
     });
@@ -249,7 +287,7 @@ export function defineLandingPageContract(name: string, setup: () => LandingPage
       // Published: offered, with the PUBLISHED document (not the draft being edited), and still never served to a visitor.
       await ctx.repo().publish(kit.id);
       await ctx.repo().saveDraft(kit.id, doc("draft two"), null);
-      expect(await ctx.repo().published(kitSlug)).toBeNull();
+      expect(await ctx.repo().published(kitSlug, "public")).toBeNull();
       expect((await ctx.repo().usableTemplates()).find((t) => t.id === kit.id)).toMatchObject({ title: "Kit", publishedAt: expect.any(String) });
       expect(await ctx.repo().usableTemplateData(kit.id)).toEqual({ title: "Kit", data: normalizeLandingData(doc("draft one")) });
       // A page is not a template.

@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import { NONCE_HEADER } from "@/lib/csp";
 
-const state: { headers: Headers } = { headers: new Headers() };
+const state: { headers: Headers; user: { id: string } | null } = { headers: new Headers(), user: null };
 
 vi.mock("next/font/google", () => ({ Playfair_Display: () => ({ variable: "", className: "" }) }));
 vi.mock("next/headers", () => ({ headers: async () => state.headers }));
@@ -22,7 +22,10 @@ vi.mock("@/components/AnalyticsIdentity", () => ({ AnalyticsIdentity: () => null
 vi.mock("@/components/AnalyticsEvents", () => ({ AnalyticsEvents: () => null }));
 vi.mock("@/components/SessionReplay", () => ({ SessionReplay: () => null }));
 vi.mock("@/components/AnimationsController", () => ({ AnimationsController: () => null }));
-vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => null }));
+vi.mock("@/components/PageViewTracker", () => ({ default: function PageViewTracker() { return null; } }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => state.user }));
+vi.mock("@/lib/analytics/opt-out", () => ({ isAnalyticsOptedOut: async () => false }));
+vi.mock("@/lib/analytics-user", () => ({ analyticsUserId: async () => null }));
 
 import RootLayout from "@/app/layout";
 
@@ -42,6 +45,7 @@ function find(node: ReactNode, name: string, found: ReactElement<Record<string, 
 beforeEach(() => {
   process.env.NEXT_PUBLIC_GA_ID = "G-TEST";
   state.headers = new Headers();
+  state.user = null;
 });
 
 describe("the root layout and the script nonce", () => {
@@ -66,5 +70,21 @@ describe("the root layout and the script nonce", () => {
 
     expect(find(tree, "ThemeProvider")[0].props.nonce).toBeUndefined();
     expect(find(tree, "GoogleAnalytics")[0].props.nonce).toBeUndefined();
+  });
+});
+
+describe("the root layout and the page trail", () => {
+  it("records page views for a signed-in visitor on every page, since the tracker sits above every layout", async () => {
+    state.user = { id: "user-1" };
+
+    const tree = await RootLayout({ children: null });
+
+    expect(find(tree, "PageViewTracker")).toHaveLength(1);
+  });
+
+  it("records nothing for a visitor who is not signed in", async () => {
+    const tree = await RootLayout({ children: null });
+
+    expect(find(tree, "PageViewTracker")).toHaveLength(0);
   });
 });

@@ -1,9 +1,9 @@
 # Commitments
 
-> **Status:** living. **Last reviewed:** 2026-11-04. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-12. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 A **commitment** is a member's promise to attend one or more recurring prickle slots for a set
-number of weeks: "Mondays 7am Progress Prickle for the next 4 weeks", or "M/W/F 5am Sprint for 4
+number of weeks. For example: "Mondays 7am Progress Prickle for the next 4 weeks", or "M/W/F 5am Sprint for 4
 weeks." It's the attendee-side sibling of Hosting (`prickle_schedules`): Hosting is "I'll run
 this slot", a commitment is "I'll show up to these slots."
 
@@ -17,6 +17,33 @@ Commitments tab, progress tracking, and the 📌 commitment tier on Upcoming/Das
 follow-ups are **proposed only** (Part 2 of this doc).
 
 ---
+
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
+- [Part 1: What's built](#part-1-whats-built)
+  - [Data model](#data-model)
+  - [Member UI](#member-ui)
+  - [Progress: kept vs. missed (`src/lib/commitments.ts`, pure)](#progress-kept-vs-missed-srclibcommitmentsts-pure)
+  - [Activity log](#activity-log)
+- [Part 2: Proposal — commitment check-ins and check-outs](#part-2-proposal--commitment-check-ins-and-check-outs)
+  - [What already exists (reuse, don't rebuild)](#what-already-exists-reuse-dont-rebuild)
+  - [Channels, in recommended order](#channels-in-recommended-order)
+  - [Timing](#timing)
+  - [Implementation sketch](#implementation-sketch)
+  - [Opt-out](#opt-out)
+  - [What to collect post-prickle](#what-to-collect-post-prickle)
+  - [Generalizing beyond commitments](#generalizing-beyond-commitments)
+- [Part 3: Follow-up — commitments say which prickles, goals say how much](#part-3-follow-up--commitments-say-which-prickles-goals-say-how-much)
+  - [Why](#why)
+  - [Slots include the host](#slots-include-the-host)
+  - [Linking goals to commitments](#linking-goals-to-commitments)
+  - [When a commitment ends: "Renew your commitment?"](#when-a-commitment-ends-renew-your-commitment)
+  - [Nudges](#nudges)
+  - [Rollout order](#rollout-order)
+- [Open questions for the product owner](#open-questions-for-the-product-owner)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
 ## Part 1: What's built
 
@@ -107,7 +134,10 @@ rule and the RPC's rollback.
 
 - **My Prickles → All Prickles** is where commitments are made. It doesn't use a dropdown, so it
   scales with the schedule.
-  1. Click **📌 Make a commitment** to enter commit mode.
+  1. Click **📌 Make a commitment** to enter commit mode. Only weekly series can be picked: a
+     commitment expects a session every week, so a monthly or biweekly one (Monthly Goal Review)
+     has no checkbox (`isWeeklySeries`). The calendar feed likewise draws no placeholder for a
+     committed slot that hasn't run weekly.
   2. In **Table** view, each Prickle Times row gets a checkbox. In **Calendar** view, clicking a
      prickle picks its whole weekly slot, and every occurrence of that slot is highlighted.
      Clicking a prickle that isn't on the upcoming schedule does nothing. Picks carry across both
@@ -129,7 +159,10 @@ rule and the RPC's rollback.
   - The window and the total progress ("5 kept · 1 missed · 6 to go").
   - One row of weekly dots per slot (kept, missed, pending, upcoming, or no session), with that
     slot's kept count.
-  - A two-step cancel for active commitments.
+  - For active commitments, **Change length** (a 1-12 weeks picker, saved by `updateCommitmentLength`) and a two-step cancel.
+    Only `weeks` changes (the start date and slots stay, `end_date` follows). The action refuses a length that would
+    already be over (cancel instead) and a longer window that overlaps another active commitment on the same slot; the
+    overlap trigger fires on `weeks` updates too, so the database enforces it as well.
 - **Upcoming / Dashboard** (`src/lib/upcoming-prickles.ts`): an upcoming prickle matching **any** slot
   of an active commitment gets the commitment ranking tier (just below hosting) and the 📌 badge.
   The tooltip depends on how many sessions a week the commitment has:

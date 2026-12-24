@@ -238,7 +238,7 @@ describe("getWizardRecommendations", () => {
     const fake = makeQueryFake({
       prickle_types: [{ id: "t1", name: "Heads Down", purpose: "writing", solo_task_friendly: true }],
       member_directory: [
-        { id: "host-a", name: "Laura May Best", display_name: "Bestie" },
+        { id: "host-a", name: "Rosa May Fenwick", display_name: "Booker" },
         { id: "host-b", name: "Ann Example", display_name: null },
       ],
       prickles: [
@@ -255,7 +255,7 @@ describe("getWizardRecommendations", () => {
     const result = await getWizardRecommendations({ ...BASE_ANSWERS, mood: { pleasant: 2, energy: 4, emotion: null }, need: null });
     if ("error" in result) throw new Error(result.error);
 
-    expect(Object.fromEntries(result.recommendations.map((r) => [r.hostId, r.hostName]))).toEqual({ "host-a": "Bestie", "host-b": "Ann Example" });
+    expect(Object.fromEntries(result.recommendations.map((r) => [r.hostId, r.hostName]))).toEqual({ "host-a": "Booker", "host-b": "Ann Example" });
   });
 
   it("ranks with how well each series met the member's intention at similar times", async () => {

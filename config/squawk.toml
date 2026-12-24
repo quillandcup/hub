@@ -1,6 +1,6 @@
 # Squawk lints the migrations a change adds, starting from its recommended rule set.
 # Only the rules below are turned off, each with the reason. A rule that fails a migration
-# is not turned off to get it through: see CLAUDE.md, "Migrations: expand, then contract".
+# is not turned off to get it through: see AGENTS.md, "Migrations: expand, then contract".
 #
 # The rules that matter most here are the ones that break the code still live while a deploy
 # rolls out (CI pushes migrations before the new code deploys): ban-drop-column, ban-drop-table,

@@ -1,6 +1,6 @@
 # URLs for `pnpm check:redirects` (scripts/check-root-redirects.ts). One per line: <path and query> <expected outcome>.
 # The expected outcome is one of:
-#   kajabi  307 to the same path and query on the Kajabi site (config/app.ts kajabiSiteUrl)
+#   kajabi  307 to the same path and query on the Kajabi site (config/app.ts kajabiCoursesUrl)
 #   hub     307 to the same path and query on the app host (appUrl): a signed-in Hub path
 #   login   307 to the Hub login (appUrl + /login), query kept
 #   serve   the root host answers itself (200), no redirect
@@ -45,3 +45,11 @@
 /admin hub
 /privacy serve
 /robots.txt serve
+/security serve
+/compliance serve
+/sitemap.xml serve
+/bookshelf hub
+/penned/share?c=example hub
+/public-bookshelf hub
+/settings hub
+/help hub

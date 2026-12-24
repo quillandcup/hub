@@ -70,3 +70,38 @@ export function modelForSize(deviceClass: DeviceClass, width: number | string, h
 export const MODEL_SIZES: { width: number; height: number }[] = [...TABLET_MODELS, ...PHONE_MODELS]
   .map((m) => modelSize(m))
   .filter((s, i, all) => all.findIndex((o) => o.width === s.width && o.height === s.height) === i);
+
+/** How a browser push notification is drawn: the iPhone-style lock screen, the Android one, or a computer's corner-of-the-screen toast. */
+export type PushStyle = "ios" | "android" | "computer";
+
+/**
+ * The look of a push notification on each model above (the Demo gallery follows the device pill and the model picker, not a control of
+ * its own). A phone or tablet takes it from the maker: an iPhone and an iPad get the iOS look, a Galaxy or Pixel the Android one, and a
+ * Surface Pro, which is a Windows computer, the computer look. Keyed by the model's name; a test fails for a model in the lists that is
+ * missing here, so a new model must be given a look.
+ */
+export const PUSH_STYLE_BY_MODEL: Record<string, PushStyle> = {
+  iPad: "ios",
+  "iPad Air 11-inch": "ios",
+  "iPad Pro 11-inch": "ios",
+  "iPad mini": "ios",
+  "Surface Pro": "computer",
+  "iPad Air 13-inch": "ios",
+  "iPad Pro 13-inch": "ios",
+  "iPhone 17": "ios",
+  "iPhone 17 Pro Max": "ios",
+  "iPhone Air": "ios",
+  "iPhone 16": "ios",
+  "iPhone 14": "ios",
+  "iPhone 16e": "ios",
+  "iPhone SE": "ios",
+  "Samsung Galaxy S25": "android",
+  "Samsung Galaxy S25 Ultra": "android",
+  "Google Pixel 9": "android",
+};
+
+/** The push look for the device pill's choice and the chosen model: a desktop is a computer; a phone or tablet follows its model, and one that is not named (or none) the first model of its class (an iPhone, an iPad). */
+export function pushStyleFor(device: "desktop" | DeviceClass, modelName?: string): PushStyle {
+  if (device === "desktop") return "computer";
+  return PUSH_STYLE_BY_MODEL[modelName ?? ""] ?? PUSH_STYLE_BY_MODEL[MODELS_BY_CLASS[device][0].name];
+}

@@ -6,6 +6,7 @@
     ],
     "teardown": [
       "git checkout --detach",
+      "pnpm worktree:teardown --apply || true",
       "pnpm branches:prune --apply --mine || true",
       "git -C \"$PASEO_SOURCE_CHECKOUT_PATH\" worktree prune"
     ]

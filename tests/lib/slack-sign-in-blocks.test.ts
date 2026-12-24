@@ -36,8 +36,7 @@ const longEmail = `${"a".repeat(64)}@${"b".repeat(180)}.example.com`;
 const variants: [string, SlackSignInResolution, typeof issued | null, boolean][] = [
   ["member, Home tab", { status: "ok", userId: "u", email: longEmail }, issued, true],
   ["member, /hub reply", { status: "ok", userId: "u", email: longEmail }, issued, false],
-  ["admin", { status: "admin" }, null, true],
-  ["opted-in admin", { status: "ok", userId: "u", email: longEmail, admin: true }, { ...issued, ttlMinutes: 10 }, true],
+  ["admin", { status: "ok", userId: "u", email: longEmail, admin: true }, { ...issued, ttlMinutes: 10 }, true],
   ["no account", { status: "no_account" }, null, true],
 ];
 
@@ -106,5 +105,16 @@ describe("Slack sign-in blocks: send-link button deep link", () => {
     vi.stubEnv("SLACK_TEAM_ID", "T123");
     vi.stubEnv("SLACK_APP_ID", "");
     expect(sendLinkButton()).not.toHaveProperty("url");
+  });
+
+  it("takes the link as an argument, over the environment's (null for none)", () => {
+    vi.stubEnv("SLACK_TEAM_ID", "T123");
+    vi.stubEnv("SLACK_APP_ID", "A456");
+    const button = (messagesLink: string | null) => {
+      const blocks = buildSlackSignInBlocks({ status: "ok", userId: "u", email: "member@example.com" }, issued, origin, { withRefresh: true, messagesLink });
+      return (blocks.find((b) => b.type === "actions") as { elements: any[] }).elements.find((e) => e.action_id === SLACK_SEND_LINK_ACTION_ID);
+    };
+    expect(button("slack://app?team=TX&id=AX&tab=messages").url).toBe("slack://app?team=TX&id=AX&tab=messages");
+    expect(button(null)).not.toHaveProperty("url");
   });
 });

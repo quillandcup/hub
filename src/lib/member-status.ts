@@ -2,8 +2,10 @@ import { createRepos, type Repos } from "@/lib/data/repos";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { fetchMembershipHistory } from "@/lib/kajabi/membership-history";
 import { buildMembershipTimeline } from "@/lib/membership-timeline";
+import { loadMemberCoverage } from "@/lib/membership-coverage-loader";
+import { syncAuthAccess, type ProvisioningRepos } from "@/lib/auth-provisioning";
 
-type MemberStatusRepos = Pick<Repos, "aliases" | "billing" | "memberStatus" | "members" | "programs">;
+type MemberStatusRepos = Pick<Repos, "aliases" | "billing" | "kajabiCourses" | "memberStatus" | "members" | "programs" | "sponsoredAccess">;
 
 export type MemberStatus = "lead" | "active" | "on_hiatus" | "cancelled";
 
@@ -35,17 +37,20 @@ export async function memberStatusTimeline(
   // Staff are always active regardless of subscription/hiatus state (see reprocess_members_atomic's staff_role handling).
   if (member.staffRole) return { statusAt: () => "active", firstLapse: () => null };
 
-  const [emailAliasRows, hiatusRows, enrollments, overrideRows] = await Promise.all([
+  const [emailAliasRows, hiatusRows, enrollments] = await Promise.all([
     repos.aliases.emailsOf(memberId),
     repos.memberStatus.hiatusesOf(memberId),
     repos.programs.enrollmentsOf(memberId),
-    repos.memberStatus.statusOverridesOf(memberId),
   ]);
 
   const allEmails = [member.email, ...emailAliasRows.map((a) => a.alias_email)];
   const kajabiCustomers = await repos.billing.kajabiCustomers({ emails: allEmails });
   const customerIds = kajabiCustomers.map((c) => c.kajabi_customer_id).filter(Boolean);
-  const membershipHistory = await fetchMembershipHistory(repos, customerIds, createRepos(createServiceRoleClient()));
+  // Sponsored access and the Stripe subscriptions are read with the caller's repositories (an admin, or the service role).
+  const [membershipHistory, otherCoverage] = await Promise.all([
+    fetchMembershipHistory(repos, customerIds, createRepos(createServiceRoleClient())),
+    loadMemberCoverage(repos, memberId, allEmails),
+  ]);
 
   const programOverrides = enrollments.map((e) => ({
     id: e.id,
@@ -54,7 +59,7 @@ export async function memberStatusTimeline(
     reason: e.programName,
   }));
 
-  const segments = buildMembershipTimeline(membershipHistory, hiatusRows, programOverrides, overrideRows);
+  const segments = buildMembershipTimeline(membershipHistory, hiatusRows, programOverrides, otherCoverage);
   return {
     firstLapse(after, until) {
       // Moments they stopped being active: a hiatus or a gap beginning, or an active stretch ending with nothing after it (the
@@ -77,7 +82,8 @@ export async function memberStatusTimeline(
       if (current?.state === "active") return "active";
       // A lapsed real subscription or a lapsed program-only enrollment both count as "was a member, left" (Step 4c)
       // rather than "never subscribed".
-      return membershipHistory.length > 0 || programOverrides.length > 0 ? "cancelled" : "lead";
+      // A grant staff made in Kajabi and later revoked counts the same (a grant is a membership, not sponsored help).
+      return membershipHistory.length > 0 || programOverrides.length > 0 || otherCoverage.some((w) => w.source === "granted") ? "cancelled" : "lead";
     },
   };
 }
@@ -85,21 +91,23 @@ export async function memberStatusTimeline(
 // members.status is a cached column, normally kept correct only by the full
 // /api/process/members reprocess (reprocess_members_atomic). Admin actions
 // that write directly to Local tables (member_hiatus_history,
-// member_status_overrides) don't run that job, so without this the Status
+// sponsored_access) don't run that job, so without this the Status
 // badge on the member detail page goes stale the moment a hiatus is
 // started/ended/deleted through the UI (it shows "on hiatus" long after a
 // "Return Early" has ended it, for example).
 //
-// This mirrors reprocess_members_atomic's priority (hiatus > active
-// override/program > real Kajabi stint > lead/cancelled), but scoped to one
+// This mirrors reprocess_members_atomic's priority (hiatus > sponsored access,
+// direct Stripe membership or program > real Kajabi stint > lead/cancelled), but scoped to one
 // member, by reusing buildMembershipTimeline — the same engine that already
 // renders the live, correct Membership Timeline on that page — instead of
 // duplicating its state-priority rules. Call after any write to hiatus/
-// override/program-enrollment tables for a member so the cached column
+// sponsored-access/program-enrollment tables for a member so the cached column
 // doesn't drift.
 export async function recomputeMemberStatus(
   repos: MemberStatusRepos,
-  memberId: string
+  memberId: string,
+  /** Where the sign-in is kept in step (service role: Auth's admin API); the service-role repositories when not given. */
+  accessRepos?: ProvisioningRepos
 ): Promise<MemberStatus | null> {
   const member = await repos.members.byId(memberId);
   if (!member) return null;
@@ -110,6 +118,14 @@ export async function recomputeMemberStatus(
 
   if (member.status !== status) {
     await repos.members.setStatus(memberId, status).catch(() => {});
+  }
+  // Also when the status did not change: a login that drifted (or a failed earlier sync) is repaired by the next write.
+  if (status === "active" || status === "on_hiatus") {
+    try {
+      await syncAuthAccess(accessRepos ?? createRepos(createServiceRoleClient()), { apply: true, memberId, createForActive: true });
+    } catch (error) {
+      console.error("Could not sync the sign-in with the member's status:", error instanceof Error ? error.message : error);
+    }
   }
   return status;
 }

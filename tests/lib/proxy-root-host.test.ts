@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { APP_URL, KAJABI_SITE_URL, ROOT_HOST, SITE_ALIAS_HOSTS, SITE_URL } from "@/lib/config";
+import { APP_URL, KAJABI_COURSES_URL, ROOT_HOST, SITE_ALIAS_HOSTS, SITE_URL } from "@/lib/config";
 
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
@@ -39,19 +39,19 @@ describe("root host", () => {
   it("sends an old Kajabi address to the Kajabi site with 307, keeping path, case, slash and query", async () => {
     const res = await call(ROOT_HOST, "/Offers/ExAmPlE/checkout/?coupon=EXAMPLE20&utm_source=instagram&x=a%20b");
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe(`${KAJABI_SITE_URL}/Offers/ExAmPlE/checkout/?coupon=EXAMPLE20&utm_source=instagram&x=a%20b`);
+    expect(res.headers.get("location")).toBe(`${KAJABI_COURSES_URL}/Offers/ExAmPlE/checkout/?coupon=EXAMPLE20&utm_source=instagram&x=a%20b`);
   });
 
   it("keeps the method: a POST to an old address gets 307, not a 303 or a 302", async () => {
     const res = await call(ROOT_HOST, "/forms/example", "POST");
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe(`${KAJABI_SITE_URL}/forms/example`);
+    expect(res.headers.get("location")).toBe(`${KAJABI_COURSES_URL}/forms/example`);
   });
 
   it("does not let a path change the host it redirects to", async () => {
     for (const p of ["//evil.example", "/\\evil.example", "/%5Cevil.example"]) {
       const res = await call(ROOT_HOST, p);
-      expect(new URL(res.headers.get("location")!).host, p).toBe(new URL(KAJABI_SITE_URL).host);
+      expect(new URL(res.headers.get("location")!).host, p).toBe(new URL(KAJABI_COURSES_URL).host);
     }
   });
 

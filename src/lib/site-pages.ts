@@ -29,6 +29,8 @@ export interface SitePage {
   };
   /** Extra words that find it in search ("logout" finds Account). */
   keywords?: string[];
+  /** A members-only page made in the page builder (Admin, Pages): it lives in the database and is served at its bare address, so there is no route of its own to find. */
+  builtPage?: boolean;
   /** A page of the member app that only admins get (Settings → Previews). */
   staffOnly?: boolean;
   /** Only shown (sidebar and search) when this feature is on for the viewer. */
@@ -102,6 +104,8 @@ export const SITE_PAGES: SitePage[] = [
   member({ title: "Wheel of Wonder", href: "/wheel-of-wonder", section: "Community", nav: { icon: "🎡" }, keywords: ["spin", "prompt"] }),
   member({ title: "Book Shelf", href: "/bookshelf", section: "Explore", nav: { icon: "🐚" }, keywords: ["bookshelf", "library", "books"] }),
   member({ title: "Events", href: "/events", section: "Explore", nav: { icon: "📸" }, keywords: ["retreat", "meetup"] }),
+  // A members-only page made in the page builder (Admin, Pages), at its bare address; the short title is for the narrow sidebar, the page's own heading says "Verified Service Providers".
+  member({ title: "Service Providers", href: "/verified-service-providers", section: "Explore", builtPage: true, nav: { icon: "🤝" }, keywords: ["verified", "vsp", "editor", "coach", "cover", "designer", "hire", "services", "discount", "recommended"] }),
   member({ title: "Past events", href: "/events/past", section: "Explore", keywords: ["retreat", "history", "archive", "past"] }),
 
   // Member pages the sidebar doesn't link (Hedgie Help is the question mark in the top bar)
@@ -138,20 +142,21 @@ export const SITE_PAGES: SitePage[] = [
   // Admin sidebar
   admin({ title: "Dashboard", href: "/admin", section: "Overview", nav: { icon: "📊" }, navPermission: "dashboard.read" }),
   admin({ title: "Calendar View", href: "/admin/calendar", section: "Overview", nav: { icon: "📅" } }),
-  admin({ title: "Work Queue", href: "/admin/work-queue", section: "Overview", nav: { icon: "✅" }, feature: "work_queue" }),
+  admin({ title: "Work Queue", href: "/admin/work-queue", section: "Overview", nav: { icon: "✅" } }),
   admin({ title: "All Members", href: "/admin/members", section: "Community", nav: { icon: "👥" }, keywords: ["people"] }),
   admin({ title: "Outreach", href: "/admin/outreach", section: "Sales & Marketing", nav: { icon: "🎯" }, keywords: ["queue", "touches"] }),
+  admin({ title: "Email", href: "/admin/email", section: "Sales & Marketing", nav: { icon: "✉️" }, keywords: ["broadcast", "newsletter", "win-back", "campaign", "send", "marketing", "former members"] }),
   admin({ title: "Prospects", href: "/admin/outreach/prospects", section: "Sales & Marketing", keywords: ["instagram", "find", "leads", "discover", "bot"] }),
   admin({ title: "Big Sisters", href: "/admin/mentorship", section: "Member Programs", nav: { icon: "👭" }, keywords: ["mentor", "mentorship", "trial", "onboarding", "conversion"], feature: "big_sisters" }),
   admin({ title: "Big Sister Volunteers", href: "/admin/mentorship/volunteers", section: "Member Programs", keywords: ["mentor", "available", "pool", "opt in"], feature: "big_sisters" }),
   admin({ title: "Big Sister Effectiveness", href: "/admin/mentorship/big-sisters", section: "Member Programs", keywords: ["mentor", "conversion", "trial", "trend", "quarter"], feature: "big_sisters" }),
-  admin({ title: "Hedgieversaries", href: "/admin/hedgieversaries", section: "Member Programs", nav: { icon: "🎂" }, keywords: ["anniversary", "birthday"], feature: "hedgieversaries" }),
+  admin({ title: "Hedgieversaries", href: "/admin/hedgieversaries", section: "Member Programs", nav: { icon: "🎂" }, keywords: ["anniversary", "birthday"] }),
   admin({ title: "Hedgie Care", href: "/admin/care", section: "Member Programs", nav: { icon: "💌" }, keywords: ["reach out", "check in", "introduction", "welcome", "follow up", "dm", "engagement", "care plan"] }),
   admin({ title: "Hedgie Care: earlier", href: "/admin/care/earlier", section: "Member Programs", keywords: ["closed", "lapsed", "past engagements", "past care plans", "reach out"] }),
   admin({ title: "At-Risk Members", href: "/admin/at-risk", section: "Member Programs", nav: { icon: "⚠️" }, keywords: ["churn", "lapsing"] }),
   admin({ title: "Courses", href: "/admin/courses", section: "Education", nav: { icon: "📚", activeFor: ["/admin/courses/"] }, keywords: ["lessons", "kajabi", "ready writer", "publish", "launch"] }),
   admin({ title: "Kajabi Offers", href: "/admin/offers", section: "Sales & Marketing", nav: { icon: "🏷️" }, keywords: ["offers", "mapping", "migrate", "kajabi", "products", "tickets"] }),
-  admin({ title: "Programs", href: "/admin/programs", section: "Education", nav: { icon: "🎓" }, keywords: ["cohorts"], feature: "program_cohorts" }),
+  admin({ title: "Programs", href: "/admin/programs", section: "Education", nav: { icon: "🎓" }, keywords: ["cohorts"] }),
   admin({ title: "Network", href: "/admin/members/network", section: "Community", nav: { icon: "🕸️" }, keywords: ["graph"] }),
   admin({ title: "Badges", href: "/admin/badges", section: "Community", nav: { icon: "🏅" } }),
   admin({ title: "Hosts", href: "/admin/hosts", section: "Accountability", nav: { icon: "🎙️" } }),
@@ -161,7 +166,9 @@ export const SITE_PAGES: SitePage[] = [
   admin({ title: "Community Stats", href: "/admin/stats", section: "Analytics", nav: { icon: "✨" } }),
   admin({ title: "Prickle Insights", href: "/admin/insights/prickles", section: "Accountability", nav: { icon: "✍️" } }),
   admin({ title: "Slack Engagement", href: "/admin/insights/slack-engagement", section: "Analytics", nav: { icon: "💬" } }),
-  admin({ title: "Resubscriptions", href: "/admin/insights/resubscriptions", section: "Analytics", nav: { icon: "🔄" } }),
+  admin({ title: "Breaks & Returns", href: "/admin/insights/breaks", section: "Analytics", nav: { icon: "🔄" }, keywords: ["resubscriptions", "cancellations", "hiatus", "came back", "returns"] }),
+  admin({ title: "Breaks & Returns: hiatuses", href: "/admin/insights/breaks/hiatuses", section: "Analytics", keywords: ["hiatus", "on hiatus", "came back from hiatus"] }),
+  admin({ title: "Revenue & Churn", href: "/admin/insights/revenue", section: "Analytics", nav: { icon: "💵" }, keywords: ["mrr", "churn", "stripe", "paying members", "hiatus", "cancellations", "recurring revenue"] }),
   admin({ title: "Wheel of Wonder", href: "/admin/wheel-of-wonder", section: "Analytics", nav: { icon: "🎡" } }),
   admin({ title: "Feature Usage", href: "/admin/analytics", section: "Analytics", nav: { icon: "📈" }, keywords: ["events", "funnel", "clicks"] }),
   admin({ title: "Explore Usage", href: "/admin/analytics/explore", section: "Analytics", keywords: ["funnel builder", "breakdown", "events"] }),
@@ -176,9 +183,9 @@ export const SITE_PAGES: SitePage[] = [
   admin({ title: "Compliance", href: "/admin/compliance", section: "System", nav: { icon: "📋" }, keywords: ["gdpr", "pci", "wcag", "accessibility", "standards", "certification", "open items", "privacy law"] }),
   admin({ title: "Slack Channels", href: "/admin/data/slack-channels", section: "System", nav: { icon: "🔒" }, keywords: ["restricted", "privacy"] }),
   admin({ title: "Prickle Types", href: "/admin/data/prickle-types", section: "System", nav: { icon: "🏷️" } }),
-  admin({ title: "Member Overrides", href: "/admin/member-overrides", section: "System", nav: { icon: "🎁" }, feature: "member_overrides" }),
   admin({ title: "Prickle Zoom Link", href: "/admin/prickle-join", section: "Accountability", nav: { icon: "🔗" }, keywords: ["zoom", "passcode", "password", "join link", "room"] }),
   admin({ title: "Previews", href: "/admin/previews", section: "Developer", nav: { icon: "🧩" }, keywords: ["segments", "feature flags", "rollout"] }),
+  admin({ title: "Demo gallery", href: "/admin/gallery", section: "Developer", nav: { icon: "🖼️" }, keywords: ["penned", "screens", "states", "personas", "fixtures", "dark mode", "phone", "tablet", "review"] }),
   admin({ title: "Feedback", href: "/admin/feedback", section: "Developer", nav: { icon: "💬" } }),
   admin({ title: "Changelog", href: "/admin/changelog", section: "Developer", nav: { icon: "📝" }, keywords: ["what's new", "release notes", "engineering", "updates"] }),
   admin({ title: "Test Notifications", href: "/admin/notifications", section: "Developer", nav: { icon: "🔔" }, keywords: ["send test", "slack", "email", "push", "in-app", "reminders"] }),
@@ -195,7 +202,9 @@ export const SITE_PAGES: SitePage[] = [
   admin({ title: "Merge & Fix", href: "/admin/hygiene/merge-fix", section: "System", keywords: ["duplicates", "merge"] }),
   admin({ title: "External Conflicts", href: "/admin/hygiene/external-conflicts", section: "System" }),
   admin({ title: "Temporary Email Addresses", href: "/admin/hygiene/temporary-emails", section: "System", keywords: ["disposable", "throwaway", "temp mail"] }),
+  admin({ title: "Reconciliation", href: "/admin/hygiene/reconciliation", section: "System", keywords: ["billing", "stripe", "payments", "invoices", "hiatus", "missed payment", "subscriptions", "kajabi", "access", "mismatch", "discrepancies"] }),
   admin({ title: "Missing Member Data", href: "/admin/hygiene/missing-member-data", section: "System" }),
+  admin({ title: "Unmatched Stripe Customers", href: "/admin/hygiene/unmatched-stripe", section: "System", keywords: ["stripe", "payments", "revenue", "map", "alias"] }),
   admin({ title: "Name Matching Game", href: "/admin/hygiene/name-matching", section: "System" }),
   admin({ title: "Name Aliases", href: "/admin/data/aliases", section: "System" }),
 ];

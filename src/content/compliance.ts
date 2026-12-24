@@ -7,12 +7,13 @@
  * provider's, and the row says so. Evidence for each row is in the `evidence` note (not shown to members).
  */
 
-export const COMPLIANCE_EFFECTIVE = "2026-11-18";
+export const COMPLIANCE_EFFECTIVE = "2026-11-24";
 
 export const COMPLIANCE_STATUSES = {
   inPlace: "In place",
   provider: "Handled by our provider",
   working: "Working toward",
+  guide: "Used as a checklist",
   review: "Not yet reviewed",
   notApplicable: "Doesn't apply",
 } as const;
@@ -193,6 +194,16 @@ export const COMPLIANCE_GROUPS: readonly ComplianceGroup[] = [
         evidence: ["config/sentry.yml", "docs/infrastructure/SENTRY_CONFIG.md", "src/instrumentation-client.ts"],
         checked: "2026-11-17",
         open: [],
+      },
+      {
+        name: "OpenSSF security baseline",
+        about: "Public security checklists for open-source code, and a score out of 10 from a checking tool.",
+        status: "guide",
+        detail:
+          "We use two public checklists from the OpenSSF as a guide for how we run the Hub's code. They are written for open-source projects with outside contributors, and the Hub is not one, so we are not aiming for a certificate or a badge. A checking tool from the same group also scores the code out of 10. From the checklists we took three things: every change must pass the required checks and no one can skip them, the tools that build the app are locked to exact versions, and the code that checks the links members add, such as profile links, is tested with many made-up addresses.",
+        evidence: ["docs/checklists/OSPS_BASELINE.md", "docs/checklists/OPENSSF_BEST_PRACTICES.md", ".github/workflows/openssf-scorecard.yml", "config/app.ts (scorecard.minScore)", "config/github.yml", "tests/lib/url-sanitizers-fuzz.test.ts"],
+        checked: "2026-11-24",
+        open: ["Deliberately not pursued, because they would raise the score without making the Hub safer: a DCO or CLA (we accept no outside code), releases with signed provenance (the app deploys continuously from main), a bot approver, and the Best Practices badge (it needs an open-source license). Level 3 of the Baseline and the Code-Review check need a second human approver. The decisions and what would reopen each are in docs/checklists/OPENSSF_BEST_PRACTICES.md, Decided not to pursue."],
       },
       {
         name: "SOC 2 and ISO 27001",

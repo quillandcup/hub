@@ -19,6 +19,7 @@ const row = (typeId: string, typeName: string): PrickleScheduleRow => ({
   hostName: null,
   sessionCount: 4,
   avgAttendance: 3,
+  weekly: true,
 });
 
 describe("AllPricklesTable type filter", () => {

@@ -3,13 +3,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import CommitmentsManager from "@/app/(member)/my-prickles/CommitmentsManager";
-import { cancelCommitment, type MyCommitment } from "@/app/(member)/my-prickles/commitment-actions";
+import { cancelCommitment, updateCommitmentLength, type MyCommitment } from "@/app/(member)/my-prickles/commitment-actions";
 import type { CommitmentOccurrence, OccurrenceStatus, ProgressCounts } from "@/lib/commitments";
 import { tooltipText, tooltipTexts } from "@/tests/helpers/tooltip";
 
 // The Commitments tab lists commitments (made from All Prickles) with progress, and cancels them.
 
-vi.mock("@/app/(member)/my-prickles/commitment-actions", () => ({ cancelCommitment: vi.fn() }));
+vi.mock("@/app/(member)/my-prickles/commitment-actions", () => ({ cancelCommitment: vi.fn(), updateCommitmentLength: vi.fn() }));
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -80,6 +80,7 @@ const COMPLETED: MyCommitment = {
 
 beforeEach(() => {
   vi.mocked(cancelCommitment).mockReset();
+  vi.mocked(updateCommitmentLength).mockReset();
   refresh.mockReset();
 });
 
@@ -124,6 +125,38 @@ describe("CommitmentsManager", () => {
 
     expect(cancelCommitment).toHaveBeenCalledWith("c1");
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("changes the length of an active commitment", async () => {
+    vi.mocked(updateCommitmentLength).mockResolvedValue({ success: true });
+    const user = userEvent.setup();
+    render(<CommitmentsManager commitments={[MWF, COMPLETED]} />);
+
+    expect(screen.getAllByRole("button", { name: "Change length" })).toHaveLength(1); // only the active one
+    await user.click(screen.getByRole("button", { name: "Change length" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled(); // unchanged
+    await user.selectOptions(screen.getByLabelText("Weeks"), "6");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(updateCommitmentLength).toHaveBeenCalledWith("c1", 6);
+    expect(refresh).toHaveBeenCalled();
+    expect(screen.queryByLabelText("Weeks")).not.toBeInTheDocument();
+  });
+
+  it("shows why a length change failed and keeps the editor open; never mind closes it", async () => {
+    vi.mocked(updateCommitmentLength).mockResolvedValue({ error: "That runs into another commitment you have on the same prickles" });
+    const user = userEvent.setup();
+    render(<CommitmentsManager commitments={[MWF]} />);
+
+    await user.click(screen.getByRole("button", { name: "Change length" }));
+    await user.selectOptions(screen.getByLabelText("Weeks"), "12");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/runs into another commitment/)).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Never mind" }));
+    expect(screen.queryByLabelText("Weeks")).not.toBeInTheDocument();
+    expect(screen.queryByText(/runs into another commitment/)).not.toBeInTheDocument();
   });
 
   it("shows a cancel error", async () => {

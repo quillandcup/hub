@@ -3,15 +3,14 @@ import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
 import { setClock, systemClock } from "@/lib/clock";
 
-const state = vi.hoisted(() => ({ caller: null as unknown, feature: true }));
-const notify = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ sent: [], dryRun: [] })));
+const state = vi.hoisted(() => ({ caller: null as unknown }));
+const notify = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ sent: [] })));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 // after() runs its callback when the response is done; here, at once.
 vi.mock("next/server", () => ({ after: (run: () => unknown) => void run() }));
 vi.mock("@/lib/courses/comment-notifications", () => ({ notifyLessonComment: (...args: unknown[]) => notify(...args) }));
 vi.mock("@/lib/analytics/server", () => ({ withAction: (_name: string, run: () => unknown) => run() }));
 vi.mock("@/lib/courses/caller", () => ({ getCoursesCaller: async () => state.caller }));
-vi.mock("@/lib/features.server", () => ({ effectiveMemberHasFeature: async () => state.feature, getUserFeaturePreviews: async () => [] }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({}) }));
 
 let data = new InMemoryDataset();
@@ -20,7 +19,7 @@ vi.mock("@/lib/data/repos", async (importOriginal) => {
   return { ...actual, createRepos: () => actual.createInMemoryRepos(data) };
 });
 
-import { deleteLessonComment, editLessonComment, postLessonComment, reportLessonComment, setLessonCommentFollow } from "@/app/(member)/courses/comment-actions";
+import { deleteLessonComment, editLessonComment, postLessonComment, reportLessonComment, setLessonCommentFollow, suggestCommentMentions } from "@/app/(member)/courses/comment-actions";
 
 const COURSE = "crs_AAAAAAAAAAA1";
 const LESSON = "les_AAAAAAAAAAA1";
@@ -37,7 +36,6 @@ function callerFor(memberId: string, extra: { isSudo?: boolean; isAdminActing?: 
 beforeEach(() => {
   data = new InMemoryDataset();
   setClock({ now: () => NOW, sleep: async () => {} });
-  state.feature = true;
   state.caller = callerFor(ADA);
   data.lessonComments.length = 0;
   data.courseAccess.length = 0;
@@ -51,6 +49,7 @@ beforeEach(() => {
   data.courseAccess.push(access(ADA, null), access(BEA, "2021-02-01T00:00:00Z"), access(CAL, null));
   data.lessonCommentReports.length = 0;
   data.lessonCommentFollows.length = 0;
+  data.courseInstructors.length = 0;
   notify.mockClear();
 });
 
@@ -62,7 +61,7 @@ describe("postLessonComment", () => {
 
     expect(result.error).toBeUndefined();
     const stored = await comments().byId(result.id!);
-    expect(stored).toMatchObject({ memberId: ADA, body: "Why is the <b>hook</b> & the &amp; here?\nSecond line", isStaffReply: false, parentId: null });
+    expect(stored).toMatchObject({ memberId: ADA, body: "Why is the <b>hook</b> & the &amp; here?\nSecond line", isInstructorReply: false, parentId: null });
   });
 
   it("shows the author by display name with & and < as typed", async () => {
@@ -71,19 +70,37 @@ describe("postLessonComment", () => {
     expect(thread.entries[0].comment.authorName).toBe("Ada <Quill> & Co");
   });
 
-  it("marks an admin acting as themselves as staff", async () => {
+  const teach = (memberId: string, courseId = COURSE) => data.courseInstructors.push({ id: `cinst_${memberId.slice(-6)}`.padEnd(18, "A"), course_id: courseId, member_id: memberId, created_at: "2027-01-01T00:00:00Z" });
+
+  it("gives the Instructor badge to one of the course's instructors, whether or not they are staff", async () => {
+    teach(ADA);
     state.caller = callerFor(ADA, { isAdminActing: true });
-    const result = await postLessonComment(LESSON, "An answer", null);
-    expect((await comments().byId(result.id!))?.isStaffReply).toBe(true);
+    const staff = await postLessonComment(LESSON, "An answer", null);
+    expect((await comments().byId(staff.id!))?.isInstructorReply).toBe(true);
+
+    teach(CAL);
+    state.caller = callerFor(CAL);
+    const member = await postLessonComment(LESSON, "I teach this one", null);
+    expect((await comments().byId(member.id!))?.isInstructorReply).toBe(true);
   });
 
-  it("refuses a signed-out caller, the flag being off, and sudo", async () => {
+  it("posts staff who are not an instructor of the course as an ordinary member: no badge, still never held", async () => {
+    state.caller = callerFor(ADA, { isAdminActing: true });
+    const none = await postLessonComment(LESSON, "A comment with no instructors on the course", null);
+    expect((await comments().byId(none.id!))?.isInstructorReply).toBe(false);
+
+    // Teaching another course does not count here.
+    data.courses.push({ id: "crs_AAAAAAAAAAA2", is_draft: false, title: "Other", slug: "other" } as never);
+    teach(ADA, "crs_AAAAAAAAAAA2");
+    teach(CAL);
+    const other = await postLessonComment(LESSON, "https://a.example https://b.example https://c.example", null);
+    expect(other.held).toBeUndefined();
+    expect((await comments().byId(other.id!))?.isInstructorReply).toBe(false);
+  });
+
+  it("refuses a signed-out caller, and sudo", async () => {
     state.caller = null;
     expect((await postLessonComment(LESSON, "Hi", null)).error).toBeTruthy();
-    state.caller = callerFor(ADA);
-    state.feature = false;
-    expect((await postLessonComment(LESSON, "Hi", null)).error).toBeTruthy();
-    state.feature = true;
     state.caller = callerFor(ADA, { isSudo: true });
     expect((await postLessonComment(LESSON, "Hi", null)).error).toBe("Read-only while previewing");
     expect(data.lessonComments).toHaveLength(0);
@@ -172,13 +189,9 @@ describe("setLessonCommentFollow", () => {
     expect(await comments().isFollowing(ADA, LESSON)).toBe(false);
   });
 
-  it("refuses a signed-out caller, the flag being off, sudo, bad input and a lesson the member can't open", async () => {
+  it("refuses a signed-out caller, sudo, bad input and a lesson the member can't open", async () => {
     state.caller = null;
     expect((await setLessonCommentFollow(LESSON, true)).error).toBeTruthy();
-    state.caller = callerFor(ADA);
-    state.feature = false;
-    expect((await setLessonCommentFollow(LESSON, true)).error).toBeTruthy();
-    state.feature = true;
     state.caller = callerFor(ADA, { isSudo: true });
     expect((await setLessonCommentFollow(LESSON, true)).error).toBe("Read-only while previewing");
     state.caller = callerFor(ADA);
@@ -261,14 +274,10 @@ describe("reportLessonComment", () => {
     expect(data.lessonCommentReports).toHaveLength(0);
   });
 
-  it("refuses a signed-out caller, the flag being off, sudo, bad ids, and a lesson the reporter can't open", async () => {
+  it("refuses a signed-out caller, sudo, bad ids, and a lesson the reporter can't open", async () => {
     const id = await post(ADA);
     state.caller = null;
     expect((await reportLessonComment(id, "x")).error).toBeTruthy();
-    state.caller = callerFor(CAL);
-    state.feature = false;
-    expect((await reportLessonComment(id, "x")).error).toBeTruthy();
-    state.feature = true;
     state.caller = callerFor(CAL, { isSudo: true });
     expect((await reportLessonComment(id, "x")).error).toBe("Read-only while previewing");
     state.caller = callerFor(CAL);
@@ -302,7 +311,7 @@ describe("reportLessonComment", () => {
   it("limits a reporter to 10 an hour", async () => {
     const ids: string[] = [];
     for (let i = 0; i < 11; i++) {
-      ids.push((await comments().create({ lessonId: LESSON, memberId: ADA, parentId: null, body: `Comment ${i}`, isStaffReply: false })).id);
+      ids.push((await comments().create({ lessonId: LESSON, memberId: ADA, parentId: null, body: `Comment ${i}`, isInstructorReply: false })).id);
     }
     state.caller = callerFor(CAL);
     const outcomes = [];
@@ -365,9 +374,91 @@ describe("deleteLessonComment", () => {
   });
 });
 
+describe("imported comments", () => {
+  const importedBy = async (memberId: string) =>
+    (await comments().upsertImported("kajabi", [{ lessonId: LESSON, sourceKey: "k/1", parentId: null, memberId, isInstructorReply: false, body: "From Kajabi", createdAt: new Date(NOW - 60 * 60_000).toISOString(), deletedAt: null }]))[0].id;
+
+  it("can't be edited or deleted by another member, but can be replied to and reported", async () => {
+    const id = await importedBy(CAL);
+
+    expect((await editLessonComment(id, "Mine now")).error).toBeTruthy();
+    expect((await deleteLessonComment(id)).error).toBeTruthy();
+    expect(await comments().byId(id)).toMatchObject({ body: "From Kajabi", deletedAt: null });
+
+    const reply = await postLessonComment(LESSON, "A reply from a member", id);
+    expect(reply.error).toBeUndefined();
+    expect((await comments().byId(reply.id!))?.parentId).toBe(id);
+
+    expect((await reportLessonComment(id, "Not for this course")).error).toBeUndefined();
+    expect(data.lessonCommentReports).toHaveLength(1);
+  });
+
+  it("belongs to its author: they can delete it, but the 15 minutes to edit it long ago ended", async () => {
+    const id = await importedBy(ADA);
+
+    expect((await editLessonComment(id, "Changed")).error).toMatch(/15 minutes/);
+    expect((await deleteLessonComment(id)).error).toBeUndefined();
+    expect((await comments().byId(id))?.deletedAt).not.toBeNull();
+  });
+});
+
 describe("clock", () => {
   it("is restored for other tests", () => {
     setClock(systemClock);
     expect(true).toBe(true);
+  });
+});
+
+describe("mentions", () => {
+  const token = (id: string) => `@[${id}]`;
+
+  it("posts a comment that mentions a member of the course, and hands it to the notifier", async () => {
+    const result = await postLessonComment(LESSON, `Hi ${token(CAL)}`, null);
+
+    expect(result.error).toBeUndefined();
+    expect((await comments().byId(result.id!))?.body).toBe(`Hi ${token(CAL)}`);
+    expect(notify).toHaveBeenCalledWith(expect.anything(), result.id);
+  });
+
+  it("refuses someone who can't open the course (access ended, or not a member), and more than five people", async () => {
+    expect((await postLessonComment(LESSON, `Hi ${token(BEA)}`, null)).error).toBe("You can only mention people who are in this course");
+    expect((await postLessonComment(LESSON, `Hi ${token("mbr_ZZZZZZZZZZZZ")}`, null)).error).toBe("You can only mention people who are in this course");
+    const many = ["mbr_AAAAAAAAAAA3", "mbr_AAAAAAAAAAA4", "mbr_AAAAAAAAAAA5", "mbr_AAAAAAAAAAA6", "mbr_AAAAAAAAAAA7", "mbr_AAAAAAAAAAA8"].map(token).join(" ");
+    expect((await postLessonComment(LESSON, many, null)).error).toBe("Mention up to 5 people in one comment");
+    expect(data.lessonComments).toHaveLength(0);
+  });
+
+  it("checks the mentions of an edit too, and tells the people it adds", async () => {
+    const id = (await postLessonComment(LESSON, "Before", null)).id!;
+    data.lessonComments[0].created_at = new Date(NOW).toISOString();
+    notify.mockClear();
+
+    expect((await editLessonComment(id, `Now ${token(BEA)}`)).error).toBe("You can only mention people who are in this course");
+    expect(notify).not.toHaveBeenCalled();
+    expect((await editLessonComment(id, `Now ${token(CAL)}`)).error).toBeUndefined();
+    expect(notify).toHaveBeenCalledWith(expect.anything(), id, expect.any(Date), "mentions");
+  });
+});
+
+describe("suggestCommentMentions", () => {
+  it("offers members of the course who match, never the writer or someone whose access ended", async () => {
+    data.members.push({ id: "mbr_AAAAAAAAAAA4", name: "Cala Other" });
+    data.courseAccess.push({ member_id: "mbr_AAAAAAAAAAA4", course_id: COURSE, starts_at: "2020-01-01T00:00:00Z", ends_at: null } as never);
+
+    const found = await suggestCommentMentions(LESSON, "cal");
+    expect(found.map((c) => c.name).sort()).toEqual(["Cal Example", "Cala Other"]);
+    expect(found.every((c) => c.isInstructor === false)).toBe(true);
+    expect(await suggestCommentMentions(LESSON, "bea")).toEqual([]);
+    expect(await suggestCommentMentions(LESSON, "ada")).toEqual([]);
+  });
+
+  it("offers nothing for an empty query, a bad lesson, sudo, no caller or a lesson that is not open", async () => {
+    expect(await suggestCommentMentions(LESSON, "  ")).toEqual([]);
+    expect(await suggestCommentMentions("nope", "cal")).toEqual([]);
+    expect(await suggestCommentMentions(SOON, "cal")).toEqual([]);
+    state.caller = callerFor(ADA, { isSudo: true });
+    expect(await suggestCommentMentions(LESSON, "cal")).toEqual([]);
+    state.caller = null;
+    expect(await suggestCommentMentions(LESSON, "cal")).toEqual([]);
   });
 });

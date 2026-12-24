@@ -9,7 +9,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const dataset = new InMemoryDataset({
   members: [
-    { id: "mbr_AAAAAAAAAAA1", name: "Laura May Best", displayName: "Bestie" },
+    { id: "mbr_AAAAAAAAAAA1", name: "Rosa May Fenwick", displayName: "Booker" },
     { id: "mbr_AAAAAAAAAAA2", name: "Ann Example", displayName: null },
   ],
   prickleTypes: [{ id: "ptyp_AAAAAAAAAAA1", name: "Midnight Crew", normalizedName: "midnight crew", purpose: "writing", requiresHost: true, soloTaskFriendly: false, listedInEvents: false, announcedPublicly: false, guestsAllowed: false }],
@@ -57,7 +57,7 @@ describe("getHostingCalendarContext", () => {
 
     const { prickles } = await getHostingCalendarContext("2026-11-01");
 
-    expect(prickles.map((p) => p.host).sort()).toEqual(["Ann Example", "Bestie"]);
+    expect(prickles.map((p) => p.host).sort()).toEqual(["Ann Example", "Booker"]);
   });
 
   it("labels proposed slots with the host's display name", async () => {
@@ -67,6 +67,6 @@ describe("getHostingCalendarContext", () => {
 
     const { proposedSlots } = await getHostingCalendarContext("2026-11-01");
 
-    expect(proposedSlots.map((s) => s.label)).toEqual(["Midnight Crew — Bestie", "Midnight Crew — Ann Example", "Midnight Crew — a host"]);
+    expect(proposedSlots.map((s) => s.label)).toEqual(["Midnight Crew — Booker", "Midnight Crew — Ann Example", "Midnight Crew — a host"]);
   });
 });

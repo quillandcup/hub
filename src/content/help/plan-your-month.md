@@ -27,6 +27,8 @@ Open **My Prickles**, then **All Prickles**. This is the recurring weekly schedu
 
 **Commitments** lists your active commitments. Each one shows how many sessions you've kept and how many are still to go, one dot per week.
 
+To make a commitment longer or shorter, choose **Change length**, pick the number of weeks and **Save**. Your prickles and start date stay the same.
+
 ![Active commitments](img:plan-your-month/03-commitments.png)
 
 ## Put your prickles on your calendar

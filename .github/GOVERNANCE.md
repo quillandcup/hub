@@ -8,6 +8,15 @@ Hedgie Hub is owned and run by Quill & Cup LLC. This page says who decides what,
 - **Maintainer**: has write access, reviews and ships changes, answers issues and security reports. Today one owner does the day-to-day maintaining.
 - **Contributor**: anyone who opens an issue. Outside code contributions are not accepted for now (`CONTRIBUTING.md`).
 
+## People with access to sensitive resources
+
+The two owners, by GitHub handle:
+
+- [`codyaray`](https://github.com/codyaray): owner of the GitHub organization, the Vercel team and the Supabase organization; the day-to-day maintainer.
+- [`theaniassey`](https://github.com/theaniassey): owner of the GitHub organization, the Vercel team and the Supabase organization.
+
+Nobody else holds administrator access on GitHub or Vercel (read from each provider's members list on 2026-11-24). The engineering team on GitHub (`@quillandcup/eng`) has write access to the repository. Each provider's own members page is the live record: the organization's people page on GitHub, **Team settings, Members** on Vercel and **Organization, Team** on Supabase. Access is granted and reviewed as described under "Access" below, and this list is updated in the same change.
+
 ## How changes are made
 
 All changes land through a pull request. Required checks (unit and database tests, build, coverage on new lines, migration ordering, CodeQL) must pass and every review thread must be resolved; the `main` ruleset in `config/github.yml` enforces it, administrators included. Approvals are not required, because the maintainer team is one person; automated review, tests and the scanners listed in `docs/trust/THREAT_MODEL.md` stand in. Auto-merge is only enabled for pull requests by Dependabot and by the repository's owner, members and collaborators.
@@ -20,7 +29,7 @@ Access to sensitive resources (the repository's administration, the production a
 
 ## Dependencies
 
-Dependencies are chosen by the maintainer when a change needs them and enter only through a pull request that changes `package.json` and `pnpm-lock.yaml`; installs in CI use the frozen lockfile. Dependabot proposes updates weekly (npm and GitHub Actions), and `pnpm audit`, OSV-Scanner and CodeQL watch for known problems (`docs/trust/THREAT_MODEL.md`, "Scheduled scanners"). How fast a finding is fixed depends on its severity, from 10 days for a critical one to 90 for a low one (same document, "How fast findings are fixed").
+Dependencies are chosen by the maintainer when a change needs them and enter only through a pull request that changes `package.json` and `pnpm-lock.yaml`; installs in CI use the frozen lockfile. Dependabot proposes updates weekly (npm and GitHub Actions), and OSV-Scanner and CodeQL watch for known problems (`docs/trust/THREAT_MODEL.md`, "Scheduled scanners"). How fast a finding is fixed depends on its severity, from 10 days for a critical one to 90 for a low one (`.github/SECURITY.md`, "How fast findings are fixed").
 
 ## Roadmap
 
@@ -32,4 +41,4 @@ Everything needed to run and recover the project is in the repository: setup (`d
 
 ## Security reports
 
-Reports come in privately (`SECURITY.md`). The maintainer acknowledges within 14 days, fixes confirmed problems on a branch with tests, ships them through the normal pull request path, and credits the reporter in the advisory unless they prefer not to be named. Fixed issues in dependencies are tracked by Dependabot and `pnpm audit`.
+Reports come in privately (`SECURITY.md`). The maintainer acknowledges within 14 days, fixes confirmed problems on a branch with tests, ships them through the normal pull request path, and credits the reporter in the advisory unless they prefer not to be named. Fixed issues in dependencies are tracked by Dependabot and OSV-Scanner.

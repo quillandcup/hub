@@ -116,6 +116,11 @@ export interface PrickleActivityRepository {
   markCommitmentsCompleted(ids: string[], at: string): Promise<void>;
   /** Cancels a member's commitment. False when it was not changed (not theirs, or not visible). */
   cancelCommitment(id: string, memberId: string, at: string): Promise<boolean>;
+  /**
+   * Changes how many weeks a member's active commitment runs (its end date follows). False when it was not changed
+   * (not theirs, not visible, or not active). Throws {@link CommitmentConflictError} when a longer window overlaps another commitment's.
+   */
+  updateCommitmentWeeks(id: string, memberId: string, weeks: number, at: string): Promise<boolean>;
   /** How many commitments a member has stored as active. */
   countActiveCommitments(memberId: string): Promise<number>;
   /** Every commitment's claim on one weekly slot (type, weekday, time zone), by commitment. Paginated. */
@@ -244,6 +249,21 @@ export class SupabasePrickleActivityRepository implements PrickleActivityReposit
       .eq("member_id", memberId)
       .select("id");
     if (error) throw new Error(error.message);
+    return (data ?? []).length > 0;
+  }
+
+  async updateCommitmentWeeks(id: string, memberId: string, weeks: number, at: string) {
+    const { data, error } = await this.db
+      .from("prickle_commitments")
+      .update({ weeks, updated_at: at })
+      .eq("id", id)
+      .eq("member_id", memberId)
+      .eq("status", "active")
+      .select("id");
+    if (error) {
+      if (error.code === "23505") throw new CommitmentConflictError(error.message);
+      throw new Error(error.message);
+    }
     return (data ?? []).length > 0;
   }
 
@@ -619,6 +639,24 @@ export class InMemoryPrickleActivityRepository implements PrickleActivityReposit
     if (!c) return false;
     c.status = "cancelled";
     c.cancelledAt = at;
+    return true;
+  }
+
+  async updateCommitmentWeeks(id: string, memberId: string, weeks: number) {
+    const c = this.data.prickleCommitments.find((x) => x.id === id && x.memberId === memberId && (x.status ?? "active") === "active");
+    if (!c) return false;
+    const end = windowEnd(c.startDate, weeks);
+    const clash = this.data.prickleCommitments.some(
+      (other) =>
+        other.id !== c.id &&
+        other.memberId === c.memberId &&
+        (other.status ?? "active") === "active" &&
+        other.startDate <= end &&
+        c.startDate <= windowEnd(other.startDate, other.weeks) &&
+        other.slots.some((os) => c.slots.some((s) => os.typeId === s.typeId && os.dayOfWeek === s.dayOfWeek && sameTime(os.startTimeLocal, s.startTimeLocal) && os.timezone === s.timezone))
+    );
+    if (clash) throw new CommitmentConflictError();
+    c.weeks = weeks;
     return true;
   }
 

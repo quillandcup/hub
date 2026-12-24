@@ -14,7 +14,7 @@ Issues are read by the maintainers and answered as time allows, usually within a
 
 Everything about how we work is in the repository:
 
-- Setup and commands: `README.md` and `CLAUDE.md` (`pnpm dev`, `pnpm test:unit`, `pnpm typecheck`, `pnpm lint`).
+- Setup and commands: `README.md` and `AGENTS.md` (`pnpm dev`, `pnpm test:unit`, `pnpm typecheck`, `pnpm lint`).
 - The rules every change follows: `.claude/rules/` (data access, tests, migrations, notifications, public-repo hygiene and more).
 - **Every behavior change ships with tests** (`.claude/rules/tests-with-every-change.md`). CI requires 80% of added lines to be covered, and the coverage report is a required check.
 - Changes land through a pull request from a branch; nothing goes to `main` directly. CI must pass, and every review thread must be resolved.

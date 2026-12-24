@@ -1,7 +1,7 @@
 /**
  * Shared forward email-alias resolution: alias_email -> canonical_email.
  * See member_email_aliases table. Distinct from the reverse-direction helpers
- * in src/lib/stripe-matching.ts (buildReverseAliasMap/getMemberEmails), which
+ * below (buildReverseAliasMap/getMemberEmails), which
  * answer "what are all the emails for this member" rather than "what is the
  * canonical form of this external email."
  *
@@ -163,4 +163,26 @@ export function partitionEmailConflicts<T extends KajabiMemberRow>(
     kept.push(row);
   }
   return { rows: kept, conflicts };
+}
+
+/** Builds canonical_email → Set<alias_email> reverse lookup. */
+export function buildReverseAliasMap(
+  aliases: { alias_email: string; canonical_email: string }[]
+): Map<string, Set<string>> {
+  const map = new Map<string, Set<string>>();
+  for (const alias of aliases) {
+    const canonical = alias.canonical_email.toLowerCase();
+    if (!map.has(canonical)) map.set(canonical, new Set());
+    map.get(canonical)!.add(alias.alias_email.toLowerCase());
+  }
+  return map;
+}
+
+/** Returns all emails belonging to a member: canonical + any alias emails. */
+export function getMemberEmails(
+  member: { email: string },
+  reverseAliasMap: Map<string, Set<string>>
+): Set<string> {
+  const canonical = member.email.toLowerCase();
+  return new Set([canonical, ...(reverseAliasMap.get(canonical) ?? [])]);
 }

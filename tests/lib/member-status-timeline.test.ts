@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
 import { memberStatusTimeline, recomputeMemberStatus } from "@/lib/member-status";
@@ -82,6 +82,62 @@ describe("memberStatusTimeline", () => {
       data.memberHiatuses = [hiatus("2026-03-01", null)];
       const timeline = await memberStatusTimeline(createInMemoryRepos(data), ADA);
       expect(timeline?.firstLapse(at("2026-01-01"), at("2027-01-01"))).toBeNull();
+    });
+  });
+
+  describe("a membership granted in Kajabi (no purchase)", () => {
+    const holder = (extra: Record<string, unknown> = {}) => ({
+      offer_kajabi_id: "off_member",
+      contact_kajabi_id: "con_ada",
+      first_seen_at: "2026-02-10T15:00:00Z",
+      fetched_at: "2026-02-10T15:00:00Z",
+      granted_on: "2026-02-01",
+      deleted_at: null,
+      ...extra,
+    });
+    const granted = (holderExtra: Record<string, unknown> = {}, hiatuses: ReturnType<typeof hiatus>[] = []) =>
+      repos((data) => {
+        data.kajabiOffers = [{ kajabi_offer_id: "off_member", name: "Yes, girl! I see you!", data: { attributes: { subscription: true } } }] as never;
+        data.kajabiContacts = [{ kajabi_contact_id: "con_ada", email: "ada@example.test", name: "Ada Example" }] as never;
+        data.kajabiOfferHolders = [holder(holderExtra)] as never;
+        data.memberHiatuses = hiatuses;
+      });
+    const at = (day: string) => new Date(`${day}T12:00:00Z`);
+
+    it("is not active before the grant day and active from it on, as the cached status says", async () => {
+      const { repos: r } = granted();
+      const timeline = await memberStatusTimeline(r, ADA);
+      expect(timeline?.statusAt(at("2026-01-15"))).not.toBe("active");
+      expect(timeline?.statusAt(at("2026-03-15"))).toBe("active");
+      expect(await recomputeMemberStatus(r, ADA)).toBe("active");
+      expect((await r.members.byId(ADA))?.status).toBe("active");
+    });
+
+    it("lets a hiatus win over the grant", async () => {
+      const { repos: r } = granted({}, [hiatus("2026-03-01", null)]);
+      expect((await memberStatusTimeline(r, ADA))?.statusAt(at("2026-03-15"))).toBe("on_hiatus");
+    });
+
+    it("bans the login when the member goes on hiatus and lifts it when they are active again, and a failing sync never fails the status", async () => {
+      const { repos: r, data } = granted({}, [hiatus("2026-03-01", null)]);
+      expect(await recomputeMemberStatus(r, ADA, r)).toBe("on_hiatus");
+      const login = data.authUsers.find((u) => u.email === "ada@example.test");
+      expect(login?.bannedUntil).toBeTruthy();
+      data.memberHiatuses = [];
+      expect(await recomputeMemberStatus(r, ADA, r)).toBe("active");
+      expect(data.authUsers.find((u) => u.id === login!.id)?.bannedUntil).toBeNull();
+
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(r.authUsers, "all").mockRejectedValue(new Error("boom"));
+      vi.spyOn(r.authUsers, "byId").mockRejectedValue(new Error("boom"));
+      expect(await recomputeMemberStatus(r, ADA, r)).toBe("active");
+    });
+
+    it("reads a revoked grant as cancelled after it ended, not as a lead", async () => {
+      const { repos: r } = granted({ deleted_at: "2026-03-01T15:00:00Z" });
+      const timeline = await memberStatusTimeline(r, ADA);
+      expect(timeline?.statusAt(at("2026-02-15"))).toBe("active");
+      expect(timeline?.statusAt(at("2026-04-15"))).toBe("cancelled");
     });
   });
 

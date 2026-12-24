@@ -20,6 +20,8 @@ export interface BadgeType {
   event_id?: string | null;
   /** That event's slug, for linking to its member-facing /events/[slug] page. Only populated by `types()`. */
   event_slug?: string | null;
+  /** That event's type (`in_person_retreat`, `virtual_retreat`, ...). Only populated by `types()`. */
+  event_type?: string | null;
 }
 
 export interface BadgeLevel {
@@ -166,9 +168,9 @@ export class SupabaseBadgeRepository implements BadgeRepository {
   constructor(private readonly db: Db) {}
 
   async types(): Promise<BadgeType[]> {
-    const { data, error } = await this.db.from("badge_types").select(`${TYPE_COLUMNS}, event:community_events(slug)`).order("category").order("name");
+    const { data, error } = await this.db.from("badge_types").select(`${TYPE_COLUMNS}, event:community_events(slug, event_type)`).order("category").order("name");
     if (error) throw new Error(error.message);
-    return (data ?? []).map((row) => ({ ...toType(row), event_slug: one(row.event)?.slug ?? null }));
+    return (data ?? []).map((row) => ({ ...toType(row), event_slug: one(row.event)?.slug ?? null, event_type: one(row.event)?.event_type ?? null }));
   }
 
   async typeById(id: string): Promise<BadgeType | null> {
@@ -363,7 +365,8 @@ export class InMemoryBadgeRepository implements BadgeRepository {
   constructor(private readonly data: InMemoryDataset) {}
 
   private withEvent(t: BadgeType): BadgeType {
-    return { ...t, event_slug: this.data.events.find((e) => e.id === t.event_id)?.slug ?? null };
+    const event = this.data.events.find((e) => e.id === t.event_id);
+    return { ...t, event_slug: event?.slug ?? null, event_type: event?.event_type ?? null };
   }
 
   async types() {

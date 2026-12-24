@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { DataTablePager } from "@/components/DataTablePager";
 import { CARE_STATUS_LABELS, type CareStatus } from "@/lib/care";
 import type { CareOwner } from "@/lib/care-owners";
@@ -11,7 +11,7 @@ import OwnerFilter, { matchesOwner, useOwnerChoice } from "./OwnerFilter";
 
 const EMPTY = "rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400";
 
-type ListProps = { cards: EngagementCardData[]; canWrite: boolean; owners: readonly CareOwner[]; meId: string };
+type ListProps = { cards: EngagementCardData[]; canWrite: boolean; canSeeMemberActivity: boolean; owners: readonly CareOwner[]; meId: string };
 
 const chipClass = (pressed: boolean) =>
   `rounded-full border px-3 py-1 text-sm ${
@@ -19,10 +19,10 @@ const chipClass = (pressed: boolean) =>
   }`;
 
 type ActiveFilter = "all" | Exclude<CareStatus, "lapsed" | "closed">;
-const ACTIVE_FILTERS: ActiveFilter[] = ["all", "needs_reply", "review_due", "gone_quiet", "waiting"];
+const ACTIVE_FILTERS: ActiveFilter[] = ["all", "needs_reply", "member_left", "review_due", "gone_quiet", "waiting", "on_hiatus"];
 
 /** The Active tab, in the order the server sorted it (what needs her first), with an owner filter and a chip per status to narrow it. */
-export function ActiveList({ cards, canWrite, owners, meId }: ListProps) {
+export function ActiveList({ cards, canWrite, canSeeMemberActivity, owners, meId, action }: ListProps & { action?: ReactNode }) {
   const [filter, setFilter] = useState<ActiveFilter>("all");
   const [choice, setChoice] = useOwnerChoice();
   const mine = cards.filter((c) => matchesOwner(c, choice, meId));
@@ -31,7 +31,7 @@ export function ActiveList({ cards, canWrite, owners, meId }: ListProps) {
 
   return (
     <section aria-label="Active care plans">
-      <OwnerFilter cards={cards} owners={owners} meId={meId} choice={choice} onChoose={setChoice} />
+      <OwnerFilter cards={cards} owners={owners} meId={meId} choice={choice} onChoose={setChoice} action={action} />
       <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Show">
         {ACTIVE_FILTERS.map((f) => (
           <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={chipClass(filter === f)}>
@@ -44,7 +44,7 @@ export function ActiveList({ cards, canWrite, owners, meId }: ListProps) {
       ) : (
         <ul className="space-y-3">
           {shown.map((card) => (
-            <EngagementCard key={card.id} card={card} canWrite={canWrite} owners={owners} meId={meId} />
+            <EngagementCard key={card.id} card={card} canWrite={canWrite} canSeeMemberActivity={canSeeMemberActivity} owners={owners} meId={meId} />
           ))}
         </ul>
       )}
@@ -56,7 +56,7 @@ type EarlierFilter = "all" | "closed" | "lapsed";
 const EARLIER_FILTERS: EarlierFilter[] = ["all", "lapsed", "closed"];
 
 /** The Earlier tab: closed and lapsed engagements, most recently ended first (the server sorted them), with the owner filter, paged. */
-export function EarlierList({ cards, canWrite, owners, meId }: ListProps) {
+export function EarlierList({ cards, canWrite, canSeeMemberActivity, owners, meId }: ListProps) {
   const [filter, setFilter] = useState<EarlierFilter>("all");
   const [choice, setChoice] = useOwnerChoice();
   const mine = cards.filter((c) => matchesOwner(c, choice, meId));
@@ -84,7 +84,7 @@ export function EarlierList({ cards, canWrite, owners, meId }: ListProps) {
             <>
               <ul className="space-y-3">
                 {table.rows.map((card) => (
-                  <EngagementCard key={card.id} card={card} canWrite={canWrite} owners={owners} meId={meId} />
+                  <EngagementCard key={card.id} card={card} canWrite={canWrite} canSeeMemberActivity={canSeeMemberActivity} owners={owners} meId={meId} />
                 ))}
               </ul>
               <DataTablePager table={table} itemLabel="care plans" />

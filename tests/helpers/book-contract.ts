@@ -187,6 +187,59 @@ export function defineBookContract(name: string, setup: () => BookContractContex
       expect(await ctx.repo().liveDates(m2.id, "self")).toEqual([]);
     });
 
+    it("lists the live books published in a range of days, oldest first, whatever their visibility, for one member or everyone", async () => {
+      const [m1, m2] = await ctx.members();
+      const tag = ctx.unique("Pb");
+      const t = (label: string) => `${tag} ${label}`;
+      const first = await ctx.repo().add(book(m1.id, t("First"), { published_date: "2026-01-01" }));
+      const last = await ctx.repo().add(book(m1.id, t("Last"), { published_date: "2026-12-31", visibility: "private" }));
+      const early = await ctx.repo().add(book(m1.id, t("Early"), { published_date: "2025-12-31" }));
+      const late = await ctx.repo().add(book(m1.id, t("Late"), { published_date: "2027-01-01" }));
+      const gone = await ctx.repo().add(book(m1.id, t("Gone"), { published_date: "2026-06-01" }));
+      await ctx.repo().remove(gone);
+      const other = await ctx.repo().add(book(m2.id, t("Other"), { published_date: "2026-03-01" }));
+      const titles = async (memberId?: string) => (await ctx.repo().publishedBetween("2026-01-01", "2026-12-31", memberId)).filter((b) => b.title.startsWith(tag));
+      const mine = await titles(m1.id);
+      expect(mine.map((b) => b.published_date)).toEqual(["2026-01-01", "2026-12-31"]);
+      expect(mine[0]).toEqual({ id: first, member_id: m1.id, title: t("First"), published_date: "2026-01-01", visibility: "public", cover_url: "https://example.com/cover.png" });
+      expect(mine[1].visibility).toBe("private");
+      expect(mine[1].title).toBe(t("Last"));
+      expect((await titles()).map((b) => b.member_id).sort()).toEqual([m1.id, m1.id, m2.id].sort());
+      expect(await titles(m2.id)).toHaveLength(1);
+      expect([first, last, early, late, gone, other]).toHaveLength(6);
+    });
+
+    it("gives the card only the id, title and cover image of the asked-for books that are live and at the globe, and nothing for the rest", async () => {
+      const [m1] = await ctx.members();
+      const pubTitle = ctx.unique("Cardpublic");
+      const pub = await ctx.repo().add(book(m1.id, pubTitle));
+      const community = await ctx.repo().add(book(m1.id, ctx.unique("Card community"), { visibility: "community" }));
+      const priv = await ctx.repo().add(book(m1.id, ctx.unique("Card private"), { visibility: "private" }));
+      const gone = await ctx.repo().add(book(m1.id, ctx.unique("Card deleted")));
+      await ctx.repo().remove(gone);
+      const unasked = await ctx.repo().add(book(m1.id, ctx.unique("Card unasked")));
+
+      const found = await ctx.repo().publicCardBooks([pub, community, priv, gone, "book_AAAAAAAAAAA9", "not an id", pub]);
+      expect(found.map((b) => b.id)).toEqual([pub]);
+      expect(Object.keys(found[0]).sort()).toEqual(["cover_asset_id", "id", "title"]);
+      expect(found[0].title).toBe(pubTitle);
+      expect(found.some((b) => b.id === unasked)).toBe(false);
+      expect(await ctx.repo().publicCardBooks([])).toEqual([]);
+      expect(await ctx.repo().publicCardBooks(["not an id", "x,y"])).toEqual([]);
+      // A book at the globe that is made private later is no longer given.
+      await ctx.repo().update(pub, { visibility: "private" });
+      expect(await ctx.repo().publicCardBooks([pub])).toEqual([]);
+    });
+
+    it("looks at no more than ten asked-for ids", async () => {
+      const [m1] = await ctx.members();
+      const ids: string[] = [];
+      for (let i = 0; i < 11; i++) ids.push(await ctx.repo().add(book(m1.id, ctx.unique(`Many${i}`))));
+      const found = await ctx.repo().publicCardBooks(ids);
+      expect(found).toHaveLength(10);
+      expect(found.some((b) => b.id === ids[10])).toBe(false);
+    });
+
     it("searches live books for every word in the title or description, any case, newest first", async () => {
       const [m1, m2] = await ctx.members();
       const tag = ctx.unique("zq").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -429,19 +482,6 @@ export function defineBookContract(name: string, setup: () => BookContractContex
         expect(await ctx.repo().isPublicCover(asset)).toBe(false);
         expect(await ctx.repo().isPublicCover("media_ZZZZZZZZZZZZ")).toBe(false);
       });
-
-      it("counts the live books at the globe for each member, for the one-time note", async () => {
-        const [m1, m2] = await ctx.members();
-        await ctx.repo().add(book(m1.id, ctx.unique("N1")));
-        await ctx.repo().add(book(m1.id, ctx.unique("N2")));
-        await ctx.repo().add(book(m1.id, ctx.unique("N3"), { visibility: "community" }));
-        await ctx.repo().add(book(m2.id, ctx.unique("N4"), { visibility: "private" }));
-        const gone = await ctx.repo().add(book(m1.id, ctx.unique("N5")));
-        await ctx.repo().remove(gone);
-        const counts = await ctx.repo().publicBookCountsByMember();
-        expect(counts.get(m1.id)).toBe(2);
-        expect(counts.has(m2.id)).toBe(false);
-      });
     });
 
     it("finds books whose cover is not a library image yet, and moves one only if its cover is still what was read", async () => {
@@ -470,6 +510,30 @@ export function defineBookContract(name: string, setup: () => BookContractContex
       expect((await ctx.repo().mine(m1.id)).find((b) => b.id === old)).toMatchObject({ cover_url: moved.url, cover_asset: { id: asset } });
       expect(await ctx.repo().adoptCover(old, moved.url, moved)).toBe(false);
       expect((await ctx.repo().withoutCoverAsset()).some((b) => b.id === old)).toBe(false);
+    });
+
+    it("lists live books for author matching and sets a pen name only while there is none", async () => {
+      const [m1, m2] = await ctx.members();
+      const plain = await ctx.repo().add(book(m1.id, ctx.unique("Plain")));
+      const named = await ctx.repo().add(book(m2.id, ctx.unique("Named"), { pen_name: "Chosen Pen" }));
+      const gone = await ctx.repo().add(book(m1.id, ctx.unique("Gone")));
+      await ctx.repo().remove(gone);
+
+      const listed = (await ctx.repo().liveForAuthorMatch()).filter((b) => [plain, named, gone].includes(b.id));
+      expect(listed.map((b) => b.id).sort()).toEqual([plain, named].sort());
+      expect(listed.find((b) => b.id === plain)).toEqual({ id: plain, member_id: m1.id, title: expect.any(String), pen_name: null });
+      expect(listed.find((b) => b.id === named)).toMatchObject({ member_id: m2.id, pen_name: "Chosen Pen" });
+
+      expect(await ctx.repo().setPenNameIfEmpty(plain, "Listed Name")).toBe(true);
+      expect((await ctx.repo().mine(m1.id)).find((b) => b.id === plain)?.pen_name).toBe("Listed Name");
+      // Run twice is safe, and a name a member chose is never replaced.
+      expect(await ctx.repo().setPenNameIfEmpty(plain, "Other Name")).toBe(false);
+      expect(await ctx.repo().setPenNameIfEmpty(named, "Listed Name")).toBe(false);
+      expect((await ctx.repo().mine(m2.id)).find((b) => b.id === named)?.pen_name).toBe("Chosen Pen");
+      // A deleted book is not touched, and an empty pen name counts as none.
+      expect(await ctx.repo().setPenNameIfEmpty(gone, "Listed Name")).toBe(false);
+      const empty = await ctx.repo().add(book(m1.id, ctx.unique("Empty"), { pen_name: "" }));
+      expect(await ctx.repo().setPenNameIfEmpty(empty, "Listed Name")).toBe(true);
     });
   });
 }

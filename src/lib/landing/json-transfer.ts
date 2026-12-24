@@ -105,12 +105,14 @@ const COMMON_PROPS = ["id", "span", "spanMobile"];
  * `tests/lib/landing-json-transfer.test.ts` fails when the editor has a field that is neither here nor in the defaults.
  */
 export const EXTRA_PROPS: Record<string, string[]> = {
-  Section: ["backgroundImageAssetId"],
+  Section: ["backgroundImageAssetId", "backgroundVideoPlaybackId"],
   Image: ["imageAssetId"],
   Split: ["imageAssetId"],
   Hero: ["imageAssetId"],
   FinisherCard: ["imageAssetId"],
   GridCard: ["imageAssetId"],
+  // The editor-only "Edit popup" switch is a field with no stored value.
+  ExitPopup: ["editPopup"],
 };
 
 /** The page frame's own props (`root.props`). */

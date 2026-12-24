@@ -81,6 +81,15 @@ export const NOTIFICATION_KINDS = [
     newcomerDefaultChannels: ["slack", "in_app"],
   },
   {
+    // One email when a new member joins, with how to sign in (src/lib/welcome-notify.ts). Email and the Hub only: a new member is not on
+    // Slack yet. It starts in dry run (the `welcome_email` flag), so for now nothing is sent for real.
+    id: "welcome",
+    category: "Getting started",
+    label: "Welcome to the Hub",
+    description: "One message when you join: what the Hub is, how to sign in, and a few good first things to try.",
+    defaultChannels: ["email", "in_app"],
+  },
+  {
     id: "big_sister_match",
     category: "Big Sisters",
     label: "Big Sister introductions",
@@ -98,11 +107,21 @@ export const NOTIFICATION_KINDS = [
     defaultChannels: ["slack", "in_app"],
   },
   {
-    id: "book_visibility_notice",
+    id: "penned_ready",
     category: "News about the Hub",
-    label: "Your books on the Hedgie Bookshelf",
-    description: "A one-time note when your published books are shown on the public Hedgie Bookshelf, with the link to hide them or limit them to members in My Writing.",
-    defaultChannels: ["slack", "in_app"],
+    label: "Your year in review (Penned)",
+    description: "One message, once a year, when your Penned (your year in review) is ready to look through. It is just for you.",
+    defaultChannels: ["slack", "in_app", "email"],
+  },
+  {
+    // Marketing email (docs/product/EMAIL_BROADCASTS.md): staff-written broadcasts to former members, later the newsletter. Email only, and
+    // on by default: a member who never chose is reachable, one who turned it off (settings or the unsubscribe link) is never sent one.
+    // Slack and the in-app inbox are not offered for it (no sender writes to them).
+    id: "marketing",
+    category: "News about the Hub",
+    label: "News and offers from Quill & Cup",
+    description: "Occasional emails from the Quill & Cup team about what's happening and what's coming, such as an invitation to come back. They are never about your writing.",
+    defaultChannels: ["email"],
   },
   // Hub chat. Off for everyone until they turn on "Hub chat is my main place" (Settings -> Notifications), which writes
   // their choices for these three kinds: a bridged conversation is a real Slack one, and Slack already tells them.
@@ -137,7 +156,6 @@ export const NOTIFICATION_KINDS = [
     label: "Replies to your comments",
     description: "Sent when someone replies to a comment you wrote under a course lesson, with a link to the reply. The reply itself isn't in the message.",
     defaultChannels: ["slack", "in_app"],
-    feature: "lesson_comments",
   },
   {
     id: "lesson_comment_instructor_reply",
@@ -145,7 +163,13 @@ export const NOTIFICATION_KINDS = [
     label: "Instructor replies",
     description: "Sent when an instructor answers your question, or replies in a lesson thread you follow. Turn it off to keep other members' replies but not the instructors'.",
     defaultChannels: ["slack", "in_app"],
-    feature: "lesson_comments",
+  },
+  {
+    id: "lesson_comment_mention",
+    category: "Courses",
+    label: "Mentions in lesson comments",
+    description: "Sent when someone mentions you with @ in a comment under a lesson of a course you are in. The message links to the comment; it doesn't repeat what was written.",
+    defaultChannels: ["slack", "in_app"],
   },
   {
     id: "lesson_comment_activity",
@@ -153,7 +177,6 @@ export const NOTIFICATION_KINDS = [
     label: "New comments on lessons you follow",
     description: "A note at most once a day, only on days when a lesson you follow has new comments. You follow a lesson by commenting on it or with the Follow button under its comments.",
     defaultChannels: ["slack", "in_app"],
-    feature: "lesson_comments",
   },
   {
     id: "lesson_comment_moderation",
@@ -161,7 +184,6 @@ export const NOTIFICATION_KINDS = [
     label: "Comments waiting for review",
     description: "For staff: a note at most once a day, while lesson comments that were reported or held for review are waiting for a look.",
     defaultChannels: ["slack", "in_app"],
-    feature: "lesson_comments",
     staffOnly: true,
   },
 ] as const satisfies readonly NotificationKindDef[];

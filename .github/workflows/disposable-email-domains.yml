@@ -32,7 +32,7 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: "package.json"
 
@@ -66,7 +66,7 @@ jobs:
             --title "Refresh the temp-mail domain list" \
             --body "Weekly refresh of \`src/lib/disposable-email-domains.generated.ts\` from the public disposable-email-domains list (CC0), by \`.github/workflows/disposable-email-domains.yml\`. One domain per line, so the diff shows exactly which were added or removed. Auto-merges when the required checks pass."
 
-      # Same channel and secret as audit.yml: a failed refresh (including the script refusing a bad list) is not only a red run.
+      # Same channel and secret as osv-scan.yml: a failed refresh (including the script refusing a bad list) is not only a red run.
       - name: Post failure to Slack
         if: failure()
         env:

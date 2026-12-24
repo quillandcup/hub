@@ -1,11 +1,8 @@
-import type { FeatureKey } from "@/lib/features";
-
 /**
- * Whether the signed-in member may start a direct message: never in sudo (read-only), and only with the
- * Slack DM bridge or Hub direct messages on for them. One rule for the profile's Message button and the
- * chat sidebar's New message picker. `ownFeatures` is `getUserFeaturePreviews`/the member's own flags.
+ * Whether the signed-in member may start a direct message: never in sudo (read-only). Direct messages are
+ * the member's own Slack DMs, for every member. One rule for the profile's Message button and the
+ * chat sidebar's New message picker.
  */
-export function canStartDirectMessage(identity: { isSudo: boolean }, ownFeatures: FeatureKey[]): boolean {
-  if (identity.isSudo) return false;
-  return ownFeatures.includes("slack_dm_bridge") || ownFeatures.includes("chat_dms");
+export function canStartDirectMessage(identity: { isSudo: boolean }): boolean {
+  return !identity.isSudo;
 }

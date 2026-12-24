@@ -1,4 +1,4 @@
-import { ArrowUpDown, Ban, Check, ChevronDown, Copy, Equal, EllipsisVertical, Eye, ExternalLink, Folder, Globe, GripVertical, History, House, LayoutTemplate, Link, ListTree, Lock, Minus, MessageSquare, Pencil, Plus, RotateCcw, Save, SeparatorHorizontal, Settings2, TextCursorInput, Trash2, Video, X, type LucideIcon } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowUpDown, Ban, Bold, Braces, Check, ChevronDown, Code, Columns2, Copy, Download, Equal, EllipsisVertical, Eye, ExternalLink, Folder, Globe, GripVertical, History, House, Italic, List, ListOrdered, MousePointerClick, Quote, Redo2, RemoveFormatting, SlidersHorizontal, StretchHorizontal, Strikethrough, Type, Underline, Undo2, Image as ImageIcon, LayoutTemplate, Link, ListChecks, ListTree, Lock, Minus, MessageSquare, PanelLeft, PanelsTopLeft, Pencil, Plus, RotateCcw, Save, Send, SeparatorHorizontal, Settings2, Share2, TextCursorInput, Trash2, Video, X, type LucideIcon } from "lucide-react";
 
 /**
  * THE icon set: one name per meaning, drawn by `lucide-react`. Every admin list, builder and editor uses the same icon for
@@ -12,6 +12,8 @@ import { ArrowUpDown, Ban, Check, ChevronDown, Copy, Equal, EllipsisVertical, Ey
  */
 export const ICONS = {
   folder: Folder,
+  /** Show or hide a side panel (a list or tree beside the main area). */
+  sidebar: PanelLeft,
   video: Video,
   edit: Pencil,
   rename: TextCursorInput,
@@ -40,6 +42,8 @@ export const ICONS = {
   history: History,
   /** A saved page layout to start new pages from (the page builder's templates). */
   template: LayoutTemplate,
+  /** A starting layout for an email (the built-in ones and the ones staff saved): a page with a header and columns. Not `template`, which is the page builder's. */
+  layout: PanelsTopLeft,
   /** Save over what is already kept: a new version of a template. Not `reset` (throws the draft away) or `history`. */
   save: Save,
   /** The settings of a thing itself (title, address, search text), as opposed to its content. */
@@ -50,6 +54,8 @@ export const ICONS = {
   close: X,
   /** The page editor's outline: the page, its sections and the blocks inside them, one level at a time. */
   outline: ListTree,
+  /** A lesson that is a quiz. */
+  quiz: ListChecks,
   /** A role holds this permission (the Roles page). Always paired with text for screen readers. */
   granted: Check,
   /** A role does not hold this permission. */
@@ -58,6 +64,43 @@ export const ICONS = {
   withheld: Ban,
   /** The line where a device's first screen ends in the page editor's preview. */
   fold: SeparatorHorizontal,
+  /** Add a placeholder to a text: something that fills itself in when the text is shown (the year, later a name). */
+  placeholder: Braces,
+  /** Send this to other people, outside the Hub: the device's own share sheet. Not `link` (copy an address) or `external` (open in a tab). */
+  share: Share2,
+  /** Save a file or picture to the device. */
+  download: Download,
+  /** A picture placed in a document or an email. */
+  image: ImageIcon,
+  /** Send an email to its recipients (broadcasts). Not `share` (the device's share sheet). */
+  send: Send,
+  /** Email editor toolbar: step back or forward one edit (not `reset`, which throws a draft away). */
+  undo: Undo2,
+  redo: Redo2,
+  bold: Bold,
+  italic: Italic,
+  underline: Underline,
+  strike: Strikethrough,
+  bulletList: List,
+  numberedList: ListOrdered,
+  quote: Quote,
+  /** Code block in the email editor. */
+  code: Code,
+  alignLeft: AlignLeft,
+  alignCenter: AlignCenter,
+  alignRight: AlignRight,
+  /** Remove the formatting from the selected text. */
+  clearFormatting: RemoveFormatting,
+  /** A call-to-action button placed in an email. */
+  button: MousePointerClick,
+  /** A horizontal line between parts of an email. */
+  divider: StretchHorizontal,
+  /** Layout blocks of an email: sections and columns. */
+  columns: Columns2,
+  /** The style of the selected text (paragraph, heading). */
+  textStyle: Type,
+  /** The side panel of colors, sizes and spacing for the selected block. */
+  styles: SlidersHorizontal,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

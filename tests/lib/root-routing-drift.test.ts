@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { HUB_ONLY_SEGMENTS, INFRASTRUCTURE_SEGMENTS, ROOT_SERVED_SEGMENTS } from "@/lib/root-routing";
@@ -21,8 +21,8 @@ const METADATA_PATHS: Record<string, string> = {
   "manifest.ts": "manifest.webmanifest",
   "sitemap.ts": "sitemap.xml",
 };
-/** Image metadata files (icon, opengraph-image) answer at an image path that the proxy's matcher skips entirely. */
-const IMAGE_METADATA = /^(icon|opengraph-image|twitter-image|apple-icon)\.(png|jpe?g|svg|ico)$/;
+/** Image metadata files (icon, opengraph-image) answer at an image path that the proxy's matcher skips entirely; an `.alt.txt` is the picture's alt text, not a path. */
+const IMAGE_METADATA = /^(icon|opengraph-image|twitter-image|apple-icon)\.(png|jpe?g|svg|ico|alt\.txt)$/;
 
 /** Whether a folder holds anything Next serves (a page, a route handler, a sitemap), as opposed to helpers such as src/app/actions. */
 function hasRoute(dir: string): boolean {
@@ -53,12 +53,15 @@ const NAMED = [...ROOT_SERVED_SEGMENTS, ...HUB_ONLY_SEGMENTS, ...INFRASTRUCTURE_
 
 describe("root host routing lists", () => {
   it("name every top-level path in src/app", () => {
-    const unnamed = appSegments().filter((segment) => !NAMED.includes(segment));
+    const unnamed = appSegments().filter((segment) => segment !== "[slug]" && !NAMED.includes(segment));
     expect(unnamed, "name these in ROOT_SERVED_SEGMENTS, HUB_ONLY_SEGMENTS or INFRASTRUCTURE_SEGMENTS (src/lib/root-routing.ts)").toEqual([]);
   });
 
-  it("has no top-level dynamic segment (it would answer every old Kajabi address)", () => {
-    expect(appSegments().filter((s) => s.startsWith("[") || s.startsWith("@"))).toEqual([]);
+  it("has no top-level dynamic segment but the members-only page (it would answer every old Kajabi address)", () => {
+    // `(member)/[slug]` is safe: the proxy decides before routing, so on the root host an unnamed path is sent to Kajabi and the segment answers
+    // only on the app host (src/lib/root-routing.ts, HUB_ONLY_SEGMENTS). A second one would need the same thought.
+    expect(appSegments().filter((s) => s.startsWith("[") || s.startsWith("@"))).toEqual(["[slug]"]);
+    expect(existsSync(path.join(APP, "(member)", "[slug]", "page.tsx"))).toBe(true);
   });
 
   it("names no route that src/app has dropped, in the two lists made of pages", () => {

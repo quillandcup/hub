@@ -3,11 +3,11 @@ import { APP_URL, ORG_TIMEZONE } from "@/lib/config";
 import { clock } from "@/lib/clock";
 import type { LessonInfo, ModerationBacklogItem } from "@/lib/data/course-comments";
 import type { Repos } from "@/lib/data/repos";
-import { membersWithFeature } from "@/lib/features.server";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { createNotifier } from "@/lib/notifications/notify";
 import type { NotificationKindId } from "@/lib/notifications/registry";
-import { canOpenLessons, resolveCourseAccess } from "@/lib/courses/member";
+import { readersOf } from "@/lib/courses/comment-readers";
+import { mentionIds } from "@/lib/courses/comment-text";
 
 /**
  * Lesson comment notifications (docs/product/COURSES.md, "Lesson comments", "Notifications"). Every send goes through createNotifier,
@@ -16,15 +16,12 @@ import { canOpenLessons, resolveCourseAccess } from "@/lib/courses/member";
  *
  *  - `lesson_comment_reply`: someone replied to your comment (immediate).
  *  - `lesson_comment_instructor_reply`: an instructor replied to you, or in a thread you follow (immediate).
+ *  - `lesson_comment_mention`: someone mentioned you in a comment (immediate).
  *  - `lesson_comment_activity`: a daily digest of new comments on the lessons you follow (the cron route).
  *  - `lesson_comment_moderation`: a daily note to staff while reported or held comments wait (the cron route).
  *
- * Rollout: all of it starts in dry run. The `lesson_comment_notifications` flag says who gets a notification for real; for
- * everyone else the sender logs the member id, kind, why, channels and message, and writes no claim, so switching it on starts
- * from a clean slate. A member the kind can't reach on any channel never uses a claim.
+ * A member the kind can't reach on any channel never uses a claim, and a member whose access to the course ended is not told.
  */
-
-export const LESSON_COMMENT_NOTIFICATIONS_FEATURE = "lesson_comment_notifications" as const;
 
 /** The claim kind of the digest's own bookkeeping row: when the digest last ran for real (notification_log, place `job:...`). */
 const RUN_KIND = "lesson_comment_activity_run";
@@ -66,6 +63,20 @@ export function replyMessage(
   const linkLabel = "Read the reply";
   return {
     title,
+    text,
+    url,
+    linkLabel,
+    slackBlocks: [{ type: "section", text: { type: "mrkdwn", text: `${escapeSlack(text)}\n<${url}|${linkLabel}>` } }],
+    ref: lessonCommentRef(lessonId),
+  };
+}
+
+/** The message for a mention: who, which lesson, a link to the comment. Never the comment's text. */
+export function mentionMessage({ authorName, lessonTitle, url, lessonId }: { authorName: string; lessonTitle: string; url: string; lessonId: string }): OutboundMessage {
+  const text = `${authorName} mentioned you in a comment on “${lessonTitle}”.`;
+  const linkLabel = "Read the comment";
+  return {
+    title: "You were mentioned in a comment",
     text,
     url,
     linkLabel,
@@ -127,34 +138,25 @@ export const orgDay = (now: Date) => new Intl.DateTimeFormat("en-CA", { timeZone
 /** What a send did, for the logs and the cron route's answer. */
 export interface CommentNotifyResult {
   sent: { memberId: string; kind: NotificationKindId; channels: string[] }[];
-  /** Members it would have gone to if the flag were on for them. */
-  dryRun: { memberId: string; kind: NotificationKindId }[];
 }
 
-const emptyResult = (): CommentNotifyResult => ({ sent: [], dryRun: [] });
+const emptyResult = (): CommentNotifyResult => ({ sent: [] });
 
 interface Delivery {
   memberId: string;
   kind: NotificationKindId;
   /** The claim key in notification_log under this kind: the same send twice is one send. */
   dedupKey: string;
-  /** In words, for the dry-run log. */
-  why: string;
   message: OutboundMessage;
 }
 
-/** Sends the deliveries of one kind: dry run for members the flag is not on for, else claim, send, and give the claim back when nothing got through. */
-async function deliver(repos: Repos, kind: NotificationKindId, deliveries: Delivery[], live: ReadonlySet<string>, now: Date): Promise<CommentNotifyResult> {
+/** Sends the deliveries of one kind: claim, send, and give the claim back when nothing got through. */
+async function deliver(repos: Repos, kind: NotificationKindId, deliveries: Delivery[], now: Date): Promise<CommentNotifyResult> {
   const result = emptyResult();
   if (deliveries.length === 0) return result;
   const notifier = await createNotifier(repos, kind, deliveries.map((d) => d.memberId));
   await Promise.all(
     deliveries.map(async (delivery) => {
-      if (!live.has(delivery.memberId)) {
-        console.info("[lesson-comment-notifications] dry run: member %s, %s (%s), channels [%s]: %s", delivery.memberId, kind, delivery.why, notifier.channelsFor(delivery.memberId).join(", "), delivery.message.text);
-        result.dryRun.push({ memberId: delivery.memberId, kind });
-        return;
-      }
       // Not reachable on any channel: no claim, so turning a channel on later still sends.
       if (!notifier.canReach(delivery.memberId)) return;
       const claimed = await repos.notificationLog.claim({ memberId: delivery.memberId }, kind, delivery.dedupKey, now);
@@ -170,33 +172,7 @@ async function deliver(repos: Repos, kind: NotificationKindId, deliveries: Deliv
   return result;
 }
 
-const merge = (a: CommentNotifyResult, b: CommentNotifyResult): CommentNotifyResult => ({ sent: [...a.sent, ...b.sent], dryRun: [...a.dryRun, ...b.dryRun] });
-
-/**
- * Of these members, who can open each course's lessons now: current access, or staff (who open every course). Ended or upcoming
- * access means no notification: the comments are closed to them. One read of the courses' access rows, however many members.
- */
-async function readersOf(repos: Repos, courseIds: string[], memberIds: string[], now: Date): Promise<Map<string, Set<string>>> {
-  const wanted = new Set(memberIds);
-  const [rows, staff] = await Promise.all([repos.courseProgress.accessOfCourses(courseIds), staffAmong(repos, memberIds)]);
-  const readers = new Map<string, Set<string>>(courseIds.map((id) => [id, new Set<string>(staff)]));
-  for (const row of rows) {
-    if (!wanted.has(row.member_id)) continue;
-    if (canOpenLessons(resolveCourseAccess(row, false, now))) readers.get(row.course_id)?.add(row.member_id);
-  }
-  return readers;
-}
-
-/** The admins among these members. */
-async function staffAmong(repos: Repos, memberIds: string[]): Promise<string[]> {
-  if (memberIds.length === 0) return [];
-  const [adminUserIds, userIds] = await Promise.all([repos.profiles.adminIds(), repos.members.userIdsByMemberId(memberIds)]);
-  const admins = new Set(adminUserIds);
-  return memberIds.filter((id) => {
-    const userId = userIds.get(id);
-    return Boolean(userId && admins.has(userId));
-  });
-}
+const merge = (a: CommentNotifyResult, b: CommentNotifyResult): CommentNotifyResult => ({ sent: [...a.sent, ...b.sent] });
 
 /** Every admin's member id: who the moderation note goes to. */
 export async function staffRecipients(repos: Repos): Promise<string[]> {
@@ -205,69 +181,81 @@ export async function staffRecipients(repos: Repos): Promise<string[]> {
 }
 
 /**
- * A reply was posted (or released by staff): tells the author of the comment it answers and, for an instructor's reply, the
- * members following the lesson. Top-level comments notify no one here (they reach followers in the daily digest and staff in the
- * queue). Never throws: a notification must not fail the post. The claim is the comment id, so a repeat (staff approving a held
- * reply that was already sent) sends nothing twice. `repos` must be on a service-role client.
+ * A comment was posted (or released by staff): a reply tells the author of the comment it answers and, for an instructor's reply,
+ * the members following the lesson; anyone the comment mentions is told too (and not twice when they are also the reply's
+ * recipient). With `only: "mentions"` (an edit) just the mentions go. A top-level comment tells no one else here (it reaches
+ * followers in the daily digest and staff in the queue). Never throws: a notification must not fail the post. The claim is the
+ * comment id, so a repeat (staff approving a held reply that was already sent, an edit) sends nothing twice. `repos` must be on a
+ * service-role client.
  */
-export async function notifyLessonComment(repos: Repos, commentId: string, now = new Date(clock.now())): Promise<CommentNotifyResult> {
+export async function notifyLessonComment(repos: Repos, commentId: string, now = new Date(clock.now()), only?: "mentions"): Promise<CommentNotifyResult> {
   try {
-    return await notifyLessonCommentUnsafe(repos, commentId, now);
+    return await notifyLessonCommentUnsafe(repos, commentId, now, only);
   } catch (error) {
     console.error("[lesson-comment-notifications] failed for comment %s:", commentId, error instanceof Error ? error.message : error);
     return emptyResult();
   }
 }
 
-async function notifyLessonCommentUnsafe(repos: Repos, commentId: string, now: Date): Promise<CommentNotifyResult> {
+async function notifyLessonCommentUnsafe(repos: Repos, commentId: string, now: Date, only?: "mentions"): Promise<CommentNotifyResult> {
   const comment = await repos.courseComments.byId(commentId);
-  if (!comment || !comment.parentId || comment.deletedAt || comment.hiddenAt || comment.heldAt) return emptyResult();
+  if (!comment || comment.deletedAt || comment.hiddenAt || comment.heldAt) return emptyResult();
+  const mentioned = mentionIds(comment.body).filter((id) => id !== comment.memberId);
+  if (!comment.parentId && mentioned.length === 0) return emptyResult();
   const [parent, lessons, authors] = await Promise.all([
-    repos.courseComments.byId(comment.parentId),
+    comment.parentId ? repos.courseComments.byId(comment.parentId) : Promise.resolve(null),
     repos.courseComments.lessonInfo([comment.lessonId]),
     repos.members.byIds([comment.memberId]),
   ]);
   const lesson = lessons.get(comment.lessonId);
-  if (!parent || !lesson) return emptyResult();
+  if (!lesson || (comment.parentId && !parent)) return emptyResult();
   const authorName = authors[0] ? getMemberDisplayName({ name: authors[0].name, display_name: authors[0].displayName }) : "Someone";
 
-  const targets = new Map<string, { kind: ReplyKind; why: string; audience: ReplyAudience }>();
-  if (parent.memberId !== comment.memberId && !parent.deletedAt && !parent.hiddenAt) {
-    targets.set(parent.memberId, {
-      kind: comment.isStaffReply ? "lesson_comment_instructor_reply" : "lesson_comment_reply",
-      why: comment.isStaffReply ? "an instructor replied to their comment" : "someone replied to their comment",
-      audience: "author",
-    });
-  }
-  if (comment.isStaffReply) {
-    const followers = (await repos.courseComments.followers([comment.lessonId])).get(comment.lessonId) ?? [];
-    for (const follower of followers) {
-      if (follower !== comment.memberId && !targets.has(follower)) {
-        targets.set(follower, { kind: "lesson_comment_instructor_reply", why: "an instructor replied in a thread they follow", audience: "follower" });
+  const targets = new Map<string, { kind: ReplyKind; audience: ReplyAudience }>();
+  if (parent && only !== "mentions") {
+    if (parent.memberId !== comment.memberId && !parent.deletedAt && !parent.hiddenAt) {
+      targets.set(parent.memberId, {
+        kind: comment.isInstructorReply ? "lesson_comment_instructor_reply" : "lesson_comment_reply",
+        audience: "author",
+      });
+    }
+    if (comment.isInstructorReply) {
+      const followers = (await repos.courseComments.followers([comment.lessonId])).get(comment.lessonId) ?? [];
+      for (const follower of followers) {
+        if (follower !== comment.memberId && !targets.has(follower)) {
+          targets.set(follower, { kind: "lesson_comment_instructor_reply", audience: "follower" });
+        }
       }
     }
   }
-  if (targets.size === 0) return emptyResult();
+  // Someone this comment already reaches as a reply is not told twice; an edit leaves the reply's author to the reply.
+  const mentionTargets = mentioned.filter((id) => !targets.has(id) && id !== parent?.memberId);
+  if (targets.size === 0 && mentionTargets.length === 0) return emptyResult();
 
-  const ids = [...targets.keys()];
-  const [readers, live] = await Promise.all([readersOf(repos, [lesson.courseId], ids, now), membersWithFeature(repos, LESSON_COMMENT_NOTIFICATIONS_FEATURE, ids)]);
+  const ids = [...new Set([...targets.keys(), ...mentionTargets])];
+  const readers = await readersOf(repos, [lesson.courseId], ids, now);
   const url = lessonCommentUrl(lesson, comment.id);
-  const deliveries = ids
-    .filter((id) => readers.get(lesson.courseId)?.has(id))
-    .map((memberId) => {
-      const target = targets.get(memberId)!;
-      return {
+  const canOpen = (memberId: string) => Boolean(readers.get(lesson.courseId)?.has(memberId));
+  const deliveries: Delivery[] = [
+    ...[...targets.entries()]
+      .filter(([memberId]) => canOpen(memberId))
+      .map(([memberId, target]) => ({
         memberId,
         kind: target.kind,
         dedupKey: comment.id,
-        why: target.why,
         message: replyMessage(target.kind, { authorName, lessonTitle: lesson.title, url, lessonId: lesson.lessonId, audience: target.audience }),
-      } satisfies Delivery;
-    });
+      })),
+    ...mentionTargets.filter(canOpen).map((memberId) => ({
+      memberId,
+      kind: "lesson_comment_mention" as const,
+      dedupKey: comment.id,
+      message: mentionMessage({ authorName, lessonTitle: lesson.title, url, lessonId: lesson.lessonId }),
+    })),
+  ];
 
   let result = emptyResult();
-  for (const kind of ["lesson_comment_reply", "lesson_comment_instructor_reply"] as const) {
-    result = merge(result, await deliver(repos, kind, deliveries.filter((d) => d.kind === kind), live, now));
+  for (const kind of ["lesson_comment_reply", "lesson_comment_instructor_reply", "lesson_comment_mention"] as const) {
+    result = merge(result, await deliver(repos, kind, deliveries.filter((d) => d.kind === kind), now));
   }
   return result;
 }
@@ -299,9 +287,8 @@ export async function sendLessonCommentDigests(repos: Repos, now = new Date(cloc
   const recipients = [...new Set([...followersByLesson.values()].flat())];
   if (recipients.length === 0) return emptyResult();
 
-  const [readers, live, told] = await Promise.all([
+  const [readers, told] = await Promise.all([
     readersOf(repos, [...new Set([...lessons.values()].map((l) => l.courseId))], recipients, now),
-    membersWithFeature(repos, LESSON_COMMENT_NOTIFICATIONS_FEATURE, recipients),
     // A comment that already caused a reply notification for this member is not news again.
     Promise.all([
       repos.notificationLog.sentKeys("lesson_comment_reply", recipients.map((memberId) => ({ memberId }))),
@@ -325,11 +312,11 @@ export async function sendLessonCommentDigests(repos: Repos, now = new Date(cloc
     }
     if (items.length === 0) continue;
     items.sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
-    deliveries.push({ memberId, kind: "lesson_comment_activity", dedupKey: `day:${day}`, why: `new comments on ${items.length} followed lesson(s)`, message: activityMessage(items) });
+    deliveries.push({ memberId, kind: "lesson_comment_activity", dedupKey: `day:${day}`, message: activityMessage(items) });
   }
 
-  const result = await deliver(repos, "lesson_comment_activity", deliveries, live, now);
-  // Remember when it last ran for real, so the next digest starts where this one ended. A dry run leaves no mark.
+  const result = await deliver(repos, "lesson_comment_activity", deliveries, now);
+  // Remember when it last ran for real, so the next digest starts where this one ended.
   if (result.sent.length > 0) await repos.notificationLog.claim(RUN_PLACE, RUN_KIND, now.toISOString(), now);
   return result;
 }
@@ -340,8 +327,7 @@ export async function sendModerationDigest(repos: Repos, now = new Date(clock.no
   if (backlog.length === 0) return emptyResult();
   const staff = await staffRecipients(repos);
   if (staff.length === 0) return emptyResult();
-  const live = await membersWithFeature(repos, LESSON_COMMENT_NOTIFICATIONS_FEATURE, staff);
   const message = moderationMessage(backlog);
-  const deliveries = staff.map((memberId) => ({ memberId, kind: "lesson_comment_moderation" as const, dedupKey: `day:${orgDay(now)}`, why: "comments wait for review", message }));
-  return deliver(repos, "lesson_comment_moderation", deliveries, live, now);
+  const deliveries = staff.map((memberId) => ({ memberId, kind: "lesson_comment_moderation" as const, dedupKey: `day:${orgDay(now)}`, message }));
+  return deliver(repos, "lesson_comment_moderation", deliveries, now);
 }

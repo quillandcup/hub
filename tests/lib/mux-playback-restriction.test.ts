@@ -1,16 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type Mux from "@mux/ts";
 import { playbackRestrictionId, signPlaybackTokens } from "@/lib/mux";
-import { restrictionIdForViewer } from "@/lib/mux-restriction.server";
 import { restrictionEnvAdvice, restrictionEnvLine } from "@/lib/mux-config";
-import type { FeatureKey } from "@/lib/features";
-
-const own = vi.fn<(userId: string) => Promise<FeatureKey[]>>();
-const effective = vi.fn();
-vi.mock("@/lib/features.server", () => ({
-  getUserFeaturePreviews: (userId: string) => own(userId),
-  effectiveMemberHasFeature: (...a: unknown[]) => effective(...a),
-}));
 
 const fakeMux = () => {
   const signPlaybackId = vi.fn(async (_id: string, config: { type: string | string[] }) =>
@@ -49,49 +40,6 @@ describe("playbackRestrictionId", () => {
     expect(playbackRestrictionId()).toBeNull();
     vi.stubEnv("MUX_PLAYBACK_RESTRICTION_ID", "   ");
     expect(playbackRestrictionId()).toBeNull();
-  });
-});
-
-describe("restrictionIdForViewer: flag and env var", () => {
-  const identity = { memberId: "mbr_AAAAAAAAAAA1", isSudo: false };
-  beforeEach(() => {
-    own.mockReset();
-    effective.mockReset();
-  });
-  afterEach(() => vi.unstubAllEnvs());
-
-  it.each([
-    { flag: true, id: "res-1", expected: "res-1" },
-    { flag: true, id: "", expected: null },
-    { flag: false, id: "res-1", expected: null },
-    { flag: false, id: "", expected: null },
-  ])("flag $flag, id '$id' -> $expected", async ({ flag, id, expected }) => {
-    vi.stubEnv("MUX_PLAYBACK_RESTRICTION_ID", id);
-    own.mockResolvedValue(flag ? ["mux_playback_restriction"] : []);
-    effective.mockImplementation(async (key: FeatureKey, _i: unknown, features: FeatureKey[]) => features.includes(key));
-    expect(await restrictionIdForViewer("user-1", identity)).toBe(expected);
-  });
-
-  it("does not look the flag up where the env var is unset", async () => {
-    vi.stubEnv("MUX_PLAYBACK_RESTRICTION_ID", "");
-    await restrictionIdForViewer("user-1", identity);
-    expect(own).not.toHaveBeenCalled();
-  });
-
-  it("asks about the effective member in sudo", async () => {
-    vi.stubEnv("MUX_PLAYBACK_RESTRICTION_ID", "res-1");
-    const sudo = { memberId: "mbr_BBBBBBBBBBB2", isSudo: true };
-    own.mockResolvedValue(["mux_playback_restriction"]);
-    effective.mockResolvedValue(false);
-    expect(await restrictionIdForViewer("admin-user", sudo)).toBeNull();
-    expect(effective).toHaveBeenCalledWith("mux_playback_restriction", sudo, ["mux_playback_restriction"]);
-  });
-
-  it("uses the user's own flags when there is no member identity", async () => {
-    vi.stubEnv("MUX_PLAYBACK_RESTRICTION_ID", "res-1");
-    own.mockResolvedValue(["mux_playback_restriction"]);
-    expect(await restrictionIdForViewer("user-1", null)).toBe("res-1");
-    expect(effective).not.toHaveBeenCalled();
   });
 });
 

@@ -32,7 +32,6 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "members.read": ["community_manager"],
   "members.write": [],
   "members.network.read": [],
-  "members.overrides.manage": [],
   "members.at_risk.read": ["community_manager"],
   "members.bulk_merge": [],
   "member.sudo": [],
@@ -46,9 +45,9 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "member.activity_tab": [],
   "member.activity_tab_limited": ["community_manager"],
   "member.billing_links": [],
+  "member.transactions_tab": [],
   "member.record_history": [],
   "member.push_devices": [],
-  "member.status_overrides": [],
   "member.alias_admin": [],
   "calendar.read": ["community_manager"],
   "prickles.read": ["community_manager"],
@@ -57,6 +56,7 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "prickle.show_in_events": [],
   "prickle.test_dms": [],
   "prickle.ignore_names": [],
+  "prickle.zoom_link": [],
   "prickle.alias_form": [],
   "prickle.insights_link": [],
   "care.read": ["community_manager"],
@@ -85,10 +85,16 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "analytics.engagement.read": ["community_manager"],
   "analytics.resubscriptions.read": ["community_manager"],
   "analytics.prickles.read": [],
+  // Revenue is as sensitive as the billing reconciliation (payment data, names who left): the admin and the assistant only.
+  "analytics.revenue.read": [],
   "analytics.cohorts.read": ["conversion_specialist"],
   "data.export": [],
   "data.pipeline.run": [],
   "data.hygiene.manage": [],
+  "billing.reconciliation.read": [],
+  "billing.reconciliation.acknowledge": [],
+  "members.sponsored_access.read": [],
+  "members.sponsored_access.write": [],
   "system.users.manage": [],
   "roles.read": [],
   "system.compliance.read": [],
@@ -98,6 +104,8 @@ const GRANTED: Record<Permission, readonly LimitedRole[]> = {
   "system.dev_tools.use": [],
   "system.search.use": [],
   "system.internal.run": [],
+  // The gallery shows invented data only, but it is a staff tool for the people who build and review screens: no limited role asked for it.
+  "gallery.read": [],
 };
 
 const LIMITED: LimitedRole[] = ["community_manager", "conversion_specialist"];
@@ -219,11 +227,11 @@ describe("the conversion specialist", () => {
     }
   });
 
-  it("has no members area: no list, page, notes, contact data, merge, override or sudo", () => {
+  it("has no members area: no list, page, notes, contact data, merge, sponsored access or sudo", () => {
     const membersArea = ALL_PERMISSIONS.filter((p) => p.startsWith("member.") || p.startsWith("members."));
     expect(membersArea.length).toBeGreaterThan(15);
     for (const permission of membersArea) expect(can(specialist, permission), permission).toBe(false);
-    for (const permission of ["member.sudo", "member.merge", "member.split", "member.remove", "member.notes_write", "members.overrides.manage", "member.account_tab"] as const) {
+    for (const permission of ["member.sudo", "member.merge", "member.split", "member.remove", "member.notes_write", "members.sponsored_access.write", "member.account_tab"] as const) {
       expect(can(specialist, permission), permission).toBe(false);
     }
   });
@@ -248,7 +256,7 @@ describe("the conversion specialist", () => {
     for (const path of ["/admin", "/admin/pages", "/admin/pages/new", "/admin/pages/some-page", "/admin/pages/some-page/preview", "/admin/pages/design", "/admin/pages/templates", "/admin/outreach", "/admin/outreach/prospects"]) {
       expect(mayOpenAdminPath("conversion_specialist", path), path).toBe(true);
     }
-    for (const path of ["/admin/members", "/admin/members/mbr_x", "/admin/members/network", "/admin/changelog", "/admin/changelog/some-entry", "/admin/users", "/admin/stats", "/admin/care", "/admin/activity", "/admin/data/import", "/admin/insights/resubscriptions", "/admin/media", "/admin/new-unlisted-page"]) {
+    for (const path of ["/admin/members", "/admin/members/mbr_x", "/admin/members/network", "/admin/changelog", "/admin/changelog/some-entry", "/admin/users", "/admin/stats", "/admin/care", "/admin/activity", "/admin/data/import", "/admin/insights/breaks", "/admin/insights/resubscriptions", "/admin/insights/revenue", "/admin/media", "/admin/new-unlisted-page"]) {
       expect(mayOpenAdminPath("conversion_specialist", path), path).toBe(false);
     }
   });
@@ -306,8 +314,11 @@ describe("the staff features are permissions", () => {
   it("gives an admin every feature, and a community manager only the ones in its bundle", () => {
     expect(staffFeaturesFor({ roles: ["admin"] })).toEqual(STAFF_FEATURES);
     expect(staffCan({ roles: ["admin"] }, "member.sudo")).toBe(true);
-    expect(staffFeaturesFor({ roles: ["community_manager"] })).toEqual(["member.activity_tab_limited", "care.write"].sort((a, b) => STAFF_FEATURES.indexOf(a as never) - STAFF_FEATURES.indexOf(b as never)));
+    expect(staffFeaturesFor({ roles: ["community_manager"] })).toEqual(["member.activity_tab_limited", "care.write", "care.member_activity.read"].sort((a, b) => STAFF_FEATURES.indexOf(a as never) - STAFF_FEATURES.indexOf(b as never)));
     expect(staffCan({ roles: ["community_manager"] }, "member.activity_tab")).toBe(false);
+    // The assistant has the rest of Hedgie Care but not the DM text and activity, so those controls are hidden from it.
+    expect(staffCan({ roles: ["assistant"] }, "care.write")).toBe(true);
+    expect(staffCan({ roles: ["assistant"] }, "care.member_activity.read")).toBe(false);
   });
 
   it.each(["member", "conversion_specialist", null, undefined, ""])("gives the role %s no feature", (role) => {
@@ -335,6 +346,8 @@ describe("which admin page needs which permission", () => {
       "/admin/members/mbr_AAAAAAAAAAA1/activity",
       "/admin/insights/slack-engagement",
       "/admin/insights/resubscriptions",
+      "/admin/insights/breaks",
+      "/admin/insights/breaks/hiatuses",
       "/admin/prickles/prkl_AAAAAAAAAAA1",
       "/admin/care",
       "/admin/care/earlier",
@@ -346,6 +359,7 @@ describe("which admin page needs which permission", () => {
       "/admin/activity",
       "/admin/analytics",
       "/admin/insights/prickles",
+      "/admin/insights/revenue",
       "/admin/members/network",
       "/admin/members/network/anything",
       "/admin/members/mbr_AAAAAAAAAAA1/account",

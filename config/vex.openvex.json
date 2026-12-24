@@ -1,0 +1,468 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/quillandcup/hub/blob/main/config/vex.openvex.json",
+  "author": "quillandcup/hub maintainers",
+  "role": "Maintainers",
+  "timestamp": "2026-11-24T01:36:47.142Z",
+  "last_updated": "2026-12-13T02:47:57.481Z",
+  "version": 2,
+  "tooling": "quillandcup/hub scripts/vex.ts",
+  "statements": [
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-fm4j-4xhm-xpwx",
+        "name": "GHSA-fm4j-4xhm-xpwx"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-02-20 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: No fix published; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. No fix published; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-11-24T01:36:47.142Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-gc25-3vc5-2jf9",
+        "name": "GHSA-gc25-3vc5-2jf9"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-02-20 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: No fix published; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. No fix published; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-11-24T01:36:47.142Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-25mm-r35j-6hgm",
+        "name": "GHSA-25mm-r35j-6hgm"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-343g-5v7x-x325",
+        "name": "GHSA-343g-5v7x-x325"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-3wwj-8j6r-q339",
+        "name": "GHSA-3wwj-8j6r-q339"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-4pf9-5fpx-xmr6",
+        "name": "GHSA-4pf9-5fpx-xmr6"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-5qxq-cgm8-6j7r",
+        "name": "GHSA-5qxq-cgm8-6j7r"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-6wwr-g865-f46r",
+        "name": "GHSA-6wwr-g865-f46r"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-72fp-85cc-g945",
+        "name": "GHSA-72fp-85cc-g945"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-7c32-79xj-j3jp",
+        "name": "GHSA-7c32-79xj-j3jp"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-9239-v992-p74f",
+        "name": "GHSA-9239-v992-p74f"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-98v3-7xjr-fg83",
+        "name": "GHSA-98v3-7xjr-fg83"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-9hmx-4f52-v64x",
+        "name": "GHSA-9hmx-4f52-v64x"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-ffhw-4r4q-5cwv",
+        "name": "GHSA-ffhw-4r4q-5cwv"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-gvrf-jx37-rjv5",
+        "name": "GHSA-gvrf-jx37-rjv5"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-hqgx-p3r3-2cfg",
+        "name": "GHSA-hqgx-p3r3-2cfg"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-jmj2-9c5q-vw73",
+        "name": "GHSA-jmj2-9c5q-vw73"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-mhqm-9wj8-w7r4",
+        "name": "GHSA-mhqm-9wj8-w7r4"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-mpg7-vg3p-wc3m",
+        "name": "GHSA-mpg7-vg3p-wc3m"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-p96f-8xj2-g85p",
+        "name": "GHSA-p96f-8xj2-g85p"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-qv2w-fc3h-pm27",
+        "name": "GHSA-qv2w-fc3h-pm27"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-rgjp-p5j7-w36x",
+        "name": "GHSA-rgjp-p5j7-w36x"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-wpwg-r92p-fjjh",
+        "name": "GHSA-wpwg-r92p-fjjh"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://osv.dev/vulnerability/GHSA-xm6h-2993-3ch9",
+        "name": "GHSA-xm6h-2993-3ch9"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/quillandcup/hub",
+          "identifiers": {
+            "purl": "pkg:github/quillandcup/hub"
+          }
+        }
+      ],
+      "status_notes": "Accepted until 2027-03-01 (config/osv-scanner.toml); it fails the weekly scan again then. Reason recorded: Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The affected package is a development-only dependency and is not part of the production build. Fixed only in tar 8; dev-only transitive dependency of the vercel CLI, not in the production build.",
+      "timestamp": "2026-12-13T02:47:57.481Z"
+    }
+  ]
+}

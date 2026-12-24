@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
+import appConfig from "../../config/app";
 
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
@@ -96,6 +97,21 @@ describe("the script and style policy", () => {
       expect(a.headers.get("content-security-policy")).toContain(part);
     }
     expect(forwarded(a, "content-security-policy-report-only")).toBeNull();
+  });
+
+  it("reports violations to Sentry from the app's own address, but not from a deployment's own URL (a new host per deploy)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://publickey123@o123456.ingest.de.sentry.io/4510000000");
+    try {
+      const policy = async (url: string) => (await proxy(new NextRequest(url))).headers.get("content-security-policy");
+
+      expect(await policy(`${appConfig.appUrl}/dashboard`)).toContain("report-uri ");
+
+      const deployment = await policy("https://hub-abc123xyz-example-team.vercel.app/login");
+      expect(deployment).not.toContain("report-uri");
+      expect(deployment).toContain("https://o123456.ingest.de.sentry.io");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("enforces connection, frame, media and font sources in the same header, and sends no Report-Only one", async () => {

@@ -25,6 +25,7 @@ export const WANTED: Record<string, string> = {
   substack: "substack",
   x: "x",
   threads: "threads",
+  bluesky: "bluesky",
 };
 const OUTPUT = "src/components/landing/brand-icons.generated.ts";
 

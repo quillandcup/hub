@@ -37,7 +37,7 @@ import HostsClient from "@/app/(admin)/admin/hosts/HostsClient";
 import MatchesPanel from "@/app/(admin)/admin/mentorship/MatchesPanel";
 import WorkQueueSections from "@/app/(admin)/admin/work-queue/WorkQueueSections";
 import PrickleTypesTable from "@/app/(admin)/admin/data/prickle-types/PrickleTypesTable";
-import ReconciliationClient from "@/app/(admin)/admin/reconciliation/ReconciliationClient";
+import ReconciliationClient from "@/app/(admin)/admin/hygiene/reconciliation/ReconciliationClient";
 import { ReportedTable, HeldTable } from "@/app/(admin)/admin/courses/[id]/comments/ModerationTables";
 import UnansweredTable from "@/app/(admin)/admin/courses/[id]/comments/UnansweredTable";
 import NotificationInbox from "@/app/(member)/notifications/NotificationInbox";
@@ -419,9 +419,9 @@ describe("course comments tables", () => {
     await user.keyboard("j");
     expect(activeRows()).toEqual([]);
     await openFirstRow("Reported comments");
-    expect(recorder.hrefs()).toEqual(["/courses/craft/lessons/l1#c1"]);
+    expect(recorder.hrefs()).toEqual(["/courses/craft/lessons/l1?comment=c1"]);
     await openFirstRow("Held comments");
-    expect(recorder.hrefs().at(-1)).toBe("/courses/craft/lessons/l2#c2");
+    expect(recorder.hrefs().at(-1)).toBe("/courses/craft/lessons/l2?comment=c2");
   });
 
   it("UnansweredTable opens the lesson thread", async () => {
@@ -434,7 +434,7 @@ describe("course comments tables", () => {
       />,
     );
     await openFirstRow("Unanswered questions");
-    expect(recorder.hrefs()).toEqual(["/courses/craft/lessons/l3#q1"]);
+    expect(recorder.hrefs()).toEqual(["/courses/craft/lessons/l3?comment=q1"]);
   });
 });
 
@@ -509,6 +509,7 @@ describe("other adopted tables", () => {
       topic: `Meeting ${n}`,
       startTime: `2026-10-0${n}T15:00:00Z`,
       participantCount: n,
+      prickles: [],
       state: "undecided",
     });
     render(<ZoomMeetingsReview rows={[meeting(1), meeting(2)]} accounts={[{ id: "zacc_SecondAcct01", label: "Second account" }]} timeZone="America/New_York" />);

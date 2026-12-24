@@ -39,7 +39,7 @@ describe("calendarTitle", () => {
       "A Way to Make Money as an Author",
     ],
     [
-      "Quill & Cup [Authorpreneurship] Prickle: Meeting What Readers Want (at Book Events) with Fantasy Author Birgit Schreiber",
+      "Quill & Cup [Authorpreneurship] Prickle: Meeting What Readers Want (at Book Events) with Fantasy Author Mira Ashgrove",
       "Meeting What Readers Want (at Book Events)",
     ],
     ["Quill & Cup [Challenge]: Taper Caper Kick-Off!", "Taper Caper Kick-Off!"],

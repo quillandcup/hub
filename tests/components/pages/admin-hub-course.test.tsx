@@ -22,8 +22,11 @@ vi.mock("@/lib/courses/admin", () => ({
   loadAdminCourse: (...a: unknown[]) => loadAdminCourse(...a),
   loadAdminCourseTitle: (...a: unknown[]) => loadAdminCourseTitle(...a),
 }));
+const instructorIds = vi.fn();
+vi.mock("@/app/(admin)/admin/courses/instructor-actions", () => ({ saveCourseInstructorList: vi.fn(), addInstructorsToAllCourses: vi.fn() }));
 vi.mock("@/lib/data/repos", () => ({
   createRepos: () => ({
+    courseInstructors: { forCourse: async (...a: unknown[]) => instructorIds(...a) },
     programs: {
       names: async () => [
         { id: "prg_AAAAAAAAAAA1", name: "180 Program" },
@@ -33,7 +36,7 @@ vi.mock("@/lib/data/repos", () => ({
   }),
 }));
 const loadDeletePreview = vi.fn();
-vi.mock("@/lib/courses/delete", () => ({ loadDeletePreview: (...a: unknown[]) => loadDeletePreview(...a) }));
+vi.mock("@/lib/courses/delete", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/courses/delete")>()), loadDeletePreview: (...a: unknown[]) => loadDeletePreview(...a) }));
 vi.mock("@/app/(admin)/admin/courses/delete-actions", () => ({ deleteCourse: vi.fn() }));
 const loadDuplicatePreview = vi.fn();
 vi.mock("@/lib/courses/duplicate", () => ({ loadDuplicatePreview: (...a: unknown[]) => loadDuplicatePreview(...a) }));
@@ -72,7 +75,7 @@ const course = (over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   resetServerPageMocks();
   loadDeletePreview.mockReset();
-  loadDeletePreview.mockResolvedValue({ modules: 2, lessons: 7, source: "hub", isDraft: true, members: 0, activity: 0 });
+  loadDeletePreview.mockResolvedValue({ modules: 2, lessons: 7, source: "hub", isDraft: true, access: 0, grants: 0, progress: 0, comments: 0, chatVideos: 0 });
   loadCourseRoster.mockReset();
   loadCourseRoster.mockResolvedValue({ course: { id: "c", title: "C" }, rows: [{}, {}, {}] });
   requirePermission.mockClear();
@@ -81,6 +84,8 @@ beforeEach(() => {
   loadHubOutline.mockResolvedValue(buildHubOutline([], []));
   loadAdminCourse.mockReset();
   loadAdminCourseTitle.mockReset();
+  instructorIds.mockReset();
+  instructorIds.mockResolvedValue([]);
 });
 
 describe("/admin/courses/[id] for a Hub-owned course", () => {
@@ -127,6 +132,19 @@ describe("/admin/courses/[id] for a Hub-owned course", () => {
     expect(screen.getByRole("menuitem", { name: "Watch stats" })).toBeInTheDocument();
   });
 
+  it("lists the course's instructors on the Details tab, and warns when it has none", async () => {
+    loadHubCourse.mockResolvedValue(course());
+    const { unmount } = await renderServerRoute(AdminCourseDetailsPage, params());
+    expect(screen.getByRole("heading", { name: "Instructors" })).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(/no comment on this course shows the Instructor badge/i);
+    expect(instructorIds).toHaveBeenCalledWith(COURSE);
+    unmount();
+
+    instructorIds.mockResolvedValue(["mbr_AAAAAAAAAAA1"]);
+    await renderServerRoute(AdminCourseDetailsPage, params());
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
   it("opens the Details tab at its own path, and has no Media tab", async () => {
     loadHubCourse.mockResolvedValue(course());
     await renderServerRoute(AdminCourseDetailsPage, params());
@@ -143,7 +161,7 @@ describe("/admin/courses/[id] for a Hub-owned course", () => {
   });
 
   it("keeps delete off, with the reason, for a published course", async () => {
-    loadDeletePreview.mockResolvedValue({ modules: 2, lessons: 7, source: "hub", isDraft: false, members: 0, activity: 0 });
+    loadDeletePreview.mockResolvedValue({ modules: 2, lessons: 7, source: "hub", isDraft: false, access: 0, grants: 0, progress: 0, comments: 0, chatVideos: 0 });
     loadHubCourse.mockResolvedValue(course());
     await renderServerRoute(AdminCoursePage, params());
     await userEvent.click(screen.getByRole("button", { name: "Course actions" }));

@@ -59,6 +59,12 @@ export const ADMIN_NOTE_EDIT_MINUTES: number = appConfig.adminNoteEditMinutes;
 /** When staff must use a second sign-in step; null = not required yet (config/app.ts `staffMfaRequiredFrom`, src/lib/staff-mfa.ts). */
 export const STAFF_MFA_REQUIRED_FROM: string | null = appConfig.staffMfaRequiredFrom;
 
+/** Until when the Penned bar shows in the member area; null = no bar (config/app.ts `pennedBarUntil`, src/lib/penned.ts `pennedBarYear`). */
+export const PENNED_BAR_UNTIL: string | null = appConfig.pennedBarUntil;
+
+/** Billing reconciliation: how far a paused membership's resume date may sit from the end of the member's program and still line up (config/app.ts `pauseVsProgram`). */
+export const PAUSE_VS_PROGRAM: { earlyToleranceDays: number; lateToleranceDays: number } = appConfig.pauseVsProgram;
+
 /** Hedgie Care (src/lib/care.ts): the length of one engagement, in days (config/app.ts `careEngagementDays`). */
 export const CARE_ENGAGEMENT_DAYS: number = appConfig.careEngagementDays;
 
@@ -95,6 +101,9 @@ export const SITE_URL = appConfig.siteUrl.replace(/\/+$/, "");
 /** A member's own profile photo: the largest upload, the one host a Gravatar photo is copied from (config/app.ts `memberPhoto`). */
 export const MEMBER_PHOTO = appConfig.memberPhoto;
 
+/** What a course quiz answer takes: the largest file, the longest text, the accepted file kinds (config/app.ts `quizAnswers`). */
+export const QUIZ_ANSWERS = appConfig.quizAnswers;
+
 /** Photos on milestones: the upload limit, the stored size, the description length, the web cache time (config/app.ts `milestonePhoto`). */
 export const MILESTONE_PHOTO = appConfig.milestonePhoto;
 
@@ -108,6 +117,10 @@ export const SLACK_WORKSPACE_URL = appConfig.slack.workspaceUrl.replace(/\/+$/, 
 
 /** Name of the Slack channel new members introduce themselves in. */
 export const SLACK_INTRO_CHANNEL = appConfig.slack.introChannel;
+
+/** The Slack bot as members see it (config/app.ts `slack.botName`, `slack.botColor`). */
+export const SLACK_BOT_NAME = appConfig.slack.botName;
+export const SLACK_BOT_COLOR = appConfig.slack.botColor;
 
 /** Channel for production operations alerts posted by Billie Bot. */
 export const SLACK_ALERTS_CHANNEL_ID = appConfig.slack.alertsChannelId;
@@ -130,8 +143,12 @@ export const CHANGELOG_DIGEST_STARTS_ON: string = appConfig.changelogDigestStart
 /** Hosts where Kajabi keeps member photos; the adoption script copies those into our storage. */
 export const KAJABI_PHOTO_HOSTS: readonly string[] = appConfig.kajabiPhotoHosts;
 
-/** The Kajabi site's public address: what a Kajabi path in an imported landing page is resolved against. */
-export const KAJABI_SITE_URL: string = appConfig.kajabiSiteUrl;
+/**
+ * Where Kajabi lives (config/app.ts `kajabiCoursesUrl`): www.quillandcup.com until the root domain moves to the Hub, then its own
+ * subdomain. What a Kajabi path in an imported landing page is resolved against and fetched from, the address of an imported link
+ * to an offer the Hub doesn't know, and where the root host sends the paths the Hub doesn't serve.
+ */
+export const KAJABI_COURSES_URL: string = appConfig.kajabiCoursesUrl;
 
 /** The Claude API for "Build with AI" on landing pages (src/lib/landing/ai.ts). No key, no feature: the button says so. */
 export const ANTHROPIC = {
@@ -139,6 +156,16 @@ export const ANTHROPIC = {
   apiKey: process.env.ANTHROPIC_API_KEY,
 };
 
+/** Where Mux serves a public clip from, and the MP4 file a landing page's background video plays (config/app.ts `mux`). */
+export const MUX_STREAM_URL: string = appConfig.mux.streamUrl.replace(/\/+$/, "");
+export const MUX_BACKGROUND_RENDITION: string = appConfig.mux.backgroundRendition;
+
+/** Wistia's public embed host and the hosts its video files are served from (config/app.ts `wistia`): what the Kajabi video import may read. */
+export const WISTIA_EMBED_HOST: string = appConfig.wistia.embedHost;
+export const WISTIA_DELIVERY_HOSTS: readonly string[] = appConfig.wistia.deliveryHosts;
+
+/** Welcome email (src/lib/welcome-notify.ts): how many days after first joining a member can still be welcomed (config/app.ts `welcomeWindowDays`). */
+export const WELCOME_WINDOW_DAYS: number = appConfig.welcomeWindowDays;
 export const ATTENDANCE_DATA_STARTS_ON = appConfig.attendanceDataStartsOn;
 
 /** The course the Courses page offers to members who have none, and its waitlist page (config/app.ts `featuredCourse`). */
@@ -149,6 +176,9 @@ export const CSP_HEALTH = appConfig.cspHealth;
 
 /** The `From` of notification emails: `Name <address>`. */
 export const EMAIL_FROM = `${appConfig.email.fromName} <${appConfig.email.fromAddress}>`;
+
+/** Limits for marketing email broadcasts (config/app.ts `broadcast`). */
+export const BROADCAST = appConfig.broadcast;
 
 /**
  * Canonical (production) base URL, no trailing slash, the same in every environment: links in
@@ -340,15 +370,15 @@ export default config;
  *   - the Kajabi site, its login and the join link keep today's address (www.quillandcup.com) until live.
  */
 export function publicSite(live: boolean) {
-  const { siteUrl, kajabiSiteUrl } = publicSiteConfig(live);
+  const { siteUrl, kajabiCoursesUrl } = publicSiteConfig(live);
   const site = siteUrl.replace(/\/+$/, "");
   return {
     live,
     SITE_URL: site,
-    KAJABI_SITE_URL: kajabiSiteUrl,
-    KAJABI_LOGIN_URL: `${kajabiSiteUrl}/login`,
+    KAJABI_COURSES_URL: kajabiCoursesUrl,
+    KAJABI_LOGIN_URL: `${kajabiCoursesUrl}/login`,
     JOIN_URL: `${site}/free-trial`,
-    FEATURED_COURSE_OFFER_URL: `${kajabiSiteUrl}/waitlist`,
+    FEATURED_COURSE_OFFER_URL: `${kajabiCoursesUrl}/waitlist`,
     ROOT_HOST: new URL(site).host,
     SITE_ALIAS_HOSTS: appConfig.siteAliasHosts as readonly string[],
     PUBLIC_PAGES_URL: live ? site : APP_URL,

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { NextRequest } from "next/server";
 import { POST } from "@/app/api/admin/members/merge/route";
 
+vi.mock("@/lib/data/server", () => ({ getServiceRepos: () => ({ chat: { moveSlackAuthors: async () => {} } }) }));
 vi.mock("@/lib/supabase/api-auth", () => ({
   requireApiPermission: vi.fn(),
 }));

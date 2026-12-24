@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sendOperationsAlert } from "@/lib/operations-alerts";
 import { createRepos } from "@/lib/data/repos";
 import { createServiceRoleClient } from "@/lib/supabase/service";
-import { assetUpdateFromEvent, createMuxClient, unwrapWebhook, uploadAssetFromEvent } from "@/lib/mux";
+import { assetUpdateFromEvent, createMuxClient, isLandingClipEvent, unwrapWebhook, uploadAssetFromEvent } from "@/lib/mux";
 
 export const maxDuration = 60;
 
@@ -59,6 +59,13 @@ export async function POST(request: NextRequest) {
 
   const update = assetUpdateFromEvent(event);
   if (!update) return NextResponse.json({ received: true, processed: false });
+
+  // A clip made for a landing page by the Kajabi import (public playback, no `videos` row) has nothing to update here: acknowledge it, or Mux
+  // would redeliver "ready" for ever as an unknown asset. A page that plays one tolerates it not being ready, so there is no state to keep either.
+  if (isLandingClipEvent(event)) {
+    if (update.status === "errored") console.error("A landing page clip failed to process in Mux: %s", update.muxAssetId);
+    return NextResponse.json({ received: true, processed: false });
+  }
 
   let updated: number;
   try {

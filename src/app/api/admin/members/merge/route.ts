@@ -1,5 +1,6 @@
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { createRepos } from "@/lib/data/repos";
+import { getServiceRepos } from "@/lib/data/server";
 import type { ExternalIds, Member } from "@/lib/data/members";
 import type { Insert } from "@/lib/data/db";
 import { NextRequest, NextResponse } from "next/server";
@@ -58,12 +59,18 @@ export async function POST(request: NextRequest) {
       // These cascade on delete too, so they must move before the delete below: a retreat
       // attendance with its badge, and the Big Sister matches and volunteer record.
       createRepos(supabase).events.moveAttendances(secondaryId, primaryId),
-      // The "gifted by" links to the secondary would be cleared by the delete (SET NULL).
-      createRepos(supabase).events.moveTicketGiver(secondaryId, primaryId),
       createRepos(supabase).badges.moveAwards(secondaryId, primaryId),
       createRepos(supabase).mentorship.moveMemberRecords(secondaryId, primaryId),
       createRepos(supabase).activities.reassign(secondaryId, primaryId),
-      createRepos(supabase).memberStatus.reassignMember(secondaryId, primaryId),
+      createRepos(supabase).memberStatus.reassignHiatuses(secondaryId, primaryId),
+      // Who paid for their access (cascades on delete), and the gifts the secondary gave (SET NULL on delete).
+      createRepos(supabase).sponsoredAccess.moveMember(secondaryId, primaryId),
+      // The Stripe customers staff linked to the secondary by id (no email to match by) cascade on delete too.
+      createRepos(supabase).stripeCustomerDecisions.moveMember(secondaryId, primaryId),
+      // Their Slack accounts (the chat author links) and the profile fields they set (cascade on delete).
+      // Service role: chat_slack_authors has no grant for signed-in users (`member.merge` is checked above).
+      getServiceRepos().chat.moveSlackAuthors(secondaryId, primaryId),
+      createRepos(supabase).memberStatus.moveProfileOverride(secondaryId, primaryId),
       // prickles.host (not host_id) -- a wrong column name here used to fail silently, and deleting
       // the secondary below then SET NULL'd every prickle they hosted.
       createRepos(supabase).prickles.reassignHost(secondaryId, primaryId),
@@ -74,6 +81,10 @@ export async function POST(request: NextRequest) {
       // Also repoints the ambiguous names that list the secondary among their candidates.
       createRepos(supabase).zoom.reassignAmbiguousMember(secondaryId, primaryId),
     ]);
+
+    // "Bought a ticket, not attending" marks. After the attendances above, so a mark for an event
+    // the kept member now attends is dropped instead of moved.
+    await createRepos(supabase).events.moveNotAttending(secondaryId, primaryId);
 
     // Handle name aliases carefully — alias column is UNIQUE so we can't blindly reassign
     const aliases = createRepos(supabase).aliases;

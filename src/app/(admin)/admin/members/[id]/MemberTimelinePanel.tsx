@@ -4,6 +4,9 @@ import { useState } from "react";
 import RecordHistoryButton from "@/components/RecordHistoryButton";
 import { useRouter } from "next/navigation";
 import { buildMembershipTimeline, type TimelineSegment } from "@/lib/membership-timeline";
+import { easternDayStart } from "@/lib/membership-movement";
+import { ORG_TIMEZONE } from "@/lib/config";
+import type { CoverageWindow } from "@/lib/membership-coverage";
 
 interface HiatusRow {
   id: string;
@@ -25,30 +28,24 @@ interface ProgramOverrideRow {
   reason: string | null;
 }
 
-// A member_status_overrides row ('gift', 'direct_stripe', or 'special' —
-// see reprocess_members_atomic Step 4). Unlike a real Kajabi stint, this
-// produces no membership-history row of its own, so without surfacing it
-// here the timeline shows a gap during an active gifted/comped membership.
-interface StatusOverrideRow {
-  id: string;
-  override_type: string;
-  reason: string | null;
-  starts_at: string;
-  expires_at: string | null;
-}
-
 interface MemberTimelinePanelProps {
   memberId: string;
   hiatusHistory: HiatusRow[];
   membershipHistory: any[];
   programOverrides?: ProgramOverrideRow[];
-  statusOverrides?: StatusOverrideRow[];
+  /**
+   * Membership no Kajabi stint backs: sponsored access periods (with who paid and what it was in exchange for) and
+   * membership subscriptions made directly in Stripe (src/lib/membership-coverage.ts). Without them the timeline
+   * would show a gap during a comped or gifted membership.
+   */
+  otherCoverage?: CoverageWindow[];
   /** Show the timeline without the controls that change it (a community manager's view). */
   readOnly?: boolean;
 }
 
+/** Today as an Eastern day (`YYYY-MM-DD`): the UTC date is already tomorrow from 7pm Eastern. */
 function todayDateOnly(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: ORG_TIMEZONE }).format(new Date());
 }
 
 function durationText(startDate: Date, endDate: Date | null): string {
@@ -64,14 +61,16 @@ function durationText(startDate: Date, endDate: Date | null): string {
   return `${durationDays} day${durationDays !== 1 ? "s" : ""}${suffix}`;
 }
 
-const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+// Eastern days, never the host's zone: the server (UTC) and an Eastern browser print different days for a late-evening
+// instant, which React reports as a hydration mismatch.
+const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: ORG_TIMEZONE });
 
 export default function MemberTimelinePanel({
   memberId,
   hiatusHistory,
   membershipHistory,
   programOverrides = [],
-  statusOverrides = [],
+  otherCoverage = [],
   readOnly = false,
 }: MemberTimelinePanelProps) {
   const router = useRouter();
@@ -99,7 +98,8 @@ export default function MemberTimelinePanel({
     membershipHistory,
     hiatusHistory,
     programOverrides,
-    statusOverrides
+    otherCoverage,
+    { dayStart: easternDayStart }
   );
 
   const resetForm = () => {

@@ -21,6 +21,7 @@ const ROW: PrickleScheduleRow = {
   hostName: null,
   sessionCount: 4,
   avgAttendance: 3,
+  weekly: true,
 };
 
 describe("Secondary time zone on All Prickles", () => {

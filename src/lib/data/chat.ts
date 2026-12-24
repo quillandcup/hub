@@ -336,6 +336,8 @@ export interface ChatRepository {
   memberIdsBySlackUser(slackUserIds: string[]): Promise<Map<string, string>>;
   /** Hub member id -> Slack user id (the first, by Slack id, when a member has several), where matched. */
   slackUserIdsByMember(memberIds: string[]): Promise<Map<string, string>>;
+  /** Points every Slack user matched to one member at another (a member merge). Cascades on delete, so it must run before the delete. */
+  moveSlackAuthors(fromMemberId: string, toMemberId: string): Promise<void>;
   /** The channel that mirrors this Slack conversation, with what a gap-fill needs of it, or null. */
   mirroredChannel(slackChannelId: string): Promise<MirroredChannelInfo | null>;
   /** Name and kind of the channels that mirror these Slack conversations, by Slack id. */
@@ -979,6 +981,11 @@ export class SupabaseChatRepository implements ChatRepository {
     return out;
   }
 
+  async moveSlackAuthors(fromMemberId: string, toMemberId: string) {
+    const { error } = await this.db.from("chat_slack_authors").update({ member_id: toMemberId }).eq("member_id", fromMemberId);
+    if (error) throw new Error(error.message);
+  }
+
   async mirroredChannel(slackChannelId: string) {
     const { data, error } = await this.db
       .from("chat_channels")
@@ -1592,6 +1599,10 @@ export class InMemoryChatRepository implements ChatRepository {
     const rows = this.data.chatSlackAuthors.filter((a) => wanted.has(a.member_id)).sort((a, b) => (a.slack_user_id < b.slack_user_id ? -1 : a.slack_user_id > b.slack_user_id ? 1 : 0));
     for (const a of rows) if (!out.has(a.member_id)) out.set(a.member_id, a.slack_user_id);
     return out;
+  }
+
+  async moveSlackAuthors(fromMemberId: string, toMemberId: string) {
+    for (const a of this.data.chatSlackAuthors) if (a.member_id === fromMemberId) a.member_id = toMemberId;
   }
 
   async mirroredChannel(slackChannelId: string) {

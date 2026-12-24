@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect, vi } from "vitest";
-import { APP_URL, KAJABI_SITE_URL, SITE_URL } from "@/lib/config";
+import { APP_URL, KAJABI_COURSES_URL, SITE_URL } from "@/lib/config";
 import { decideRoute } from "@/lib/root-routing";
 import { ROOT_HOST } from "@/lib/config";
 import { expectedFor, formatTable, parseArgs, parseUrlList, rowOk, sameLocation, type Row } from "@/scripts/root-redirect-check";
@@ -28,7 +28,7 @@ describe("parseUrlList", () => {
 
 describe("expectedFor", () => {
   it("builds the outcomes from the configured hosts", () => {
-    expect(expectedFor({ path: "/Offers/X/?c=1", expect: "kajabi" })).toEqual({ status: 307, location: `${KAJABI_SITE_URL}/Offers/X/?c=1` });
+    expect(expectedFor({ path: "/Offers/X/?c=1", expect: "kajabi" })).toEqual({ status: 307, location: `${KAJABI_COURSES_URL}/Offers/X/?c=1` });
     expect(expectedFor({ path: "/dashboard", expect: "hub" })).toEqual({ status: 307, location: `${APP_URL}/dashboard` });
     expect(expectedFor({ path: "/login?a=1&b=2", expect: "login" })).toEqual({ status: 307, location: `${APP_URL}/login?a=1&b=2` });
     expect(expectedFor({ path: "/privacy", expect: "serve" })).toEqual({ status: 200, location: null });

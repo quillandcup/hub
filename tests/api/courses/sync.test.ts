@@ -16,6 +16,7 @@ const SLUG = `sync-course-${ts}`
 
 const state = { fail: false, lessonTitle: 'One' }
 const kajabi = {
+  fetchOfferHolders: async () => [] as string[],
   fetchAllCourses: async () => {
     if (state.fail) throw new Error('Kajabi API error (500)')
     return [{ id: COURSE, type: 'courses', attributes: {} }]

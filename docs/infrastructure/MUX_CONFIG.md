@@ -1,8 +1,8 @@
 # Mux configuration as code
 
-> **Status:** living. **Last reviewed:** 2026-11-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-`config/mux.yml` is the source of truth for the Mux settings its API can manage: the webhook that tells the Hub a course video is ready, and the playback restriction (which sites may play a signed video). `scripts/mux-config.ts` compares it with the live Mux environment (`diff`, read-only) and applies it (`push`). Unlike the Slack, Supabase and Vercel configs, **CI never pushes this one**: the webhook's signing secret is shown once and has to land in `.env.prod`, so the operator runs it.
+Mux webhook and playback restriction settings are kept as code in `config/mux.yml` and applied by an operator script. That file is the source of truth for the Mux settings its API can manage: the webhook that tells the Hub a course video is ready, and the playback restriction (which sites may play a signed video). `scripts/mux-config.ts` compares it with the live Mux environment (`diff`, read-only) and applies it (`push`). Unlike the Slack, Supabase and Vercel configs, **CI never pushes this one**: the webhook's signing secret is shown once and has to land in `.env.prod`, so the operator runs it.
 
 The webhook address is `<APP_URL>/api/webhooks/mux` (`APP_URL` is `appUrl` in `config/app.ts`). The logic that builds the desired state and compares it is `src/lib/mux-config.ts` (unit-tested); the script only does the HTTP calls.
 
@@ -20,23 +20,19 @@ The webhook address is `<APP_URL>/api/webhooks/mux` (`APP_URL` is `appUrl` in `c
 
 ## Enforcing the restriction
 
-`signPlaybackTokens` (`src/lib/mux.ts`) adds the claim to the **video** token (the stream) when both hold:
+`signPlaybackTokens` (`src/lib/mux.ts`) adds the claim to the **video** token (the stream) when `MUX_PLAYBACK_RESTRICTION_ID` is set:
 
-1. `MUX_PLAYBACK_RESTRICTION_ID` is set in that deployment (a non-secret env var, declared in `config/env-vars.ts`, synced to Vercel preview and production). The id is **per Mux environment**: production's, the "Hedgie Hub - Local Dev" environment's (used by preview and local) and the checks environment's all differ. Unset means nothing is enforced.
-2. The `mux_playback_restriction` feature flag is on for the effective viewer (the sudo'd member in sudo). It is created off (`enabled_globally = false`) and is turned on from the feature flags admin UI: first as your own preview, then a segment, then everyone.
+It is a non-secret env var, declared in `config/env-vars.ts` and synced to Vercel preview and production. The id is **per Mux environment**: production's, the "Hedgie Hub - Local Dev" environment's (used by preview and local) and the checks environment's all differ. Every viewer gets it, with no flag in between (there was a `mux_playback_restriction` flag during the rollout; it is retired). Unset means nothing is enforced and the tokens are exactly what they were before. Thumbnail and storyboard tokens never carry the claim: Mux supports it on every token type, but the stream is what we protect, and images are what a wrong domain list would break most confusingly. Only the member lesson page passes the id; the admin lesson builder's player stays unrestricted. The nightly Checkly stream check uses a separate Mux environment with no restriction and tokens from `config/checkly/__checks__/mux-token.ts`, so it is unaffected and needs no change now. If you ever want it to prove enforcement, that environment needs its own restriction and the check's token needs the same claim.
 
-Otherwise the tokens are exactly what they were before. Thumbnail and storyboard tokens never carry the claim: Mux supports it on every token type, but the stream is what we protect, and images are what a wrong domain list would break most confusingly. Only the member lesson page passes the id; the admin lesson builder's player stays unrestricted. The nightly Checkly stream check uses a separate Mux environment with no restriction and tokens from `config/checkly/__checks__/mux-token.ts`, so it is unaffected and needs no change now. If you ever want it to prove enforcement, that environment needs its own restriction and the check's token needs the same claim.
-
-Tokens last 1 hour. A lesson tab open longer gets fresh ones from `POST /api/courses/playback-tokens` (applying the same flag and id rule above) when the player hits a network error; `course_video_error` and the staff alert record whether the failing token carried the restriction (`restricted`), which is how to tell a wrong domain list (403 from Mux on a restricted link) from an expired link.
+Tokens last 1 hour. A lesson tab open longer gets fresh ones from `POST /api/courses/playback-tokens` (applying the same id rule above) when the player hits a network error; `course_video_error` and the staff alert record whether the failing token carried the restriction (`restricted`), which is how to tell a wrong domain list (403 from Mux on a restricted link) from an expired link.
 
 **Rollout, in order**
 
 1. Production: put `MUX_PLAYBACK_RESTRICTION_ID=<id>` in `.env.prod`, then `pnpm env:sync --only=MUX_PLAYBACK_RESTRICTION_ID --target=production`. Preview: the Local Dev environment's id in `.env.preview`, `pnpm env:sync --only=MUX_PLAYBACK_RESTRICTION_ID --target=preview` (see "The Local Dev environment" below).
-2. Turn `mux_playback_restriction` on for yourself only (admin feature flags page, your own preview). Nobody else is affected.
-3. In a real browser, on production and on a preview, open a lesson with video: desktop Chrome and Safari, and a phone including Safari on iOS (which sends no `Referer`, allowed by `allowNoReferrer`). Check the video plays, seeking works, and that a request from another site is refused (403).
-4. Widen the flag. To back out at any time, turn the flag off (tokens revert at once) or unset the env var.
+2. In a real browser, on production and on a preview, open a lesson with video: desktop Chrome and Safari, and a phone including Safari on iOS (which sends no `Referer`, allowed by `allowNoReferrer`). Check the video plays, seeking works, and that a request from another site is refused (403).
+3. To back out at any time, unset the env var (tokens revert at the next deploy).
 
-**Status: on for everyone since 2026-11-16 04:07 UTC.** Watch Mux Data's Errors page and the staff alert (it carries the failing request's HTTP status and whether the token carried the restriction) for failures a member could not recover from; the 1-hour link is refreshed once automatically. To back out, turn `mux_playback_restriction` off. When it has been clean for a few weeks, retire the flag (see docs/TODO.md).
+**Status: on for everyone since 2026-11-16 04:07 UTC; the flag that gated the rollout was retired on 2026-12-23.** Watch Mux Data's Errors page and the staff alert (it carries the failing request's HTTP status and whether the token carried the restriction) for failures a member could not recover from; the 1-hour link is refreshed once automatically. To back out, unset `MUX_PLAYBACK_RESTRICTION_ID` in the deployment.
 
 ## Mux Data
 

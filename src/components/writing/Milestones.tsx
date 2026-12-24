@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { useRememberedOpen } from "@/lib/use-remembered-open";
 import { useRouter } from "next/navigation";
 import {
   MAX_STORY_LENGTH,
@@ -15,7 +16,9 @@ import {
   MILESTONE_SOURCE_NOTES,
   PUBLISHED_ROW_HEADING,
   SHARE_STORY_DEFAULT,
+  SHARE_STORY_HELP,
   SHARE_STORY_LABEL,
+  SHARE_STORY_NEEDS,
   SHARE_STORY_TIP,
   describeMilestoneLevel,
   hasSomethingToShare,
@@ -51,19 +54,23 @@ const ALL_LEVELS: readonly Visibility[] = ["private", "community", "public"];
 export type MilestoneWebState = { available: boolean; on: boolean };
 
 /**
- * The share tick: "Share my story to inspire other writers", with what it means and an info tip for the marketing uses. It is
- * only shown beside a story that is written, never a condition of saving, and unticking is a plain choice with no warning.
+ * The share tick (`SHARE_STORY_LABEL`), with what it means in a line and an info tip for the marketing uses. It is always shown, so
+ * the member sees the ask, but it can only be turned on once there is a story or a photo to share (`canShare`): until then it is
+ * disabled and says so, because the server ignores it without one. Never a condition of saving; unticking is a plain choice.
  */
-function ShareStoryTick({ id, checked, onChange, disabled }: { id: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean }) {
+function ShareStoryTick({ id, checked, onChange, disabled, canShare }: { id: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; canShare: boolean }) {
   return (
-    <div>
+    <div data-testid="share-story">
       <div className="flex items-center gap-2">
-        <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-0.5" />
+        <input id={id} type="checkbox" checked={checked && canShare} disabled={disabled || !canShare} onChange={(e) => onChange(e.target.checked)} aria-describedby={`${id}-note`} className="mt-0.5" />
         <label htmlFor={id} className="text-sm font-medium text-slate-700 dark:text-slate-300">
           {SHARE_STORY_LABEL}
         </label>
         <InfoTip label="What sharing my story means">{SHARE_STORY_TIP}</InfoTip>
       </div>
+      <p id={`${id}-note`} className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+        {canShare ? SHARE_STORY_HELP : SHARE_STORY_NEEDS}
+      </p>
     </div>
   );
 }
@@ -124,7 +131,7 @@ export function MilestoneForm({
     setError(null);
     startTransition(async () => {
       const dated = when !== "none" && date.trim() !== "";
-      const result = await run({ achievedOn: dated ? date.trim() : null, achievedPrecision: dated ? (when as MilestoneDatePrecision) : "day", storyBefore: before, storyAfter: after, shareStory: share, visibility: level });
+      const result = await run({ achievedOn: dated ? date.trim() : null, achievedPrecision: dated ? (when as MilestoneDatePrecision) : "day", storyBefore: before, storyAfter: after, shareStory: share && written, visibility: level });
       if ("error" in result) {
         setError(result.error);
         return;
@@ -188,6 +195,7 @@ export function MilestoneForm({
         </label>
         <textarea id={`${idPrefix}-after`} rows={3} maxLength={MAX_STORY_LENGTH} value={after} onChange={(e) => setAfter(e.target.value)} className={INPUT} />
       </div>
+      <ShareStoryTick id={`${idPrefix}-share`} checked={share} onChange={setShare} disabled={pending} canShare={written} />
       <div data-testid="milestone-form-level">
         <p className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Who can see this milestone and your story?</p>
         <VisibilityControl
@@ -204,7 +212,6 @@ export function MilestoneForm({
           {MILESTONE_LEVEL_LINES[level]}
         </p>
       </div>
-      {written && <ShareStoryTick id={`${idPrefix}-share`} checked={share} onChange={setShare} disabled={pending} />}
       {error && (
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">
           {error}
@@ -379,11 +386,9 @@ function MilestoneItem({ kind, milestone, work, readOnly, web }: { kind: Milesto
             readOnly={readOnly}
             idPrefix={`ms-${milestone.id}`}
           />
-          {hasSomethingToShare(milestone) && (
-            <div className="mt-3">
-              <ShareStoryTick id={`ms-${milestone.id}-share-now`} checked={shared ?? milestone.consentTestimonial} onChange={(next) => changeShare(milestone, next)} disabled={pending || readOnly} />
-            </div>
-          )}
+          <div className="mt-3">
+            <ShareStoryTick id={`ms-${milestone.id}-share-now`} checked={shared ?? milestone.consentTestimonial} onChange={(next) => changeShare(milestone, next)} disabled={pending || readOnly} canShare={hasSomethingToShare(milestone)} />
+          </div>
           <div className="mt-3 flex flex-wrap gap-3">
             <button type="button" onClick={() => setEditing(true)} disabled={readOnly} className={SECONDARY}>
               Change
@@ -592,14 +597,18 @@ function UnlistedWork({ readOnly }: { readOnly: boolean }) {
 /**
  * My Writing, Projects tab: "Other works", the works that are not one of the member's projects: books on the Bookshelf with no
  * project, works they added by title ("A work that is not listed here"), and the works of projects put away. Each has its own
- * steps like a project does (docs/product/FINISHERS.md). Always shown: it is also where a work that is not listed is added.
+ * steps like a project does (docs/product/FINISHERS.md). Always shown, open by default, and the member can fold it up (this browser remembers it): it is also where a work that is not listed is added.
  */
 export function OtherWorks({ works, readOnly = false, web = { available: false, on: false } }: { works: Work[]; readOnly?: boolean; web?: MilestoneWebState }) {
+  const fold = useRememberedOpen("other-works", true);
   return (
     <section aria-labelledby="other-works" className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-      <h2 id="other-works" className="text-lg font-medium text-slate-900 dark:text-slate-100">
-        Other works
-      </h2>
+      <details open={fold.open} onToggle={fold.onToggle}>
+      <summary data-track="projects-other-works-toggle" className="cursor-pointer">
+        <h2 id="other-works" className="inline text-lg font-medium text-slate-900 dark:text-slate-100">
+          Other works
+        </h2>
+      </summary>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
         Books and writing that aren&rsquo;t one of your projects. A project&rsquo;s milestones are on the project itself.
         {readOnly && " (You are viewing as this member, so you can look but not change anything.)"}
@@ -620,6 +629,7 @@ export function OtherWorks({ works, readOnly = false, web = { available: false, 
         </p>
         <UnlistedWork readOnly={readOnly} />
       </div>
+      </details>
     </section>
   );
 }

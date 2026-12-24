@@ -1,0 +1,24 @@
+/* The Slack renderer fixes each drop-down option at 28px, so a long option wraps and runs into the next one. Let the row grow. */
+.slack_blocks_to_jsx #static_select_popup button {
+  height: auto !important;
+  min-height: 1.75rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  line-height: 1.3;
+}
+
+/* The list opens to the left of its box: it is 322px wide, and opening to the right ran off the edge of a phone frame. */
+.slack_blocks_to_jsx #static_select_popup {
+  left: auto !important;
+  right: -0.5rem !important;
+  max-width: calc(100vw - 3rem) !important;
+}
+
+/* The renderer draws a drop-down's placeholder at 30% opacity (1.9:1 on white), which the page checks rightly reject; Slack's own muted grey reads at 5.9:1. Its rule is scoped by an id, so this one is too. */
+#slack_blocks_to_jsx .text-black-primary\.3 {
+  color: #616061;
+}
+[data-theme="dark"] #slack_blocks_to_jsx .text-black-primary\.3,
+#slack_blocks_to_jsx[data-theme="dark"] .text-black-primary\.3 {
+  color: #ababad;
+}

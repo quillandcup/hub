@@ -34,6 +34,14 @@ describe("a Section's card", () => {
     expect(card.className).not.toContain("/80");
   });
 
+  it("has a thin line around it only when asked (a stored page without the option has none)", () => {
+    expect(render(<Section {...base} card />).container.querySelector(".rounded-xl")!.className).not.toContain("border-2");
+    expect(render(<Section {...base} card cardBorder={false} />).container.querySelector(".rounded-xl")!.className).not.toContain("border-2");
+    const lined = render(<Section {...base} card cardColor="mist" cardBorder />).container.querySelector(".rounded-xl")!.className;
+    expect(lined).toContain("border-2");
+    expect(lined).toContain("border-current");
+  });
+
   it("is a theme colour with that colour's own readable text, solid or softened", () => {
     const solid = render(<Section {...base} card cardColor="blush" />);
     expect(solid.container.querySelector(".rounded-xl")!.className).toMatch(/bg-blush(?!\/)/);
@@ -115,6 +123,16 @@ describe("a Section that fills the page", () => {
     expect(band(container).className).not.toContain("flex");
     expect(band(container).querySelector(":scope > div")!.className).not.toContain("w-full");
     expect(render(<Section {...base} fill={"yes" as never} />).container.querySelector("section")!.className).not.toContain("lp-fill");
+  });
+
+  it("puts the content at the top, the middle (also when unset or unknown) or the bottom of a grown section", () => {
+    const cls = (v?: string) => band(render(<Section {...base} fill verticalAlign={v as never} />).container).className.split(" ");
+    expect(cls("top")).toContain("justify-start");
+    expect(cls("bottom")).toContain("justify-end");
+    expect(cls("center")).toContain("justify-center");
+    expect(cls(undefined)).toContain("justify-center");
+    expect(cls("sideways")).toContain("justify-center");
+    expect(band(render(<Section {...base} verticalAlign="bottom" />).container).className).not.toContain("justify-end");
   });
 
   it("is a column that centres its content, marked for the frame to grow, and keeps its padding, width and placing", () => {

@@ -124,6 +124,18 @@ describe("in-app notification actions", () => {
     expect(await readIds(session, "n1")).toEqual([]);
   });
 
+  it("marks all of one type read, leaving other types unread", async () => {
+    session = world([stored("n1"), stored("n2", { kind: "prickle_checkout" })]);
+    expect(await actions.markAllInAppNotificationsReadAction("prickle_checkin")).toEqual({ success: true });
+    expect(await readIds(session, "n1", "n2")).toEqual(["n1"]);
+  });
+
+  it("refuses an unknown type without marking anything", async () => {
+    session = world([stored("n1")]);
+    expect(await actions.markAllInAppNotificationsReadAction("not_a_kind")).toEqual({ error: "Invalid notification type" });
+    expect(await readIds(session, "n1")).toEqual([]);
+  });
+
   it("marks only the member's own read", async () => {
     session = world([stored("n1"), stored("n2"), stored("n3"), stored("theirs", { memberId: "member-2" })]);
     expect(await actions.markInAppNotificationsReadAction(["n1", "n2", "theirs"])).toEqual({ success: true });

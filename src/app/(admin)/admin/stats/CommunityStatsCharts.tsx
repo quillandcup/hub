@@ -11,7 +11,8 @@ import {
   ResponsiveContainer,
 } from "recharts"
 
-import type { TopEntry, TypeEntry, HourEntry, DowEntry } from "@/lib/community-stats"
+import type { TopEntry, TypeEntry, HourEntry, DowEntry, MinutesByDay } from "@/lib/community-stats"
+import PrickleMinutesChart from "@/components/PrickleMinutesChart"
 export type { TopEntry, TypeEntry, HourEntry, DowEntry }
 
 interface Props {
@@ -20,6 +21,10 @@ interface Props {
   prickleTypes: TypeEntry[]
   hourCoverage: HourEntry[]
   dayOfWeek: DowEntry[]
+  minutesByDay: MinutesByDay[]
+  /** The page's date range (YYYY-MM-DD), so quiet periods inside it show as 0. */
+  from: string
+  to: string
   sinceLabel: string
 }
 
@@ -249,16 +254,38 @@ function HorizontalBars({
   )
 }
 
+/** Minutes members spent in prickles, as bars per day, week or month across the page's date range. */
+export function TimeInPricklesCard({
+  minutesByDay,
+  from,
+  to,
+}: {
+  minutesByDay: MinutesByDay[]
+  from: string
+  to: string
+}) {
+  return (
+    <ChartCard title="⏳ Time in Prickles" subtitle="Counted on the day each member joined">
+      <PrickleMinutesChart minutesByDay={minutesByDay} from={from} to={to} />
+    </ChartCard>
+  )
+}
+
 export default function CommunityStatsCharts({
   topHosts,
   topAttendees,
   prickleTypes,
   hourCoverage,
   dayOfWeek,
+  minutesByDay,
+  from,
+  to,
   sinceLabel,
 }: Props) {
   return (
     <div className="space-y-6">
+      <TimeInPricklesCard minutesByDay={minutesByDay} from={from} to={to} />
+
       {/* Row 1: Top Hosts + Top Attendees */}
       <div className="@container">
         <div className="grid grid-cols-1 @cards:grid-cols-2 gap-6">

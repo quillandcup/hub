@@ -89,14 +89,14 @@ export const EVENTS = {
     surface: oneOf("palette", "page", "chat_page"),
     kind: text(20),
     rank: int(1000),
-    via: oneOf("click", "enter"),
+    via: oneOf("click", "enter", "enter_new_tab"),
   },
   /** A suggestion on the empty palette was opened: something needing attention, a recent place, or a recent search. */
   search_suggestion_clicked: {
     source: oneOf("needs_attention", "recent_place", "recent_search"),
     kind: text(20),
     rank: int(100),
-    via: oneOf("click", "enter"),
+    via: oneOf("click", "enter", "enter_new_tab"),
   },
   /** A palette filter was changed (`option` is from a fixed list: a kind, a chip, a time range, an operator name). */
   search_filter_used: {
@@ -112,10 +112,10 @@ export const EVENTS = {
 
   /**
    * Lesson comments (src/components/courses/CommentThread.tsx, src/app/(member)/courses/comment-actions.ts). Never the text, a name or an
-   * id of a person: `course_id` is the course's own id, `is_staff` whether an instructor wrote it, `count_bucket` how many
+   * id of a person: `course_id` is the course's own id, `is_staff` whether staff wrote it, `count_bucket` how many
    * comments the member saw under the lesson.
    */
-  lesson_comment_posted: { course_id: text(24), is_reply: bool(), is_staff: bool() },
+  lesson_comment_posted: { course_id: text(24), is_reply: bool(), is_staff: bool(), has_mention: bool() },
   lesson_comment_edited: { course_id: text(24) },
   lesson_comment_deleted: { course_id: text(24), is_reply: bool() },
   /** A member sent a report (src/components/courses/CommentThread.tsx): the course and whether it was a reply, never the reason or whose comment. */
@@ -235,7 +235,7 @@ export const EVENTS = {
    * A member's profile-at-a-glance opened from their name (src/components/member/MemberHoverCard.tsx):
    * `surface` is the page it was on, `has_message` whether the card offered a Message button.
    */
-  member_hover_card_opened: { surface: oneOf("chat", "streaks", "big_sisters"), has_message: bool() },
+  member_hover_card_opened: { surface: oneOf("chat", "streaks", "big_sisters", "lesson_comments"), has_message: bool() },
 
   // Hedgie Care (src/app/(admin)/admin/care): staff's reach-outs to members, one engagement per care plan. Never the member, the notes or the next step.
   /** A staff member started a care plan: its `reason`, and whether the start day was an earlier one. */

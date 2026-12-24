@@ -1,6 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
 import { getEffectiveIdentity, type EffectiveIdentity } from "@/lib/sudo";
-import { effectiveMemberHasFeature, getUserFeaturePreviews } from "@/lib/features.server";
 
 export interface ChatCaller {
   userId: string;
@@ -24,13 +23,5 @@ export async function chatCaller(): Promise<ChatCaller | null> {
 export async function postingCaller(): Promise<ChatCaller | null> {
   const caller = await chatCaller();
   if (!caller || caller.identity.isSudo) return null;
-  return caller;
-}
-
-/** Starting a Hub direct message is its own preview on top of posting. (Replying to one you were sent only needs posting.) */
-export async function dmCaller(): Promise<ChatCaller | null> {
-  const caller = await postingCaller();
-  if (!caller) return null;
-  if (!(await effectiveMemberHasFeature("chat_dms", caller.identity, await getUserFeaturePreviews(caller.userId)))) return null;
   return caller;
 }

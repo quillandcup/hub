@@ -4,7 +4,6 @@ import type { ChatRepository } from "@/lib/data/chat";
 export type SeedChannel = {
   key: string;
   slackChannelId?: string;
-  bridgeMode?: "bridged" | "app_only";
   bridgeDisabled?: boolean;
   bridgeStatus?: "ok" | "disconnected";
   // content slice: set these when a test reads them back (otherwise the column default).
@@ -142,11 +141,11 @@ export function defineChatContract(name: string, setup: () => ChatContractContex
         const slack = ctx.unique("C");
         const ids = await ctx.seedChannels([
           { key: "plain", slackChannelId: slack },
-          { key: "off", slackChannelId: ctx.unique("C"), bridgeMode: "app_only", bridgeDisabled: true, bridgeStatus: "disconnected" },
+          { key: "off", slackChannelId: ctx.unique("C"), bridgeDisabled: true, bridgeStatus: "disconnected" },
         ]);
 
         expect(await ctx.repo().bridgeState(ids.plain)).toEqual({ bridge_mode: "bridged", bridge_disabled: false, bridge_status: "ok" });
-        expect(await ctx.repo().bridgeState(ids.off)).toEqual({ bridge_mode: "app_only", bridge_disabled: true, bridge_status: "disconnected" });
+        expect(await ctx.repo().bridgeState(ids.off)).toEqual({ bridge_mode: "bridged", bridge_disabled: true, bridge_status: "disconnected" });
         expect(await ctx.repo().bridgeState(NONE)).toBeNull();
       });
 
@@ -897,6 +896,18 @@ export function defineChatContract(name: string, setup: () => ChatContractContex
         expect(await ctx.repo().memberIdsBySlackUser([])).toEqual(new Map());
         expect(await ctx.repo().slackUserIdsByMember([m2, m1, m1, NONE])).toEqual(new Map([[m1, u1], [m2, u2]]));
         expect(await ctx.repo().slackUserIdsByMember([])).toEqual(new Map());
+      });
+
+      it("moves every Slack user of a duplicate member to the kept member", async () => {
+        const [u1, u2, u3] = [ctx.unique("U"), ctx.unique("U"), ctx.unique("U")];
+        const [m1, m2, m3] = await ctx.seedAuthors([u1, u2, u3]);
+
+        await ctx.repo().moveSlackAuthors(m1, m2);
+        expect(await ctx.repo().memberIdsBySlackUser([u1, u2, u3])).toEqual(new Map([[u1, m2], [u2, m2], [u3, m3]]));
+        expect((await ctx.repo().slackUserIdsByMember([m1])).size).toBe(0);
+
+        await ctx.repo().moveSlackAuthors(m1, m3); // nothing left to move
+        expect((await ctx.repo().memberIdsBySlackUser([u1])).get(u1)).toBe(m2);
       });
 
       it("chunks long id lists", async () => {

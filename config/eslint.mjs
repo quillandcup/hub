@@ -61,6 +61,11 @@ const eslintConfig = [{
   files: CHAT_CORE_FILES,
   ignores: [...CHAT_BASELINE],
   rules: { "no-restricted-imports": ["error", { patterns: [MODULE_INTERNALS, CHAT_SLACK_CODE] }] },
+}, {
+  // Test fixtures render a plain `<a href="/x">` as a stand-in link; the rule is about navigation in the app's own code. Since the members-only
+  // pages route (src/app/(member)/[slug]) takes any single segment, it started reading every such fixture as a link to a page.
+  files: ["tests/**/*.{ts,tsx}"],
+  rules: { "@next/next/no-html-link-for-pages": "off" },
 }];
 
 export default eslintConfig;

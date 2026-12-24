@@ -6,6 +6,7 @@
  */
 
 import { asJson } from "@/lib/data/json";
+import { clock } from "@/lib/clock";
 import { outboundFetch } from "@/lib/http/outbound";
 
 const KAJABI_API_BASE = 'https://api.kajabi.com';
@@ -40,6 +41,9 @@ export interface KajabiContact {
    *  don't need a separate contact_tags lookup. Tag names, e.g. ["Ideal Hedgie"]. */
   tags?: string[];
 }
+
+/** Pages of 100 read for one offer before giving up (20,000 holders; the biggest offer has a few hundred). */
+export const OFFER_HOLDER_MAX_PAGES = 200;
 
 export interface KajabiPurchase {
   id: string;
@@ -389,6 +393,33 @@ export class KajabiClient {
 
       await new Promise(resolve => setTimeout(resolve, 100));
     }
+  }
+
+  /**
+   * The ids of everyone who holds an offer, whether they bought it or staff granted it (Kajabi's
+   * purchases list leaves a granted offer out): `GET /v1/contacts?filter[has_offer_id]=<offer>`. Only
+   * the ids are kept: the address is read from `bronze.kajabi_contacts` when matching. The response has
+   * no totals (empty `meta`), so it pages until a page comes back short, and it throws rather than
+   * return a partial list: after `maxPages` pages, or on any error, so the caller never mistakes a
+   * partial fetch for the full holder list.
+   */
+  async fetchOfferHolders(offerId: string, maxPages = OFFER_HOLDER_MAX_PAGES): Promise<string[]> {
+    const ids: string[] = [];
+    const pageSize = 100;
+    for (let pageNumber = 1; pageNumber <= maxPages; pageNumber++) {
+      const params = new URLSearchParams({
+        'filter[site_id]': this.siteId,
+        'filter[has_offer_id]': offerId,
+        'page[number]': pageNumber.toString(),
+        'page[size]': pageSize.toString(),
+      });
+      const response: any = await this.request(`/v1/contacts?${params.toString()}`);
+      const items: { id: string }[] = response.data || [];
+      for (const item of items) ids.push(String(item.id));
+      if (items.length < pageSize) return ids;
+      await clock.sleep(100);
+    }
+    throw new Error(`Offer ${offerId} has more than ${maxPages * pageSize} holders: stopped instead of storing a partial list`);
   }
 
   /**

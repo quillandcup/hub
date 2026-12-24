@@ -2,9 +2,6 @@ import type { Metadata } from "next";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { createClient } from "@/lib/supabase/server";
 import { createRepos } from "@/lib/data/repos";
-import { getCurrentUser } from "@/lib/auth";
-import { redirect } from "next/navigation";
-import { getUserFeaturePreviews } from "@/lib/features.server";
 import {
   computeCumulativeHiatusMonths,
   isCurrentlyOnHiatus,
@@ -23,16 +20,10 @@ export default async function HedgieversariesPage() {
   await requirePermission("community.manage");
   const supabase = await createClient();
 
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-
-  const enabledFeatures = await getUserFeaturePreviews(user.id);
-  if (!enabledFeatures.includes("hedgieversaries")) redirect("/admin");
-
   // Only current members (active or on_hiatus) with a real first join date —
   // cancelled former members and leads don't get a Hedgieversary to
   // celebrate here.
-  // (members and member_status_overrides can each grow past Supabase's 1000-row cap: both are paginated.)
+  // (members and member_hiatus_history can each grow past Supabase's 1000-row cap: both are paginated.)
   const repos = createRepos(supabase);
   const [members, hiatusHistory] = await Promise.all([repos.members.tenureOf(["active", "on_hiatus"]).then((rows) => rows.filter((m) => m.firstJoinedAt !== null)), repos.memberStatus.allHiatuses()]);
 

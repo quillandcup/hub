@@ -12,7 +12,10 @@ const STATE_TEXT: Record<PlannedVideo["state"], string> = {
 };
 
 function statusText(v: PlannedVideo): string {
-  if (v.state === "uploaded") return v.videoStatus === "ready" ? "Ready" : "Preparing in Mux";
+  if (v.state === "uploaded") {
+    const status = v.videoStatus === "ready" ? "Ready" : "Preparing in Mux";
+    return v.sharedVideoId ? `${status} (same recording as another video, not uploaded again)` : status;
+  }
   if (v.videoStatus === "errored") return "Failed last time (will retry)";
   return STATE_TEXT[v.state];
 }
@@ -68,6 +71,7 @@ export default function CourseVideosPanel({ slug, videos: all }: { slug: string 
       const parts: string[] = [];
       if (data.upload) {
         parts.push(`Uploaded ${data.upload.uploaded.length}`);
+        if (data.upload.shared?.length > 0) parts.push(`${data.upload.shared.length} ${data.upload.shared.length === 1 ? "was" : "were"} the same recording as a video already in Mux (not uploaded again)`);
         if (data.upload.needsNewLink.length > 0) parts.push(`${data.upload.needsNewLink.length} need a new link`);
         if (data.upload.notAvailable?.length > 0) parts.push(`${data.upload.notAvailable.length} picked ${data.upload.notAvailable.length === 1 ? "video wasn't" : "videos weren't"} available (reload the page)`);
         if (data.upload.failed.length > 0) parts.push(`${data.upload.failed.length} failed: ${data.upload.failed[0].error}`);

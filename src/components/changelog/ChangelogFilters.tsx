@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { CHANGELOG_AUDIENCES, CHANGELOG_CATEGORIES, type ChangelogAudience, type ChangelogCategory } from "@/content/changelog";
+import { CHANGELOG_AUDIENCES, CHANGELOG_CATEGORIES, type ChangelogAudience } from "@/content/changelog";
+import type { ChangelogShow } from "@/lib/changelog";
 
 export interface ChangelogFilterState {
   q: string;
-  show: ChangelogCategory | null;
+  show: ChangelogShow | null;
   /** The audience filter, used on the admin page only. */
   audience: ChangelogAudience | null;
 }
@@ -24,10 +25,12 @@ const chipOff = `${chip} border border-slate-300 bg-white text-slate-700 hover:b
 
 /**
  * Search and filters for a changelog page, as plain links and a GET form (the page stays a server component, a filtered view can be
- * shared). Members get a search box and New / Improved / Fixed; the admin page (`withAudience`) adds Product / Staff / Engineering / All.
+ * shared). Members get a search box and New / Improved / Fixed / Major; the admin page (`withAudience`) adds Product / Staff / Engineering / All.
  */
 export default function ChangelogFilters({ basePath, state, withAudience = false }: { basePath: string; state: ChangelogFilterState; withAudience?: boolean }) {
-  const categories = [{ label: "All", value: null }, ...Object.entries(CHANGELOG_CATEGORIES).map(([value, label]) => ({ label, value: value as ChangelogCategory }))];
+  const categories = [{ label: "All", value: null }, ...Object.entries(CHANGELOG_CATEGORIES).map(([value, label]) => ({ label, value: value as ChangelogShow })),
+    { label: "Major", value: "major" as ChangelogShow },
+  ];
   const audiences = [{ label: "All", value: null }, ...Object.entries(CHANGELOG_AUDIENCES).map(([value, label]) => ({ label, value: value as ChangelogAudience }))];
 
   return (

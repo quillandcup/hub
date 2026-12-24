@@ -1,6 +1,6 @@
 // The pure parts of scripts/check-root-redirects.ts: reading the arguments and the URL list, working out what each URL should
 // answer from the config (never from repeated literals), comparing it with what came back, and printing the table.
-import { APP_URL, KAJABI_SITE_URL, SITE_URL } from "../src/lib/config";
+import { APP_URL, KAJABI_COURSES_URL, SITE_URL } from "../src/lib/config";
 
 export type Expectation = "kajabi" | "hub" | "login" | "serve";
 
@@ -26,7 +26,7 @@ export interface CheckHosts {
   kajabiUrl: string;
 }
 
-export const DEFAULT_HOSTS: CheckHosts = { appUrl: APP_URL, kajabiUrl: KAJABI_SITE_URL };
+export const DEFAULT_HOSTS: CheckHosts = { appUrl: APP_URL, kajabiUrl: KAJABI_COURSES_URL };
 
 const EXPECTATIONS: readonly Expectation[] = ["kajabi", "hub", "login", "serve"];
 

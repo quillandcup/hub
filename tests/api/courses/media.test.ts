@@ -238,4 +238,48 @@ describe('Course media step', () => {
       await supabase.from('videos').delete().in('source_key', draftKeys)
     }
   })
+
+  it('shares an existing video with a media id whose bytes are identical: an alias row in the database, no Mux asset', async () => {
+    const lesson = (n: string, over: Record<string, unknown> = {}) => ({
+      kajabi_id: `${COURSE}-l-${n}`,
+      course_kajabi_id: COURSE,
+      position: 9,
+      title: `Lesson ${n}`,
+      publishing_option: 'published',
+      video_duration_seconds: 777,
+      ...over,
+    })
+    await bronze.from('kajabi_course_lessons').insert([
+      lesson('orig', { video_media_id: media('orig'), video_source: link('orig') }),
+      lesson('copy', { video_media_id: media('copy'), video_source: link('copy') }),
+    ])
+    try {
+      const { data: original } = await supabase
+        .from('videos')
+        .insert({ source_kind: 'kajabi', source_key: media('orig'), mux_asset_id: `asset-orig-${ts}`, status: 'ready', duration_seconds: 777, source_fingerprint: '5000|e|s' })
+        .select('id')
+        .single()
+      const sameBytes = vi.fn(async () => 'sha:same')
+
+      const result = await uploadCourseVideos(createRepos(supabase), api, COURSE, NOW, async () => '5000|e|s', { mediaIds: [media('copy')] }, sameBytes)
+
+      expect(result.shared).toEqual([{ mediaId: media('copy'), videoId: original!.id, sharedWithMediaId: media('orig') }])
+      expect(result.uploaded).toEqual([])
+      expect(api.createAsset).not.toHaveBeenCalled()
+      const aliases = (await supabase.from('video_aliases').select('*').eq('source_key', media('copy'))).data ?? []
+      expect(aliases).toMatchObject([{ source_kind: 'kajabi', video_id: original!.id, source_sha256: 'sha:same' }])
+      expect(aliases[0].id).toMatch(/^vali_/)
+      expect((await supabase.from('videos').select('id').eq('source_key', media('copy'))).data).toEqual([])
+      expect((await supabase.from('videos').select('source_sha256').eq('id', original!.id).single()).data).toEqual({ source_sha256: 'sha:same' })
+
+      // Repeating it changes nothing, and the plan knows the media id plays the shared video.
+      const again = await uploadCourseVideos(createRepos(supabase), api, COURSE, NOW, async () => '5000|e|s', { mediaIds: [media('copy')] }, sameBytes)
+      expect(again).toMatchObject({ shared: [], uploaded: [], alreadyInMux: 1 })
+      expect(sameBytes).toHaveBeenCalledTimes(2)
+      const planned = (await planCourseVideos(createRepos(supabase), COURSE, NOW)).find((p) => p.mediaId === media('copy'))
+      expect(planned).toMatchObject({ state: 'uploaded', sharedVideoId: original!.id, retryVideoId: null })
+    } finally {
+      await supabase.from('videos').delete().in('source_key', [media('orig'), media('copy')])
+    }
+  })
 })

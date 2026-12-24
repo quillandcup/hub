@@ -54,6 +54,7 @@ describe("the sentences of a care plan's events", () => {
     ["renewed", { planNumber: 11 }, "renewed the care plan (11th plan)"],
     ["closed", { endedHow: "ran_its_course" }, "closed the care plan: ran its course"],
     ["closed", { endedHow: "no_reply" }, "closed the care plan: no reply"],
+    ["closed", { endedHow: "left_community" }, "closed the care plan: left the community"],
     ["closed", {}, "closed the care plan"],
     ["closed", { endedHow: "typed by someone" }, "closed the care plan"],
     ["offered", { name: TRICKY }, `offered the care plan to ${TRICKY}`],

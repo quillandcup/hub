@@ -382,7 +382,7 @@ export const ENV_VARS: readonly EnvVarSpec[] = [
     name: "MUX_PLAYBACK_RESTRICTION_ID",
     group: "Video (Mux)",
     description:
-      "ID of the Mux playback restriction in this Mux environment (production and preview/local have different ones; `pnpm mux:config:diff` prints it). Not a secret. When set and the mux_playback_restriction feature flag is on for a viewer, their video token carries it and Mux enforces the allowed-domains list. Unset: nothing is enforced.",
+      "ID of the Mux playback restriction in this Mux environment (production and preview/local have different ones; `pnpm mux:config:diff` prints it). Not a secret. When set, every viewer's video token carries it and Mux enforces the allowed-domains list. Unset: nothing is enforced.",
     type: "config",
     destinations: vercelAllEnvs,
   },
@@ -412,6 +412,14 @@ export const ENV_VARS: readonly EnvVarSpec[] = [
       ...vercelAllEnvs,
       { kind: "vault", vaultName: "writing_nudge_cron_secret" },
     ],
+  },
+  {
+    name: "PENNED_SHARE_SECRET",
+    group: "Admin & Cron",
+    description:
+      "Signing secret for the year-in-review share links (src/lib/penned-share-token.ts): only a link signed with it shows a member's numbers on the public card. Without it no link is signed and every card is the generic one. It may be a comma separated list of up to 16 keys (hex or base64url, no commas or spaces inside a key): the last entry signs new links, and a link is checked only with the key its index in the list names. To rotate, append a new key and keep the old ones (their links keep working); if a key leaks, blank its slot (key0,,key2) and append a new one (links signed with the leaked key then show the generic card). Never reorder or remove an entry from the middle, and never paste the list anywhere (docs/architecture/SHARING.md, 'Rotating the key').",
+    type: "secret",
+    destinations: vercelAllEnvs,
   },
 
   // --- Analytics & Monitoring ------------------------------------------------------------------

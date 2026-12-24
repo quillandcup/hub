@@ -25,7 +25,7 @@ const imported = (over: Record<string, unknown> = {}) => ({
     { kind: "left_out", text: "Footer block is not imported." },
   ],
   issues: [{ severity: "error", block: "Image", message: "A picture has no description." }],
-  counts: { blocks: 5, hidden: 1, pictures: 2, picturesFailed: 0 },
+  counts: { blocks: 5, hidden: 1, pictures: 2, picturesFailed: 0, videos: { moved: 0, kept: 0 } },
   ...over,
 });
 const inspected = (over: Record<string, unknown> = {}) => ({
@@ -33,6 +33,9 @@ const inspected = (over: Record<string, unknown> = {}) => ({
   start: { heading: "Write a little, every day", lines: ["Join the Example Sprint.", "Second line."] },
   suggestedTitle: "Write a little, every day",
   blocks: 5,
+  countdowns: 0,
+  videos: 0,
+  pictures: [],
   matches: [],
   pages: [],
   ...over,
@@ -224,5 +227,144 @@ describe("New page with Import from Kajabi", () => {
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(await screen.findByRole("status")).toHaveTextContent("Created a draft: Example Sprint");
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("the page address for a countdown's date", () => {
+  it("is always offered, so the live page can be compared with the export, and says why", async () => {
+    server(inspected(), imported());
+    await openDialog();
+    await screen.findByText(/This export starts with/);
+    expect(screen.getByLabelText(/Address of the page on the Kajabi site/)).toBeInTheDocument();
+    expect(screen.getByText(/the page may have been edited since/)).toBeInTheDocument();
+    expect(screen.queryByText(/has a countdown/)).toBeNull();
+  });
+
+  it("sends the typed path even when the export has no countdown or video", async () => {
+    server(inspected(), imported());
+    const user = await openDialog();
+    await user.type(await screen.findByLabelText(/Address of the page on the Kajabi site/), "/example-program");
+    await user.click(screen.getByRole("button", { name: /^Import/ }));
+    await screen.findByRole("status");
+    expect(sent(1).get("originalPath")).toBe("/example-program");
+  });
+
+  it("shows where the live page differs first, in its own alert", async () => {
+    server(inspected(), imported({ notes: [{ kind: "approximated", text: "Fonts follow the theme." }, { kind: "differs", text: "The live page shows a waitlist button where this export has a checkout button." }] }));
+    const user = await openDialog();
+    await user.click(await screen.findByRole("button", { name: /^Import/ }));
+    const box = await screen.findByText("The live page is not the same as this export");
+    expect(box.closest("[role=alert]")).toHaveTextContent("waitlist button");
+    expect(box.compareDocumentPosition(screen.getByText("Approximated")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is asked for when it has one, and sent with the import only when typed", async () => {
+    server(inspected({ countdowns: 1 }), imported(), imported());
+    const user = await openDialog();
+    await screen.findByLabelText(/Address of the page on the Kajabi site/);
+    expect(screen.getByText(/has a countdown/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Import/ }));
+    await screen.findByRole("status");
+    expect(sent(1).get("originalPath")).toBeNull();
+  });
+
+  it("is asked for when the page has videos, which are moved to Mux, and says what happens without it", async () => {
+    server(inspected({ videos: 1 }), imported());
+    await openDialog();
+    await screen.findByLabelText(/Address of the page on the Kajabi site/);
+    expect(screen.getByText(/has a video/)).toBeInTheDocument();
+    expect(screen.getByText(/move it to Mux/)).toBeInTheDocument();
+    expect(screen.queryByText(/has a countdown/)).toBeNull();
+  });
+
+  it("tells how many videos were moved to Mux", async () => {
+    server(inspected(), imported({ counts: { blocks: 5, hidden: 0, pictures: 1, picturesFailed: 0, videos: { moved: 2, kept: 0 } } }));
+    const user = await openDialog();
+    await user.click(await screen.findByRole("button", { name: /^Import/ }));
+    expect(await screen.findByText(/2 videos moved to Mux/)).toBeInTheDocument();
+  });
+
+  it("sends the typed path, trimmed", async () => {
+    server(inspected({ countdowns: 2 }), imported());
+    const user = await openDialog();
+    await user.type(await screen.findByLabelText(/Address of the page on the Kajabi site/), "  /example-program ");
+    expect(screen.getByText(/has 2 countdowns/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Import/ }));
+    await screen.findByRole("status");
+    expect(sent(1).get("originalPath")).toBe("/example-program");
+  });
+});
+
+describe("picture descriptions", () => {
+  const slot = (id: string, over: Record<string, unknown> = {}) => ({ id, role: "picture", headings: ["Join the list"], canBeDecorative: true, fallback: { alt: 'Picture for "Join the list"', decorative: false }, ...over });
+  const slots = [slot("Image-import-1", { role: "logo", headings: ["Example Press"], fallback: { alt: "Example Press logo", decorative: false } }), slot("Image-import-2"), slot("GridCard-import-3", { role: "card picture", canBeDecorative: false })];
+
+  /** The server answers the read, the suggestions (`alt`) and then the import. */
+  function serverWithPictures(alt: unknown, ...answers: unknown[]) {
+    fetchMock.mockImplementation(async (url: string, init: { body: FormData }) => ({ json: async () => (url.endsWith("/alt-text") ? alt : init.body.get("mode") === "inspect" ? inspected({ pictures: slots }) : answers.shift()) }));
+  }
+  const imports = () => fetchMock.mock.calls.filter(([url, init]) => !String(url).endsWith("/alt-text") && init.body.get("mode") !== "inspect");
+
+  it("shows a field for each picture with the suggestion, and sends what is in the fields", async () => {
+    serverWithPictures({ status: "suggested", ai: "used", suggestions: [{ id: "Image-import-2", alt: "A notebook on a desk", decorative: false, by: "ai" }, { id: "GridCard-import-3", alt: "Card art", decorative: false, by: "ai" }] }, imported());
+    const user = await openDialog();
+    expect(await screen.findByText(/Suggested by the AI from the headings near each picture/)).toHaveTextContent("never sent anywhere");
+    expect(screen.getByLabelText("Description of logo 1")).toHaveValue("Example Press logo");
+    expect(screen.getByLabelText("Description of picture 2")).toHaveValue("A notebook on a desk");
+    // A card's picture can't be marked decorative.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+
+    const field = screen.getByLabelText("Description of picture 2");
+    await user.clear(field);
+    await user.type(field, "My own words");
+    await user.click(screen.getAllByRole("checkbox")[0]);
+    await user.click(screen.getByRole("button", { name: /^Import/ }));
+    await waitFor(() => expect(imports()).toHaveLength(1));
+    expect(JSON.parse(String(imports()[0][1].body.get("altTexts")))).toEqual({
+      "Image-import-1": { alt: "Example Press logo", decorative: true },
+      "Image-import-2": { alt: "My own words", decorative: false },
+      "GridCard-import-3": { alt: "Card art", decorative: false },
+    });
+    expect(fetchMock.mock.calls.find(([url]) => String(url).endsWith("/alt-text"))![1].body.get("file")).toBeInstanceOf(File);
+  });
+
+  it("keeps what the admin typed when the suggestions arrive later", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchMock.mockImplementation(async (url: string, init: { body: FormData }) => {
+      if (String(url).endsWith("/alt-text")) {
+        await gate;
+        return { json: async () => ({ status: "suggested", ai: "used", suggestions: slots.map((s) => ({ id: s.id, alt: "From the AI", decorative: false, by: "ai" })) }) };
+      }
+      return { json: async () => (init.body.get("mode") === "inspect" ? inspected({ pictures: slots }) : imported()) };
+    });
+    const user = await openDialog();
+    const field = await screen.findByLabelText("Description of picture 2");
+    expect(screen.getByText("Asking for suggestions…")).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, "Typed first");
+    release();
+    await screen.findByText(/Suggested by the AI/);
+    expect(field).toHaveValue("Typed first");
+    expect(screen.getByLabelText("Description of logo 1")).toHaveValue("From the AI");
+  });
+
+  it.each([
+    [{ status: "suggested", ai: "not_set_up", suggestions: [] }, /The AI isn't set up/],
+    [{ status: "suggested", ai: "failed", suggestions: [] }, /The AI didn't answer/],
+    [{ status: "error", error: "Too many" }, /Couldn't ask for suggestions/],
+  ])("says when the AI cannot help (%j) and keeps the suggestions taken from the headings", async (answer, text) => {
+    serverWithPictures(answer);
+    await openDialog();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByLabelText("Description of picture 2")).toHaveValue('Picture for "Join the list"');
+  });
+
+  it("is not shown when every picture already has a description", async () => {
+    server(inspected(), imported());
+    await openDialog();
+    await screen.findByText(/This export starts with/);
+    expect(screen.queryByText("Picture descriptions")).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/alt-text"))).toBe(false);
   });
 });

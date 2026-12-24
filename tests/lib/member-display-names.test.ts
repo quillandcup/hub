@@ -4,7 +4,7 @@ import path from "node:path";
 
 // The community knows a member by their display name (getMemberDisplayName), not their legal name,
 // and admin pages show it too (with the legal name beside it where identity matters). A host's
-// `.name` is that bug waiting to happen: a host shown as "Laura May Best" when she goes by "Bestie".
+// `.name` is that bug waiting to happen: a host shown as "Rosa May Fenwick" when she goes by "Booker".
 // This fails on a new one; read the name through getMemberDisplayName, or, when the code only maps
 // rows or is a billing/matching tool that needs the legal name, list the file here.
 

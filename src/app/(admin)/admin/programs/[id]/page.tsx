@@ -3,9 +3,7 @@ import RecordHistoryButton from "@/components/RecordHistoryButton";
 import Link from "next/link";
 import { createRepos } from "@/lib/data/repos";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
-import { redirect, notFound } from "next/navigation";
-import { getUserFeaturePreviews } from "@/lib/features.server";
+import { notFound } from "next/navigation";
 import ProgramDetailClient from "./ProgramDetailClient";
 import { requirePermission } from "@/lib/admin-auth";
 
@@ -22,12 +20,6 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   await requirePermission("programs.manage");
   const { id } = await params;
   const supabase = await createClient();
-
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-
-  const enabledFeatures = await getUserFeaturePreviews(user.id);
-  if (!enabledFeatures.includes("program_cohorts")) redirect("/admin");
 
   const program = await createRepos(supabase).programs.byId(id);
   if (!program) notFound();

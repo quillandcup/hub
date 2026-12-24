@@ -1,11 +1,14 @@
 import type { Repos } from "@/lib/data/repos";
 import { buildAliasMap, resolveEmail } from "@/lib/email-aliases";
 import { computeCourseAccess, type AccessRow } from "@/lib/courses/access";
+import { loadHolderMatcher } from "@/lib/courses/offer-holders";
 import { sanitizeLessonHtml } from "@/lib/courses/sanitize";
-import { lessonExcerpt } from "@/lib/courses/excerpt";
+import { lessonExcerpt, plainDescription } from "@/lib/courses/excerpt";
 import { planFullTree, slugifyTitle } from "@/lib/courses/visibility";
+import { resolveVideosBySourceKeys } from "@/lib/courses/video-match";
+import { syncCourseQuizzes, type QuizSyncSummary } from "@/lib/courses/quiz-sync";
 
-export type ProcessRepos = Pick<Repos, "aliases" | "billing" | "courseProgress" | "courses" | "kajabiCourses" | "members" | "programs">;
+export type ProcessRepos = Pick<Repos, "aliases" | "billing" | "courseProgress" | "courses" | "kajabiCourses" | "members" | "programs" | "quizzes">;
 
 /**
  * Bronze (Kajabi) + Local -> Silver courses (docs/product/COURSES.md, step C).
@@ -38,7 +41,7 @@ export async function ensureDraftCourses(repos: Pick<Repos, "courses" | "kajabiC
       continue;
     }
     slugs.add(slug);
-    drafts.push({ slug, title: c.title, description: (c.raw_payload as any)?.attributes?.description ?? null, source: "kajabi", source_key: c.kajabi_id, is_draft: true });
+    drafts.push({ slug, title: c.title, description: plainDescription((c.raw_payload as any)?.attributes?.description), source: "kajabi", source_key: c.kajabi_id, is_draft: true });
   }
   await repos.courses.createCourses(drafts);
   return drafts.length;
@@ -47,6 +50,8 @@ export async function ensureDraftCourses(repos: Pick<Repos, "courses" | "kajabiC
 export interface ProcessCoursesOptions {
   /** Silver slug of the course to refresh (a new course gets the slug of its Kajabi title); omit to refresh every Kajabi course that has a row. */
   courseSlug?: string;
+  /** Alternative to `courseSlug` for a caller that knows the Kajabi course id but not the slug (the migrate command). */
+  courseKajabiId?: string;
   /** Make the course available to members (clears `is_draft`) as part of this run. Processing never publishes on its own. */
   publish?: boolean;
   /** Access length as an interval ("1 year", "P1Y"); set on the course when given, otherwise left as is (null = lifetime). */
@@ -58,11 +63,20 @@ export interface ProcessCoursesOptions {
 export interface ProcessCoursesResult {
   courses: {
     slug: string;
+    kajabiId: string;
+    /** Not yet available to members. */
+    isDraft: boolean;
+    /** Access length as an interval; null is lifetime. */
+    accessDuration: string | null;
+    /** When the course opens, as an instant; null when it has no launch date. */
+    launchAt: string | null;
     modules: number;
     lessons: number;
     comingSoon: number;
     hiddenLessons: number;
     deleted: { modules: number; lessons: number };
+    /** What was done with the course's Kajabi quizzes (counts only). */
+    quizzes: QuizSyncSummary;
     access: { members: number; removed: number };
   }[];
 }
@@ -101,6 +115,24 @@ export async function rebuildCourseAccess(
   const memberIdByEmail = new Map<string, string>();
   for (const m of await repos.members.byEmails(emails)) memberIdByEmail.set(m.email.toLowerCase(), m.id);
 
+  // Who holds one of the offers in Kajabi (a granted offer is not in the purchases list): live holders matched to a
+  // member by address or active alias, never guessed (ambiguous ones are skipped), and never a removed address.
+  const holderRows = (await repos.kajabiCourses.offerHolders(allOfferIds)).filter((h) => h.deleted_at === null);
+  const emailOfContact = new Map<string, string>();
+  for (const c of await repos.billing.kajabiContactsByIds([...new Set(holderRows.map((h) => h.contact_kajabi_id))])) {
+    const e = c.email?.trim().toLowerCase();
+    if (e) emailOfContact.set(c.kajabi_contact_id, e);
+  }
+  const holderEmails = [...new Set(emailOfContact.values())];
+  const removedEmails = await repos.kajabiCourses.removedEmails(holderEmails);
+  const matcher = await loadHolderMatcher(repos, holderEmails.filter((e) => !removedEmails.has(e)));
+  const holders = holderRows.flatMap((h) => {
+    const email = emailOfContact.get(h.contact_kajabi_id);
+    if (!email || removedEmails.has(email)) return [];
+    const m = matcher.match(email);
+    return m.kind === "member" ? [{ kajabi_offer_id: h.offer_kajabi_id, member_id: m.memberId, first_seen_at: h.first_seen_at, granted_on: h.granted_on }] : [];
+  });
+
   const progress = repos.courseProgress;
   const grants = await progress.grantsOfCourses(courses.map((c) => c.id));
 
@@ -116,6 +148,7 @@ export async function rebuildCourseAccess(
     emailByCustomerId,
     memberIdByEmail,
     grants,
+    holders,
   });
 
   await progress.upsertAccess(rows);
@@ -147,7 +180,10 @@ export async function processCourses(
   const silverByKey = new Map(existingSilver.map((c) => [c.source_key, c]));
 
   let targets: any[];
-  if (options.courseSlug) {
+  if (options.courseKajabiId) {
+    targets = bronzeCourses.filter((c) => c.kajabi_id === options.courseKajabiId);
+    if (targets.length === 0) throw new CourseProcessingError(`No Kajabi course with id "${options.courseKajabiId}" in Bronze; run step A first`, 404);
+  } else if (options.courseSlug) {
     const wanted = options.courseSlug;
     targets = bronzeCourses.filter((c) => {
       const silver = silverByKey.get(c.kajabi_id);
@@ -168,7 +204,7 @@ export async function processCourses(
 
   for (const bc of targets) {
     const kajabiId: string = bc.kajabi_id;
-    const description: string | null = bc.raw_payload?.attributes?.description ?? null;
+    const description = plainDescription(bc.raw_payload?.attributes?.description);
     const thumbnailUrl: string | null = bc.raw_payload?.attributes?.thumbnail_url || null;
     // The banner behind the title: captured from the Kajabi admin, not in the API payload (null until courses:content has run).
     const heroUrl: string | null = bc.hero_image_url || null;
@@ -251,7 +287,8 @@ export async function processCourses(
     // upserted without a video_id column at all, so a link made earlier isn't wiped by a re-run.
     const mediaIds = Array.from(new Set(lessons.map((l) => l.video_media_id).filter(Boolean)));
     const videoIdByMedia = new Map<string, string>();
-    for (const v of await repos.courses.videosBySourceKeys("kajabi", mediaIds as string[])) videoIdByMedia.set(v.source_key, v.id);
+    // A media id that shares another's recording (`video_aliases`) plays that video.
+    for (const [mediaId, { video }] of await resolveVideosBySourceKeys(repos.courses, "kajabi", mediaIds as string[])) videoIdByMedia.set(mediaId, video.id);
     const lessonRow = (l: any) => ({
       course_id: courseId,
       module_id: l.module_kajabi_id ? moduleIds.get(l.module_kajabi_id) ?? null : null,
@@ -268,8 +305,9 @@ export async function processCourses(
     });
     const withVideo = lessons.filter((l) => l.video_media_id && videoIdByMedia.has(l.video_media_id));
     const withoutVideo = lessons.filter((l) => !(l.video_media_id && videoIdByMedia.has(l.video_media_id)));
-    await repos.courses.upsertLessons(withVideo.map((l) => ({ ...lessonRow(l), video_id: videoIdByMedia.get(l.video_media_id!) })));
-    await repos.courses.upsertLessons(withoutVideo.map(lessonRow));
+    const lessonIds = new Map<string, string>();
+    for (const [sourceKey, id] of await repos.courses.upsertLessons(withVideo.map((l) => ({ ...lessonRow(l), video_id: videoIdByMedia.get(l.video_media_id!) })))) lessonIds.set(sourceKey, id);
+    for (const [sourceKey, id] of await repos.courses.upsertLessons(withoutVideo.map(lessonRow))) lessonIds.set(sourceKey, id);
 
     // Orphans: Silver rows (kajabi-sourced, this course) whose source is gone from Kajabi. A lesson that
     // became a draft stays, as `hidden` (and keeps its members' progress).
@@ -280,15 +318,23 @@ export async function processCourses(
     const staleModules = silverModules.filter((r) => !tree.modules.has(r.source_key as string)).map((r) => r.id);
     await repos.courses.deleteModules(staleModules);
 
+    // Quizzes captured from Kajabi's quiz editor attach to their lessons (a quiz lesson is a lesson like any other here).
+    const quizzes = await syncCourseQuizzes(repos, kajabiId, lessonIds);
+
     // Members get access only to a course that is available to them.
     if (!silver!.is_draft) accessCourses.push({ id: courseId, kajabi_id: kajabiId, access_duration: silver!.access_duration, launch_at: silver!.launch_at, index: result.courses.length });
     result.courses.push({
       slug: silver!.slug,
+      kajabiId,
+      isDraft: !!silver!.is_draft,
+      accessDuration: silver!.access_duration ?? null,
+      launchAt: silver!.launch_at ?? null,
       modules: modules.length - countOf(tree.modules, "hidden"),
       lessons: lessons.length - countOf(tree.lessons, "hidden"),
       comingSoon: countOf(tree.lessons, "coming_soon"),
       hiddenLessons: countOf(tree.lessons, "hidden"),
       deleted: { modules: staleModules.length, lessons: staleLessons.length },
+      quizzes,
       access: { members: 0, removed: 0 },
     });
   }

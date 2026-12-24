@@ -83,19 +83,21 @@ describe("the value sets", () => {
   });
 
   it("has the endings the owner chose, and none he dropped", () => {
-    expect([...CARE_ENDED_HOW].sort()).toEqual(["back_in_community", "handed_off", "no_reply", "ran_its_course", "renewed"]);
+    expect([...CARE_ENDED_HOW].sort()).toEqual(["back_in_community", "handed_off", "left_community", "no_reply", "ran_its_course", "renewed"]);
     expect(isCareEndedHow("friendly_contact")).toBe(false);
     expect(isCareEndedHow("asked_not_to_contact")).toBe(false);
   });
 
   it("lists the endings first match first, each with a label and a one-line definition", () => {
-    expect(CARE_CLOSE_OPTIONS).toEqual(["handed_off", "no_reply", "back_in_community", "ran_its_course"]);
+    expect(CARE_CLOSE_OPTIONS).toEqual(["left_community", "handed_off", "no_reply", "back_in_community", "ran_its_course"]);
     for (const how of CARE_ENDED_HOW) {
       expect(CARE_ENDED_HOW_LABELS[how]).toBeTruthy();
       expect(CARE_ENDED_HOW_HELP[how]).toBeTruthy();
     }
     expect(CARE_ENDED_HOW_HELP.no_reply).toMatch(/never answered/);
     expect(CARE_ENDED_HOW_HELP.handed_off).toMatch(/asks you to stop/);
+    expect(CARE_ENDED_HOW_LABELS.left_community).toBe("Left the community");
+    expect(isCloseOption("left_community")).toBe(true);
   });
 
   it("has a label and a one-line guide for every reason", () => {
@@ -197,12 +199,26 @@ describe("careStatus", () => {
     expect(status({ closed_at: "2026-03-09T09:00:00Z", last_member_message_at: "2026-03-08T10:00:00Z" }, "2027-01-01T00:00:00Z")).toBe("closed");
   });
 
+  it("shows a cancelled member as left, however old the period, but a member who wrote last still needs a reply", () => {
+    const cancelled = { member: { status: "cancelled" } };
+    expect(status(cancelled, "2026-03-05T15:00:00Z")).toBe("member_left");
+    expect(status(cancelled, "2027-01-01T00:00:00Z")).toBe("member_left");
+    expect(status({ ...cancelled, last_member_message_at: "2026-03-04T10:00:00Z" }, "2026-03-05T15:00:00Z")).toBe("needs_reply");
+    expect(status({ ...cancelled, closed_at: "2026-03-09T09:00:00Z" }, "2026-03-10T00:00:00Z")).toBe("closed");
+  });
+
+  it("shows a member on hiatus as on hiatus, and goes back to the usual statuses when they return", () => {
+    expect(status({ member: { status: "on_hiatus" } }, "2027-01-01T00:00:00Z")).toBe("on_hiatus");
+    expect(status({ member: { status: "active" } }, "2026-03-05T15:00:00Z")).toBe("waiting");
+    expect(status({ member: null }, "2026-03-05T15:00:00Z")).toBe("waiting");
+  });
+
   it("uses the configured settings when none are given", () => {
     expect(careStatus(base, new Date("2026-03-02T15:00:00Z"))).toBe("waiting");
   });
 
   it("counts every status but closed and lapsed as active", () => {
-    expect(["needs_reply", "review_due", "waiting", "gone_quiet"].every((s) => isActiveStatus(s as never))).toBe(true);
+    expect(["needs_reply", "member_left", "on_hiatus", "review_due", "waiting", "gone_quiet"].every((s) => isActiveStatus(s as never))).toBe(true);
     expect(isActiveStatus("lapsed")).toBe(false);
     expect(isActiveStatus("closed")).toBe(false);
   });

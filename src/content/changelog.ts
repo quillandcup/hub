@@ -62,20 +62,1170 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "identical-course-videos-share-one-asset",
+    date: "2026-12-23",
+    audience: "engineering",
+    category: "improved",
+    title: "Identical course videos share one Mux asset",
+    summary: "When Kajabi holds the same recording under two media ids (a duplicated course), the upload now recognises it and links the second to the first instead of paying for a second copy in Mux.",
+    body: [
+      "Step D of the course import (`src/lib/courses/media.ts`) no longer creates a Mux asset for a media id whose bytes are already in Mux. It shortlists existing videos by what costs nothing to know (a length within two seconds and the same size), and only then hashes the sources by streaming, so most uploads download nothing extra. Equal hashes record a `video_aliases` row, and the lessons that use the media id play the shared video.",
+      "- **Rule:** a possible copy is never uploaded as a fallback. When the other video's download link is missing or expired, the upload reports `needsNewLink` for it and waits for a fresh link.",
+      "- **Hooks:** `resolveVideosBySourceKeys` (`src/lib/courses/video-match.ts`) turns a media id into the video it plays, and step C and the plan both use it. The `plan` action lists `likelyCopyOf` for videos not yet in Mux.",
+      "Design and limits: `docs/product/COURSES.md`, step D.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "event-roster-from-zoom",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "new",
+    title: "Add everyone who came on Zoom to an event's attendee list",
+    summary: "On an event page, Kajabi tickets now shows the members who were in the Zoom room and are not on the list yet, so you can add them in one go instead of one by one.",
+    body: [
+      "For a virtual retreat or any event held on Zoom, the page now has **Attended on Zoom, not on the roster**. Nothing is added until you click.",
+      "- Each member says **Bought a ticket** or **No ticket recorded**, with how long they were in the room. Everyone is ticked to start with, except the person hosting the session.",
+      "- Members who stayed under 5 minutes are left out, and the page says how many.",
+      "- **Add** puts the ticked members on the attendee list. Anyone already on it is skipped, and buyers who came drop out of **Bought a ticket, not an attendee**.",
+      "- The section does not appear for an event with no Zoom attendance, such as one held in person.",
+      "Adding also gives the event's badge, if it has one, as adding by hand does.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "welcome-email-dry-run",
+    date: "2026-12-23",
+    audience: "engineering",
+    category: "new",
+    title: "A welcome email for new members, with their login, behind a dry-run flag",
+    summary: "The nightly member job now welcomes each newly joined member once: it makes their login, then emails and notifies them how to sign in. Until its flag is widened it only logs who it would welcome.",
+    body: [
+      "`sendWelcomes` (`src/lib/welcome-notify.ts`) runs at the end of the nightly member reprocess. It welcomes an active, non-staff member with an address who first joined within `welcomeWindowDays` (`config/app.ts`), so the first run does not welcome the whole community. For each one it makes their open login first (`syncAuthAccess` with `createForActive`, no Supabase email, since signups are disabled), takes a claim in `notification_log`, then sends the `welcome` notification through `createNotifier` and gives the claim back if no channel delivered.",
+      "- **Rule:** a new automated sender starts in dry run. Without the flag a member only gets a log line (id, kind, channels, message), and no login, claim or message. A new member has no account, so the flag applies globally or through a linked segment, not a personal preview.",
+      "- **Hooks:** the `welcome` kind in the notification registry, its template in `src/emails/notifications/`, and `welcomeMessage()` for the copy.",
+      "How it works and how to take it live: `docs/product/WELCOME_EMAIL.md`.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "lesson-comments",
+    date: "2026-12-23",
+    audience: "product",
+    category: "new",
+    major: true,
+    title: "Ask a question or join the conversation under any course lesson",
+    image: {
+      src: "/changelog/lesson-comments/01-lesson-comments.webp",
+      alt: "The Comments section under a lesson: a member's question, a reply from another member, and a reply from the instructor marked with an Instructor label.",
+    },
+    summary: "Every lesson now has a Comments section. Ask a question, reply to someone, and see your instructor's answer right where you asked.",
+    body: [
+      "Open a lesson in any course you're in and scroll to **Comments**. Ask what you're stuck on, answer someone else, or say how the lesson went for you. Instructors answer in the same place, so everyone with the same question can see the answer.",
+      "![The Comments section under a lesson: a member's question, a reply from another member, and a reply from the instructor marked with an Instructor label.](/changelog/lesson-comments/01-lesson-comments.webp)",
+      "- **Your instructor's replies stand out.** They carry an Instructor label, and you can show only the conversations your instructor has joined.",
+      "- **Mention someone** with @ to bring them in, and type a time like 2:15 to make a link that starts the video at that moment.",
+      "- **You're told when it matters.** When someone replies to you, or your instructor replies in a conversation you follow, you get a note. Follow any lesson to get one short daily note about its new comments. By default they arrive in Slack and in the Hub; change that in Settings → Notifications.",
+      "- **Fix a typo, or take it back.** You can edit a comment for 15 minutes and delete your own comment at any time.",
+      "- **Keep it kind.** Report a comment that doesn't belong, and our team will look at it.",
+      "Comments are just words, and only members of that course and our team can see them. If you ask us to remove your account, the words of your comments are removed too. Other people's replies stay.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "hiatus-members-can-sign-in-again",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "fixed",
+    title: "A member who comes back from hiatus can sign in without asking us",
+    summary: "Members on hiatus have a login that is switched off, and it now switches back on by itself when they return, so nobody has to message the team for access.",
+    body: [
+      "Until now the switch-off was never undone: a member who came back from hiatus still could not sign in until someone cleared it by hand.",
+      "- When a member's status changes (a hiatus starts or ends, sponsored access, a program), their login follows: off while they are on hiatus, on when they are active again.",
+      "- Members on hiatus who had no login at all get one, switched off, so there is one ready on the day they return. A returning member with none gets one then.",
+      "- The member processing run checks every login against the member's status and repairs any that drifted. Staff and admins are never switched off.",
+      "- A member who is signed in when they go on hiatus cannot renew their session, so they are signed out when the current one runs out (a short while, not at once).",
+    ].join("\n"),
+  },
+  {
+    slug: "penned-your-year-in-review",
+    date: "2026-12-23",
+    audience: "product",
+    category: "new",
+    major: true,
+    title: "Penned: your year at Quill & Cup, step by step",
+    image: {
+      src: "/changelog/penned-your-year-in-review/01-first-card.webp",
+      alt: "The first card of Penned: the year 2026 in large gold numbers, a greeting that says look what you did, and a hedgehog in glasses and pearls.",
+    },
+    summary: "Open Penned to look back on your year, from the prickles you joined to the books you published, and share a picture of it if you want to.",
+    body: [
+      "Open [Penned](/penned) and tap through your year, one card at a time. The year runs on the calendar, in Eastern time, and a card only appears when you have something to look back on.\n\nPenned does not use AI, and it never reads what you write: for your writing it only uses the number of words you logged.",
+      "![The first card of Penned: the year 2026 in large gold numbers, a greeting that says look what you did, and a hedgehog in glasses and pearls.](/changelog/penned-your-year-in-review/01-first-card.webp)",
+      "- The prickles you joined, and your favorite day and time to show up.",
+      "- Your longest run of weeks in a row.",
+      "- The words you logged, and the books you published.",
+      "- Your awards, the retreats you went on, and the programs and courses you signed up for.",
+      "![A Penned card showing 12,330 words logged, with a line saying every one of them counts and the project they went into.](/changelog/penned-your-year-in-review/02-words-card.webp)",
+      "The last card is a picture of your year that you can share. You choose what goes on it, and nothing is shared until you press a share button: Instagram, Facebook, X, LinkedIn, Bluesky, Threads, or your phone's own share menu.",
+      "![The last Penned card: tick boxes for the numbers, books and award to include, the picture of the year that will be shared, and the share buttons underneath.](/changelog/penned-your-year-in-review/03-share-card.webp)",
+      "A shared picture shows your name and the things you chose to include. Only books and awards you have made public can appear on it. If you make a book or an award private later, it drops off a picture you already shared.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "kajabi-email-import",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "new",
+    title: "Kajabi's sent emails and what members did with them now come into the Hub",
+    summary: "A script reads the team's sent Kajabi broadcasts and each recipient's opens and clicks from Kajabi's admin into Bronze, shows them on member timelines, and prints a layout report that the email editor's presets can follow.",
+    body: [
+      "Kajabi's public API has no email content or recipients, so `pnpm emails:kajabi` reads them from the admin in a logged-in browser (the same session and read-only rule as the course content capture) into two service-role Bronze tables. `projectKajabiEmails` then rebuilds each broadcast's `member_activities` rows (source `kajabi`, one broadcast at a time, so a re-run converges), the same shape as the Resend rows.",
+      "- **Rule:** a time Kajabi does not give is `time_approximate`, says so in the row, and is never shown as exact; a row names the subject, never the body.",
+      "- **Hook:** `src/lib/kajabi/email-broadcasts*.ts` (reading and Bronze rows), `KajabiEmailRepository`, `src/lib/kajabi-email-timeline.ts` (Silver) and `pnpm emails:layouts` (aggregate layout report, terminal only).",
+      "Design, what each page gives and what is unverified: `docs/product/KAJABI_EMAIL_IMPORT.md`.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "email-compatibility-check",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "improved",
+    title: "Marketing emails are checked for mail-app compatibility, and errors stop a real send",
+    summary: "Staff writing a marketing email see, as they write, what Gmail, Apple Mail, Outlook, Yahoo and Samsung Email will do with it, in plain words, and a real send refuses an email that would break.",
+    body: [
+      "`src/lib/email-compat/` checks the exact final render (the editor's HTML and text plus the per-recipient footer) with three free, offline pieces: `caniemail` (the pinned caniemail.com support data, sorted into errors that break an email and warnings about looks), our own small rules (size under Gmail's clipping point, pictures, links, footer, plain text, subject), and `html-validate` for markup. `src/lib/email-broadcast-compat.ts` applies it to a broadcast.",
+      "- **Rule:** the result is stored on the draft with a hash of what was checked. A save never blocks; a test send never blocks; a real send re-checks only when the hash is stale and refuses on errors. The panel and the server read the same function, so what staff see is what a send uses.",
+      "- **Hooks:** a rule is one function in `RULES` (`rules.ts`); the error and warning sorting lists are at the top of `linter.ts`; limits come from `BROADCAST.compat` in `config/app.ts`. Staff also tick the real inboxes they looked at, saved with the draft.",
+      "Real browser renderings (WebKit, Chromium, Firefox, phone and desktop, light and dark) run as the non-required `Email previews` workflow and `pnpm email:previews`. Outlook for Windows cannot be imitated by any free tool. Detail and how to refresh the data: `docs/product/EMAIL_BROADCASTS.md`, \"Compatibility check\".",
+    ].join("\n\n"),
+  },
+  {
+    slug: "bookshelf-link-shows-a-picture",
+    date: "2026-12-22",
+    audience: "product",
+    category: "improved",
+    title: "A shared Hedgie Bookshelf link now comes with a picture",
+    image: { src: "/changelog/bookshelf-link-shows-a-picture/01-preview-card.webp", alt: "A Hub Chat message with the Bookshelf link, and under it a preview card titled The Hedgie Bookshelf, with its description and the Quill & Cup picture: our hedgehog helper in glasses and a pink jacket above the Quill & Cup logo." },
+    summary: "When you share a link to the public Hedgie Bookshelf, the preview now shows the Quill & Cup picture above the title instead of words alone.",
+    body: [
+      "Paste the public Bookshelf address into a message or a post and the preview now carries the Quill & Cup picture, the same one other shared Hub links show. The picture also has a short description for people who use a screen reader.",
+      "![A Hub Chat message with the Bookshelf link, and under it a preview card titled The Hedgie Bookshelf, with its description and the Quill & Cup picture: our hedgehog helper in glasses and a pink jacket above the Quill & Cup logo.](/changelog/bookshelf-link-shows-a-picture/01-preview-card.webp)",
+    ].join("\n\n"),
+  },
+  {
+    slug: "kajabi-import-live-page",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "improved",
+    title: "Importing a Kajabi page now checks it against the live page",
+    summary: "Give the importer the page's address on the Kajabi site and it reads the live page too: the sign-up form's Instagram box, the logo at the top and the buttons come from it, and the report says first where the export is not the page visitors see.",
+    body: [
+      "An export is a snapshot, and the page on Kajabi may have been edited since. **Address of the page on the Kajabi site** is now offered for every export, and the import uses the live page like this:",
+      "- **Sign-up form.** The form's real boxes are read, so the Instagram handle is switched on, in the right Kajabi field, when the live form asks for it.",
+      "- **Logo.** A page that uses the site's own header has no logo in its export. The live page's logo is brought in at the top, centred and small, as it is there.",
+      "- **Buttons.** A button that the live page shows differently, or not at all, follows the live page, so a page that shows a waitlist there never gets enrolment buttons from an older export. A box at the top of the report, **The live page is not the same as this export**, says what differs in plain words, and suggests exporting the page again.",
+      "- **Headings** keep an italic or bold word (write `*word*` or `**word**` in the Heading field), and a card keeps a thin line around it where the original had one.",
+    ].join("\n"),
+  },
+  {
+    slug: "kajabi-import-videos",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "improved",
+    title: "Importing a Kajabi page now moves its videos to Mux",
+    summary: "When you give the importer the page's address on the Kajabi site, a section's background video comes across as a looping video and a playable Video block plays from Mux.",
+    body: [
+      "In **Import from Kajabi**, fill in **Address of the page on the Kajabi site** (it is now asked for when the page has a video, as well as a countdown). The import finds each video on the live page, has Mux fetch the best file Kajabi has for it, and puts it in the page: a background video loops behind its section, and a video you can play plays from Mux.",
+      "- A Video block that Kajabi itself shows only as a picture (the video is gone from Kajabi) comes across as that picture, with a description to review, as it looks on the original.",
+      "- Mux takes a few minutes to prepare a clip. The section shows its picture until then, and a Video block's player may say the video is unavailable for a moment.",
+      "- Clips over 3 minutes or 150 MB are not moved, and a clip already moved by an earlier import is reused, so Mux is charged once. If anything can't be done, the page still imports as before and the report says exactly why.",
+    ].join("\n"),
+  },
+  {
+    slug: "section-background-video",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "new",
+    title: "A page section can play a looping video behind its words",
+    summary: "In the page builder, a Section can now have a short muted video playing on a loop behind its content, like the ones on the Kajabi pages.",
+    body: [
+      "In a Section's settings, paste the Mux playback id of the clip under **Background video**. The Section's background picture still shows first, and stays when the video can't play, so choose one that looks right on its own.",
+      "- The video has no sound, loops, plays in place on a phone, and starts only when the section is near the screen and pauses when it scrolls away.",
+      "- Visitors who prefer reduced motion, or whose browser is saving data, see the picture only. The editor's canvas shows the picture only too; the public page and the preview play the video.",
+      "- The clip must be a Mux asset with a public playback id and its MP4 file (a Mux asset made with a highest static rendition). Course videos are signed and separate; do not use one of those here.",
+      "- Add a shade over the picture as for any section with words on top: the publish check warns when there is none.",
+    ].join("\n"),
+  },
+  {
+    slug: "email-layouts",
+    date: "2026-12-22",
+    audience: "staff",
+    category: "new",
+    title: "Start a marketing email from a layout, and keep your own",
+    image: {
+      src: "/changelog/email-layouts/01-layout-picker.webp",
+      alt: "A new email in Admin, Email, with a Start with a layout section showing starter layouts: a plain letter, an announcement and a story, each with a small preview and a Use this layout button.",
+    },
+    summary: "A new email opens at a picker with six starting points, and any email you like can be saved as a layout for the team.",
+    body: [
+      "Open **Admin → Email** and choose a layout instead of facing a blank page: a plain letter, an announcement, a story, an offer, two columns or a win-back note. Every word is a placeholder to write over. **Layouts** above the editor swaps the body of a draft for another layout (it asks first if there is anything to lose), and **Save as layout** keeps the email on screen for the next ones.",
+      "![A new email in Admin, Email, with a Start with a layout section showing starter layouts: a plain letter, an announcement and a story, each with a small preview and a Use this layout button.](/changelog/email-layouts/01-layout-picker.webp)",
+      "- **Plain letter** is the safest: one column and no pictures, so it looks the same in every mail app.",
+      "- **Two columns** says it has not been checked in mail apps yet; the other five are single column.",
+      "- A layout keeps only the words and blocks: never the subject, and never who an email goes to.",
+      "- The announcement starts with a sample picture. Replace it before a preview or test: those stop until you do.",
+    ].join("\n"),
+  },
+  {
+    slug: "email-editor-toolbar",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "improved",
+    title: "The email editor has a toolbar and a colors-and-spacing panel, and nothing is reachable only by typing a slash",
+    summary: "Staff writing a marketing email get the usual controls above the canvas and a side panel for colors and sizes, all written into the sent email as inline styles.",
+    body: [
+      "`BroadcastEditor` now shows a persistent toolbar (`BroadcastToolbar`) and the library's Inspector (`InspectorPanel`), curated for Outlook. Every setting lands on the block as an inline style or plain tag in `composeReactEmail`, so the sent HTML does not depend on a stylesheet.",
+      "- **Rule:** every `/` command must also be a visible toolbar control, marked `data-block=\"<command title>\"`; `tests/components/BroadcastToolbar.test.tsx` fails on a command without one. A control that mirrors a slash command runs the slash command itself (`runBlockCommand`).",
+      "- **Hook:** `broadcastSlashItems` (the slash list), and the `NodeControls` switch in `InspectorPanel`, which decides which panel sections each block type gets.",
+      "Which controls were left out for mail clients, and what is verified where: `docs/product/EMAIL_BROADCASTS.md`, \"The toolbar and the side panel\".",
+    ].join("\n\n"),
+  },
+  {
+    slug: "choose-who-sees-your-awards",
+    date: "2026-12-22",
+    audience: "product",
+    category: "improved",
+    title: "Choose who sees each award",
+    image: {
+      src: "/changelog/choose-who-sees-your-awards/01-my-awards.webp",
+      alt: "The My Awards list with three awards. Each has an icon and a label beside it: a globe for Everyone, a house for Other members and a lock for Only me.",
+    },
+    summary: "Each award now has a lock, house or globe, like your books. Pick whether only you, other members or everyone can see it. New awards start on the globe.",
+    body: [
+      "When you add or edit an award in My Awards, you can choose who sees it. The same icon sits on each award in your list, and one click changes it.",
+      "![The My Awards list with three awards. Each has an icon and a label beside it: a globe for Everyone, a house for Other members and a lock for Only me.](/changelog/choose-who-sees-your-awards/01-my-awards.webp)",
+      "![The Edit Award form, with a Who can see this award choice at the bottom, set to Everyone.](/changelog/choose-who-sees-your-awards/02-edit-an-award.webp)",
+      "- **Lock:** only you.\n- **House:** other members, on your profile.\n- **Globe:** everyone, including people outside the Hub. It tells us you are fine with the award being shared.",
+      "New awards start with the globe, like your books, so check the icon before you save if you would rather keep one private. Awards you added before this change are on the globe too, unless you have already set one to the lock. If you would rather keep any of them to yourself or to other members, click its icon.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "link-preview-builders",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "improved",
+    title: "What a shared Hub link looks like now comes from one function per page type",
+    summary: "The Open Graph and Twitter tags of the shared year card, the course and lesson previews, landing pages and the public Bookshelf are built by small pure functions the pages call, so anything that needs to show them can call the same code.",
+    body: [
+      "Each page type that sets its own link-preview tags (title, description, picture, card size) now gets them from a function in `src/lib/link-previews/` (data in, `Metadata` out), which its `generateMetadata` calls. The root layout's defaults are `siteShareMetadata()`. Nothing about the tags changed.",
+      "- **Rule:** a page that sets `openGraph` or a share picture builds it in a function there, not inline, so the Demo gallery can draw the same card. Next replaces `openGraph` as a whole, so a page that sets it without `images` has no picture (the public Bookshelf is one).",
+      "- **Hook:** `resolvePageHead` and `headHtml` (`src/lib/link-previews/resolve.ts`) turn any page's `Metadata` into the head Next writes, following Next's own merge; `shareView` adds how the Hub's chat reads it.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "kajabi-marketing-consent",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "new",
+    title: "The Hub now holds each member's marketing-email consent from Kajabi",
+    summary: "Kajabi is the only record of who unsubscribed from marketing email, so the nightly sync now carries that flag onto every member for anything that sends one.",
+    body: [
+      "Each members processing run reads the contact's `subscribed` flag from the raw Kajabi contact (kept whole in Bronze by the nightly sync) and stores it on the member as `kajabi_subscribed`. `members.marketingConsent()` reads it.",
+      "- **Rule:** only `true` is consent. `null` means unknown (no Kajabi contact, or no flag) and must be treated like `false`; two Kajabi contacts merged into one member are `false` if either is. Anything that sends marketing email filters on it.",
+      "- **Hook:** `src/lib/kajabi/consent.ts`, used by the members processing route. Kajabi gives no unsubscribe date on the contact, so none is stored.",
+      "Design and the layer it lives in: `docs/architecture/MEDALLION_ARCHITECTURE.md`, \"Marketing consent\".",
+    ].join("\n\n"),
+  },
+  {
+    slug: "email-broadcasts",
+    date: "2026-12-22",
+    audience: "engineering",
+    category: "new",
+    title: "Marketing email broadcasts: write once, send to a list, never twice",
+    summary: "Staff can write one email in a visual editor, test it and send it to former members who are subscribed, with a daily cap and each person's own unsubscribe link.",
+    body:
+      "A broadcast (`/admin/email`, `email.send`) is the first slice of the newsletter. It is written in `@react-email/editor` behind a small interface (`BroadcastEditor`: a document in; the document, HTML and plain text out), so the editor can be swapped for a free one (GrapesJS) without touching the page. The saved row keeps the editor's document and the rendered email, and that rendered pair is what is sent.\n\n" +
+      "- **Rule:** a send is claimed per person in `notification_log` (kind `marketing`, key `broadcast:<id>`) before the email goes, and the claim is given back on failure, so a run is idempotent and resumable. Marketing email is a registered notification kind (email only, on by default), so the signed unsubscribe link, one-click header and member settings work for it; the audience also requires Kajabi consent to be true, and leaves out bounced or complained addresses.\n" +
+      "- **Hooks:** `resolveAudience`, `runBroadcast` (dry run by default) and `renderBroadcastEmail` in `src/lib/email-broadcasts.ts`; the daily cap and send pause in `config/app.ts` (`broadcast`); `BroadcastRepository` and the `marketing` kind.\n\n" +
+      "Rules, the pre-send checklist and how staff run it: `docs/product/EMAIL_BROADCASTS.md`.",
+  },
+  {
+    slug: "demo-gallery",
+    date: "2026-12-21",
+    audience: "staff",
+    category: "new",
+    title: "Demo gallery: see what members see, in every state",
+    image: {
+      src: "/changelog/demo-gallery/01-gallery.webp",
+      alt: "The Demo gallery in Admin: a list of things to look at on the left, and the first card of the Your year in review story for an invented member on the right, with choices for persona, starting slide, light or dark, and device.",
+    },
+    summary: "Open Admin, Demo gallery to look at the Your year in review story for five invented members, every notification the Hub sends, the sign-in and account emails, and what a shared Hub link looks like, in light or dark, on a phone, a tablet or a desktop, without running anything.",
+    body: [
+      "Open **Admin → Demo gallery**. The tree on the left lists what can be looked at (**Penned → Your year in review**, one entry for every kind of notification under **Notifications**, and the emails Supabase sends for sign-in and account changes under **Sign-in and account emails**, and what happens when a link is shared under **Link previews and embeds**) and the search box narrows it.",
+      "![The Demo gallery in Admin: a list of things to look at on the left, and the first card of the Your year in review story for an invented member on the right, with choices for persona, starting slide, light or dark, and device.](/changelog/demo-gallery/01-gallery.webp)",
+      "- **Persona.** Choose a member: a big year, a single prickle, a quiet year, one book, or five awards with one very long name. Each is invented, so you can see the in-between states that are hard to find on a real account.",
+      "- **Start on.** Jump to any slide of the story.",
+      "- **Notifications.** Pick a kind (a prickle check-in, a direct message, a Big Sister introduction), then the version and the **Channel**: the email, the Slack message (the window on a computer, the app on a phone), the browser push (drawn for the device and model you pick) and how it looks in the Hub, with a **Surface** control for the banner under the header, the bell, or the notification center row. They are drawn by the same code that sends them, from invented people.",
+      "- **Sign-in and account emails.** The invitation, email confirmation, password reset, sign-in link and code, and new-address emails, as the project's own templates, with invented addresses and codes where Supabase fills them in.",
+      "- **Link previews and embeds.** One entry for each kind of page whose link shows a card when it is pasted (the sign-in page that most Hub links land on, the shared year card, landing pages, course and lesson previews, writer profiles, the public Bookshelf), with the versions that matter (a long title, no picture, no description, a square photo). **Where it is shared** shows it as Slack, iMessage, Instagram (a direct message, a Story link sticker, a caption), Facebook, Messenger and WhatsApp, LinkedIn, X and Hub chat. Hub chat is the real chat card; every other card is a drawing from the page's tags, labelled as one, and the Instagram ones come from a third-party guide, not Meta's documentation. Under each card, a short list of checks on the tags (a picture an app can fetch, in a shape the cards can use, with the tags early in the page). Two more entries show a link to another site and a link to a Hub message, prickle or member, drawn by the real chat components.",
+      "- **Colour scheme and device.** Light or dark, and desktop, tablet or any of the popular phones and tablets, drawn at that screen's real size so the layout is what a member would get. The device and model also decide how a push looks (an iPhone or iPad, an Android phone, a computer).",
+      "The gallery uses the whole screen: the list on the left can be dragged wider or narrower, or hidden (it remembers), and a phone or tablet is shrunk to fit so you see all of it without scrolling. **100%** shows it at its real size.",
+      "The share step shows its \"not available\" state here, because a share card is drawn and signed for a real member. The Roles page lists who can open the gallery: admins and assistants today.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "your-time-in-prickles",
+    date: "2026-12-20",
+    audience: "product",
+    category: "new",
+    title: "See your time in prickles",
+    image: {
+      src: "/changelog/your-time-in-prickles/01-time-in-prickles.webp",
+      alt: "The Your time in prickles card with bars per month and the Group by, Which prickles and Date range menus.",
+    },
+    summary: "My Prickles now shows how much time you have spent in prickles, as bars per day, week or month, for this year or all time.",
+    body: [
+      "Open **My Prickles**, then **Attendance History**. **Your time in prickles** is at the top.",
+      "- **Group by.** Per day, per week or per month. Months with no prickles show as zero.",
+      "- **Which prickles.** All of them, or only writing prickles.",
+      "- **This year or all time.** Choose a date range.",
+      "It counts from when you joined a prickle to when you left, on the day you joined. It is separate from the time you log by hand on a project.",
+      "![The Your time in prickles card with bars per month and the Group by, Which prickles and Date range menus.](/changelog/your-time-in-prickles/01-time-in-prickles.webp)",
+    ].join("\n\n"),
+  },
+  {
+    slug: "community-stats-time-in-prickles",
+    date: "2026-12-20",
+    audience: "staff",
+    category: "new",
+    title: "Time in Prickles on Community Stats",
+    image: {
+      src: "/changelog/community-stats-time-in-prickles/01-time-in-prickles.webp",
+      alt: "The Time in Prickles card on Community Stats with bars per month and the Group by and Which prickles menus.",
+    },
+    summary: "Community Stats has a new bar chart of the time members spent in prickles, per day, week or month, for the date range you pick.",
+    body: [
+      "Open **Admin → Community Stats**. The **Time in Prickles** card is at the top, and follows the date range above it.",
+      "- **Group by.** Per day, per week or per month. Periods with no prickles show as zero, so quiet stretches are visible.",
+      "- **Which prickles.** All prickles, or only writing prickles (the ones whose type is set to Writing under Prickle types).",
+      "Time is counted from when each member joined to when they left, on the day they joined (Eastern time).",
+      "![The Time in Prickles card on Community Stats with bars per month and the Group by and Which prickles menus.](/changelog/community-stats-time-in-prickles/01-time-in-prickles.webp)",
+    ].join("\n\n"),
+  },
+  {
+    slug: "penned-building-blocks",
+    date: "2026-12-20",
+    audience: "engineering",
+    category: "new",
+    title: "The year in review: the building blocks, behind a flag",
+    summary: "A member's year is computed from the repositories, stepped through as slides, and shared as a card made only of the numbers they tick. It is off for everyone.",
+    body:
+      "The year in review (`/penned/<year>`) is built and switched off. `computePenned` (`src/lib/penned.ts`) turns one member's reads into a year in the Eastern calendar, with a section left out when it has nothing to say; `buildSlides` turns that into the story; `loadPenned` reads it through the repositories. A new slide is one field, one slide and one test; its look is a tone from `penned-themes.ts`, its picture an optional `art` slot (`PENNED_ART`). Every card but the share step has one fixed height (`CARD_HEIGHT` in `PennedStory.tsx`), so a slide's content is sized to fit it and nothing scrolls inside; a guard test fails on a card that could grow.\n\n" +
+      "- **Rule for anything shared:** the share address carries what the member ticked, in one short token signed with `PENNED_SHARE_SECRET` (a list of keys that can be rotated, `docs/architecture/SHARING.md`): whole numbers and up to 3 ids of their public books, never a title, so only the Hub can issue a card and any other address shows a generic one. The public page and the `next/og` picture look the titles and covers up when they are drawn, only for books that are public on the Bookshelf then, so a book made private disappears from cards already shared. It uses `ShareButtons`.\n" +
+      "- **Rollout:** two flags, one for the page and one for who gets the one-time `penned_ready` notification (Slack, in-app and email), sent only to members with something in their year. The sender starts in dry run and runs only when an admin opens its route.\n\n" +
+      "Slides, sharing design and rollout: `docs/product/PENNED.md`.",
+  },
+  {
+    slug: "share-buttons-component",
+    date: "2026-12-20",
+    audience: "engineering",
+    category: "new",
+    title: "One component for sharing out of the Hub",
+    summary: "ShareButtons offers the device's share sheet, Copy link, and Facebook, X, LinkedIn, Bluesky, Threads and Instagram from one place.",
+    body:
+      "Anything a member can send outside the Hub now uses `ShareButtons` (`src/components/ShareButtons.tsx`) instead of its own copy-link code. It uses the device's share sheet where there is one (with a picture, if the device can send files), copies the link, and opens each network's own share screen. Instagram has no address that takes a link, so with a picture its button saves the picture and copies the text.\n\n" +
+      "- **Rule:** the page decides what may leave the Hub. The component reads nothing of its own and shares only the address, text and picture it is given, so a page that shares anything personal must pass something safe for whoever holds the link.\n" +
+      "- **Hooks:** the network addresses live in `src/lib/share-links.ts` (a new network is one entry there, plus its mark); icons come from `Icon` and `SocialMark`. Bluesky joined the generated brand marks.\n\n" +
+      "How to use it and the rules: `docs/architecture/SHARING.md`.",
+  },
+  {
+    slug: "project-stats-by-month-and-year",
+    date: "2026-12-20",
+    audience: "product",
+    category: "improved",
+    title: "See your year in a project's stats",
+    image: {
+      src: "/changelog/project-stats-by-month-and-year/01-project-stats.webp",
+      alt: "A project's Stats chart showing words added per month for this year, with the Chart type and Date range menus.",
+    },
+    summary: "A project's Stats chart can now show bars for what you added each day, week or month, and look at just this year, with empty stretches shown as zero.",
+    body: [
+      "On a project's page, the **Stats** chart has two new menus.",
+      "- **Chart type.** Keep the running total, or switch to bars for what you added per day, per week or per month.",
+      "- **Date range.** Choose **All time** or **This year**. With months and this year, you get all twelve bars, and months with nothing logged show as zero.",
+      "![A project's Stats chart showing words added per month for this year, with the Chart type and Date range menus.](/changelog/project-stats-by-month-and-year/01-project-stats.webp)",
+    ].join("\n\n"),
+  },
+  {
+    slug: "members-only-pages",
+    date: "2026-12-19",
+    audience: "staff",
+    category: "new",
+    title: "Limit a page to signed-in members",
+    image: {
+      src: "/changelog/members-only-pages/01-who-can-see-it.webp",
+      alt: "The page details dialog in the page editor, with Who can see it set to Signed-in members and a line explaining what that means.",
+    },
+    summary: "In a page's Details, \"Who can see it\" now lets you keep a page for signed-in members only, so it can hold things like member discount codes.",
+    body: [
+      "Open a page in **Admin → Pages**, then **Details**, and choose **Signed-in members** under **Who can see it**. It takes effect at once, for a page that is already live too.",
+      "![The page details dialog in the page editor, with Who can see it set to Signed-in members and a line explaining what that means.](/changelog/members-only-pages/01-who-can-see-it.webp)",
+      "- **Where it shows.** A members-only page opens inside the member area, with the sidebar, at its plain address (for example `/discounts`), not at `/p/`. Anyone who isn't signed in is asked to sign in first, and the old `/p/` address no longer shows it.",
+      "- **Search engines.** They are asked to skip it, and it is left out of the sitemap.",
+      "- **Pictures.** The pictures on it stay private to signed-in members.",
+      "- **Address.** A members-only page can't use an address the Hub already uses (such as `settings` or `chat`); the Details tell you if you try.",
+      "- **Who may change it.** Changing who can see a page needs the same permission as publishing, and each change is in the Activity Log.",
+      "Choose **Everyone** again to open the page back up. Sign-up forms on a members-only page don't work, since those are for people who haven't joined yet.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "pin-a-zoom-link-to-a-prickle",
+    date: "2026-12-19",
+    audience: "engineering",
+    category: "improved",
+    title: "Staff can pin a Zoom link to a prickle, so attendance stops following time alone",
+    summary: "Attendance used to attach every Zoom meeting to any prickle running at the same time. A staff pin now says which link belongs to which prickle.",
+    body: `Matching a Zoom meeting to prickles by time overlap alone counted a meeting in one room as attendance at a prickle in another, which happened with a retreat on a link of an account the Hub does not import. \`src/lib/zoom-pins.ts\` is now the one place that decides which prickles a meeting may attach to, and staff set the choice on the admin prickle page ("Zoom link for this prickle").
+
+- **Rule.** A meeting whose Zoom meeting id is pinned attaches only to the prickles it is pinned to; a prickle with a pin attaches only to meetings pinned to it; everything else matches by time as before. A pinned meeting's time outside its prickles becomes its own Pop-Up Prickle, never attendance elsewhere. Pins are staff choices (an id taken from a calendar description proved unreliable), keyed by the link and read by every attendance run, so processing stays reprocessable.
+- **Hooks.** \`pricklesForMeeting\` and \`normalizeZoomMeetingId\` in the attendance route; \`meetingPins\`, \`addMeetingPin\` and \`removeMeetingPin\` on the Zoom repository; the \`prickle.zoom_link\` permission.
+- **Detail.** \`docs/architecture/ZOOM_ACCOUNTS.md\`, "Pinning a Zoom link to a prickle".`,
+  },
+  {
+    slug: "zoom-meetings-link-to-their-prickles",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "improved",
+    title: "From a kept Zoom meeting you can go to the prickle it became",
+    summary: "On the Zoom Meetings review page, a meeting you kept now links to the prickle it became or counts toward, and that prickle's page links back to the meeting.",
+    body: [
+      "Staff who keep a meeting from a second Zoom account can now see what it turned into.",
+      "- **On Zoom Meetings.** A new **Prickle** column links a kept meeting to its Pop-Up Prickle, or to the calendar prickle it is pinned to or runs during. A meeting that is not kept says \"Not kept\"; one kept but with no prickle yet says \"No prickle yet\".",
+      "- **On the prickle's page.** A box lists the kept meetings behind it, each linking to Zoom Meetings filtered to that Zoom meeting ID. You see it if you can manage data health.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "verified-service-providers",
+    date: "2026-12-19",
+    audience: "product",
+    category: "new",
+    title: "Find verified service providers in the Hub",
+    image: {
+      src: "/changelog/verified-service-providers/01-verified-service-providers.webp",
+      alt: "The Verified Service Providers page, with a card for each provider showing what they do and their Hedgie discount, and a Recommend a provider button at the bottom.",
+    },
+    summary: "The list of verified service providers, editors, coaches, cover designers and more recommended by your fellow hedgies, now lives in the Hub, with their Hedgie discounts.",
+    body: "Under **Explore** in the sidebar there is now a **Verified Service Providers** page. Every provider on it has been used and recommended by members of the Hedgie House, and most offer a Hedgie discount: the page says how to claim each one.\n\n![The Verified Service Providers page, with a card for each provider showing what they do and their Hedgie discount, and a Recommend a provider button at the bottom.](/changelog/verified-service-providers/01-verified-service-providers.webp)\n\nIf you have worked with someone you would recommend, the button at the bottom of the page lets you put their name forward. You can also find the page by searching for it.",
+  },
+  {
+    slug: "fold-away-other-works-and-hibernating",
+    date: "2026-12-19",
+    audience: "product",
+    category: "improved",
+    title: "Fold away Other works and hibernating projects",
+    summary: "On My Writing you can now minimize Other works, and when you check out of a prickle, your hibernating projects are tucked into their own fold.",
+    image: { src: "/changelog/fold-away-other-works-and-hibernating/02-other-works-minimized.webp", alt: "My Writing with the Other works section folded up to just its heading" },
+    body: "On **My Writing**, click the **Other works** heading to fold the section up when you don't need it, and click it again to open it. This browser remembers your choice.\n\n![Other works open, with its milestones](/changelog/fold-away-other-works-and-hibernating/01-other-works-open.webp)\n\n![Other works folded up to just its heading](/changelog/fold-away-other-works-and-hibernating/02-other-works-minimized.webp)\n\nWhen you check out of a prickle and log what you worked on, projects that are hibernating now sit under a **Hibernating** line instead of filling the list. Open it if you did work on one of them; it stays open next time on that browser.",
+  },
+  {
+    slug: "change-commitment-length",
+    date: "2026-12-04",
+    audience: "product",
+    category: "improved",
+    title: "Change how long a commitment runs",
+    image: {
+      src: "/changelog/change-commitment-length/01-commitments.webp",
+      alt: "The Commitments tab with an active commitment and a Change length button beside Cancel.",
+    },
+    summary: "On the Commitments tab you can now make an active commitment longer or shorter, from 1 to 12 weeks, without cancelling it and starting over.",
+    body: "On **My Prickles → Commitments**, an active commitment now has a **Change length** button.\n\n![The Commitments tab with an active commitment and a Change length button beside Cancel.](/changelog/change-commitment-length/01-commitments.webp)\n\nPick the number of weeks (1 to 12) and save. The prickles and the start date stay the same, and the weeks you have already kept still count.\n\n![The commitment with a Weeks choice and Save and Never mind buttons in place of Change length.](/changelog/change-commitment-length/02-change-length.webp)\n\nA commitment can't be stretched into another commitment you have on the same prickles, and it can't be shortened to end before today. If you want to stop, use **Cancel**.",
+  },
+  {
+    slug: "staff-login-role-makes-team",
+    date: "2026-12-02",
+    audience: "engineering",
+    category: "improved",
+    title: "A staff login role is enough to be on the team",
+    summary: "Giving someone a staff role on the Users page now makes them a team member in the Hub (always active, left out of member counts), with no separate staff row.",
+    body: `Being on the team used to need a row in the \`staff\` roster as well as a login role, and nothing in the Hub wrote that row, so a person given a role on the Users page stayed a lead. \`src/lib/team-roles.ts\` is now the one place that decides it: a person is team when they hold any staff login role or are on the roster, and \`members.staff_role\` is derived from the login roles (primary role, in lower-case words), never typed in. The roster's own \`role\` column is no longer read.
+
+- **Rule.** Anything that asks "is this member team" reads \`members.staff_role\`; anything that changes a login role or a member's account link calls \`syncTeamRole\` so the member is right at once, and the members reprocess derives the same value for everyone.
+- **Hooks.** \`loginTeamByEmail\` (the reprocess), \`syncTeamRole\` (the Users routes), \`MemberRepository.setStaffRole\`.
+- **Detail.** \`docs/architecture/PERMISSIONS.md\`, "A staff role makes a person part of the team".`,
+  },
+  {
+    slug: "one-stripe-customer-matcher",
+    date: "2026-12-01",
+    audience: "engineering",
+    category: "improved",
+    title: "One matcher decides which member owns a Stripe customer",
+    summary: "Every place that asks who a Stripe customer belongs to now uses the same matcher, so the Reconciliation page's Stripe Orphans check, the Unmatched Stripe Customers page and the Revenue page can no longer disagree.",
+    body: `The Stripe Orphans check used to match customers with its own older rules (a Kajabi id in the customer's metadata, then email), so it could call a customer an orphan that Revenue & Churn already counted for a member, or the other way round. \`matchStripeCustomersToMembers\` (\`src/lib/stripe-customer-owners.ts\`) is now the only code that answers "whose is this customer": a staff decision first, then the member linked to the customer, then email through the aliases. The old module is gone.
+
+- **Rule.** New code that needs the owner of a Stripe customer calls the shared matcher, and leaves out a customer staff set aside with \`notMemberCustomerIds\`. Don't write another email or id match.
+- **Hooks.** \`findStripeOrphans\` (\`src/lib/stripe-orphans.ts\`) keeps the orphan check's own question (active membership subscriptions with no owner, one row per customer) on top of the matcher; \`tests/lib/stripe-orphans.test.ts\` feeds one fixture through it and the unmatched-customers list and asserts they agree.
+- **Detail.** \`docs/architecture/REVENUE_INSIGHT.md\`, "Unmatched Stripe customers".`,
+  },
+  {
+    slug: "member-merge-keeps-slack-links-and-profile",
+    date: "2026-12-01",
+    audience: "staff",
+    category: "improved",
+    title: "Merging members keeps the duplicate's Slack accounts and profile text",
+    summary: "When you merge a duplicate into another member, the Slack accounts matched to the duplicate and the bio and links it had saved now go to the member you keep instead of being deleted.",
+    body: [
+      "The merge dialog used to list these two as deleted, not moved. Now they move.",
+      "- **Slack accounts.** Every Slack account linked to the duplicate is linked to the kept member.",
+      "- **Bio and links.** Anything the kept member already has stays as it is. Where she has nothing, the duplicate's bio, Instagram, Facebook or X link is filled in, with who can see it.",
+      "- **Photo.** The duplicate's profile photo is still not moved.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "care-plan-member-left",
+    date: "2026-12-11",
+    audience: "staff",
+    category: "improved",
+    title: "Care plans show when the member has cancelled or is on a break",
+    summary: "A care plan whose member cancelled now says so instead of asking for a review, a plan whose member is on hiatus says that, and you can close a plan as \"Left the community\".",
+    body: [
+      "- **Member cancelled.** The plan stays on the Active tab with that label, not as Review due or Lapsed, and its Close dialog opens on \"Left the community\". If they write to you, it still says it needs your reply.",
+      "- **On hiatus.** Nothing is due while they are on a break. When they come back, the plan goes back to its usual status by itself.",
+      "- **Left the community** is a new way to close a plan, listed first.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "event-tickets-sponsored-access",
+    date: "2026-12-02",
+    audience: "staff",
+    category: "improved",
+    title: "Comped and gifted event tickets are sponsored access, and a ticket can be comped for what is left to pay",
+    summary: "A comped or gifted ticket is now recorded the same way as a comped membership, on the member's Sponsored access list, and a ticket whose deposit was paid can be comped for the rest.",
+    body: [
+      "Who got into an event without paying used to live on the attendee list, apart from everything else that says who paid. It is now one place.",
+      "- **Same list as memberships.** Pick Comped or Gifted for an attendee on the event page, as before: it is saved as sponsored access for that event, with the giver for a gift. It also shows on the member's Transactions tab, where you can add one for any event, change it or delete it. The tickets already on the attendee lists were moved over. Transferred tickets stay on the attendee list, because nobody paid for them.",
+      "- **Comp what is left.** If a member paid a deposit and the rest of the ticket is not owed, record the ticket as comped. Reconciliation shows the deposit as Paid and the rest as Comped, and an invoice still open for the balance stops asking to be chased. What was paid stays paid.",
+      "- **Merges.** Merging two members keeps the tickets either of them got or gave.",
+      "Admins only.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "billing-reconciliation-pause-vs-program",
+    date: "2026-12-01",
+    audience: "staff",
+    category: "new",
+    title: "Billing reconciliation flags a paused membership that resumes at the wrong time for the member's program",
+    summary: "A member in a program that includes membership has the membership paused in Stripe, and billing starts again by itself on the resume date. The Billing tab now says when that date is before the program ends, after it, missing, or the program is over and the membership is still paused.",
+    body: [
+      "When a member joins a program such as The Ready Writer, her membership is paused in Stripe and starts billing again on the resume date. If that date is wrong, she is billed while the program still covers her membership, or the membership goes unbilled. Nothing compared the two before; now the Billing tab does, in a group called Pause and program dates.",
+      "- **Resumes before the program ends.** Says how many days early and the date of the first charge.",
+      "- **Resumes after the program ends.** Says how many days the membership goes unbilled and about what that is (the monthly price for each day, divided by 30).",
+      "- **Paused with no resume date.** Billing would never start again.",
+      "- **Program ended, still paused.** It should be billing now.",
+      "The Age column on these rows says when it matters (\"Billing resumes in 6 days (12/7)\", \"Program ends in 13 days (12/14)\"), and the closest comes first. Each row says what to do: change the resume date in Stripe to the day the program ends. The Hub only reports it; nothing is changed in Stripe. A resume date up to 3 days after the program ends counts as lined up (that and the early allowance are settings, 0 days early and 3 days late). Cohorts that run back to back count as one program, so the date to aim for is the end of the last one. The Hiatus & Billing card on Data Health says how many of the open issues are these.",
+      "- **Detail.** `docs/architecture/BILLING_RECONCILIATION.md`, \"A pause inside a program\".",
+    ].join("\n\n"),
+  },
+  {
+    slug: "billing-rows-dismiss",
+    date: "2026-12-01",
+    audience: "staff",
+    category: "improved",
+    title: "Billing rows are dismissed with a note; comps, gifts and scholarships are Sponsored access",
+    summary: "On the Reconciliation page, Mark as… is now Dismiss…: you write why nothing fits, and that is all. Who paid for someone is recorded as Sponsored access, not as a reason on a row.",
+    body: [
+      "A row that needs a look used to be marked with a reason (gift, complimentary, forfeited, paid elsewhere, other). The facts behind those reasons now have their own places, so the row action is smaller.",
+      "- **Dismiss….** Write what you looked at and why nothing fits; the note is required. The row leaves the count and the dollars at stake, and it comes back by itself if the row changes later. Undo is one click, as before.",
+      "- **Comped, gifted, scholarship.** Record it as Sponsored access on the member. The Reconciliation page then expects no payment for it, and the dialog says so.",
+      "- **Hiatus and programs** are recorded as themselves, as before. Dismiss only what nothing explains.",
+      "- **Earlier marks.** Marks made with a reason now show as Dismissed, with the old reason and the note kept beside them. The earlier Complimentary marks were already recorded as Sponsored access, so they were taken off and those rows are counted by what Sponsored access says. Revenue & Churn now counts a paused membership as explained only by Sponsored access, a hiatus or a program.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "payment-plans-paid-up-or-behind",
+    date: "2026-12-01",
+    audience: "staff",
+    category: "improved",
+    title: "Payment plans say who is paid up and who is behind, and by how much",
+    summary: "Each retreat, course and program payment plan now says plainly whether the person is paid up or behind, how many payments are missing and how much is owed, with the plans that need chasing first.",
+    body: [
+      "The Payment plans tab of Reconciliation showed how many instalments were paid, such as 5 of 6, which hid whether any were overdue. Each plan now has a Status, the first thing after the name.",
+      "- **Paid up or behind.** \"Paid up\", or \"Behind: 1 payment, $67.00\" with the date the oldest one was due and how Stripe is collecting it: invoice emailed and not paid, card charge failed (and whether Stripe will try again), or not attempted yet. \"No payment yet\" when nothing has been paid at all.",
+      "- **Paid, due so far and in all.** Three numbers side by side, so the plan's total is never read as what is due.",
+      "- **What needs chasing first.** Plans that owe come first, the most owed first, and one line above the table adds them up: how many plans are behind, how many payments, how much.",
+      "- **A payment Stripe should have asked for.** When the plan's schedule says an instalment is due and Stripe has no invoice for it, it is counted as owed too.",
+      "- **An extra open invoice.** When a plan has a second unpaid invoice for a month that was paid, it is not counted as owed; the plan says to void it in Stripe.",
+      "Revenue & Churn's payment plan summary uses the same numbers and links to the tab. A first instalment made free by a coupon now counts as paid, so a plan that looked one short no longer does. Admins only.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "member-overrides-retired",
+    date: "2026-12-01",
+    audience: "staff",
+    category: "improved",
+    title: "Comped members and members who pay in Stripe count as members on their own",
+    summary: "The Member Overrides page is gone. A comped or gifted membership period recorded as sponsored access, or a membership paid directly in Stripe, now makes someone an active member by itself.",
+    body: [
+      "Member Overrides was a separate list where staff marked people as members when Kajabi didn't know they were: a gift, a special case, or someone paying through Stripe directly. Keeping it in step by hand was easy to forget, so it has been replaced.",
+      "- **Comped or gifted.** Record it as sponsored access on the member's Transactions tab. A membership period covering today makes her active right away, and it counts toward her Hedgieversary and her membership timeline. The existing gift was moved there as comped, with its note.",
+      "- **Paying directly in Stripe.** Nothing to record. A membership subscription set up in Stripe rather than through Kajabi makes her active while it runs and isn't paused. Her timeline shows it as \"Paid in Stripe\".",
+      "- **Subscription reconciliation.** The Override column is now Sponsored or Stripe: it shows what explains her access (the sponsored access, or Paid in Stripe), or links to her page to record sponsored access.",
+      "- **Granted purchases.** A purchase given for free in Kajabi with a Stripe payment found is fine; with no payment and nothing recorded, it asks you to record who paid.",
+      "Admins only.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "granted-membership",
+    date: "2026-12-02",
+    audience: "engineering",
+    category: "fixed",
+    title: "A membership staff grant in Kajabi counts as an active membership",
+    summary: "A person staff granted a membership offer in the Kajabi admin is now an active member in the Hub instead of a lead.",
+    body: `Kajabi's purchases list leaves out an offer staff grant, so a granted member had no stint and read as a lead. The offer holders import already lists them; a live holder of a membership offer with no purchase of it is now membership coverage.
+
+- **Rule.** \`src/lib/granted-membership.ts\` turns such a holder into a \`CoverageWindow\` (source \`granted\`): open from the grant day (\`granted_on\`, else the Eastern day the Hub first saw them), ended when the grant is revoked. A holder who also bought the offer is a buyer and is not counted twice.
+- **Hooks.** The window flows through the same inputs as sponsored access and direct Stripe: the members processing, \`loadMemberCoverage\`, the batch timelines. \`reprocess_members_atomic\` is unchanged, and a hiatus still wins.
+- **Detail.** \`docs/architecture/BILLING_RECONCILIATION.md\`, "Membership granted in Kajabi".`,
+  },
+  {
+    slug: "membership-coverage",
+    date: "2026-12-01",
+    audience: "engineering",
+    category: "improved",
+    title: "Membership no Kajabi purchase shows comes from sponsored access and Stripe, not status overrides",
+    summary: "Status overrides are retired: sponsored access periods and membership subscriptions made directly in Stripe are the coverage every membership reader uses.",
+    body: `\`member_status_overrides\` was a hand-kept list that made someone active when Kajabi didn't. Its gift and special rows are now comped \`sponsored_access\` periods, and \`direct_stripe\` is derived from Bronze: a membership-product subscription with no Kajabi metadata that is live and unpaused makes its member active.
+
+- **Rule.** Anything that asks "was she a member then" reads \`src/lib/membership-coverage.ts\` windows beside the Kajabi stints, hiatuses and program cohorts: the members processing, \`reprocess_members_atomic\` Step 4, the timeline, tenure, arrivals and Revenue & Churn.
+- **Hooks.** \`loadMemberCoverage\` (one member), \`directStripeWindowsByCustomer\` and \`sponsoredMembershipWindows\` (batches); a sponsored access write recomputes the cached status.
+- **Detail.** \`docs/architecture/BILLING_RECONCILIATION.md\`, "Membership paid directly in Stripe".`,
+  },
+  {
+    slug: "billing-reconciliation-payment-belongs-to-member",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "fixed",
+    title: "Billing reconciliation no longer shows one member's payment on another's purchase",
+    summary: "A course, program or retreat purchase now counts a Stripe payment only when the member made it herself, so someone who was given the offer no longer looks as if she paid with another member's payment.",
+    body: [
+      "When several members bought the same offer on the same day and some were given it at full price, a member who never paid could show the purchase as paid, with a payment that was really another member's. The same payment could appear on two members' purchases.",
+      "- **Her own payments only.** A purchase now takes a payment only from a Stripe customer that is hers: the one linked to her, or one under her email or an email alias.",
+      "- **What changes.** A member who was given the offer now shows Missing payment (or Comped or Gifted once sponsored access is recorded), and the payment stays with the member who paid. A payment made under an email the Hub doesn't know counts once you map it on Unmatched Stripe Customers.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "unmatched-stripe-customers",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "new",
+    title: "Unmatched Stripe Customers: map people who paid, or set them aside",
+    summary: "A Data Health page lists the Stripe customers who paid but match no member, so their money is missing from Revenue & Churn. Map each one to the right member, even one with no email, or set it aside as not a member.",
+    body: [
+      "Revenue & Churn counts a payment for a member when the Stripe customer is the one linked to her, or has her email or one of her email aliases. A payment under an address the Hub doesn't know is left out. The new page, Data Health → Unmatched Stripe Customers, lists those customers.",
+      "- **What they paid.** For each one: the name and email Stripe has, the total paid less refunds, the first and last payment, and what they bought. Customers with a subscription but no payment yet are listed too.",
+      "- **Map to member.** Pick a suggested member (similar name or email) or search for anyone, then map. The customer's email becomes an email alias of that member, so the payments count on Revenue & Churn at once. You can switch the alias off on the member's page.",
+      "- **On the dashboard.** A card under Billing & Subscriptions shows how many customers are unmatched and what they paid, green when there are none. The note on Revenue & Churn about money left out links to the page.",
+      "- **Customers with no email.** Stripe deletes a customer's email and name when the customer is deleted there, so such a row reads \"No email in Stripe (deleted customer)\". Map it the same way: it is linked to the member by its Stripe customer id, since there is no address to use as an alias.",
+      "- **What each customer is.** Each row says it in words: \"3 payments totalling $140.00\", \"No payments and no payment attempts\", or \"Subscription only, nothing ever charged\".",
+      "- **Not a member.** For a test purchase, a customer deleted in Stripe with no activity, a one-off buyer or something else (add a note), choose Not a member. It leaves the list and the dashboard count, and Revenue & Churn shows its money as set aside rather than unmatched.",
+      "- **Handled customers.** Everything you map or set aside stays on the page in a collapsed Handled customers section, with who decided, when and why, and an Undo that brings the customer back.",
+      "Each decision is in the Activity Log, without the note.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "breaks-and-returns",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "improved",
+    title: "Breaks & Returns: who cancelled or went on hiatus, and who came back",
+    summary: "The Resubscriptions page is now Breaks & Returns, with a tab for cancellations and one for hiatuses, and rates counted against everyone who was ever a member, not only those still here.",
+    body: [
+      "Resubscriptions showed how many current members had once cancelled and come back. Counting only the people who stayed made it look higher than it is, and it counted a hiatus where the subscription was also cancelled as a resubscription. Breaks & Returns, under Analytics, replaces it; old links still work.",
+      "- **All breaks, at the top.** How many people have ever been a member, how many took a break of either kind, how many of today's members have, and how many came back.",
+      "- **Cancellations and Hiatuses tabs.** For each: the share of all members ever and of current members, how many came back and how many came back and then left, the typical time away, and a chart of breaks and returns by month.",
+      "- **Who.** Each member who took one, with every break and how it ended, linked to their page.",
+      "Breaks are read from each member's membership timeline, the same one Revenue & Churn uses. A hiatus counts once even when the subscription was cancelled during it, and time away of under two weeks is not counted as a break.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "revenue-and-churn",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "new",
+    title: "Revenue & Churn: membership numbers you can trust",
+    summary: "A new Revenue & Churn page shows who is really paying for the membership and what it brings in, how many members joined, left and came back each month, and churn gross and net in members and in dollars, without counting a hiatus or a move into The Ready Writer as leaving.",
+    body: [
+      "Stripe's own figures count paused memberships as if they were paying, and retreat and course payment plans as membership, so they look higher than what comes in. The new page, under Analytics, counts them apart.",
+      "- **Now.** Who pays for the membership and what that brings in a month; memberships paused for a hiatus and those paused because a program such as The Ready Writer includes the membership; payment plans running in total: what they bring in a month, what is still to come, and in which month that money stops, with each plan, whose it is and how far it is paid on the new Payment plans tab of Reconciliation (a plan with no payment since it started is highlighted there); and Stripe's figure beside them, with a sentence on why it differs. Paused memberships with no hiatus, program or comp recorded are a count with a link to the billing reconciliation, which lists who they are.",
+      "- **Each month.** For the last twelve months and this one, from each member's membership timeline: active and on hiatus on the 1st, who joined, left and came back, and who went on or came back from a hiatus.",
+      "- **Churn over the last year, gross and net.** In members: who left over those active at the start, and net of those who came back. In dollars, on what each member is worth a month: what was lost and what shrank (a hiatus, paying less), and net of upgrades and returns. Net can be below zero, and the page says so in plain words when it is. Counts are next to every rate, so one or two departures don't look like a crisis; new members are growth, shown apart.",
+      "- **Churn month by month.** The same, for each month and the last twelve: what members were worth on the 1st, new, upgrades, returns, lost and shrinking, and what they were worth at the end, so a swing can be read. An upgrade to The Ready Writer counts the program's full price shared evenly over the cohort's months, whether she paid in full or is on a payment plan (a missed instalment is money owed, on the Payment plans tab, not a member worth less); retreat and course payment plans are not counted.",
+      "- **What isn't leaving.** A hiatus, moving into a program that includes the membership and back, a retreat payment plan ending, or a break of under two weeks.",
+      "- **Who left and came back.** Open a month to see them, linked to their page.",
+      "- **From what members paid.** Everything they paid through Stripe, less refunds, for the membership, courses, programs and retreats: whether last year's members are spending more or less than the year before (net revenue retention, where upgrades count), what members have paid on average by the year they joined, and an estimate of a member's lifetime value. Cash collected each month, for everything, sits beside them to compare with the books. A note says whether every Kajabi purchase has its Stripe payment.",
+      "- **Which figures are cash.** The books are kept on cash, and the page says which figures are which: what members are worth a month and dollar churn are spread over the time the service is delivered, not cash received; net revenue retention, lifetime value and cash collected are payments received.",
+      "- **Every member accounted for.** A line at the top of Now adds up every member the Hub counts, for example \"97 members = 81 active (51 paying + 21 through a program + 5 sponsored access + 2 staff + 2 unexplained) + 16 on hiatus\". Each number opens the new Members tab of Reconciliation, which lists the people in that group, each linked to their page, with why they are in it. The Unexplained group is the one to look at: usually a paused Stripe membership with no hiatus, program or sponsored access recorded.",
+      "Money figures are before fees and expenses, not profit and loss. Admins only.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "billing-reconciliation-event-stripe-products",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "improved",
+    title: "Billing reconciliation counts retreat payments made through a Stripe product linked to the event",
+    summary: "When a retreat's balance or payment plan is a Stripe product linked to the event, billing reconciliation now counts those payments for the retreat and flags its late invoices there.",
+    body: [
+      "A retreat is often paid as a Kajabi deposit plus a balance or payment plan set up by hand in Stripe. Once that Stripe product is linked to the event (Stripe products, on the event's tickets panel), billing reconciliation reads it as part of the retreat.",
+      "- **Paid only in Stripe is paid.** An attendee who paid through the linked product no longer shows as Missing payment.",
+      "- **Together under the retreat.** On a member's Transactions tab, under \"Group by product\", the deposit and the plan sit side by side, both headed by the retreat's name.",
+      "- **Late invoices are flagged there.** Invoices on the plan that are past due show as one \"Invoice overdue\" row in the retreat's section, with what is owed, how long the oldest has waited, and, when Stripe only emails these invoices, a note that nothing is collected until the member pays. They no longer appear a second time as an unrelated Stripe product, and you can use Mark as… on them.",
+      "- **A product linked to two retreats.** Each member's invoices count for the retreat they attend (the earlier one if both), else for the earlier retreat, so the money is counted once.",
+      "- **Find Kajabi matches.** An invoice on a linked product whose Stripe customer is no member's is now listed with the buyers who have no member, by the email Stripe has, with what they paid and still owe, so you can find who it is.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "sponsored-access",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "new",
+    title: "Record who paid when a member didn't",
+    summary: "A member's Transactions tab has a new Sponsored access section for when Quill & Cup comped or another member gifted their membership or a purchase, and billing reconciliation stops asking about those payments.",
+    body: [
+      "Some members don't pay for what they have: a few months free, a staff membership paused as a form of payment, a year in exchange for hosting a retreat, a course given for free. Until now the only place to say so was a mark on a billing row. Now it has its own record.",
+      "- **Who paid.** Comped means Quill & Cup paid. Gifted means another member paid; pick them from the member list. You can add what it was in exchange for (hosting a retreat, editing someone's book) and a note.",
+      "- **What it covers.** A membership period, from a first day to a last day or with no end yet, or one of the member's retreat, course or program purchases.",
+      "- **Where.** The Sponsored access section at the top of a member's Transactions tab. Add, change, end a period today, or delete one recorded by mistake.",
+      "- **From a billing row.** On the Reconciliation page and in a member's grouped view, a membership row that needs a look has Cover with sponsored access…, which fills in the member and the first unpaid day. In the grouped view, a purchase row has Record as comped or gifted…. Mark as… is still there.",
+      "- **What billing reconciliation does with it.** Inside a covered period no payment is expected, and unpaid invoices show as Comped or Gifted rather than as money owed. The same goes for an unpaid invoice inside a hiatus or a program that includes membership: it shows as Not expected, even where a covered period overlaps. A paused Stripe subscription isn't flagged as a mismatch while a period covers today. A payment taken inside the period is still flagged, since someone else was paying. A covered purchase with no payment shows as Comped or Gifted, not Missing payment, the same as a comped or gifted event ticket.",
+      "- **Merging members.** When you merge a duplicate, its sponsored access moves to the member you keep, and what it gifted now names the kept member.",
+      "Admins only.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "sponsored-access-table",
+    date: "2026-11-30",
+    audience: "engineering",
+    category: "new",
+    title: "Sponsored access: one record of who paid when the member didn't",
+    summary: "A new table records who paid for a member's access (comped by Quill & Cup or gifted by another member), for a membership period or one purchase, and the billing reconciliation reads it.",
+    body: `Who paid for a member's access used to be spread over status overrides, reconciliation marks and event ticket fields. \`sponsored_access\` is the one record for it, the way the hiatus history records time away, and the reconciliation treats a covered day or purchase as owing nothing. Its \`kind\` uses Quill & Cup's own words: comped, gifted, and scholarship (reserved for the fund).
+
+- **Rule.** New code that needs to know who paid reads this table through \`SponsoredAccessRepository\`, not the older places. A row is either a membership period (Eastern days, inclusive, open-ended allowed) or one purchase, referenced the way the reconciliation keys purchases (the Kajabi purchase id, or the event for an attendee with no purchase). A period covers every day for what is owed and flags a payment only strictly inside, reusing the hiatus boundary rule.
+- **Hooks.** \`src/lib/sponsored-access.ts\` (rules and wording), \`sponsoredInputs\` in \`src/lib/billing-reconciliation-loader.ts\`, the row's kind as its reconciliation status (\`comped\`, \`gifted\`, \`scholarship\`, shared with event tickets), and the permissions \`members.sponsored_access.read\` and \`.write\`. Row-level security follows them with \`is_assistant()\` beside \`is_admin()\`, the helper for opening an admin table to the assistant, and a member merge moves the rows (\`moveMember\`).
+- **Detail.** \`docs/architecture/BILLING_RECONCILIATION.md\`, "Sponsored access".`,
+  },
+  {
+    slug: "course-access-from-held-offers",
+    date: "2026-11-30",
+    audience: "engineering",
+    category: "improved",
+    title: "Course access also follows the offers a person holds in Kajabi",
+    summary: "Students whom staff granted a course offer in Kajabi, without a purchase, now get access in the Hub, because the Hub reads who holds each offer and not only who bought it.",
+    body:
+      "Kajabi's purchases list leaves out an offer staff grant, so access derived from purchases alone would lock those students out of a published course. The Hub now reads the holders of every course offer from Kajabi's contacts list into a Bronze table keyed by Kajabi ids (no email: the address is read from the synced contacts when matching), as a step of the standard Kajabi sync, before access is rebuilt. A holder with no purchase gets a `course_access` row with origin `offer_holder`; one revoked in Kajabi loses it like a refund; a failed fetch changes nothing.\n\n" +
+      "The rule to follow: derive access from Bronze rows keyed by Kajabi ids, match by the contact's current address, count what matches no member and never guess. The table is covered by member removal through the contacts holding the member's addresses. Kajabi gives no grant date, so a timed course starts the access when the Hub first saw the holder. An admin route with a dry run that returns counts only is the way to check before storing. Details: `docs/product/COURSES.md`, \"Access from held offers\".",
+  },
+  {
+    slug: "member-transactions-money-at-stake",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "improved",
+    title: "A member's Transactions tab shows the money at stake",
+    summary: "When you group a member's transactions by product, you now see how many rows need a look and how much money they add up to, counted the same way as on the Reconciliation page.",
+    body: [
+      "- **At the top.** A line such as \"2 rows need a look, $329.00 at stake\". Rows you have marked with a reason are left out, as on the Reconciliation page.",
+      "- **For each product.** When a member has more than one product (membership and a retreat, say), each one shows its own figure.",
+      "- **The Amount column.** On a row that needs a look, it now shows the whole amount at stake. A run of six unpaid invoices shows the total of all six, not one month's price.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "billing-reconciliation-overdue-other-products",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "improved",
+    title: "Billing reconciliation flags overdue invoices for payment plans set up in Stripe",
+    summary: "A payment plan or invoice made by hand in Stripe, such as a retreat balance, now shows up as needing a look when its invoices are past due and unpaid.",
+    body: [
+      "Until now billing reconciliation only checked membership billing and Kajabi purchases. A payment plan set up by hand in Stripe was never checked, so unpaid invoices on it went unnoticed.",
+      "- **On a member's Transactions tab.** Under \"Group by product\", each of these products with past-due invoices gets its own section, named after the Stripe product. One row says how many invoices are unpaid, the total owed and how long the oldest has waited. If Stripe only emails these invoices, the row says so: Stripe never charges a card for them, so nothing happens until the member pays.",
+      "- **On the Reconciliation page.** These rows show as \"Invoice overdue\" under Collect money, so you can find everyone who owes money without opening each member.",
+      "- **What counts.** An invoice is overdue once its due day has passed (Eastern time) and it is still open. A paid or voided invoice is not flagged, and neither is one written off in Stripe.",
+      "- **Clearing a row.** Mark as… isn't offered on these rows: collect the money or void the invoice in Stripe, and the row goes away.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "event-stripe-products",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "new",
+    title: "Events count retreat balances and payment plans sold in Stripe",
+    summary: "An event can now link the Stripe products you sell by hand for it, like a retreat balance or payment plan, so their buyers show up and each attendee shows what they paid and still owe.",
+    body: [
+      "Some retreat money never goes through Kajabi: a balance or a payment plan made in the Stripe Dashboard. Until now the event page could not see it, so someone who paid the Kajabi deposit looked paid up even with a plan still unpaid.",
+      "- **Link them.** Under Kajabi tickets on the event page, Stripe products sits next to the Kajabi offers. Search by name, pick the product and link it. Only products made in Stripe are listed. A product Kajabi made for one of its offers is never offered or accepted: link the Kajabi offer instead, so no payment is counted twice.",
+      "- **Buyers.** A member whose Stripe account has an invoice for a linked product counts as a buyer, so they show under Bought a ticket, not an attendee until they are added.",
+      "- **What attendees paid.** A new list shows each attendee with Stripe money for the event: what they paid, any refund, and what is still owed on open invoices, for example \"$250 paid · $616 still owed\". Those who still owe come first. It reads the Stripe data the Hub already imports, and members whose Hub record has no Stripe account are not shown.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "reconciliation-page-tabs",
+    date: "2026-11-30",
+    audience: "staff",
+    category: "improved",
+    title: "One Reconciliation page for billing and subscriptions",
+    summary: "Billing and subscription reconciliation now share one Reconciliation page with tabs, and the data health page shows how many need a look.",
+    body: [
+      "Hygiene has one Reconciliation page with two tabs. Billing is the hiatus and billing check that was its own page (payments against the days the Hub expects them). Subscriptions is the table of members whose Kajabi access doesn't match their Stripe subscription, which used to sit in the middle of the data health page.",
+      "- **On the data health page.** A Billing & Subscriptions section has a card for each tab, like the other checks: the number of billing issues nobody has marked yet (with the members and the money at stake), and the number of members whose Kajabi access doesn't match Stripe. Orange means there is something to look at, green means all clear. Click a card to open its tab.",
+      "- **Old links still work.** The old billing reconciliation address opens the Billing tab, with any filter it had.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "public-bookshelf-page",
+    date: "2026-11-27",
+    audience: "engineering",
+    category: "new",
+    title: "The Bookshelf answers to visitors who are not signed in",
+    summary: "The address /bookshelf is now the public Hedgie Bookshelf for anyone not signed in, and still the member page for members.",
+    body: `One address, two pages. A signed-in member opens the member Bookshelf there as before (house level, their own books). The proxy rewrites a signed-out visit to a public page, the same way a signed-out course address shows a preview, so there is no second link to share.
+
+- **Rule.** The public page is made of what the page builder already has: a heading and the Hedgie Bookshelf block, read through the block's own loader (globe only, service role, cached a minute). It adds no reader of its own, and no member data beyond the name on the book. It is indexable, canonical at \`/bookshelf\`, and listed in the site sitemap (\`/sitemap.xml\`, \`src/app/sitemap.ts\`), which robots.txt names beside the writers' sitemaps.
+- **Hooks.** \`src/lib/public-bookshelf.ts\` (the rewrite and the page document); \`src/app/public-bookshelf/page.tsx\`; one more line in \`src/app/sitemap.ts\` for a new public page of this kind.
+- **Detail.** \`docs/product/WRITER_PROFILES.md\`, "The public Hedgie Bookshelf".`,
+  },
+  {
+    slug: "billing-reconciliation-purchases",
+    date: "2026-11-26",
+    audience: "staff",
+    category: "new",
+    title: "Billing schedule now covers retreats and other purchases, and shows missing or unexplained payments",
+    summary: "A member's grouped Transactions view and the Hiatus & Billing Reconciliation page now line up each retreat, program and course purchase with the Stripe payment behind it, and flag a ticket holder with no payment or a payment from someone who is not attending.",
+    body: [
+      "The grouped view is now one block per purchase, the way Kajabi's Purchases tab lists them: the offer, its price, the day it was bought, the quantity and whether it is active or cancelled, with the Stripe payments underneath. The membership block has the same header. A member's grouped view also covers their whole history now, so it has as many payments as the flat list, and says what it leaves out.",
+      "- **Finding the payment.** Kajabi collects through our Stripe account, so each purchase is matched to its Stripe charge (or, for a payment plan, its subscription and invoices) by the offer, the day and the amount, even when the buyer used a different email in Stripe.",
+      "- **Retreats and events.** Someone on the attendee list as having bought a ticket should have paid: no payment is shown as Missing payment. Comped, gifted and transferred tickets expect no payment here. Someone who paid and is not attending needs a reason: marked forfeited or other on the event page, a ticket given to someone, or a ticket moved to another event; without one it is an Unexplained payment. A deposit or an instalment is listed as it was paid, never against a guessed total.",
+      "- **Granted purchases.** A purchase with no price is often a gift, a comp or a payment taken directly in Stripe, so the member's override decides what to expect. With no override it needs a look, and a Stripe payment against it with no direct-Stripe override asks staff to record one.",
+      "- **All members.** Hygiene, then Hiatus & Billing Reconciliation, lists them in its own group, \"Event, program and course purchases\", each row linking to the event page and the member's Transactions tab. An event with no linked offer expects no payments.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "billing-catch-up-invoices",
+    date: "2026-12-11",
+    audience: "staff",
+    category: "improved",
+    title: "Billing schedule: confirm which unpaid months an invoice made by hand collected",
+    summary: "When one invoice made by hand matches the total of earlier unpaid months, the unexpected payment now says which invoices it may collect, and you confirm it. Nothing changes until you do.",
+    body: [
+      "The Hub suggests a match only when the invoice's total is exactly what the earlier unpaid months add up to (looking back a year). The payment stays listed as unexpected, with the invoices it may collect and their Stripe links.",
+      "Confirm… records the link in the Hub only: those months then show as paid, naming the invoice that collected them, and the payment is no longer unexpected. Void the original invoices in Stripe too, so they cannot be paid twice; the month's row says so while one is still open. If the payment is not related, dismiss the row with a note. Remove link… on the paid payment puts everything back.",
+      "A confirmed link stops applying, and the suggestion comes back, if the invoice is no longer paid or one of the months was paid since.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "billing-reconciliation",
+    date: "2026-11-25",
+    audience: "staff",
+    category: "new",
+    title: "Billing schedule: see which membership payments are missing, wrong or late",
+    summary: "A member's Transactions tab can group payments by product, lining up the days their membership should be billed against what Stripe actually did, and a new Hiatus & Billing Reconciliation page lists the members who need a look.",
+    body: [
+      "Until now you had to read a member's Stripe history and work out yourself which months should have been paid. The Transactions tab now has a switch between the flat list of payments and \"Group by product\", which shows a Billing schedule: one row per billing day, with a status. The choice is remembered.",
+      "- **What is expected.** The billing days come from the member's Stripe subscription, leaving out the months they were on hiatus and the months covered by a program that includes membership.",
+      "- **Statuses.** Paid, refunded, missed, unpaid (several unpaid invoices in a row are one row, split into members who are behind and members who are paying again but whose earlier months were never collected; for invoices Stripe only emails, the row says so instead of counting tries), charged when it should not be (for example during a hiatus), unexpected (a payment that matches no billing day), not expected, and Hub and Stripe disagree. Stripe's subscription decides who is paused or cancelled today (a pause with a resume date is a hiatus ending that day, and a pause of about a month reads as a possible gifted month, not a hiatus); past hiatuses come from the Hub's hiatus history, which is checked against the payments: a stretch with no payments but no hiatus on record, or a hiatus that does not match the gap, is shown. These are guesses from the invoices, and the page says so. A payment a few days either side of its billing day still counts as that day's.",
+      "- **Only what needs a look.** The rows that need attention show first, with a switch for the full list. A hiatus or program's first and last day are never flagged, since those are the days billing stops and resumes.",
+      "- **All members at once.** Hygiene, then Hiatus & Billing Reconciliation, is one table with a row for each thing that needs a look: the member, what was bought, what is wrong, how much money is at stake, how many days it has waited, and the member's Hub status. The ones that need money collected come first (members who are behind, then the largest and oldest). Sort any column, search, and pick a group (collect money, hiatus and program billing, Hub and Stripe disagree, event, program and course purchases, unexpected payments) or a Hub status. Open a row to read the full explanation and the Stripe invoices behind it, each with a link to Stripe. Nothing here changes Stripe: fixing a payment or a date is still done in Stripe or on the member.",
+      "- **Marking what is not a problem.** Some rows are decisions the Hub does not know about: a purchase that was comped, a month gifted, a payment kept after a cancellation, a payment made outside Stripe. An admin opens the row, chooses Mark as and gives the reason (gift, complimentary, forfeited, paid elsewhere, or other with a note). The row leaves the count and the dollars at stake, and the header says how many are acknowledged. Show acknowledged brings them back into the list, muted, with who marked them and when; Undo takes the mark away. If the row changes later (a payment arrives, or the amount grows), the mark stops applying and the row comes back saying it was marked on that day but has changed since. Everyone who can read the page sees the marks; only admins make them. The same buttons are on a member's grouped Transactions view.",
+      "The membership plan is covered today; program, course and event payments are not lined up yet.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "member-transactions-tab",
+    date: "2026-11-25",
+    audience: "staff",
+    category: "new",
+    title: "A member's page now has a Transactions tab with their Stripe payments",
+    summary: "Staff can see a member's Stripe invoices and one-off payments on their page, with the amount, what was refunded, whether a payment failed and why, and a link to open each one in Stripe.",
+    body: [
+      "The new Transactions tab on a member's page lists their payments from the Stripe copy the Hub already keeps, newest first, so most questions no longer need a trip to Stripe.",
+      "- **One row per invoice or payment.** An invoice shows the charges that tried to collect it; a payment that belongs to no invoice (a retreat deposit, say) has its own row. Each row says what it was for, using the Stripe product name (such as the membership plan), and why Stripe issued it.",
+      "- **The usual table.** Sort by any column, search, and page through a long history, like the other member tables. It loads when you open the tab, so the rest of the member page is not slowed down.",
+      "- **What happened.** Paid, open, refunded in part or in full, disputed or failed, with the failure reason and how many attempts it took.",
+      "- **Every Stripe customer for them.** The linked customer, plus any other Stripe customer under their email or one of their alias emails.",
+      "- **Up to the last import.** It shows what the Stripe import has stored, not live Stripe, so open the link for the latest. Admins only.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "removal-covers-quiz-data",
+    date: "2026-11-25",
+    audience: "staff",
+    category: "improved",
+    title: "Removing a member now removes their quiz answers and their Kajabi course data too",
+    summary: "When a member asks to be removed, their quiz answers and uploaded files go, and so does the course data the Kajabi import holds under their email: past quiz responses, progress and the comments matched to them.",
+    image: { src: "/changelog/removal-covers-quiz-data/01-removal-dry-run.webp", alt: "The Remove on request panel of a demo member, listing a count for each kind of record, including quiz answers and the files uploaded as quiz answers" },
+    body: [
+      "On a member's page, \"Remove on request\" first shows what would be removed, with a count for each kind of record, before anything is deleted. Quiz data is now on that list: their attempts, their answers, the files they uploaded, and the Kajabi copies of their past responses, progress and matched comments.",
+      "![The dry run for a demo member: a count for each kind of record, with the quiz lines among them](/changelog/removal-covers-quiz-data/01-removal-dry-run.webp)",
+      "- **Every address counts.** The Kajabi copies are found by the member's own email and every other address they have on file, including old ones. An address that another member also holds is left alone and counted, so nobody else's answers are removed by mistake.",
+      "- **It stays removed.** The Hub keeps a one-way fingerprint of each removed address (nothing that says who it was), so running the Kajabi capture or the imports again does not bring the answers back.",
+      "- **Comments need a check.** The Kajabi comment capture only has the name shown, so a comment is deleted only when the import matched it to this member. Comments with the same name that were never matched are counted and kept, because they could be someone else's; check them by hand if the member wants them gone.",
+      "- **Other sources are separate.** Kajabi contact and payment records, and the Stripe, Zoom and Slack copies, are not part of this: remove them at the source, as before.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "course-instructors-engineering",
+    date: "2026-11-24",
+    audience: "engineering",
+    category: "improved",
+    title: "The Instructor badge on lesson comments now means the course's instructor",
+    summary: "A course has its own list of instructors, kept in its settings. Only they get the badge, answer a question and send the instructor-reply notification; staff who take a course comment like any member.",
+    body: `Until now an admin's comment, or an imported comment by a staff member, counted as an instructor's. Staff who also take a course therefore showed the badge and answered questions they only meant to join in on.
+
+- **Rule.** Whether a comment is an instructor's is decided from the course's instructor list when it is written, never from the author's role. Everything that reads it (the badge and tint, the answered and unanswered counts, the notification kind) follows that one stored flag. Staff keep every moderation power and can still reply as themselves.
+- **Hooks.** \`CourseInstructorRepository\` holds the list; \`saveCourseInstructors\` saves it and recomputes the flag on the course's existing comments (imported ones too), so changing the list is how past comments are corrected. The Kajabi import reads the same list, and its dry run says when a course has none.
+- **Detail.** \`docs/product/COURSES.md\`, "Course instructors, as built".`,
+  },
+  {
+    slug: "imported-lesson-comments-engineering",
+    date: "2026-11-24",
+    audience: "engineering",
+    category: "new",
+    title: "Lesson comments can be imported, written as the member they match",
+    summary: "A comment in a lesson thread can come from another site: it keeps where it came from, is written as the member its author matches, and importing again never duplicates it.",
+    body: `A lesson comment can now be imported, Kajabi being the first source. It records its source and the id it had there, unique together, so running the import again updates the same rows. Its author is the Hub member the name on the comment resolves to: the capture has only a displayed name, so it must equal one Kajabi contact's name exactly (never fuzzy) and give exactly one member. A name that matches none or several is not guessed: its comments are left out and listed in the dry run. A staff member shows with the Instructor badge.
+
+- **Rule.** An imported comment is history, not activity: it is never held, notifies no one, creates no follow, and is left out of the daily digest, the "new" counts and the unanswered list. The import owns only what the source said (author, text, time, place in the thread, whether it was removed there) and never undoes what staff or a member did.
+- **Hooks.** \`importKajabiLessonComments\` and \`matchAuthors\` (Bronze to Silver, run from \`courses:migrate\` or the admin route, a manual pull since the capture is a person's browser) and the comments repository's import methods; another source would add its own reader and reuse them.
+- **Detail.** \`docs/product/COURSES.md\`, "Lesson comments", Kajabi migration.`,
+  },
+  {
+    slug: "lesson-comments-mentions",
+    date: "2026-11-24",
+    audience: "engineering",
+    category: "new",
+    title: "Lesson comments: @-mentions, with their own notification kind",
+    summary: "A comment can mention a member of the course or an instructor, who is told through the notifier. Still behind the lesson comments flag, and the notification starts in dry run.",
+    body: `The second half of the polish phase for lesson comments.
+
+- **A mention is a token in plain text.** The stored comment holds \`@[mbr_...]\`; the thread resolves it to the member's current display name at render, as chat does for Slack mentions, and only for members who can still open the course. The composer lists people through the shared combobox hook (\`useComboboxKeys\`) and turns the picked names into tokens on send (\`namesToTokens\`); a name typed by hand mentions no one.
+- **The server decides who can be mentioned.** \`mentionError\` refuses more than five people or anyone who can't open the lesson's course. It uses the same reader rule as the senders (\`comment-readers.ts\`), so what a member sees and who gets told agree.
+- **One new kind, \`lesson_comment_mention\`,** with a sample message, an email template and a link to the exact comment. It goes through \`notifyLessonComment\` with the replies, claimed per member and comment, in dry run until the \`lesson_comment_notifications\` flag is on for someone. It never carries the comment's text.
+
+Detail: "Phase 4, as built" in \`docs/product/COURSES.md\`.`,
+  },
+  {
+    slug: "lesson-comments-polish",
+    date: "2026-11-24",
+    audience: "engineering",
+    category: "new",
+    title: "Lesson comments: video timestamps, outline counts and an instructor filter",
+    summary: "A time typed in a comment (2:35) moves the lesson's video, the course outline shows comment counts per lesson, and a thread can be narrowed to the questions an instructor is in. Still behind the lesson comments flag.",
+    body: `The first half of the polish phase for lesson comments, behind the same flag.
+
+- **Timestamps are a render-time rule.** \`richParts\` (\`src/lib/courses/comment-text.ts\`) finds \`m:ss\` and \`h:mm:ss\` in the text between links, ignores clock times with am or pm and anything inside an address, and the thread turns each into a button. Nothing is stored. The button asks the page's shared player context (\`usePlayerSeek\` in \`PlayerTime\`), and the player moves and plays on each new request. Reuse that context for anything else that should move the video.
+- **Outline counts have one read.** \`CourseCommentRepository.outlineCounts\` returns total, unanswered and new-since-last-visit per lesson from the existing read markers, without the text; both implementations share \`tallyLessons\`. Staff also see the unanswered count. No migration.
+- **The instructor filter** is client-side (\`involvesInstructor\`), because a thread is already loaded whole.
+
+Detail: "Phase 4, as built" in \`docs/product/COURSES.md\`.`,
+  },
+  {
+    slug: "quizzes-in-courses",
+    date: "2026-11-24",
+    audience: "product",
+    category: "new",
+    title: "Quizzes in your courses",
+    summary: "Some course lessons are now quizzes: answer the questions, see your score and try again as often as you like.",
+    image: { src: "/changelog/quizzes-in-courses/02-quiz-result.webp", alt: "A quiz result in a course lesson: the score, which answers were right, and the button to take the quiz again" },
+    body: [
+      "Some lessons in your courses are now quizzes. Open one like any other lesson; the questions are on the page.",
+      "![A quiz in a course lesson: choose one answer, choose all that apply, a short answer and a file](/changelog/quizzes-in-courses/01-quiz-questions.webp)",
+      "- Each question tells you whether to choose one answer or all that apply. A question is right only when you choose exactly the right answers.",
+      "- When you submit, you see your score. Some quizzes also show which answers were right. In others you see only the score.",
+      "- Some quizzes have a passing score. Reach it and the lesson is marked complete. Miss it and you can try again, as many times as you like.",
+      "- A quiz with no passing score is marked complete as soon as you submit it.",
+      "![After you submit: your score, which answers were right, and what you wrote](/changelog/quizzes-in-courses/02-quiz-result.webp)",
+      "- Each attempt is saved. Staff can see your score, answers, name and date for each attempt.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "quiz-answers-in-your-own-words",
+    date: "2026-11-24",
+    audience: "product",
+    category: "new",
+    title: "Quiz questions you answer in your own words",
+    summary: "Some quizzes now ask you to type a short answer or upload a file, as well as pick answers. Only you and the staff who run the courses can read what you send.",
+    image: { src: "/changelog/quiz-answers-in-your-own-words/02-quiz-own-words-result.webp", alt: "A quiz result with a section called What you wrote and uploaded, showing a short answer and the name of an uploaded file" },
+    body: [
+      "Some quizzes in your courses now ask questions you answer in your own words, or with a file.",
+      "![A quiz with a short answer and a file you have added, ready to submit](/changelog/quiz-answers-in-your-own-words/01-quiz-own-words-questions.webp)",
+      "- A short answer is a text box. A file upload takes one document or picture, up to 10 MB.",
+      "- Your answers to these questions are saved, but they are not marked right or wrong. A quiz with only questions like these has no score: submit it with at least one answer and the lesson is complete.",
+      "- Some questions ask what you think. You pick from the choices, there is no right answer, and your pick is saved but not scored.",
+      "- If a quiz mixes these with questions that have a right answer, only the questions with a right answer count toward your score.",
+      "- What you write and upload can be read by you and by the staff who manage the courses, and by no one else. The Hub does not send it to any AI service.",
+      "- Under the quiz you can see what you wrote and uploaded in your earlier attempts, and you can take the quiz again.",
+      "![After you submit, What you wrote and uploaded shows your answers](/changelog/quiz-answers-in-your-own-words/02-quiz-own-words-result.webp)",
+    ].join("\n\n"),
+  },
+  {
+    slug: "quiz-builder",
+    date: "2026-11-24",
+    audience: "staff",
+    category: "new",
+    title: "Build quizzes in the course builder",
+    summary: "A lesson in a course the Hub owns can be a quiz: add questions with one or several right answers, set an optional passing score and see everyone's attempts.",
+    image: { src: "/changelog/quiz-builder/01-quiz-questions.webp", alt: "The Questions page of a quiz lesson in the course builder: a choice question with its right answers marked, a short answer question and a file upload question" },
+    body: [
+      "In a course the Hub owns, open a module's Add content menu and choose **Add quiz**. It makes a draft lesson that is a quiz; publish it like any lesson.",
+      "A quiz lesson has four pages beside each other: **Details** (title, description, thumbnail and status, as for any lesson), **Questions**, **Settings** and **Results**.",
+      "![The Questions page: choice questions with their right answers marked, a short answer and a file upload](/changelog/quiz-builder/01-quiz-questions.webp)",
+      "- **Questions.** Add, edit, move and delete them. A new question is **multiple choice or checkboxes** (two to twelve answers; tick \"Members can choose more than one answer\" for several right answers; a question counts only when a member chooses exactly the right ones), a **short answer** (a text box) or a **file upload** (one document or picture, up to 10 MB). Untick \"Graded question\" on a choice question to ask what members think: it has no right answer and is only saved. Short answers and file uploads are always saved, never scored. A question's type can't change once it is saved.",
+      "- **Settings.** \"Set a passing grade\" (a whole percent): members complete the lesson only by reaching it, and can retake the quiz. Without it, any submitted attempt completes the lesson. A quiz with no graded question has no score, so there is nothing to pass: submitting it with at least one answer completes the lesson. \"Hide answers on the results page\" shows members only their score.",
+      "- **Results.** Every attempt, newest first, with the member, the date and the score (\"Not scored\" when nothing in it counted). **View answers** opens one member's attempt: what they picked, wrote and uploaded, with the files to open. Only the member and staff who manage courses can read these. Attempts brought in from Kajabi say \"From Kajabi\".",
+      "![The Results page: every attempt with the member, the date and the score](/changelog/quiz-builder/02-quiz-results.webp)",
+      "![One member's answers: what they picked, wrote and uploaded](/changelog/quiz-builder/03-quiz-member-answers.webp)",
+      "- **Imported quizzes.** The Kajabi capture that reads lessons also reads quiz lessons (it needs a logged-in browser, like the lesson capture). Short answer and file upload questions and the Graded toggle come across too. A quiz from Kajabi is read only until you take the course over, and taking over keeps it. Check an imported quiz against Kajabi before you publish it.",
+      "- **Duplicating.** Duplicating a lesson, module or course that holds a quiz copies the quiz too: its questions, answers (with the right ones marked) and settings, as a draft. Members' attempts and answers are not copied.",
+      "- **Limits.** Nobody grades a short answer or a file by hand in the Hub: they are recorded for you to read. There are no completion emails or results export.",
+      "Details for each of these are in the Courses doc, under Quizzes.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "course-quizzes-engineering",
+    date: "2026-11-24",
+    audience: "engineering",
+    category: "new",
+    title: "A quiz is a lesson with a quiz row, scored on the server",
+    summary: "Quizzes ride on lessons: a quizzes row points at the lesson, the server scores answers it never sends to the browser, and passing is the only way the lesson completes.",
+    body: `A lesson is a quiz lesson when a \`quizzes\` row points at it, so quizzes get status, order, progress and locks from the lesson with no second kind of outline item. Scoring is one pure function (\`src/lib/courses/quiz-scoring.ts\`, with property tests): all or nothing per question, percent rounded down, no passing grade means every attempt passes.
+
+- **Rule.** The right answers never leave the server before a submission: members have no policy on questions or options, the page builds their view field by field, and the browser sends only its picks. A trigger on \`lesson_progress\` refuses a member's own client from completing a quiz lesson; the server completes it after scoring.
+- **Hooks.** \`QuizRepository\` (the builder's saves are database functions that bump \`quizzes.revision\`, which is the one audit entry), and the Kajabi import: Bronze keeps the quiz editor's raw documents, \`parseKajabiQuiz\` reads them at processing time and \`sync_imported_quiz\` upserts on Kajabi's keys.
+- **Detail.** \`docs/product/COURSES.md\`, "Quizzes".`,
+  },
+  {
+    slug: "quiz-past-responses",
+    date: "2026-11-24",
+    audience: "staff",
+    category: "new",
+    title: "Bring members' past Kajabi quiz responses into the Hub",
+    summary: "Every past response to a Kajabi quiz, with the files members uploaded, can be saved in the Hub and attached to the members who wrote them, so leaving Kajabi loses nothing.",
+    body: [
+      "Kajabi's quiz Results tab lists each submission. The capture reads them in your own logged-in browser (it only reads: it never grades or publishes anything), saves every response with its date and the member's email, and copies uploaded files into the Hub's private storage. A dry run shows the counts first.",
+      "- **Everyone is kept.** A response is kept whether or not the person is a member now, and whether or not they still have the course. Nothing is dropped because Kajabi stops listing it.",
+      "- **Matching is by email**, including a member's other addresses (a merged member keeps them). If two members share an address, it is not guessed. A response with no member yet waits, and attaches on a later run once that member exists.",
+      "- **It adds, never overwrites.** Each response becomes an attempt marked \"From Kajabi\", not scored, once; running it again adds nothing, and an attempt made in the Hub is never touched. Members are not told, and nobody gains access they didn't have.",
+      "- **Where to read them.** The quiz's Results tab, with View answers. A member without access to the course can't open the lesson, so only staff see theirs until access returns. Each answer shows the question as it was worded when it was answered.",
+      "- **Completion is separate.** This import only brings in the responses. Which lessons a member has completed comes from the Kajabi progress import, so importing responses never marks a lesson complete or changes progress.",
+      "The steps and what to send back are in the Courses doc, under \"Importing past quiz responses\".",
+    ].join("\n\n"),
+  },
+  {
+    slug: "quiz-answers-engineering",
+    date: "2026-11-24",
+    audience: "engineering",
+    category: "new",
+    title: "Members' own words and files: private, per member, and kept through an import",
+    summary: "A question has a kind and a graded flag; what a member writes or uploads is private to them and staff, and imports from Kajabi keep every response and only ever add.",
+    body: `Only graded choice questions with a right answer are scored (\`src/lib/courses/quiz-scoring.ts\`); short answers, files and ungraded choices are recorded with the attempt. A quiz with nothing scored has no score and any answered submission passes.
+
+- **Rule.** A member's words and files are readable by that member and by staff who manage courses, and nobody else. Files sit in a private bucket with no storage policy, in the member's own folder, uploaded straight from the browser to an address the server signs for one path, accepted at submit only if they are really in storage, and served through one checking route. A removal request deletes the member's attempts and that folder, and the Bronze copies of their responses keyed by email (with an import-file sweep and a fingerprint so a re-run of the capture can't restore them: \`docs/product/COURSES.md\`, "Removal on request").
+- **Imports.** Bronze keeps every Kajabi response for everyone, keyed by email; the Silver step matches to any existing member by email or alias, inserts once per submission key and never touches an attempt made in the Hub. Reuse the shape for the next import of members' own work: capture to Bronze, copy files at capture, match late, insert only.
+- **Detail.** \`docs/product/COURSES.md\`, "Questions that are not graded" and "Importing past quiz responses".`,
+  },
+  {
+    slug: "footer-text-placeholder-button",
+    date: "2026-11-24",
+    audience: "staff",
+    category: "improved",
+    title: "Add the year to the footer text with a button, no typing of codes",
+    summary: "The footer text now has a Placeholder button that lists what can fill itself in, starting with the year, and puts it in the text as a pill you can click, change or remove.",
+    body: [
+      "In Admin, Pages, Design, and in a landing page's own footer, the footer **Text** has a small braces button at its right edge. It opens a short list of things that fill themselves in when the page is shown, each with what it does and what it shows as today. **Insert** adds it where the cursor is.",
+      "- **Year.** Shows the current year and turns over each New Year by itself. Click the pill to give it a start year and show a range such as 2019–2026.",
+      "- **Pills are one piece.** Backspace or Delete next to one removes all of it, and so does the small x in its corner when you point at it. The text stays one line: Enter does nothing, and pasted text goes in as plain words.",
+      "Under the field, **Shows as** displays the result. What is saved is the same plain text as before (`© {year:2019} Quill & Cup`), so older pages and exports are unchanged, and typing the code by hand still works.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "text-placeholder-registry",
+    date: "2026-11-24",
+    audience: "engineering",
+    category: "new",
+    title: "Placeholders in page text come from one registry, edited in a one-line field that shows them as pills",
+    summary: "A token in a page's text (the year, so far) is one entry in a registry that the renderer resolves and the text field offers, and the field is a reusable one-line editor with pills.",
+    body: `Text that fills itself in is a registered placeholder, not a one-off regex. \`PLACEHOLDERS\` (\`src/lib/landing/placeholders.ts\`) holds each entry's token name, optional typed parameter, plain label and description, example, the surfaces that offer it and a pure resolver that reads a context (the app clock, in the org's zone). \`resolvePlaceholders\` fills in every known token and leaves anything else as written.
+
+- **Rule.** The stored text is always the plain token string (\`{year:2019}\`), so export, import, versions and the renderer never meet a pill; only the field does.
+- **Field.** \`PlaceholderTextField\` is a one-line TipTap editor with an atom node per placeholder, drawn with the shared \`Pill\` (also the tag box's look). A field opts in with \`placeholders\`, usually \`placeholdersFor("<surface>")\`, so a new entry reaches every field of that surface.
+- **Hooks.** A new entry in the registry, its test in the registry test (it fails for an entry without label, description, example or a resolver test), and a surface for a new kind of field.
+- **Detail.** \`docs/product/LANDING_PAGES.md\`, "Placeholders".`,
+  },
+  {
+    slug: "tags-as-pills",
+    date: "2026-11-23",
+    audience: "product",
+    category: "improved",
+    title: "Tags you type turn into pills",
+    image: {
+      src: "/changelog/tags-as-pills/01-tag-pills.webp",
+      alt: "The Log progress form with three tags, editing, chapter 3 and morning pages, each shown as a pill with an x to remove it.",
+    },
+    summary:
+      "When you add tags to a progress entry, each one becomes a pill as soon as you press Enter, Tab or comma, and a tap on the x removes it.",
+    body: "Progress entries now use the same tag box as \"Ask me about\" on your profile. Paste a comma-separated list and it splits into pills too.\n\n![The Log progress form with three tags, editing, chapter 3 and morning pages, each shown as a pill with an x to remove it.](/changelog/tags-as-pills/01-tag-pills.webp)",
+  },
+  {
+    slug: "footer-year-token",
+    date: "2026-11-23",
+    audience: "staff",
+    category: "new",
+    title: "A copyright year in the website footer that keeps itself current",
+    summary: "In the footer text, type {year} for the current year or {year:2019} for a range like 2019–2026, and it moves on every January without editing.",
+    body: [
+      "In Admin, Pages, Design, the footer's **Text** field now understands two small codes. `{year}` shows the current year, and `{year:2019}` shows 2019 through the current year (just the year itself once 2019 is this year). For example, `© {year:2019} Quill & Cup LLC`.",
+      "Under the field, **Shows as** displays the result, and the preview below shows it in place. The year turns over at midnight Eastern. The same codes work in a landing page's own footer text. Anything else in braces is shown as written.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "page-builder-exit-popup",
+    date: "2026-11-23",
+    audience: "staff",
+    category: "new",
+    title: "Page builder: an Exit popup for a page, like Kajabi's",
+    summary: "A page can now have a popup with a picture, words and a sign-up form, shown when a visitor goes to leave or after a few seconds. It stays off until you switch it on and publish the page.",
+    body: [
+      "In the page editor, **Add**, **Layout**, **Exit popup**. It starts switched off, with a heading, a line and a Sign-up form to change; choose the Kajabi form on it as you do for any sign-up form. Turn on **Edit popup** in its panel to see the popup's box in the page and drag blocks into it (a picture, Heading, Text, Button, Sign-up form). That switch is only for you while editing; it is never saved.",
+      "- **When it shows.** After a number of seconds, when the visitor's mouse leaves the window through the top (computers only), or whichever comes first. Phones and tablets have no way to tell that someone is leaving, so a popup set to \"when they go to leave\" alone never shows on them.",
+      "- **Who doesn't see it.** Anyone who is signed in, anyone who closed it in the last few days (you choose how many), anyone who signed up through a sign-up form in that popup, and the devices you hide it on. A close is remembered per popup: give popups on different pages the same **Popup name** (pick one from the list, or add a new name) and closing one keeps them all away, like a site-wide popup; with no name it is that page only. A sign-up keeps away any popup with the same sign-up form, and a different popup with a different form can still show. To see it on the live page, use Preview or a private window.",
+      "- **Closing.** The close button and Escape always work; a click outside the box closes it unless you turn that off. It works with the keyboard and a screen reader, and doesn't animate for visitors who have asked for less motion.",
+      "- **What it keeps.** It remembers on the visitor's own device that they closed a popup, or signed up through a form, and nothing else; nothing is sent anywhere. Where the cookie banner asks for consent (the EU, UK and where we can't tell), it remembers only after the visitor accepts, so until then the popup can show again on every page load.",
+      "A page has one popup; publishing checks that it has something in it. Popups for the whole site, a popup that opens from a button, and the Kajabi import are not built yet.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "dark-mode-site-logo",
+    date: "2026-11-23",
+    audience: "staff",
+    category: "improved",
+    title: "A second logo for dark mode on the website header",
+    summary: "In Design, the header's Logo block has a new optional picture for dark mode, so a logo with dark lettering stays readable on the dark header.",
+    body: [
+      "Open Admin, Pages, Design, then the header's **Logo** block. Under the logo, **Logo for dark mode (optional)** takes a second picture, usually the same logo with light lettering.",
+      "Visitors whose device or the site is in dark mode see that picture; everyone else sees the first one. Leave it empty and the first logo is used in both, as before.",
+    ].join("\n\n"),
+  },
+  {
     slug: "delete-a-course",
     date: "2026-11-23",
     audience: "staff",
     category: "new",
     title: "Delete a course nobody uses, such as a draft copy",
-    summary: "On a course's admin page, Delete course removes a course made in the Hub that is still a draft and that no member has used.",
+    summary: "On a course's admin page, Delete course removes a course made in the Hub that is still a draft and that no member has access to.",
     body: [
-      "Open a course in Admin, Courses, then the **Course actions** menu, and press **Delete course**. The dialog names the course and says how many modules and lessons go with it. Deleting can't be undone.",
+      "Open a course in Admin, Courses, then the **Course actions** menu, and press **Delete course**. The dialog names the course, says how many modules and lessons go with it, and lists anything else that is lost. Deleting can't be undone.",
       [
         "- **Only a draft made in the Hub:** a course imported from Kajabi can't be deleted here, because the next import would bring it back (remove it in Kajabi first). A published course has to be unpublished first.",
-        "- **Only when no member uses it:** a course that members have access to, or that has progress or comments on it, stays. The menu item shows the reason when it is off.",
-        "- **What goes with it:** its modules, lessons, download list and old addresses. Videos and pictures stay in the library, since a copy may share them.",
+        "- **Only when no member has access:** a course that anyone has access to, or has been given a grant for, stays. The menu item shows the reason, with how many, when it is off.",
+        "- **What goes with it:** its modules, lessons, download list and old addresses, and any progress or comments left on its lessons. A chat message that shared one of its videos stays, without the video link. Videos and pictures stay in the library, since a copy may share them.",
       ].join("\n"),
-      "The audit log records one entry for the course, saying how many modules and lessons went with it.",
+      "The audit log records one entry for the course, saying how many modules, lessons, progress records, comments and chat links went with it.",
     ].join("\n\n"),
   },
   {
@@ -94,18 +1244,24 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   },
   {
     slug: "choose-who-sees-each-of-your-books",
-    held: true,
+    date: "2026-11-27",
     audience: "product",
     category: "new",
     title: "Choose who can see each of your books",
+    image: {
+      src: "/changelog/choose-who-sees-each-of-your-books/01-my-books.webp",
+      alt: "The Books tab of My Writing, with two books. Each has a globe icon and the word Everyone beside it, with Edit and Remove links.",
+    },
     summary: "Each book in My Writing now has a setting for who can see it: only you, other members, or anyone on the web.",
     body: `In **My Writing**, under **Books**, each book has a small lock, house or globe beside it. Click it to change who can see that book:
+
+![The Books tab of My Writing, with two books. Each has a globe icon and the word Everyone beside it, with Edit and Remove links.](/changelog/choose-who-sees-each-of-your-books/01-my-books.webp)
 
 - **Lock:** only you.
 - **House:** other members, on the Hedgie Bookshelf and on your profile.
 - **Globe:** anyone on the web, on the public Hedgie Bookshelf.
 
-Books already on the Hedgie Bookshelf start at the globe, because that list was already public. You can change any of them whenever you like.
+Books already on the Hedgie Bookshelf start at the globe, because that list was already public, and the Bookshelf can now be seen without signing in. You can change any of them whenever you like.
 
 A book set to the lock is hidden from other members: it is not on the Bookshelf, on your profile or in search, and it does not count toward your Published Author badge for anyone else.
 
@@ -121,7 +1277,7 @@ On the public Hedgie Bookshelf, a book shows its cover, its title, the author na
     body: `A book (\`member_books.visibility\`, default public, since the list it came from was public) is private, community or public, and the web gets books through a page block, the \`bookshelf\` module's Hedgie Bookshelf, instead of a route of its own.
 
 - **Rule.** Every reader of books holds the level back, whoever asks. Readers take the viewer, the member being acted as: \`BookRepository.shelf\`, \`ofMember\` and \`search\`; counts and the Published step leave private books out, and the Published Author badge counts every book only for the member's own view. A public reader uses \`publicShelf\` and \`isPublicCover\` with the service role and never reads the legal name: the author is the book's pen name, else the display name, else none.
-- **Hooks.** The module (\`src/modules/bookshelf/page-blocks/\`), \`VisibilityControl\` with \`describeBookLevel\`, and the one-time heads-up, the \`book_visibility_notice\` kind, which starts in dry run behind its flag.
+- **Hooks.** The module (\`src/modules/bookshelf/page-blocks/\`) and \`VisibilityControl\` with \`describeBookLevel\`.
 - **Detail.** \`docs/product/WRITER_PROFILES.md\`, "The public Hedgie Bookshelf".`,
   },
   {
@@ -234,11 +1390,17 @@ To check what they see, an admin opens the user menu, chooses **Preview as...**,
     audience: "product",
     category: "new",
     title: "Upload your own photo",
+    image: {
+      src: "/changelog/upload-your-own-photo/01-profile-photo.webp",
+      alt: "The Profile tab of Settings. The Photo area shows initials in a circle, a line saying where the picture comes from, and an Upload a photo button.",
+    },
     summary: "In Settings, Profile, you can now see the photo other members see, say where it comes from, and upload a different one or take yours away.",
     body: [
       "Your photo now has its own place in Settings, under Profile.",
       "",
-      "- **See it and change it.** The picture other members see is shown, with a line saying where it comes from. Upload a JPEG, PNG or WebP of up to 4 MB, replace it later, or remove it.",
+      "![The Profile tab of Settings. The Photo area shows initials in a circle, a line saying where the picture comes from, and an Upload a photo button.](/changelog/upload-your-own-photo/01-profile-photo.webp)",
+      "",
+      "- **See it and change it.** The picture other members see is shown, with a line saying where it comes from. Upload a photo of up to 4 MB, replace it later, or remove it.",
       "- **Your privacy.** We make your photo smaller and remove hidden details from the file, such as where it was taken.",
       "- **Who sees it.** The lock means only you: other members see your initials instead. The house means other members see your photo.",
     ].join("\n"),
@@ -269,7 +1431,7 @@ To check what they see, an admin opens the user menu, chooses **Preview as...**,
 - **Say when, as well as you remember.** Give the day, only the month and year, only the year, or leave it out.
 - **Add your story**, how it felt before and how it feels now. It shows under that step, for the same people who can see the step.
 - **Add a photo** to a step: the day you wrote THE END, the day your manuscript was ready to publish, or you holding your published book. A photo on THE END or ready to publish is seen only by the people who can see that step, and you can change or remove it any time. The one of you holding your book goes with the Published step, which is public like your book: anyone on the internet can see it once your writer profile is on. We take out the details saved inside a photo, like where it was taken.
-- **Share my story to inspire other writers** is a box you can tick if you are happy for us to feature your story, and the photo you added, on the Quill & Cup website. It starts unticked, and you can untick it any time.
+- **Allow us to celebrate you publicly** is a box you can tick, once you have written a story or added a photo, if you are happy for us to feature them on the Quill & Cup website and in what we share about our writers. It starts unticked, and you can untick it any time.
 
 ![A project's milestones, for a book whose three steps are done, with the globe on each and the share box](/changelog/milestones-on-your-profile/07-one-work-3-published-project.webp)
 
@@ -586,6 +1748,18 @@ Pages built before this are converted when they are opened; the starter homepage
     ].join("\n"),
   },
   {
+    slug: "chat-lists-keep-their-shape",
+    date: "2026-11-23",
+    audience: "product",
+    category: "fixed",
+    title: "Lists and line breaks in Hub Chat stay as you wrote them",
+    summary: "When you paste or write a message with a bulleted or numbered list in Hub Chat, it keeps its line breaks and list after it reaches Slack, instead of running together into one paragraph.",
+    body: [
+      "- **Before:** a message with a list looked right for a moment, then, once it had gone to Slack, the Hub showed it as one paragraph with the bullets in a row.",
+      "- **Now:** the heading, paragraphs and list stay on their own lines in the Hub, as they do in Slack.",
+    ].join("\n"),
+  },
+  {
     slug: "member-activity-date-range",
     date: "2026-11-17",
     audience: "staff",
@@ -640,11 +1814,35 @@ Pages built before this are converted when they are opened; the starter homepage
 ![The set-up on the Settings page: a picture to scan, the key to type instead, and the box for the 6-digit code](/changelog/staff-two-step-sign-in/01-set-up.webp)
 
 - **After you turn it on**, opening the admin pages asks for the code from your app the first time in each sign-in. Your member pages are not affected.
-- **Until it is required of everyone**, a banner at the top of the admin pages reminds you to set it up. When the date is set, staff without it will be sent to the set-up screen first.
+- **It is required of everyone on the team**: if you have not set it up, the admin pages send you to the set-up screen first.
 - **Lost your phone?** Ask the owner to reset it; the steps are in \`docs/trust/STAFF_MFA.md\`.
 
 ![The screen that asks for your code the first time you open the admin pages in a sign-in](/changelog/staff-two-step-sign-in/02-enter-code.webp)`,
     image: { src: "/changelog/staff-two-step-sign-in/01-set-up.webp", alt: "The set-up on the Settings page: a picture to scan, the key to type instead, and the box for the 6-digit code" },
+  },
+  {
+    slug: "staff-slack-sign-in-for-every-admin",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "improved",
+    title: "Billie Bot sign-in links now work for every admin",
+    summary: "Every admin can now get a sign-in link from Billie Bot, our Slack helper, the way members do. There is nothing to turn on first.",
+    body: [
+      "Type `/hub` in Slack or open Billie Bot's Home tab and press **Open Hedgie Hub**. Each link works once and lasts 10 minutes, which is shorter than the hour members get.",
+      "The two-step code is still asked after the link: if you have set up an authenticator you enter your code before the admin pages open, and if you have not you are sent to set one up first.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "staff-two-step-sign-in-required",
+    date: "2026-12-23",
+    audience: "staff",
+    category: "improved",
+    title: "Two-step sign-in is now required for the team",
+    summary: "If you have not set up two-step sign-in yet, the admin pages now send you to set it up before you can open them.",
+    body: [
+      "Set it up in **Settings**, on the Account tab, with any authenticator app on your phone. It takes a minute, and your member pages are not affected.",
+      "- **Already set up?** Nothing changes: you are asked for your code the first time you open the admin pages in a sign-in.\n- **Signing in from Slack?** Admins who use the Slack sign-in link get the same step: set up first, then the code.\n- **Lost your phone?** Ask the owner to reset it.",
+    ].join("\n\n"),
   },
   {
     slug: "database-roles-closed-by-default",
@@ -790,8 +1988,14 @@ Open a project from [your Projects page](/projects) to see its goals. Reordering
     audience: "product",
     category: "improved",
     title: "A goal with a start date now says when your starting words aren't counted",
+    image: {
+      src: "/changelog/goal-start-date-starting-count-note/01-goal-note.webp",
+      alt: "A project's goals. Under each goal's progress bar is a note saying the starting 8,000 words aren't counted because the goal is for what you log in a specific time frame.",
+    },
     summary: "A goal with a start date counts only the words you log from that day on, so your project's starting word count (or another starting count) is left out. The goal now shows a note saying so.",
     body: `If you gave a project a starting word count (or another starting count) and then set a start date on its goal, the goal counts only what you log from that date on. It now shows a note under the progress bar, such as "Your starting 20,000 words aren't counted because this goal is for what you log in a specific time frame."
+
+![A project's goals. Under each goal's progress bar is a note saying the starting 8,000 words aren't counted because the goal is for what you log in a specific time frame.](/changelog/goal-start-date-starting-count-note/01-goal-note.webp)
 
 To count your starting words, clear the goal's start date. A goal without one counts everything on the project.`,
   },
@@ -1059,7 +2263,7 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
       "- **Write the way you do in channels.** Files, reactions, replies under a message, edits and deleting your own messages all work, and they stay up to date in both places.",
       "![A group message in Hub Chat](/changelog/direct-messages-in-hub-chat/02-group-message.webp)",
       "To use it, your Slack account needs to be connected in Settings. If you connected it before this, Settings and Hub Chat show a **Reconnect Slack** bar: reconnect once so the Hub can read and send your direct messages as you.",
-      "These stay private. The other person in a conversation sees it in their own Hub Chat once they've connected Slack, and Quill & Cup staff can see that a conversation exists, who is in it, who wrote and when, but not what it says, except through break-glass access, the same as for a restricted channel. When an admin views the Hub as you, your direct messages are not shown.",
+      "These stay private. The other person in a conversation sees it in their own Hub Chat once they've connected Slack, and Quill & Cup staff can see that a conversation exists, who is in it, who wrote and when, but not what it says, except through emergency access, the same as for a restricted channel. When an admin views the Hub as you, your direct messages are not shown.",
       "The Hub keeps its own copy of your direct messages, and Slack only shows about 90 days of history on our plan, so the Hub's copy stays until you ask us to remove it. There is no separate switch for direct messages: to stop the Hub reading them, disconnect Slack in Settings, and Hub Chat closes until you reconnect. The details are on the [privacy page](/privacy).",
     ].join("\n\n"),
   },
@@ -1074,7 +2278,7 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     image: { src: "/changelog/lesson-videos-in-chat/01-video-card.webp", alt: "A conversation in Hub Chat with a lesson video shown as a picture you press to play" },
     body: [
       "A lesson's video can now sit inside a chat message, as a picture you press once to play. It works in channels, in replies under a message, and in private messages.",
-      "We've wanted this for years. Slack never let us do it well: it can't keep track of what you've watched, pick a long video back up where you left off, or mark the lesson complete when you finish. Hub Chat can do all three, so this is the first feature that works only in Hub Chat. If you mostly chat in Slack, this is a good reason to try the same conversation here.",
+      "Slack never let us do this well: it can't keep track of what you've watched, pick a long video back up where you left off, or mark the lesson complete when you finish. Hub Chat can do all three, so this is the first feature that works only in Hub Chat. If you mostly chat in Slack, this is a good reason to try the same conversation here.",
       "- On a lesson, choose **Copy link** under the video and paste it into any message in Hub Chat or in Slack. It plays in Hub Chat; Slack shows links back to the Hub.",
       "- It shows the lesson, its course and its picture. If you have the course, it plays right in the message, from where you left off, and the lesson is marked complete once you've watched nearly all of it; if not, it says the video is part of a course and nothing plays.",
       "![A lesson video shared in a conversation](/changelog/lesson-videos-in-chat/01-video-card.webp)",
@@ -1157,8 +2361,8 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     date: "2026-11-11",
     audience: "engineering",
     category: "new",
-    title: "Lesson videos in chat messages: the pieces behind the flag",
-    summary: "A chat message can share a course lesson's video, played in the message with the course's rules, from Hub Chat or a link pasted in Slack. It is behind a feature flag.",
+    title: "Lesson videos in chat messages: the building blocks",
+    summary: "A chat message can share a course lesson's video, played in the message with the course's rules, from Hub Chat or a link pasted in Slack.",
     body: "A chat message can share one course lesson's video. The share and its message are written together by a checked database function, and a repository (`ChatVideoRepository`) points one message at one lesson. Playback links are minted per viewer, after two checks: the viewer can read the message (read as them, so row-level security applies the channel rule) and may watch the lesson (`mayWatchSharedVideo`). Watching goes through the lesson player, tagged with the message so course stats keep chat views apart.\n\nA pasted lesson address becomes the card in Hub Chat (`extractLessonLink`) and in a message written in Slack (webhook, and the nightly chat import for what it missed). The Slack copy is then rewritten as its author through their own connected account (`rewriteInSlack`), and Hub Chat hides the link line and Slack's own preview (`stripSharedVideoLink`, `withoutLessonPreview`). Deleting a message ends its share at once.\n\nThe sign-in and connect-Slack detours use the gates standard (`src/lib/gates.ts`): the destination is carried through every step and each gate page offers \"Not now\". Detail: `docs/decisions/CHAT_VIDEOS_LAUNCH.md` and `docs/product/SLACK_BRIDGED_CHAT.md`, \"Lesson videos in messages\".",
   },
   {
@@ -1213,8 +2417,8 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     audience: "engineering",
     category: "new",
     title: "Hub Chat makes link previews for messages written in the Hub, and authors can remove any preview",
-    summary: "A link in a message sent from the Hub gets a preview card (or the picture itself, for a link to an image), behind a feature flag, and the author can remove a preview, Slack's included, with an X on the card.",
-    body: "Slack builds no preview for messages the Hub posts, so the Hub makes its own, once, on the server, when the message is sent and the sender has the feature flag. Previews are never made when someone views a message. The author can remove any preview, Hub's or Slack's, and the two sides stay in step.\n\n- **Fetch at send time only**, through the shared safe download; failures are remembered so a link is not asked for twice, and an edit only looks at links it added.\n- **One card per link:** where the Hub has its own preview, Slack's card for the same address is dropped; where it has none, Slack's is shown. A card already on screen is never swapped.\n- **Removal works both ways:** removing a card in the Hub removes it in Slack (best effort, with a visible note if it fails), and removing it in Slack hides the Hub's card.\n- **The one exception to the no-link-previews rule:** a member's own message is conversation, so it is posted with previews on. Automatic messages never unfurl.\n\nConfirmed in production in both directions on 2026-11-12. Detail: `docs/product/SLACK_BRIDGED_CHAT.md`, \"Link previews for messages written in the Hub\".",
+    summary: "A link in a message sent from the Hub gets a preview card (or the picture itself, for a link to an image), and the author can remove a preview, Slack's included, with an X on the card.",
+    body: "Slack builds no preview for messages the Hub posts, so the Hub makes its own, once, on the server, when the message is sent. Previews are never made when someone views a message. The author can remove any preview, Hub's or Slack's, and the two sides stay in step.\n\n- **Fetch at send time only**, through the shared safe download; failures are remembered so a link is not asked for twice, and an edit only looks at links it added.\n- **One card per link:** where the Hub has its own preview, Slack's card for the same address is dropped; where it has none, Slack's is shown. A card already on screen is never swapped.\n- **Removal works both ways:** removing a card in the Hub removes it in Slack (best effort, with a visible note if it fails), and removing it in Slack hides the Hub's card.\n- **The one exception to the no-link-previews rule:** a member's own message is conversation, so it is posted with previews on. Automatic messages never unfurl.\n\nConfirmed in production in both directions on 2026-11-12. Detail: `docs/product/SLACK_BRIDGED_CHAT.md`, \"Link previews for messages written in the Hub\".",
   },
   {
     slug: "outbound-user-agent",
@@ -2476,6 +3680,38 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     ].join("\n"),
   },
   {
+    slug: "hub-link-cards-in-chat",
+    date: "2026-12-23",
+    audience: "product",
+    category: "new",
+    title: "Links to a message, a prickle or a member show a card in Hub Chat",
+    image: {
+      src: "/changelog/hub-link-cards-in-chat/01-hub-link-cards.webp",
+      alt: "A Hub Chat message with three links to the Hub and a card under each: a quoted chat message, a prickle with its name and time, and a member with their name and photo.",
+    },
+    summary:
+      "When you paste a link to a chat message, a prickle or someone's profile in Hub Chat, it now shows as a small card under your message, so people can see what it points to.",
+    body: [
+      "Paste a link from the Hub into a message in Hub Chat and the people reading it see what it points to:",
+      "![A Hub Chat message with three links to the Hub and a card under each: a quoted chat message, a prickle with its name and time, and a member with their name and photo.](/changelog/hub-link-cards-in-chat/01-hub-link-cards.webp)",
+      "- **A message** (from \"Copy link\" on a message): who wrote it, when, and the first lines of it.\n- **A prickle**: its name and when it starts.\n- **A member**: their name and photo.",
+      "- **Private stays private.** Each reader sees what they could see on the page itself. If you are not in that conversation, the card just says \"Link to the Hub\" and tells you nothing about what is in it.\n- **Don't want the card?** If you wrote the message, tap the X on the card to remove it. Your link stays in your message.\n- **In Slack**, nothing changes: the link looks the way it always has.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "check-in-when-you-join-a-prickle",
+    date: "2026-11-06",
+    audience: "product",
+    category: "new",
+    title: "A check-in when you join a prickle that was not on your calendar",
+    summary:
+      "Joined a writing prickle on the spur of the moment? Once you are in the room you now get the check-in you would have had before the prickle: how you are feeling, and what you need from it.",
+    body: [
+      "You get this check-in only for a writing prickle that started less than 18 minutes ago, and only once you are in its Zoom room. The message says \"You're in\" and the prickle's name, instead of \"starts in about 20 minutes\".",
+      "- **You get at most one** for each prickle. If you already got the check-in before the prickle, answered it or dismissed it, nothing more is sent.\n- **Stayed on from the prickle before?** Then you have not joined anything new, so there is no check-in.\n- **You choose**, like the others, under **Prickle check-ins** in Settings, Notifications: by Slack, in the Hub, or both. Switch it off there and nothing is sent.",
+    ].join("\n\n"),
+  },
+  {
     slug: "check-in-and-check-out-dms",
     date: "2026-10-03",
     audience: "product",
@@ -3440,27 +4676,15 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     ].join("\n"),
   },
   {
-    slug: "hub-chat-direct-messages",
-    date: "2026-11-02",
-    audience: "engineering",
-    category: "new",
-    title: "Direct messages between members, behind a feature flag",
-    summary:
-      "Members can start a Hub-only direct message from a profile's Message button, switched off for everyone until it is rolled out.",
-    body: [
-      "These conversations stay in the Hub and nothing goes to Slack. They are private and restricted, so staff can see that one exists but not its text. The chat_dms feature decides who can start one. It becomes a product entry when it is on for everyone.",
-    ].join("\n\n"),
-  },
-  {
     slug: "slack-dm-bridge",
     date: "2026-11-03",
     audience: "engineering",
     category: "new",
-    title: "Slack DM bridge, switched off",
+    title: "Slack DM bridge",
     summary:
-      "One-on-one Slack DMs can be pulled into chat for the members a feature flag covers, read with each member's own Slack token.",
+      "One-on-one Slack DMs are pulled into chat for every member who connects Slack with the DM permissions, read with each member's own Slack token.",
     body: [
-      "It has live delivery of new messages, a nightly pull, and a way to start a Slack DM from a profile's Message button. The feature is off for everyone as of this entry. /privacy describes what is read and kept, and the choice is to disconnect Slack. It becomes a product entry when it is on for everyone.",
+      "It has live delivery of new messages, a nightly pull, and a way to start a Slack DM from a profile's Message button. /privacy describes what is read and kept, and the choice is to disconnect Slack.",
     ].join("\n\n"),
   },
   {
@@ -3663,5 +4887,55 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
       "![The Hub Chat sidebar with an Apps heading under Direct messages, holding Billie Bot](/changelog/chat-apps-section/01-apps-heading.webp)",
     ].join("\n\n"),
     image: { src: "/changelog/chat-apps-section/01-apps-heading.webp", alt: "The Hub Chat sidebar with an Apps heading under Direct messages, holding Billie Bot" },
+  },
+  {
+    slug: "landing-page-spatial-spacing",
+    date: "2026-11-23",
+    audience: "staff",
+    category: "improved",
+    title: "Page builder: space inside a section is set around a box, and the section settings are grouped",
+    summary: "In the page builder, the four space-inside numbers now sit where the sides are, with the top above, left and right either side and the bottom below. A section's settings are grouped under Desktop layout and Mobile layout, and a section that fills the page can keep its content at the top or bottom.",
+    body: `Select a section in the Pages editor.
+
+- **Space inside.** Top, left, right and bottom each have their own box, in the place you would expect, and a letter after the number (T, L, R, B). The quick picks for none, small, medium and large are still above them.
+- **Desktop layout and Mobile layout.** Hide, space inside and the other settings that depend on screen size are now together under those two headings.
+- **Where the content sits in a tall section.** With Fill the page on, choose the top, the middle or the bottom. Sections you already have stay in the middle.`,
+  },
+  {
+    slug: "courses-migrate-command",
+    date: "2026-11-24",
+    audience: "engineering",
+    category: "new",
+    title: "One command moves a Kajabi course into the Hub",
+    summary: "pnpm courses:migrate runs the structure import, the Kajabi content capture, processing and the media copy for one course, and stops at the first problem.",
+    body:
+      "Moving a course used to mean the capture script plus several admin-page buttons, in the right order. `pnpm courses:migrate --course <id>` now runs all of it and ends with one summary. Every step is safe to repeat, so a run with nothing new is a no-op you can use as the launch-day check.\n\n" +
+      "The logic is in `src/lib/courses/migrate.ts` with the terminal, `fetch` and the capture child process injected, so it is tested without a server or a browser. A step is an object in `buildSteps()`: a new one (the quiz capture) is one more entry. The capture runs as a dry run first and asks before writing; a new course asks for its access length and launch day before it is published; the video upload asks first because Mux bills it. `--yes` skips the questions but refuses to guess what only a person can decide. Per-lesson progress (captured, then merged into the Hub as a union: a lesson completed in either place counts, nothing is lowered) and lesson comments (captured to Bronze only) are optional steps: a failure there is reported and the run carries on to the media, with exit code 1.\n\n" +
+      "The routes it calls take the cron secret or service role key as a Bearer token, so it works against the local stack or a deployed app (`--env .env.prod`). Details are in `docs/product/COURSES.md`, section \"One command\".",
+  },
+  {
+    slug: "event-payment-status-from-kajabi-offers",
+    date: "2026-12-24",
+    audience: "staff",
+    category: "fixed",
+    title: "Event attendees: the payment badge now counts what was paid for the Kajabi offers",
+    summary: "On an event's attendee list, someone who paid in full for a ticket sold as a Kajabi offer now shows Paid instead of Deposit only, and you no longer need to link a Stripe product to get a badge.",
+    body: `On the admin event page, the payment badge next to an attendee now reads the money paid for the event's linked Kajabi offers, as well as the linked Stripe products.
+
+- **A one-off ticket** whose payment is found in Stripe shows **Paid**. A payment that was fully refunded does not count.
+- **A payment plan sold through a Kajabi offer** shows **Behind**, **On track** or **Paid**, like a plan made in Stripe.
+- **Deposit only** now appears only when the event has a Stripe product linked for the balance and nothing has been invoiced for it yet.
+- If the payment can't be found (the member has no Stripe customer, or the charge isn't named after the offer), there is no badge rather than a guess.
+
+Link a Stripe product only for a balance or plan you made by hand in Stripe, never for what Kajabi sells.`,
+  },
+  {
+    slug: "event-no-payments-linked-notice",
+    date: "2026-12-24",
+    audience: "staff",
+    category: "improved",
+    title: "Events: a line tells you when no payments can be shown",
+    summary: "On the admin event page, an event people sign up or apply for, with no Kajabi offer and no Stripe product linked, now says so beside the link controls, so a missing payment badge is no longer a mystery.",
+    body: `Next to **Link offer** and **Link product**, the event page now says "No offers or Stripe products are linked, so payments aren't shown." It appears only when the event takes sign-ups or applications and nothing is linked; an event with no sign-up, or one with anything linked, shows nothing new.`,
   },
 ];

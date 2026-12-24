@@ -2,7 +2,7 @@ name: CI
 
 # Gates merges to main with the real test suite, split into two parallel jobs:
 # test-unit (fast, fully-mocked pure-logic/component tests, no infra) and test-db
-# (integration tests against a real local Supabase stack, not mocks -- see CLAUDE.md's
+# (integration tests against a real local Supabase stack, not mocks -- see AGENTS.md's
 # note on RLS/SQL functions/bronze-silver-gold -- plus the production build). See
 # config/vitest.mts for how tests are split between the two. On push to main, once
 # (and only once) both jobs pass, also auto-pushes any pending Supabase migrations
@@ -70,18 +70,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: "package.json"
 
       # A failed fetch leaves FETCH_HEAD at the checked-out commit, so the diff is empty and the
-      # answer is false (run everything); it must not fail this job.
+      # answer is false (run everything); it must not fail this job. On a push to main the base is
+      # the `production` tag (what is deployed), not github.event.before: see comparisonRef in
+      # scripts/docs-only.ts. A missing tag also fails the fetch, so it also runs everything.
       - name: Fetch the comparison commit
         if: github.event_name != 'workflow_dispatch'
         continue-on-error: true
-        run: git fetch --no-tags --depth=1 origin "$BASE"
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/docs-only.ts --comparison-ref | xargs -r git fetch --no-tags --depth=1 origin
         env:
-          BASE: ${{ github.event_name == 'pull_request' && github.base_ref || github.event.before }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.base_ref }}
 
       - name: Check whether only docs changed
         id: docs
@@ -114,7 +117,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: "package.json"
           cache: pnpm
@@ -168,17 +171,19 @@ jobs:
     # !cancelled() keeps these running if `changes` itself fails: only an explicit `true` skips.
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
-    # 15, not 10: the same suite takes 5 to 9.5 minutes depending on the runner it lands on (setup, import and
-    # tests all scale together), the suite grows by ~30 files a day, and at 10 six runs in four days were
-    # cancelled at the limit. Lower it again once the suite is sharded or measurably faster.
-    timeout-minutes: 15
+    # 20, not 15 (and before that 10): the same suite takes 5 to 15 minutes depending on the runner it lands on
+    # (setup, import and tests all scale together) and grows by ~30 files a day. At 10, six runs in four days were
+    # cancelled at the limit; at 15 the `main` run of 2026-12-21 was (its PR run took 11 minutes), which skipped the
+    # coverage, migration and deploy jobs. Lower it again once the suite is sharded or measurably faster
+    # (docs/TODO.md, "Make the Unit Test Job Faster, then Lower Its Timeout Again").
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: "package.json"
           cache: pnpm
@@ -250,7 +255,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: "package.json"
           cache: pnpm
@@ -496,7 +501,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: "package.json"
           cache: pnpm
@@ -531,52 +536,77 @@ jobs:
           fi
           pnpm exec tsx scripts/coverage-report.ts --suite unit=coverage/unit --suite db=coverage/db --patch-base "origin/$BASE_REF"
 
-  coverage-badge:
-    name: Coverage badge
-    needs: [test-unit, test-db]
-    # Main only, and nothing depends on it: the deploy does not wait for it and a failure here holds nothing
-    # up. Skipped when the docs-only shortcut skipped the test jobs (the numbers cannot have changed).
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test-unit.result == 'success' && needs.test-db.result == 'success'
+  badges:
+    name: Badges
+    # The README's CI and coverage badges, published to the `badges` branch. Last in the pipeline and main
+    # only; nothing depends on it, so a failure here holds nothing up. `!cancelled()` runs it after a failed
+    # or skipped job but not for a cancelled run (`main` cancels a waiting run when a newer merge lands):
+    # GitHub's own workflow badge shows a cancelled run as "failing", so the CI badge is written here and
+    # only changes on a pass or a failure. Coverage is refreshed only when both test jobs ran and passed
+    # (a docs-only run skips them, and the numbers cannot have changed); the previous files are kept.
+    needs: [changes, check-migrations, test-unit, test-db, push-migrations, deploy, push-slack-manifest, push-vercel-config, push-sentry-config]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
-      group: coverage-badge
+      group: badges
       cancel-in-progress: true
     permissions:
       contents: write # to force-push the badges branch (not main: the main ruleset does not cover it)
+    env:
+      HAS_COVERAGE: ${{ needs.test-unit.result == 'success' && needs.test-db.result == 'success' }}
+      RUN_RESULT: ${{ contains(needs.*.result, 'failure') && 'failing' || 'passing' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: env.HAS_COVERAGE == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - if: env.HAS_COVERAGE == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: "package.json"
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      - if: env.HAS_COVERAGE == 'true'
+        run: pnpm install --frozen-lockfile
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - if: env.HAS_COVERAGE == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: coverage-unit
           path: coverage/unit
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - if: env.HAS_COVERAGE == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: coverage-db
           path: coverage/db
 
-      # Writes the shields.io endpoint files (overall and per area) outside the checkout, then replaces the
-      # `badges` branch with one orphan commit holding just them. The README badges read the files from
+      # Starts from the files already on the `badges` branch, replaces the coverage ones when this run has
+      # new numbers (the shields.io endpoint files, overall and per area), writes `ci.json`, then replaces
+      # the branch with one orphan commit holding just them. The README badges read the files from
       # raw.githubusercontent.com. A force push is fine: the branch has no history worth keeping.
-      - name: Publish the coverage badges
+      # The commit also carries a vercel.json that turns Vercel's git deployments off: the branch has
+      # none of main's files, so without it every push here started a Preview build that failed.
+      - name: Publish the badges
         run: |
-          pnpm exec tsx scripts/coverage-report.ts --suite unit=coverage/unit --suite db=coverage/db --badges-dir "$RUNNER_TEMP/badges" || true
+          mkdir "$RUNNER_TEMP/badges"
+          git fetch --depth 1 origin badges || true
+          if git rev-parse --verify --quiet origin/badges > /dev/null; then
+            git archive origin/badges | tar -x -C "$RUNNER_TEMP/badges"
+          fi
+          if [ "$HAS_COVERAGE" = "true" ]; then
+            pnpm exec tsx scripts/coverage-report.ts --suite unit=coverage/unit --suite db=coverage/db --badges-dir "$RUNNER_TEMP/badges" || true
+          fi
           test -f "$RUNNER_TEMP/badges/coverage.json"
+          if [ "$RUN_RESULT" = "passing" ]; then color=brightgreen; else color=red; fi
+          printf '{"schemaVersion":1,"label":"CI","message":"%s","color":"%s"}\n' "$RUN_RESULT" "$color" > "$RUNNER_TEMP/badges/ci.json"
           git switch --orphan badges
           cp "$RUNNER_TEMP"/badges/*.json .
+          printf '{ "git": { "deploymentEnabled": false } }\n' > vercel.json
           git add ./*.json
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Coverage badges for $GITHUB_SHA"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Badges for $GITHUB_SHA ($RUN_RESULT)"
           git push --force origin badges
 
   push-migrations:
@@ -706,7 +736,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.manifest.outputs.changed == 'true'
         with:
           node-version-file: "package.json"
@@ -771,7 +801,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.config.outputs.changed == 'true'
         with:
           node-version-file: "package.json"
@@ -819,7 +849,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.config.outputs.changed == 'true'
         with:
           node-version-file: "package.json"

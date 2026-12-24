@@ -9,7 +9,6 @@ TRUNCATE member_metrics CASCADE;
 TRUNCATE member_activities CASCADE;
 TRUNCATE prickle_attendance CASCADE;
 TRUNCATE member_hiatus_history CASCADE;
-TRUNCATE member_status_overrides CASCADE;
 TRUNCATE member_name_aliases CASCADE;
 -- DELETE, not a cascading truncate: events stand on prickles (community_events.prickle_id), and a cascading truncate would
 -- empty community_events and then everything that references them, badge definitions included. Events go first: the key is RESTRICT.

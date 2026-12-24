@@ -32,12 +32,12 @@ export function defineAwardsContract(name: string, setup: () => AwardsContractCo
       await repo.add({ ...award(ada, { award_name: "Silver Pen", work_title: "Second Book", award_date: "2026-05-20", category: "Fiction" }), url: "https://example.com/w", notes: "Shortlist" });
       await repo.add(award(bo, { award_name: "Bo's Prize", work_title: "Other", award_date: "2026-03-01" }));
 
-      const mine = await repo.ofMember(id(ada));
+      const mine = await repo.ofMember(id(ada), id(ada));
       expect(mine.map((a) => a.award_name)).toEqual(["Silver Pen", "Golden Quill"]);
       expect(mine[0]).toMatchObject({ category: "Fiction", work_title: "Second Book", award_date: "2026-05-20", url: "https://example.com/w", notes: "Shortlist", book_id: null, project_id: null });
       expect(mine[1]).toMatchObject({ category: null, url: null, notes: null });
       expect(mine[0].id).toEqual(expect.any(String));
-      expect(await repo.ofMember(ctx.missingMemberId)).toEqual([]);
+      expect(await repo.ofMember(ctx.missingMemberId, id(ada))).toEqual([]);
     });
 
     it("refuses an award for a member that does not exist", async () => {
@@ -47,28 +47,93 @@ export function defineAwardsContract(name: string, setup: () => AwardsContractCo
     it("replaces an award's fields and says when there is no such live award", async () => {
       const repo = ctx.repo();
       await repo.add(award(ada, { award_name: "Golden Quill", work_title: "First Book", award_date: "2026-01-10", category: "Poetry" }));
-      const [row] = await repo.ofMember(id(ada));
+      const [row] = await repo.ofMember(id(ada), id(ada));
 
       expect(await repo.update(row.id, { award_name: "Platinum Quill", work_title: "First Book", award_date: "2026-02-02", category: null, notes: "Won" })).toBe(true);
-      expect((await repo.ofMember(id(ada)))[0]).toMatchObject({ id: row.id, award_name: "Platinum Quill", award_date: "2026-02-02", category: null, notes: "Won" });
+      expect((await repo.ofMember(id(ada), id(ada)))[0]).toMatchObject({ id: row.id, award_name: "Platinum Quill", award_date: "2026-02-02", category: null, notes: "Won" });
       expect(await repo.update(ctx.missingId, { award_name: "x", work_title: "y", award_date: "2026-01-01" })).toBe(false);
     });
 
     it("soft-deletes an award once, and then it can no longer be changed or deleted", async () => {
       const repo = ctx.repo();
       await repo.add(award(ada, { award_name: "Golden Quill", work_title: "First Book", award_date: "2026-01-10" }));
-      const [row] = await repo.ofMember(id(ada));
+      const [row] = await repo.ofMember(id(ada), id(ada));
 
       expect(await repo.remove(row.id)).toBe(true);
-      expect(await repo.ofMember(id(ada))).toEqual([]);
+      expect(await repo.ofMember(id(ada), id(ada))).toEqual([]);
       expect(await repo.remove(row.id)).toBe(false);
       expect(await repo.update(row.id, { award_name: "x", work_title: "y", award_date: "2026-01-01" })).toBe(false);
       expect(await repo.remove(ctx.missingId)).toBe(false);
     });
 
+    describe("visibility", () => {
+      it("starts an award public, like a book, and keeps the level a member chose", async () => {
+        const repo = ctx.repo();
+        await repo.add(award(ada, { award_name: "Default Prize", work_title: "One", award_date: "2026-01-10" }));
+        await repo.add({ ...award(ada, { award_name: "Quiet Prize", work_title: "Two", award_date: "2026-01-11" }), visibility: "private" });
+        const mine = await repo.ofMember(id(ada), id(ada));
+        expect(mine.map((a) => [a.award_name, a.visibility])).toEqual([["Quiet Prize", "private"], ["Default Prize", "public"]]);
+      });
+
+      it("lists a private award only for its own member, in a profile and in a search", async () => {
+        const repo = ctx.repo();
+        await repo.add({ ...award(ada, { award_name: "Quiet Prize", work_title: "Two", award_date: "2026-01-11" }), visibility: "private" });
+        await repo.add({ ...award(ada, { award_name: "House Prize", work_title: "Three", award_date: "2026-01-12" }), visibility: "community" });
+        await repo.add({ ...award(ada, { award_name: "Loud Prize", work_title: "Four", award_date: "2026-01-13" }), visibility: "public" });
+
+        expect((await repo.ofMember(id(ada), id(bo))).map((a) => a.award_name)).toEqual(["Loud Prize", "House Prize"]);
+        expect((await repo.ofMember(id(ada), id(ada))).map((a) => a.award_name)).toEqual(["Loud Prize", "House Prize", "Quiet Prize"]);
+        const found = (viewerId: string) => repo.search({ viewerId, words: ["prize"], memberIds: [id(ada)], limit: 10, offset: 0 }).then((r) => r.map((a) => a.award_name));
+        expect(await found(id(bo))).toEqual(["Loud Prize", "House Prize"]);
+        expect(await found(id(ada))).toEqual(["Loud Prize", "House Prize", "Quiet Prize"]);
+      });
+
+      it("changes the level with an update", async () => {
+        const repo = ctx.repo();
+        await repo.add(award(ada, { award_name: "Default Prize", work_title: "One", award_date: "2026-01-10" }));
+        const [row] = await repo.ofMember(id(ada), id(ada));
+        expect(await repo.update(row.id, { award_name: "Default Prize", work_title: "One", award_date: "2026-01-10", visibility: "private" })).toBe(true);
+        expect(await repo.ofMember(id(ada), id(bo))).toEqual([]);
+        expect((await repo.ofMember(id(ada), id(ada)))[0].visibility).toBe("private");
+      });
+    });
+
+    describe("publicCardAwards (a shared card)", () => {
+      it("gives the name, placement and work of public live awards only, and nothing else about them", async () => {
+        const repo = ctx.repo();
+        await repo.add(award(ada, { award_name: "Public Prize", work_title: "One", award_date: "2026-01-10", category: "Finalist" }));
+        await repo.add({ ...award(ada, { award_name: "Quiet Prize", work_title: "Two", award_date: "2026-01-11" }), visibility: "private" });
+        await repo.add({ ...award(ada, { award_name: "House Prize", work_title: "Three", award_date: "2026-01-12" }), visibility: "community" });
+        await repo.add(award(ada, { award_name: "Gone Prize", work_title: "Four", award_date: "2026-01-13" }));
+        await repo.add(award(bo, { award_name: "Unasked Prize", work_title: "Five", award_date: "2026-01-14" }));
+        const all = await repo.ofMember(id(ada), id(ada));
+        const byName = (name: string) => all.find((a) => a.award_name === name)!.id;
+        await repo.remove(byName("Gone Prize"));
+
+        const asked = ["Public Prize", "Quiet Prize", "House Prize", "Gone Prize"].map(byName);
+        const found = await repo.publicCardAwards([...asked, ctx.missingId, "not an id", "x,y", byName("Public Prize")]);
+        expect(found).toEqual([{ id: byName("Public Prize"), award_name: "Public Prize", category: "Finalist", work_title: "One" }]);
+        expect(await repo.publicCardAwards([])).toEqual([]);
+        expect(await repo.publicCardAwards(["not an id", "x,y"])).toEqual([]);
+        // An award made private later is no longer given, and a public one is given to anyone who holds its id.
+        const [row] = await repo.ofMember(id(bo), id(bo));
+        expect((await repo.publicCardAwards([row.id])).map((a) => a.award_name)).toEqual(["Unasked Prize"]);
+        expect(await repo.update(byName("Public Prize"), { award_name: "Public Prize", work_title: "One", award_date: "2026-01-10", visibility: "private" })).toBe(true);
+        expect(await repo.publicCardAwards([byName("Public Prize")])).toEqual([]);
+      });
+
+      it("matches an id however it is written, and looks at no more than ten", async () => {
+        const repo = ctx.repo();
+        for (let i = 0; i < 11; i++) await repo.add(award(ada, { award_name: `Many ${i}`, work_title: "W", award_date: `2026-02-${String(i + 1).padStart(2, "0")}` }));
+        const all = await repo.ofMember(id(ada), id(ada));
+        expect((await repo.publicCardAwards([all[0].id.toUpperCase()])).map((a) => a.id)).toEqual([all[0].id]);
+        expect(await repo.publicCardAwards(all.map((a) => a.id))).toHaveLength(10);
+      });
+    });
+
     describe("search", () => {
       const search = (q: Partial<Parameters<AwardRepository["search"]>[0]> = {}) =>
-        ctx.repo().search({ words: [], limit: 10, offset: 0, ...q });
+        ctx.repo().search({ viewerId: id(ada), words: [], limit: 10, offset: 0, ...q });
 
       beforeEach(async () => {
         const repo = ctx.repo();
@@ -76,7 +141,7 @@ export function defineAwardsContract(name: string, setup: () => AwardsContractCo
         await repo.add(award(ada, { award_name: "Silver Pen", work_title: "Sun Harvest", award_date: "2026-05-20", category: "Fiction" }));
         await repo.add(award(bo, { award_name: "Golden Pen", work_title: "Moonlit Sea", award_date: "2026-03-01", category: "Fiction" }));
         await repo.add(award(bo, { award_name: "Golden Hidden", work_title: "Moonlit Gone", award_date: "2026-04-01" }));
-        const gone = (await repo.ofMember(id(bo))).find((a) => a.award_name === "Golden Hidden")!;
+        const gone = (await repo.ofMember(id(bo), id(bo))).find((a) => a.award_name === "Golden Hidden")!;
         await repo.remove(gone.id);
       });
 

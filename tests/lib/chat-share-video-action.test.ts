@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const m = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   getEffectiveIdentity: vi.fn(),
-  hasFeature: vi.fn(),
   rpc: vi.fn(),
   sendToSlack: vi.fn(),
   connected: vi.fn(),
@@ -16,10 +15,6 @@ const m = vi.hoisted(() => ({
 vi.mock("next/server", () => ({ after: (cb: () => Promise<void> | void) => void m.afterCallbacks.push(cb) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: m.getCurrentUser }));
 vi.mock("@/lib/sudo", () => ({ getEffectiveIdentity: m.getEffectiveIdentity }));
-vi.mock("@/lib/features.server", () => ({
-  getUserFeaturePreviews: vi.fn(async () => []),
-  effectiveMemberHasFeature: (key: string) => m.hasFeature(key),
-}));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: m.rpc }) }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({ service: true }) }));
 vi.mock("@/lib/data/repos", async () => ({
@@ -59,7 +54,6 @@ beforeEach(() => {
   m.afterCallbacks.length = 0;
   m.getCurrentUser.mockResolvedValue({ id: "auth-1", email: "fern@example.test" });
   m.getEffectiveIdentity.mockResolvedValue({ memberId: "member-fern", isSudo: false });
-  m.hasFeature.mockResolvedValue(true);
   m.connected.mockResolvedValue({ connected: true });
   m.coursesCaller.mockResolvedValue({ userId: "auth-1", identity: { memberId: "member-fern", isSudo: false }, scope: { memberId: "member-fern", isAdminActing: false } });
   m.canOpen.mockReturnValue(true);
@@ -110,14 +104,11 @@ describe("sendChatMessage with a lesson address pasted in", () => {
   it("leaves the address as ordinary text when the sender couldn't share that lesson", async () => {
     m.canOpen.mockReturnValue(false);
     await sendChatMessage(CHANNEL, `Look ${ADDRESS}`);
-    m.hasFeature.mockImplementation(async (key: string) => key !== "chat_videos");
-    await sendChatMessage(CHANNEL, `Look ${ADDRESS}`);
     setLesson({ videoStatus: "preparing" });
     m.canOpen.mockReturnValue(true);
-    m.hasFeature.mockResolvedValue(true);
     await sendChatMessage(CHANNEL, `Look ${ADDRESS}`);
 
-    expect(m.rpc).toHaveBeenCalledTimes(3);
+    expect(m.rpc).toHaveBeenCalledTimes(2);
     for (const call of m.rpc.mock.calls) {
       expect(call[0]).toBe("chat_post_message");
       expect(call[1]).toMatchObject({ p_body: `Look ${ADDRESS}` });

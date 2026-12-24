@@ -26,7 +26,7 @@ beforeAll(async () => {
 
   const chans = await db
     .from("chat_channels")
-    .insert([0, 1].map((i) => ({ kind: "channel", visibility: "public", name: `draft-contract-${RUN}-${i}`, bridge_mode: "app_only" })))
+    .insert([0, 1].map((i) => ({ kind: "channel", visibility: "public", name: `draft-contract-${RUN}-${i}` })))
     .select("id, name");
   if (chans.error) throw new Error(chans.error.message);
   channels = [0, 1].map((i) => chans.data!.find((c) => c.name === `draft-contract-${RUN}-${i}`)!.id) as [string, string];

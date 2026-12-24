@@ -11,7 +11,6 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { chatTransport } from "@/lib/chat/transports";
 import { requireChat } from "@/lib/chat/access";
-import { hubLinkCardsFor } from "@/lib/chat/hub-link-flag";
 import { chatDayKey, parseBefore } from "@/lib/chat/format";
 import { BEGINNING } from "@/lib/chat/jump";
 import { isId } from "@/lib/ids";
@@ -191,7 +190,7 @@ export default async function ChatChannelPage({
   const timeZone = isValidTimeZone(preferredZone) ? preferredZone : ORG_TIMEZONE;
   const mainRows = page?.messages ?? [];
   const threadRows = root ? [root, ...(threadPage?.messages ?? [])] : [];
-  const { views, ...rendered } = await buildMessageViews(createRepos(supabase), channel, [...mainRows, ...threadRows], identity.memberId, timer, { hubLinkCards: hubLinkCardsFor({ userId: user.id, identity }) });
+  const { views, ...rendered } = await buildMessageViews(createRepos(supabase), channel, [...mainRows, ...threadRows], identity.memberId, timer);
   const ctx = chatTextContext(rendered, channels);
   timer.log(channel.kind === "channel" ? "channel" : "group");
   // Matched to their rows by id, not by position: a deleted message with no replies has a row but no view, so the

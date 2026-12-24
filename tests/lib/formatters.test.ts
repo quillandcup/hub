@@ -54,10 +54,10 @@ describe('formatPrickleTitle', () => {
   it('uses the host\'s display name over their legal name', () => {
     const title = formatPrickleTitle({
       start_time: MONDAY,
-      host: { name: 'Laura May Best', displayName: 'Bestie' },
+      host: { name: 'Rosa May Fenwick', displayName: 'Booker' },
       prickle_types: { name: 'Midnight Crew' },
     })
-    expect(title).toBe('Monday Midnight Crew with Bestie')
+    expect(title).toBe('Monday Midnight Crew with Booker')
   })
 
   it('omits "with {host}" when there is no host', () => {

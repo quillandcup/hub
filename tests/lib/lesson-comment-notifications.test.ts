@@ -21,6 +21,7 @@ const {
   activityMessage,
   lessonCommentRef,
   lessonCommentUrl,
+  mentionMessage,
   moderationMessage,
   notifyLessonComment,
   orgDay,
@@ -44,13 +45,10 @@ const STAFF = "mbr_AAAAAAAAAAA4";
 const ENDED = "mbr_AAAAAAAAAAA5";
 const NAMES: Record<string, string> = { [ASKER]: "Ada Example", [REPLIER]: "Bea & <Co> Example", [FOLLOWER]: "Cy Example", [STAFF]: "Sam Staff", [ENDED]: "Eli Example" };
 
-const flag = (enabled: boolean) => ({ feature_key: "lesson_comment_notifications", enabled_globally: enabled, created_at: "2027-01-01T00:00:00Z", updated_at: "2027-01-01T00:00:00Z" });
-
-function world({ flagOn = true, prefs = [] as { memberId: string; kind: string; channel: string; enabled: boolean }[] } = {}) {
+function world({ prefs = [] as { memberId: string; kind: string; channel: string; enabled: boolean }[] } = {}) {
   dataset = new InMemoryDataset({
     members: Object.entries(NAMES).map(([id, name]) => ({ id, name, firstJoinedAt: "2024-01-01", userId: `u-${id}` })),
     userProfiles: [{ id: `u-${STAFF}`, email: "staff@example.test", role: "admin" }],
-    featureFlags: [flag(flagOn)],
     notificationPreferences: prefs,
     courses: [{ id: COURSE, slug: "story-basics", title: "Story Basics" } as never],
     courseLessons: [
@@ -65,14 +63,13 @@ function world({ flagOn = true, prefs = [] as { memberId: string; kind: string; 
   repos = createInMemoryRepos(dataset);
 }
 
-const post = (memberId: string, body: string, parentId: string | null = null, extra: { isStaffReply?: boolean; held?: boolean; lessonId?: string } = {}) =>
-  repos.courseComments.create({ lessonId: extra.lessonId ?? LESSON, memberId, parentId, body, isStaffReply: extra.isStaffReply ?? false, held: extra.held });
+const post = (memberId: string, body: string, parentId: string | null = null, extra: { isInstructorReply?: boolean; held?: boolean; lessonId?: string } = {}) =>
+  repos.courseComments.create({ lessonId: extra.lessonId ?? LESSON, memberId, parentId, body, isInstructorReply: extra.isInstructorReply ?? false, held: extra.held });
 
 const notifications = (memberId: string) => dataset.inAppNotifications.filter((n) => n.memberId === memberId);
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.spyOn(console, "info").mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   world();
@@ -162,6 +159,20 @@ describe("notifyLessonComment (replies)", () => {
     expect(notifications(ASKER)).toHaveLength(1);
   });
 
+  it("tells the member who wrote an imported comment about a reply, like any comment, and an instructor's reply reaches followers", async () => {
+    const [imported] = await repos.courseComments.upsertImported("kajabi", [
+      { lessonId: LESSON, sourceKey: "k/1", parentId: null, memberId: ASKER, isInstructorReply: false, body: "Old question", createdAt: "2025-01-01T00:00:00.000Z", deletedAt: null },
+    ]);
+    await repos.courseComments.setFollowing(FOLLOWER, LESSON, true);
+    const plain = await post(REPLIER, "A member's reply", imported.id);
+    const instructor = await post(STAFF, "An instructor's reply", imported.id, { isInstructorReply: true });
+
+    expect((await notifyLessonComment(repos, plain.id)).sent).toEqual([{ memberId: ASKER, kind: "lesson_comment_reply", channels: ["in_app"] }]);
+    const result = await notifyLessonComment(repos, instructor.id);
+
+    expect(result.sent).toEqual(expect.arrayContaining([{ memberId: FOLLOWER, kind: "lesson_comment_instructor_reply", channels: ["in_app"] }]));
+  });
+
   it("tells no one about a top-level comment, a reply to yourself, a held or deleted comment, or one that is not there", async () => {
     const question = await post(ASKER, "A question");
     const own = await post(ASKER, "Replying to myself", question.id);
@@ -193,7 +204,7 @@ describe("notifyLessonComment (replies)", () => {
     const question = await post(ASKER, "A question");
     await repos.courseComments.setFollowing(FOLLOWER, LESSON, true);
     await repos.courseComments.setFollowing(REPLIER, LESSON, false);
-    const answer = await post(STAFF, "Instructor answer", question.id, { isStaffReply: true });
+    const answer = await post(STAFF, "Instructor answer", question.id, { isInstructorReply: true });
 
     const result = await notifyLessonComment(repos, answer.id);
 
@@ -207,6 +218,19 @@ describe("notifyLessonComment (replies)", () => {
     expect(notifications(STAFF)).toEqual([]);
   });
 
+  it("treats a reply by staff who do not teach the course as an ordinary reply: the plain kind, and the followers are not told", async () => {
+    const question = await post(ASKER, "A question");
+    await repos.courseComments.setFollowing(FOLLOWER, LESSON, true);
+    // The flag is what the server stored when the reply was posted: staff who are not instructors of the course never carry it.
+    const reply = await post(STAFF, "A staff member replying like any member", question.id, { isInstructorReply: false });
+
+    const result = await notifyLessonComment(repos, reply.id);
+
+    expect(result.sent.map((s) => [s.memberId, s.kind])).toEqual([[ASKER, "lesson_comment_reply"]]);
+    expect(notifications(ASKER)[0].text).not.toContain("instructor");
+    expect(notifications(FOLLOWER)).toEqual([]);
+  });
+
   it("does not use the instructor kind's switch for another member's reply, and honors a member who turned it off", async () => {
     world({ prefs: [{ memberId: ASKER, kind: "lesson_comment_reply", channel: "in_app", enabled: false }] });
     const question = await post(ASKER, "A question");
@@ -214,7 +238,7 @@ describe("notifyLessonComment (replies)", () => {
 
     const result = await notifyLessonComment(repos, reply.id);
 
-    expect(result).toEqual({ sent: [], dryRun: [] });
+    expect(result).toEqual({ sent: [] });
     // Nobody could be reached, so nothing was claimed: turning it back on later still sends.
     expect(dataset.notificationLog).toEqual([]);
   });
@@ -226,28 +250,98 @@ describe("notifyLessonComment (replies)", () => {
     expect(dataset.inAppNotifications).toEqual([]);
   });
 
-  it("only logs while the flag is off: who, which kind, why and the message, with nothing sent or claimed", async () => {
-    world({ flagOn: false });
+  it("sends for real with no flag involved: the member is told and the claim is recorded", async () => {
     const question = await post(ASKER, "A question");
     const reply = await post(REPLIER, "Secret answer text", question.id);
 
     const result = await notifyLessonComment(repos, reply.id);
 
-    expect(result).toEqual({ sent: [], dryRun: [{ memberId: ASKER, kind: "lesson_comment_reply" }] });
-    expect(dataset.inAppNotifications).toEqual([]);
-    expect(dataset.notificationLog).toEqual([]);
-    const logged = vi.mocked(console.info).mock.calls.flat().map(String).join(" ");
-    expect(logged).toContain(ASKER);
-    expect(logged).toContain("lesson_comment_reply");
-    expect(logged).toContain("replied to your comment");
-    expect(logged).not.toContain("Secret answer");
+    expect(result.sent).toEqual([{ memberId: ASKER, kind: "lesson_comment_reply", channels: ["in_app"] }]);
+    expect(notifications(ASKER)).toHaveLength(1);
+    expect(dataset.notificationLog).toHaveLength(1);
+    expect(JSON.stringify(dataset.inAppNotifications)).not.toContain("Secret answer");
   });
 
   it("never throws: a failure is logged and the post goes on", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(repos.courseComments, "byId").mockRejectedValue(new Error("db down"));
-    await expect(notifyLessonComment(repos, "cmnt_AAAAAAAAAAA1")).resolves.toEqual({ sent: [], dryRun: [] });
+    await expect(notifyLessonComment(repos, "cmnt_AAAAAAAAAAA1")).resolves.toEqual({ sent: [] });
     expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe("mentions", () => {
+  const token = (id: string) => `@[${id}]`;
+
+  it("words a mention with who and where, a link to the comment, no text, and Slack escaped", () => {
+    const url = lessonCommentUrl({ courseSlug: "story-basics", lessonId: LESSON }, "cmnt_AAAAAAAAAAA7");
+    const message = mentionMessage({ authorName: "Bea & <Co>", lessonTitle: "Scene & <one>", url, lessonId: LESSON });
+    expect(message.text).toBe("Bea & <Co> mentioned you in a comment on “Scene & <one>”.");
+    expect(message.url).toBe(url);
+    expect(message.ref).toBe(lessonCommentRef(LESSON));
+    expect(message.slackBlocks![0].text.text as string).toContain("Bea &amp; &lt;Co&gt; mentioned you in a comment on “Scene &amp; &lt;one&gt;”.");
+  });
+
+  it("tells a mentioned member about a top-level comment, once, without the text", async () => {
+    const comment = await post(ASKER, `Hello ${token(FOLLOWER)}, a secret question`);
+
+    const result = await notifyLessonComment(repos, comment.id);
+
+    expect(result.sent).toEqual([{ memberId: FOLLOWER, kind: "lesson_comment_mention", channels: ["in_app"] }]);
+    expect(notifications(FOLLOWER)).toEqual([
+      expect.objectContaining({ kind: "lesson_comment_mention", text: "Ada Example mentioned you in a comment on “Writing & <your> first scene”." }),
+    ]);
+    expect(notifications(FOLLOWER)[0].url).toContain(`?comment=${comment.id}`);
+    expect(JSON.stringify(dataset.inAppNotifications)).not.toContain("secret question");
+    expect((await notifyLessonComment(repos, comment.id)).sent).toEqual([]);
+    expect(notifications(FOLLOWER)).toHaveLength(1);
+  });
+
+  it("does not tell the author who mentions themselves, a member whose access ended, or anyone about a held comment", async () => {
+    const own = await post(ASKER, `Note to self ${token(ASKER)}`);
+    const ended = await post(ASKER, `Hi ${token(ENDED)}`);
+    const held = await post(ASKER, `Hi ${token(FOLLOWER)}`, null, { held: true });
+
+    for (const id of [own.id, ended.id, held.id]) expect((await notifyLessonComment(repos, id)).sent).toEqual([]);
+    expect(dataset.inAppNotifications).toEqual([]);
+    // Once staff release the held comment, the mention goes out.
+    await repos.courseComments.moderate(held.id, "approve", STAFF);
+    expect((await notifyLessonComment(repos, held.id)).sent).toHaveLength(1);
+  });
+
+  it("tells staff when they are mentioned, and a mention in a reply reaches the one replied to only once", async () => {
+    const question = await post(ASKER, "A question");
+    const reply = await post(REPLIER, `${token(ASKER)} and ${token(STAFF)} and ${token(FOLLOWER)}`, question.id);
+
+    const result = await notifyLessonComment(repos, reply.id);
+
+    expect(result.sent.map((s) => [s.memberId, s.kind]).sort()).toEqual([
+      [ASKER, "lesson_comment_reply"],
+      [FOLLOWER, "lesson_comment_mention"],
+      [STAFF, "lesson_comment_mention"],
+    ]);
+  });
+
+  it("on an edit sends just the new mentions, and not the reply again", async () => {
+    const question = await post(ASKER, "A question");
+    const reply = await post(REPLIER, "A reply", question.id);
+    await notifyLessonComment(repos, reply.id);
+    await repos.courseComments.edit(reply.id, `A reply for ${token(FOLLOWER)} and ${token(ASKER)}`, new Date(NOW).toISOString());
+
+    const result = await notifyLessonComment(repos, reply.id, new Date(NOW), "mentions");
+
+    expect(result.sent.map((s) => [s.memberId, s.kind])).toEqual([[FOLLOWER, "lesson_comment_mention"]]);
+    expect(notifications(ASKER)).toHaveLength(1);
+  });
+
+  it("tells a mentioned member for real, with the message and no text", async () => {
+    const comment = await post(ASKER, `Hi ${token(FOLLOWER)} private words`);
+
+    const result = await notifyLessonComment(repos, comment.id);
+
+    expect(result.sent).toEqual([{ memberId: FOLLOWER, kind: "lesson_comment_mention", channels: ["in_app"] }]);
+    expect(dataset.notificationLog).toHaveLength(1);
+    expect(JSON.stringify(dataset.inAppNotifications)).not.toContain("private words");
   });
 });
 
@@ -341,38 +435,37 @@ describe("sendLessonCommentDigests", () => {
     expect(result.sent).toHaveLength(1);
   });
 
-  it("only logs while the flag is off, and leaves no mark so switching it on starts clean", async () => {
-    world({ flagOn: false });
+  it("sends the digest for real with no flag involved, and leaves its mark for the next run", async () => {
     await repos.courseComments.setFollowing(FOLLOWER, LESSON, true);
     await post(ASKER, "A question");
     vi.setSystemTime(NOW + 60_000);
 
     const result = await sendLessonCommentDigests(repos);
 
-    expect(result).toEqual({ sent: [], dryRun: [{ memberId: FOLLOWER, kind: "lesson_comment_activity" }] });
-    expect(dataset.inAppNotifications).toEqual([]);
-    expect(dataset.notificationLog).toEqual([]);
+    expect(result.sent).toEqual([{ memberId: FOLLOWER, kind: "lesson_comment_activity", channels: ["in_app"] }]);
+    expect(notifications(FOLLOWER)).toHaveLength(1);
+    expect(dataset.notificationLog.length).toBeGreaterThan(1);
   });
 
   it("does nothing when there is no news or nobody follows", async () => {
-    expect(await sendLessonCommentDigests(repos)).toEqual({ sent: [], dryRun: [] });
+    expect(await sendLessonCommentDigests(repos)).toEqual({ sent: [] });
     await post(ASKER, "Nobody follows this lesson but its author");
     vi.setSystemTime(NOW + 60_000);
     // The author follows by posting (the action does it); here only explicit follows exist.
-    expect(await sendLessonCommentDigests(repos)).toEqual({ sent: [], dryRun: [] });
+    expect(await sendLessonCommentDigests(repos)).toEqual({ sent: [] });
   });
 
   it("never reaches back more than three days after a long stop", async () => {
     await repos.courseComments.setFollowing(FOLLOWER, LESSON, true);
     await post(ASKER, "Ten days ago");
     vi.setSystemTime(NOW + 10 * DAY);
-    expect(await sendLessonCommentDigests(repos)).toEqual({ sent: [], dryRun: [] });
+    expect(await sendLessonCommentDigests(repos)).toEqual({ sent: [] });
   });
 });
 
 describe("sendModerationDigest", () => {
   it("tells each admin once a day while comments wait, and nothing when the queue is empty", async () => {
-    expect(await sendModerationDigest(repos)).toEqual({ sent: [], dryRun: [] });
+    expect(await sendModerationDigest(repos)).toEqual({ sent: [] });
 
     const held = await post(ASKER, "Held", null, { held: true });
     const reported = await post(ASKER, "Reported");
@@ -394,26 +487,25 @@ describe("sendModerationDigest", () => {
     await repos.courseComments.moderate(held.id, "approve", STAFF);
     await repos.courseComments.moderate(reported.id, "dismiss", STAFF);
     vi.setSystemTime(NOW + 2 * DAY);
-    expect(await sendModerationDigest(repos)).toEqual({ sent: [], dryRun: [] });
+    expect(await sendModerationDigest(repos)).toEqual({ sent: [] });
   });
 
-  it("only logs while the flag is off", async () => {
-    world({ flagOn: false });
+  it("tells staff for real with no flag involved", async () => {
     await post(ASKER, "Held", null, { held: true });
-    expect(await sendModerationDigest(repos)).toEqual({ sent: [], dryRun: [{ memberId: STAFF, kind: "lesson_comment_moderation" }] });
-    expect(dataset.notificationLog).toEqual([]);
+    expect((await sendModerationDigest(repos)).sent).toEqual([{ memberId: STAFF, kind: "lesson_comment_moderation", channels: ["in_app"] }]);
+    expect(dataset.notificationLog).toHaveLength(1);
   });
 
   it("says nothing when no one is staff", async () => {
     dataset.userProfiles.length = 0;
     await post(ASKER, "Held", null, { held: true });
-    expect(await sendModerationDigest(repos)).toEqual({ sent: [], dryRun: [] });
+    expect(await sendModerationDigest(repos)).toEqual({ sent: [] });
   });
 });
 
 describe("countUnread", () => {
   const comment = (id: string, memberId: string, createdAt: string, over: Record<string, unknown> = {}) => ({
-    id, lessonId: LESSON, memberId, parentId: null, authorName: "x", isStaffReply: false, createdAt, editedAt: null, removed: false, body: "b", hidden: false, held: false, ...over,
+    id, lessonId: LESSON, memberId, parentId: null, authorName: "x", isInstructorReply: false, createdAt, editedAt: null, removed: false, body: "b", hidden: false, held: false, ...over,
   });
   const entries = [
     { comment: comment("c1", REPLIER, "2027-03-02T10:00:00Z"), replies: [comment("c2", ASKER, "2027-03-02T11:00:00Z"), comment("c3", STAFF, "2027-03-02T12:00:00Z")] },
@@ -423,6 +515,11 @@ describe("countUnread", () => {
   it("counts live comments by others made after the last visit", () => {
     expect(countUnread(entries, ASKER, "2027-03-02T10:30:00Z")).toBe(1);
     expect(countUnread(entries, ASKER, "2027-03-02T09:00:00Z")).toBe(2);
+  });
+
+  it("never counts an imported comment, however recent its date", () => {
+    const imported = [{ comment: comment("i1", "", "2027-03-02T12:00:00Z", { imported: true }), replies: [comment("i2", "", "2027-03-02T13:00:00Z", { imported: true })] }];
+    expect(countUnread(imported, ASKER, "2027-03-02T09:00:00Z")).toBe(0);
   });
 
   it("is zero on a first visit, and never counts your own comments, removed ones or held ones", () => {

@@ -34,6 +34,7 @@ function row(key: string, day: string, dayNum: number, typeId: string, typeName:
     hostName: null,
     sessionCount: 4,
     avgAttendance: 3,
+    weekly: true,
   };
 }
 

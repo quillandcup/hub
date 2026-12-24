@@ -1,6 +1,6 @@
 -- pgTAP tests for 20270603000000_slack_dm_visibility_gate.sql: a pulled Slack DM is in the chat of the members who have
 -- pulled their own DMs, and not of the other person just for being in it; the full projection and its closing step
--- follow the same rule; a disconnected member loses it; a Hub-only DM is untouched.
+-- follow the same rule; a disconnected member loses it; a DM with no Slack channel is untouched.
 -- Rolled back; run with `pnpm test:pgtap`.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -59,11 +59,11 @@ UPDATE public.member_slack_connections SET revoked_at = NULL WHERE member_id = '
 SELECT public.project_slack_dm('PGTAPVG_D1', '{"PGTAPVG_UFERN": "mbr_AAAAAAAAvgA1", "PGTAPVG_UGALE": "mbr_AAAAAAAAvgA2"}'::jsonb);
 SELECT is((SELECT count(*) FROM public.chat_channel_members m JOIN public.chat_channels c ON c.id = m.channel_id WHERE c.slack_channel_id = 'PGTAPVG_D1' AND m.left_at IS NULL), 2::bigint, 'a member who reconnects and pulls again is back in the DM');
 
--- A Hub-only DM (no Slack channel, members added by the app, who have never connected Slack) is not touched.
-INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode, dm_key) VALUES ('chn_AAAAAAAAvgc1', 'dm', 'private', true, 'app_only', 'pgtap:vg');
+-- A DM with no Slack channel (members added by the app, who have never connected Slack) is not touched.
+INSERT INTO public.chat_channels (id, kind, visibility, restricted) VALUES ('chn_AAAAAAAAvgc1', 'dm', 'private', true);
 INSERT INTO public.chat_channel_members (channel_id, member_id, source) VALUES ('chn_AAAAAAAAvgc1', 'mbr_AAAAAAAAvgA3', 'app'), ('chn_AAAAAAAAvgc1', 'mbr_AAAAAAAAvgA4', 'app');
 SELECT public.project_slack_chat_channels('{"PGTAPVG_UFERN": "mbr_AAAAAAAAvgA1"}'::jsonb);
-SELECT is((SELECT count(*) FROM public.chat_channel_members WHERE channel_id = 'chn_AAAAAAAAvgc1' AND left_at IS NULL), 2::bigint, 'a Hub-only DM keeps its members');
+SELECT is((SELECT count(*) FROM public.chat_channel_members WHERE channel_id = 'chn_AAAAAAAAvgc1' AND left_at IS NULL), 2::bigint, 'a DM with no Slack channel keeps its members');
 
 -- A channel is unaffected: a member of a normal channel who has never connected Slack keeps it.
 INSERT INTO bronze.slack_channels (channel_id, name, is_private, is_mpim, is_im, is_archived, member_count, raw_payload) VALUES ('PGTAPVG_C1', 'vg-general', false, false, false, false, 2, '{}');

@@ -1,5 +1,5 @@
 -- Educational prickles are led by a guest speaker, named after "w/" on the calendar title
--- ("EDU-PRICKLE: Make It Funny w/Ellen Guthrie"), while a house host (the type's default host)
+-- ("EDU-PRICKLE: Make It Funny w/Ada Example"), while a house host (the type's default host)
 -- runs the session. Keep the speaker on the prickle, and let a type be found by other names.
 --   prickle_types.summary_aliases       extra normalized names a calendar title may use for the type
 --   prickle_types.names_guest_speaker   "w/Name" on the title is the guest speaker, not the host

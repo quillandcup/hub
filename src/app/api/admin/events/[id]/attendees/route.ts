@@ -1,5 +1,6 @@
 import { createRepos } from "@/lib/data/repos";
-import { parseTicketInput, SET_TICKET_REFUSALS } from "@/lib/event-tickets";
+import { setAttendeeTicketSource } from "@/lib/event-ticket-sponsorship";
+import { originRefusal, parseTicketInput, SET_TICKET_REFUSALS } from "@/lib/event-tickets";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -35,6 +36,15 @@ export async function POST(
     if (!giver) return NextResponse.json({ error: SET_TICKET_REFUSALS.unknown_giver }, { status: 400 });
   }
 
+  // A transferred ticket names the event it came from; checked before the add, like the giver.
+  if (ticket) {
+    const refusal = originRefusal(id, ticket, ticket.source ?? null, null);
+    if (refusal) return NextResponse.json({ error: SET_TICKET_REFUSALS[refusal] }, { status: 400 });
+    if (ticket.fromEventId && !(await createRepos(supabase).events.byId(ticket.fromEventId))) {
+      return NextResponse.json({ error: SET_TICKET_REFUSALS.unknown_origin }, { status: 400 });
+    }
+  }
+
   const { error } = await supabase.rpc("add_event_attendee", {
     p_event_id: id,
     p_member_id: body.memberId,
@@ -49,7 +59,7 @@ export async function POST(
   // Metadata about the ticket, set after the atomic add (the function's signature stays as it is).
   if (ticket) {
     try {
-      const result = await createRepos(supabase).events.setAttendeeTicket(id, body.memberId, ticket);
+      const result = await setAttendeeTicketSource(createRepos(supabase), id, body.memberId, ticket, user.id);
       if (result !== "set") {
         const message = result === "not_attendee" ? "Added, but the ticket could not be recorded" : SET_TICKET_REFUSALS[result];
         return NextResponse.json({ error: message }, { status: result === "not_attendee" ? 500 : 400 });

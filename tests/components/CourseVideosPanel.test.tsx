@@ -18,6 +18,7 @@ const video = (over: Partial<PlannedVideo> = {}): PlannedVideo => ({
   downloadUrl: "https://kajabi.test/v",
   retryVideoId: null,
   videoStatus: null,
+  sharedVideoId: null,
   ...over,
 });
 

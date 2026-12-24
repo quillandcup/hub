@@ -12,7 +12,9 @@ import { SITE_PAGES, navGroups, pageEnabled, ADMIN_NAV_GROUPS, MEMBER_NAV_GROUPS
  * records, not destinations, and are skipped.
  */
 const EXCLUDED: Record<string, string> = {
+  "/admin/insights/resubscriptions": "the old address of Breaks & Returns, kept only to redirect old links",
   "/search": "the search results page itself",
+  "/penned": "the year in review, behind the penned flag; members reach it from the notification, not the sidebar or search (docs/product/PENNED.md)",
   "/writer-profile/preview": "the member-only preview of their public writer profile, reached from Settings, Profile (a link, never in search)",
   "/chat/search": "chat's own search page, reached from chat",
   "/admin/search": "the search results page itself",
@@ -25,6 +27,10 @@ const EXCLUDED: Record<string, string> = {
   "/admin/data/prickle-types/new": "a create form, reached from Prickle Types",
   "/admin/data/import/testing": "developer test harness, reached from Import Data",
   "/admin/segments": "redirects to Previews, kept so old links and bookmarks work",
+  "/admin/hygiene/reconciliation/subscriptions": "the Subscriptions tab of Reconciliation (a path-based tab)",
+  "/admin/hygiene/reconciliation/payment-plans": "the Payment plans tab of Reconciliation (a path-based tab)",
+  "/admin/hygiene/reconciliation/members": "the Members tab of Reconciliation (a path-based tab)",
+  "/admin/hygiene/billing-reconciliation": "redirects to the Billing tab of Reconciliation, kept so old links and bookmarks work",
   "/admin/player-spike": "temporary Video.js v10 player spike (docs/product/COURSES.md), reached by URL; delete with the real lesson player",
 };
 
@@ -54,7 +60,8 @@ describe("site pages registry", () => {
   });
 
   it("points only at pages that exist", () => {
-    const stale = SITE_PAGES.filter((p) => !staticRoutes.includes(pathOf(p.href))).map((p) => p.href);
+    // A page made in the page builder lives in the database, so there is no route to find.
+    const stale = SITE_PAGES.filter((p) => !p.builtPage && !staticRoutes.includes(pathOf(p.href))).map((p) => p.href);
     expect(stale).toEqual([]);
   });
 
@@ -81,6 +88,16 @@ describe("site pages registry", () => {
     expect(links(["big_sisters"])).toContain("/big-sisters");
   });
 
+  it("links the verified service providers page, a members-only page-builder page, from Explore, with a short name for the sidebar", () => {
+    const page = SITE_PAGES.find((p) => p.href === "/verified-service-providers")!;
+    expect(page.section).toBe("Explore");
+    expect(page.builtPage).toBe(true);
+    expect(page.title.length).toBeLessThanOrEqual(18);
+    expect(page.keywords).toContain("verified");
+    expect(pageEnabled(page, [])).toBe(true);
+    expect(navGroups("member", []).find((g) => g.name === "Explore")?.items.map((p) => p.href)).toContain("/verified-service-providers");
+  });
+
   it("lists the privacy page for every member", () => {
     const privacy = SITE_PAGES.find((p) => p.href === "/privacy")!;
     expect(pageEnabled(privacy, [])).toBe(true);
@@ -97,7 +114,7 @@ describe("site pages registry", () => {
     const hrefs = (name: string) =>
       navGroups("member", ["big_sisters"]).find((g) => g.name === name)?.items.map((p) => p.href);
     expect(hrefs("Community")).toEqual(["/big-sisters", "/chat", "/wheel-of-wonder"]);
-    expect(hrefs("Explore")).toEqual(["/members", "/bookshelf", "/events"]);
+    expect(hrefs("Explore")).toEqual(["/members", "/bookshelf", "/events", "/verified-service-providers"]);
     expect(SITE_PAGES.find((p) => p.href === "/bookshelf")?.title).toBe("Book Shelf");
   });
 });

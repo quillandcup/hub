@@ -24,8 +24,9 @@ export const PERMISSIONS = {
   "members.read": "The member list and a member's page (profile, attendance, Slack)",
   "members.write": "Change a member's record, hiatus or external status; move aliases",
   "members.network.read": "The member network graph",
-  "members.overrides.manage": "Member overrides (comped access and similar)",
   "members.at_risk.read": "The At-Risk Members list",
+  "members.sponsored_access.read": "Who paid for a member's access when they did not (comped by Quill & Cup, or gifted by another member)",
+  "members.sponsored_access.write": "Record, change, end and delete a member's sponsored access",
   "members.bulk_merge": "Bulk merge from the member list",
   "member.sudo": "Act as a member (sudo)",
   "member.merge": "Merge two member records",
@@ -38,9 +39,9 @@ export const PERMISSIONS = {
   "member.activity_tab": "A member's full Activity tab (audit entries, page visits, staff notes)",
   "member.activity_tab_limited": "A member's Activity tab with only the member's own activity",
   "member.billing_links": "Billing links on a member's page",
+  "member.transactions_tab": "A member's Transactions tab (Stripe invoices and charges)",
   "member.record_history": "The record history of any entity",
   "member.push_devices": "A member's push devices",
-  "member.status_overrides": "A member's status overrides",
   "member.alias_admin": "Administer a member's aliases",
 
   // Prickles and Hedgie Care
@@ -51,6 +52,7 @@ export const PERMISSIONS = {
   "prickle.show_in_events": "Show a prickle in events",
   "prickle.test_dms": "Send a prickle's test DMs",
   "prickle.ignore_names": "Ignore names on a prickle's attendance",
+  "prickle.zoom_link": "Pin a Zoom meeting link to a prickle (which meetings count as its attendance)",
   "prickle.alias_form": "The alias form on a prickle's attendance",
   "prickle.insights_link": "The insights link on a prickle",
   "care.read": "Hedgie Care (read)",
@@ -75,7 +77,7 @@ export const PERMISSIONS = {
   "pages.delete": "Delete landing pages",
   "outreach.manage": "Outreach to leads and prospects",
   "offers.manage": "Kajabi offer mapping",
-  "email.send": "Send email to members or leads (no surface yet; reserved)",
+  "email.send": "Write marketing email broadcasts, test-send them to yourself and send them to former members (Admin → Email)",
   "email.schedule": "Schedule email (no surface yet; reserved)",
   "announcements.manage": "Manage announcements (no surface yet; reserved)",
 
@@ -83,14 +85,17 @@ export const PERMISSIONS = {
   "analytics.usage.read": "Feature usage, the explorer and the Wheel of Wonder",
   "analytics.community.read": "Community Stats",
   "analytics.engagement.read": "Slack Engagement",
-  "analytics.resubscriptions.read": "Resubscriptions (names members)",
+  "analytics.resubscriptions.read": "Breaks & Returns: who cancelled or went on hiatus and who came back (names members)",
   "analytics.prickles.read": "Prickle Insights",
+  "analytics.revenue.read": "Revenue & Churn: paying members, membership revenue per month and who left (names members, shows payment data)",
   "analytics.cohorts.read": "Conversion and retention cohorts in aggregate or de-identified form (no surface yet; reserved)",
 
   // Data and system
   "data.export": "Download or export data (no admin surface yet; reserved)",
   "data.pipeline.run": "Imports, processing, reconciliation and the analyses",
   "data.hygiene.manage": "Data health and hygiene tools, aliases and restricted Slack channels",
+  "billing.reconciliation.read": "The billing reconciliation overview: members whose Stripe payments disagree with what the Hub expects",
+  "billing.reconciliation.acknowledge": "Record why a billing reconciliation row is as it is (comped, gifted, forfeited, paid elsewhere) and undo it; the row leaves the to-do count",
   "system.users.manage": "Users and their roles",
   "system.compliance.read": "The Security, Privacy and Compliance staff pages",
   "system.previews.manage": "Feature previews, flags and segments",
@@ -100,6 +105,7 @@ export const PERMISSIONS = {
   "system.search.use": "The admin search",
   "system.internal.run": "Internal jobs (digest, CSP health, notifications)",
   "roles.read": "The Roles page: every permission and which role holds it",
+  "gallery.read": "The Demo gallery: member screens drawn from invented data, in every state, theme and device size",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -112,7 +118,6 @@ export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
  */
 export const RESERVED_PERMISSIONS: readonly Permission[] = [
   "changelog.edit",
-  "email.send",
   "email.schedule",
   "announcements.manage",
   "analytics.cohorts.read",
@@ -191,7 +196,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     "member.activity_tab_limited",
   ],
   // Marketing: landing pages, outreach, email and announcements, and conversion and retention numbers in aggregate.
-  // No members area (list, pages, notes, contact data, merges, overrides, sudo), no changelog, no data export.
+  // No members area (list, pages, notes, contact data, merges, sponsored access, sudo), no changelog, no data export.
   conversion_specialist: [
     "staff.access",
     "pages.read",

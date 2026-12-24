@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { detectResubscriptions, formatGapLabel } from "@/lib/resubscription-detection";
+import { detectResubscriptions } from "@/lib/resubscription-detection";
 import type { PurchaseRecord } from "@/lib/resubscription-detection";
 
 function purchase(
@@ -111,25 +111,5 @@ describe("detectResubscriptions", () => {
       purchase("p2", "2024-09-01"),
     ]);
     expect(result).toHaveLength(1);
-  });
-});
-
-describe("formatGapLabel", () => {
-  it("formats sub-month gaps in days (rounds to 0 months below 15 days)", () => {
-    expect(formatGapLabel(0)).toBe("0d gap");
-    expect(formatGapLabel(10)).toBe("10d gap");
-    expect(formatGapLabel(14)).toBe("14d gap");
-  });
-
-  it("uses singular '1 mo gap' once the gap rounds to one month", () => {
-    expect(formatGapLabel(15)).toBe("1 mo gap"); // rounds up to 1
-    expect(formatGapLabel(30)).toBe("1 mo gap");
-    expect(formatGapLabel(44)).toBe("1 mo gap"); // rounds down to 1
-  });
-
-  it("formats multi-month gaps, rounded to the nearest month", () => {
-    expect(formatGapLabel(45)).toBe("2 mo gap"); // rounds up to 2
-    expect(formatGapLabel(150)).toBe("5 mo gap");
-    expect(formatGapLabel(365)).toBe("12 mo gap");
   });
 });

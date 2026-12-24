@@ -42,9 +42,11 @@ describe("writerProfileMetadata", () => {
     expect(writerProfileMetadata(profile(), { indexed: false }).alternates?.canonical).toBe(`${SITE_URL}/w/ada-example`);
   });
 
-  it("uses a small card without a photo, and a large one with it", () => {
+  it("uses the small card with or without a photo, because the photo is a square that the large card would crop", () => {
     expect(writerProfileMetadata(profile(), { indexed: true }).twitter).toMatchObject({ card: "summary" });
-    expect(writerProfileMetadata(profile({ photoUrl: "https://photos.example.com/a.png" }), { indexed: true }).twitter).toMatchObject({ card: "summary_large_image" });
+    const withPhoto = writerProfileMetadata(profile({ photoUrl: "https://photos.example.com/a.png" }), { indexed: true });
+    expect(withPhoto.twitter).toMatchObject({ card: "summary", images: ["https://photos.example.com/a.png"] });
+    expect(withPhoto.openGraph).toMatchObject({ images: [{ url: "https://photos.example.com/a.png" }] });
   });
 });
 

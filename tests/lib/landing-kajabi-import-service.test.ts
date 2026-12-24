@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import sharp from "sharp";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos, type Repos } from "@/lib/data/repos";
 import { collectAssetIds } from "@/lib/landing/data";
@@ -15,7 +16,7 @@ const USER = "00000000-0000-4000-a000-0000000000a1";
 
 const run = (over: { zip?: Uint8Array; title?: string; target?: ImportTarget; fetchPicture?: FetchPicture } = {}) =>
   importKajabiExport(
-    { pages: repos.landingPages, media: repos.media, storage, fetchPicture: over.fetchPicture ?? cdn },
+    { pages: repos.landingPages, media: repos.media, storage, fetchPicture: over.fetchPicture ?? cdn, lookupFetchers: { finalUrl: async () => null, html: async () => null } },
     { archive: over.zip ?? exportZip(), title: over.title ?? "Example Sprint", target: over.target, userId: USER, year: 2031 },
   );
 
@@ -65,7 +66,7 @@ describe("importKajabiExport: a new page", () => {
     const outcome = await run();
     if (outcome.status !== "imported") throw new Error("expected an import");
     expect(outcome.notes.map((n) => n.kind)).toEqual(expect.arrayContaining(["todo", "hidden", "approximated"]));
-    expect(outcome.counts).toEqual({ blocks: 10, hidden: 1, pictures: 2, picturesFailed: 0 });
+    expect(outcome.counts).toEqual({ blocks: 10, hidden: 1, pictures: 2, picturesFailed: 0, videos: { moved: 0, kept: 0 } });
     expect(outcome.issues.some((i) => i.severity === "error")).toBe(true); // pictures with no description
   });
 
@@ -121,7 +122,7 @@ describe("importKajabiExport: the same page again", () => {
     await run();
     const first = await pageOf("example-sprint");
     await repos.landingPages.publish(first.id);
-    const live = (await repos.landingPages.published("example-sprint"))!.data;
+    const live = (await repos.landingPages.published("example-sprint", "public"))!.data;
     const settings = settingsWith((s) => {
       s.main_section.blocks["1600000000200_0"].settings.btn_text = "A new label";
     });
@@ -135,7 +136,7 @@ describe("importKajabiExport: the same page again", () => {
     expect(dataset.landingPages).toHaveLength(1);
     expect(JSON.stringify(after.draft_data)).toContain("A new label");
     expect(after.published_data).toEqual(first.draft_data);
-    expect((await repos.landingPages.published("example-sprint"))!.data).toEqual(live);
+    expect((await repos.landingPages.published("example-sprint", "public"))!.data).toEqual(live);
     // One published version, and the replaced draft kept as a "before import" one.
     const versions = await repos.landingPages.versions(first.id);
     expect(versions.map((v) => v.kind).sort()).toEqual(["before_import", "published"]);
@@ -175,6 +176,38 @@ describe("importKajabiExport: the same page again", () => {
     const before = dataset.mediaAssets.length;
     await run({ target: { kind: "replace", pageId: (await pageOf("example-sprint")).id } });
     expect(dataset.mediaAssets).toHaveLength(before);
+  });
+
+  it("re-imports when the source now serves other bytes under a picture's key, keeping both pictures", async () => {
+    const other = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#336699" } }).png().toBuffer();
+    await run();
+    const before = dataset.mediaAssets.length;
+    const outcome = await run({ target: { kind: "replace", pageId: (await pageOf("example-sprint")).id }, fetchPicture: async () => ({ bytes: other }) });
+
+    expect(outcome).toMatchObject({ status: "imported", action: "updated", counts: { picturesFailed: 0 } });
+    expect(dataset.mediaAssets.length).toBe(before + 1);
+    const keyed = dataset.mediaAssets.filter((a) => a.source_key !== null).map((a) => a.source_key);
+    expect(new Set(keyed).size).toBe(keyed.length);
+    // and once more with the same bytes: nothing new, still no error
+    const again = await run({ target: { kind: "replace", pageId: (await pageOf("example-sprint")).id }, fetchPicture: async () => ({ bytes: other }) });
+    expect(again).toMatchObject({ status: "imported", counts: { picturesFailed: 0 } });
+    expect(dataset.mediaAssets.length).toBe(before + 1);
+  });
+
+  it("uses the asset another import stored a moment ago when the insert hits the unique key", async () => {
+    const add = repos.media.add.bind(repos.media);
+    let raced = false;
+    vi.spyOn(repos.media, "add").mockImplementation(async (asset) => {
+      if (!raced) {
+        raced = true;
+        await add(asset); // the other request wins
+        throw new Error('duplicate key value violates unique constraint "media_assets_source_key"');
+      }
+      return add(asset);
+    });
+    const outcome = await run();
+    expect(outcome).toMatchObject({ status: "imported", counts: { picturesFailed: 0 } });
+    expect(dataset.mediaAssets).toHaveLength(1);
   });
 
   it("imports as a new page on request even when a page has the layout, and gives it a numbered key so each keeps its own", async () => {
@@ -268,6 +301,9 @@ describe("inspectKajabiExport", () => {
       start: { heading: "Write a little, every day", lines: ["Join the Example Sprint & see.", "Second paragraph.", "Short line."] },
       suggestedTitle: "Write a little, every day",
       blocks: 10,
+      countdowns: 0,
+      videos: 0,
+      pictures: expect.any(Array),
       matches: [],
       pages: [],
     });
@@ -278,6 +314,41 @@ describe("inspectKajabiExport", () => {
   it("says a file that is not an export is one", async () => {
     expect(await inspectKajabiExport({ pages: repos.landingPages }, { archive: new Uint8Array([1, 2, 3]), year: 2031 })).toMatchObject({ status: "error" });
     expect(await inspectKajabiExport({ pages: repos.landingPages }, { archive: exportZip({ nothing: true }), year: 2031 })).toMatchObject({ status: "error" });
+  });
+});
+
+describe("importKajabiExport: the live page", () => {
+  // The page has the export's other blocks too (it is the same page), so the live page is used.
+  const livePage = `<html><body><div id="section-main_section"><div id="block-1600000000100_0">Write a little, every day</div><div id="block-1600000000200_0"></div><div id="block-1600000000300_0"></div><div id="block-1600000000600_0"></div><div id="block-1600000000500_0" class="block-type--form"><form action="https://www.kajabi.example.test/forms/123456/form_submissions"><input name="form_submission[name]" placeholder="Name" /><input name="form_submission[email]" type="email" placeholder="Email" /><input name="form_submission[custom_2]" placeholder="Instagram Handle" /></form></div></div></body></html>`;
+  const withLive = (originalPath: string | undefined, asked: string[] = []) =>
+    importKajabiExport(
+      { pages: repos.landingPages, media: repos.media, storage, fetchPicture: cdn, lookupFetchers: { finalUrl: async () => null, html: async (url) => (asked.push(url), livePage) } },
+      { archive: exportZip(), title: "Example Sprint", userId: USER, year: 2031, originalPath },
+    );
+  const notesOf = (outcome: Awaited<ReturnType<typeof withLive>>) => (outcome.status === "imported" ? outcome.notes : []);
+
+  it("is read when the page's address is given, even for an export with nothing else to look up, and the form takes its field from it", async () => {
+    const asked: string[] = [];
+    const outcome = await withLive("/example-sprint", asked);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatch(/\/example-sprint$/);
+    expect(outcome).toMatchObject({ status: "imported" });
+    expect(JSON.stringify((await pageOf("example-sprint")).draft_data)).toContain('"instagramField":"custom_2"');
+    expect(notesOf(outcome).some((n) => n.kind === "approximated" && n.text.includes("Kajabi's field custom_2"))).toBe(true);
+  });
+
+  it("is not read without an address, and the form keeps its old state", async () => {
+    const asked: string[] = [];
+    await withLive(undefined, asked);
+    expect(asked).toEqual([]);
+    expect(JSON.stringify((await pageOf("example-sprint")).draft_data)).toContain('"instagramField":"none"');
+  });
+
+  it("says when the address isn't a page on the Kajabi site, and imports as it would without it", async () => {
+    const asked: string[] = [];
+    const outcome = await withLive("https://evil.test/x", asked);
+    expect(asked).toEqual([]);
+    expect(notesOf(outcome).some((n) => n.text.includes("The live page wasn't compared with the export: that isn't a page address on the Kajabi site"))).toBe(true);
   });
 });
 

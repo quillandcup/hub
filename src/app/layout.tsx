@@ -13,6 +13,7 @@ import { AnimationsController } from "@/components/AnimationsController";
 import { ConsentBanner } from "@/components/ConsentBanner";
 import { AnalyticsIdentity } from "@/components/AnalyticsIdentity";
 import { AnalyticsEvents } from "@/components/AnalyticsEvents";
+import PageViewTracker from "@/components/PageViewTracker";
 import { getCurrentUser } from "@/lib/auth";
 import { isAnalyticsOptedOut } from "@/lib/analytics/opt-out";
 import { initialUserIdCommand } from "@/lib/analytics-identity";
@@ -24,6 +25,7 @@ import { DEFAULT_TITLE, TITLE_TEMPLATE } from "@/lib/page-title";
 import appConfig from "@/config/app";
 import { APP_URL, SITE_URL } from "@/lib/config";
 import { isRootHost } from "@/lib/root-routing";
+import { siteShareMetadata } from "@/lib/link-previews/site";
 
 // Brand display serif for headings and the wordmark (tailwind `font-display`).
 const displayFont = Playfair_Display({
@@ -46,12 +48,8 @@ export async function generateMetadata(): Promise<Metadata> {
       default: DEFAULT_TITLE,
       template: TITLE_TEMPLATE,
     },
-    description:
-      "The Quill & Cup member hub: find prickles and events, track your writing streaks and projects, and connect with fellow writers.",
-    // No og:site_name: its "&" is escaped to "&amp;", which Slack's iPhone app shows literally.
-    // Slack falls back to the domain.
-    openGraph: { type: "website" },
-    twitter: { card: "summary_large_image" },
+    // The description, Open Graph type and Twitter card every page shares unless it sets its own (the Demo gallery starts from the same object).
+    ...siteShareMetadata(),
     icons: {
       icon: '/icon.png',
       apple: '/billiebot.png',
@@ -89,7 +87,8 @@ export default async function RootLayout({
   const eventsNeedConsent = eventsNeedConsentFor(headersList.get("x-vercel-ip-country"));
 
   return (
-    <html lang="en" className={displayFont.variable} suppressHydrationWarning>
+    // `data-consent-required` tells client code whether this visitor's region asks for consent before anything is kept on the device (the landing pages' Exit popup reads it).
+    <html lang="en" className={displayFont.variable} data-consent-required={needsConsent ? "" : undefined} suppressHydrationWarning>
       <body className="antialiased">
         <ThemeProvider
           attribute="class"
@@ -104,6 +103,8 @@ export default async function RootLayout({
         </ThemeProvider>
         <SessionReplay needsConsent={eventsNeedConsent} optedOut={optedOut} />
         {signedIn && <AnalyticsEvents needsConsent={eventsNeedConsent} optedOut={optedOut} />}
+        {/* Every page, public ones included (privacy, security, compliance, public profiles): the trail must not depend on which layout a page sits in. */}
+        {signedIn && <PageViewTracker />}
         <Analytics />
         <SpeedInsights />
         {gaId && (

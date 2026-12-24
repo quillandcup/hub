@@ -1,5 +1,5 @@
 import type { Locator, Page } from "playwright/test";
-import { expect, shot, test } from "../fixtures";
+import { expect, scrollIntoView, shot, test } from "../fixtures";
 import { DEMO_COURSE_SLUGS, DEMO_SHARED_LESSON } from "../courses-seed";
 import { demoChannelId } from "../video/slack-stand-in";
 
@@ -87,7 +87,7 @@ test("share a lesson video in chat", async ({ page, signInAs }, testInfo) => {
   const card = page.getByRole("button", { name: new RegExp(`Play ${DEMO_SHARED_LESSON.title}`) });
   await expect(card).toBeVisible();
   await expect(card.locator("img")).toHaveJSProperty("complete", true);
-  await card.scrollIntoViewIfNeeded();
+  await scrollIntoView(card);
 
   // Before anything is played the card already carries the way to the lesson (like YouTube's "Watch on YouTube"): opaque with no hover, the
   // topmost thing at its own centre (so it can be clicked), and clear of the card's big play square.
@@ -148,7 +148,7 @@ test("open lesson link over a bright frame", async ({ page, signInAs }, testInfo
   await page.goto(`/chat/${await demoChannelId("craft-talk")}`);
   const card = page.getByRole("button", { name: new RegExp(`Play ${DEMO_SHARED_LESSON.title}`) });
   await expect(card.locator("img")).toHaveJSProperty("complete", true);
-  await card.scrollIntoViewIfNeeded();
+  await scrollIntoView(card);
   const link = page.getByRole("link", { name: "Open lesson" });
   await expect(link).toBeVisible();
   await page.getByRole("heading", { name: /craft-talk/ }).hover();

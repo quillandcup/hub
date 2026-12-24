@@ -17,8 +17,8 @@ const colors = {
   border: "#e8e0d5",
   headingText: "#3d2b1f",
   bodyText: "#5a4a3a",
-  mutedText: "#8a7a6a",
-  footerText: "#a89880",
+  mutedText: "#76675a",
+  footerText: "#7a6a5a",
   accent: "#8b5e3c",
 };
 

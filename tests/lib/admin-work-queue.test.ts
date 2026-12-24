@@ -73,19 +73,53 @@ describe("buildWelcomeBackQueue", () => {
   });
 });
 
+describe("work queue lookahead: through the end of next month (Eastern)", () => {
+  const membersById = membersMap([{ id: "m1", name: "Jane Doe" }]);
+  const returning = (end_date: string): HiatusInput[] => [{ id: "h1", member_id: "m1", start_date: "2026-08-01", end_date }];
+
+  it("shows returns in mid December when planning on Nov 25", () => {
+    const now = new Date("2026-11-25T15:00:00Z");
+    for (const end of ["2026-12-13", "2026-12-18", "2026-12-31"]) {
+      expect(buildWelcomeBackQueue(returning(end), membersById, NO_COMPLETIONS, now)).toHaveLength(1);
+    }
+  });
+
+  it("stops after the last day of next month", () => {
+    const now = new Date("2026-11-25T15:00:00Z");
+    expect(buildWelcomeBackQueue(returning("2027-01-01"), membersById, NO_COMPLETIONS, now)).toEqual([]);
+  });
+
+  it("uses the Eastern month, not UTC: 9pm Eastern on Nov 30 is already Dec 1 in UTC", () => {
+    const now = new Date("2026-12-01T02:00:00Z");
+    expect(buildWelcomeBackQueue(returning("2026-12-31"), membersById, NO_COMPLETIONS, now)).toHaveLength(1);
+    expect(buildWelcomeBackQueue(returning("2027-01-01"), membersById, NO_COMPLETIONS, now)).toEqual([]);
+  });
+
+  it("handles a year rollover and a short next month", () => {
+    expect(buildWelcomeBackQueue(returning("2027-02-28"), membersById, NO_COMPLETIONS, new Date("2027-01-10T15:00:00Z"))).toHaveLength(1);
+    expect(buildWelcomeBackQueue(returning("2027-03-01"), membersById, NO_COMPLETIONS, new Date("2027-01-10T15:00:00Z"))).toEqual([]);
+  });
+
+  it("also applies to hiatus nudges", () => {
+    const hiatus: HiatusInput[] = [{ id: "h1", member_id: "m1", start_date: "2026-11-01", end_date: "2027-01-01" }];
+    const now = new Date("2026-11-25T15:00:00Z");
+    expect(buildHiatusNudgeQueue(hiatus, membersById, NO_COMPLETIONS, now).length).toBeGreaterThan(0);
+  });
+});
+
 describe("buildHedgieversaryQueue", () => {
   // 3-year (36mo) milestone lands 2026-08-29 — 5 days before NOW, within the 14-day lookback.
   // total_active_months matches elapsed time exactly (continuously active,
   // no cancel/resubscribe gaps), so it doesn't shift the milestone date.
   const members: MemberInput[] = [
-    { id: "m1", name: "Julie Hykes", first_joined_at: "2023-08-29", total_active_months: 36 },
+    { id: "m1", name: "Juniper Wexley", first_joined_at: "2023-08-29", total_active_months: 36 },
   ];
 
   it("surfaces a reached, not-yet-completed milestone", () => {
     const hiatusWindows = new Map<string, HiatusWindow[]>();
     const result = buildHedgieversaryQueue(members, hiatusWindows, NO_COMPLETIONS, NOW);
     expect(result).toEqual([
-      { queueType: "hedgieversary", memberId: "m1", memberName: "Julie Hykes", occurrenceKey: "36", deadline: "2026-08-29", label: "3-Year" },
+      { queueType: "hedgieversary", memberId: "m1", memberName: "Juniper Wexley", occurrenceKey: "36", deadline: "2026-08-29", label: "3-Year" },
     ]);
   });
 
@@ -118,7 +152,7 @@ describe("buildHedgieversaryQueue", () => {
     ]);
     const result = buildHedgieversaryQueue(members, hiatusWindows, completed, NOW);
     expect(result).toEqual([
-      { queueType: "hedgieversary", memberId: "m1", memberName: "Julie Hykes", occurrenceKey: "36", deadline: "2026-08-29", label: "3-Year" },
+      { queueType: "hedgieversary", memberId: "m1", memberName: "Juniper Wexley", occurrenceKey: "36", deadline: "2026-08-29", label: "3-Year" },
     ]);
   });
 
@@ -157,7 +191,7 @@ describe("buildHedgieversaryQueue", () => {
     const gappyMember: MemberInput[] = [
       {
         id: "m3",
-        name: "Stephanie Johnson",
+        name: "Posy Thistlewood",
         first_joined_at: "2023-08-29",
         total_active_months: 3,
         inactive_periods: [{ start: "2023-10-01", end: "2026-07-01" }],
@@ -165,7 +199,7 @@ describe("buildHedgieversaryQueue", () => {
     ];
     const result = buildHedgieversaryQueue(gappyMember, new Map(), NO_COMPLETIONS, NOW, 120, 0);
     expect(result).toEqual([
-      { queueType: "hedgieversary", memberId: "m3", memberName: "Stephanie Johnson", occurrenceKey: "6", deadline: "2026-11-29", label: "6-Month" },
+      { queueType: "hedgieversary", memberId: "m3", memberName: "Posy Thistlewood", occurrenceKey: "6", deadline: "2026-11-29", label: "6-Month" },
     ]);
   });
 });

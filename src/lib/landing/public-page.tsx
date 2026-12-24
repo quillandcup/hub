@@ -5,6 +5,7 @@ import { getServiceRepos } from "@/lib/data/server";
 import { withLiveData } from "@/lib/landing/live-server";
 import { pageOverrides, resolveFaviconAssetId } from "@/lib/landing/style";
 import { isValidSlug } from "@/lib/landing/slug";
+import { landingPageMetadata } from "@/lib/link-previews/landing";
 import { mediaSrc } from "@/lib/media/url";
 
 /**
@@ -18,22 +19,18 @@ export const HOME_SLUG = "home";
 
 export type PublishedLandingPage = NonNullable<Awaited<ReturnType<ReturnType<typeof getServiceRepos>["landingPages"]["published"]>>>;
 
-export const loadPublishedLandingPage = cache(async (slug: string) => (isValidSlug(slug) ? getServiceRepos().landingPages.published(slug) : null));
+export const loadPublishedLandingPage = cache(async (slug: string) => (isValidSlug(slug) ? getServiceRepos().landingPages.published(slug, "public") : null));
 
-/** Title, description, canonical address, Open Graph and Twitter card from the page's SEO fields; `canonical` is the one address it has. */
-export async function landingPageMetadata(page: PublishedLandingPage, canonical: string, imageBase: string): Promise<Metadata> {
-  const title = page.seoTitle || page.title;
+/** The picture and icon a published page's link preview needs (`imageBase` is the origin its social image's address is built on). */
+export async function landingPreviewInputs(page: PublishedLandingPage, imageBase: string): Promise<{ imageUrl: string | null; faviconSrc: string | null }> {
   // The favicon: this page's own, or the site's published one. None means the app's icon stays.
   const favicon = resolveFaviconAssetId((await getServiceRepos().landingSiteTemplate.published())?.favicon.assetId, pageOverrides(page.data).favicon);
-  const image = page.socialImageAssetId ? [{ url: `${imageBase}${mediaSrc(page.socialImageAssetId, "event_hero")}` }] : undefined;
-  return {
-    title,
-    description: page.seoDescription ?? undefined,
-    ...(favicon ? { icons: { icon: mediaSrc(favicon, "thumb") } } : {}),
-    alternates: { canonical },
-    openGraph: { title, description: page.seoDescription ?? undefined, type: "website", url: canonical, images: image },
-    twitter: { card: image ? "summary_large_image" : "summary", title, description: page.seoDescription ?? undefined, images: image?.map((i) => i.url) },
-  };
+  return { imageUrl: page.socialImageAssetId ? `${imageBase}${mediaSrc(page.socialImageAssetId, "event_hero")}` : null, faviconSrc: favicon ? mediaSrc(favicon, "thumb") : null };
+}
+
+/** The head of the page at its one address `canonical` (the homepage, `/`): the page's SEO fields through the shared builder (src/lib/link-previews/landing.ts). */
+export async function publicLandingMetadata(page: PublishedLandingPage, canonical: string, imageBase: string): Promise<Metadata> {
+  return landingPageMetadata(page, { ...(await landingPreviewInputs(page, imageBase)), canonical });
 }
 
 /** The page as visitors see it. The site's design is the PUBLISHED copy, so a draft of it never reaches a visitor; live blocks get their figures for this render only. */

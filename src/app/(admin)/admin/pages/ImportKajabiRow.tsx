@@ -4,13 +4,15 @@ import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import Kbd from "@/components/Kbd";
 import type { A11yIssue } from "@/lib/landing/a11y";
+import type { PictureSlot } from "@/lib/landing/kajabi-alt-text";
 import type { ImportNote, PageStart } from "@/lib/landing/kajabi-import";
 import type { PageMatch, ReplaceablePage } from "@/lib/landing/kajabi-import-service";
+import ImportPictureDescriptions, { initialAlts, type PictureAlt } from "./ImportPictureDescriptions";
 
 const INPUT = "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
 const PRIMARY = "rounded bg-plum-600 px-4 py-2 text-sm font-medium text-white hover:bg-plum-700 disabled:opacity-50";
 
-type Inspected = { status: "inspected"; start: PageStart; suggestedTitle: string; blocks: number; matches: PageMatch[]; pages: ReplaceablePage[] };
+type Inspected = { status: "inspected"; start: PageStart; suggestedTitle: string; blocks: number; countdowns: number; videos: number; pictures: PictureSlot[]; matches: PageMatch[]; pages: ReplaceablePage[] };
 type Imported = {
   status: "imported";
   action: "created" | "updated";
@@ -20,12 +22,13 @@ type Imported = {
   keptBefore: boolean;
   notes: ImportNote[];
   issues: A11yIssue[];
-  counts: { blocks: number; hidden: number; pictures: number; picturesFailed: number };
+  counts: { blocks: number; hidden: number; pictures: number; picturesFailed: number; videos: { moved: number; kept: number } };
 };
 /** What `POST /api/admin/landing-pages/import` answers (src/lib/landing/kajabi-import-service.ts: InspectOutcome, ImportOutcome). */
 type Answer = Inspected | Imported | { status: "choose"; matches: PageMatch[]; pages: ReplaceablePage[] } | { status: "error"; error: string };
 
 const GROUPS: { kind: ImportNote["kind"]; heading: string }[] = [
+  { kind: "differs", heading: "The live page is not the same as this export" },
   { kind: "todo", heading: "To do in the editor" },
   { kind: "approximated", heading: "Approximated" },
   { kind: "left_out", heading: "Left out" },
@@ -60,6 +63,8 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
   /** "" (not chosen), "new", `match:<page id>` or "other". */
   const [choice, setChoice] = useState("");
   const [otherId, setOtherId] = useState("");
+  const [originalPath, setOriginalPath] = useState("");
+  const [alts, setAlts] = useState<Record<string, PictureAlt>>({});
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState<Imported | null>(null);
 
@@ -71,6 +76,7 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
       if (answer.status === "inspected") {
         setInfo(answer);
         setTitle(answer.suggestedTitle);
+        setAlts(initialAlts(answer.pictures ?? []));
         setChoice(answer.matches.length === 0 ? "new" : "");
       } else setError(answer.status === "error" ? answer.error : "Couldn't read that file. Try again.");
     });
@@ -87,7 +93,7 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
     if (!ready) return;
     setPending(true);
     setError(null);
-    const answer = await ask(file, choice === "new" ? { title, asNew: "true" } : { title, replacePageId: replaceId });
+    const answer = await ask(file, { ...(choice === "new" ? { title, asNew: "true" } : { title, replacePageId: replaceId }), ...(originalPath.trim() ? { originalPath: originalPath.trim() } : {}), ...(info?.pictures?.length ? { altTexts: JSON.stringify(Object.fromEntries(Object.entries(alts).map(([id, a]) => [id, { alt: a.alt, decorative: a.decorative }]))) } : {}) });
     setPending(false);
     if (answer.status === "imported") setDone(answer);
     else if (answer.status === "choose") {
@@ -119,6 +125,7 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
           <li>
             {done.counts.blocks} block{done.counts.blocks === 1 ? "" : "s"} imported, {done.counts.pictures} picture{done.counts.pictures === 1 ? "" : "s"} added to the media library (private until the page is published).
           </li>
+          {done.counts.videos.moved > 0 && <li>{done.counts.videos.moved} video{done.counts.videos.moved === 1 ? "" : "s"} moved to Mux (it takes Mux a few minutes to prepare {done.counts.videos.moved === 1 ? "it" : "them"}).</li>}
           {done.counts.hidden > 0 && <li>{done.counts.hidden} hidden in Kajabi, so not imported (listed below).</li>}
           {done.published && <li>The page is live. The live version has not changed; publish the draft to put this import live.</li>}
           {done.keptBefore && <li>Your previous draft is kept in the page&apos;s Version history (&ldquo;Your draft before an import&rdquo;), so you can bring it back.</li>}
@@ -126,7 +133,7 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
         {GROUPS.map(({ kind, heading: groupHeading }) => {
           const rows = done.notes.filter((n) => n.kind === kind);
           return rows.length === 0 ? null : (
-            <div key={kind}>
+            <div key={kind} role={kind === "differs" ? "alert" : undefined} className={kind === "differs" ? "rounded border border-amber-400 bg-amber-50 p-3 text-amber-950 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-100" : undefined}>
               <h3 className="font-semibold">{groupHeading}</h3>
               <ul className="mt-1 list-disc space-y-1 pl-5">
                 {rows.map((n) => (
@@ -178,7 +185,7 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
         e.preventDefault();
         void send();
       }}
-      className="space-y-3 rounded border border-slate-200 p-3 dark:border-slate-700"
+      className="group space-y-3 rounded border border-slate-200 p-3 dark:border-slate-700"
     >
       {heading}
       <div>
@@ -257,6 +264,18 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
         </label>
       )}
 
+      {info.pictures?.length > 0 && <ImportPictureDescriptions file={file} slots={info.pictures} value={alts} onChange={(next) => setAlts(next)} />}
+
+        <label className="block font-medium">
+          Address of the page on the Kajabi site (optional)
+          <input value={originalPath} onChange={(e) => setOriginalPath(e.target.value)} maxLength={120} placeholder="/bff-program" autoComplete="off" spellCheck={false} className={`${INPUT} mt-1`} />
+          <span className="mt-1 block text-xs font-normal text-slate-600 dark:text-slate-400">
+            An export is a snapshot, and the page may have been edited since. Give the page&apos;s path on the live Kajabi site and the import reads that page: the sign-up form&apos;s fields, the logo in the header and the buttons come from it, and the report says first where it differs from this export. {" "}
+            {info.countdowns > 0 && <>This page has {info.countdowns === 1 ? "a countdown" : `${info.countdowns} countdowns`}, and the export names its event but not its date. Give the page&apos;s path on the live Kajabi site and the date is copied from it, as it shows today. Leave it empty to set the date in the editor. </>}
+            {info.videos > 0 && <>This page has {info.videos === 1 ? "a video" : `${info.videos} videos`}, and the export has only Kajabi&apos;s id for {info.videos === 1 ? "it" : "each"}, not where {info.videos === 1 ? "it is" : "they are"}. The same path lets the import find {info.videos === 1 ? "it" : "them"} on the live page and move {info.videos === 1 ? "it" : "them"} to Mux (a clip over 3 minutes or 150 MB is not moved). Without it, a video block keeps its poster picture and a background video keeps its still.</>}
+          </span>
+        </label>
+
       {error && (
         <p role="alert" className="text-red-700 dark:text-red-400">
           {error}
@@ -265,7 +284,10 @@ export default function ImportKajabiRow({ file, onRemove }: { file: File; onRemo
       <div className="flex justify-end gap-2">
         <button type="submit" disabled={pending || !ready} aria-keyshortcuts="Control+Enter Meta+Enter" className={`${PRIMARY} inline-flex items-center gap-2`}>
           {pending ? "Importing…" : replacing ? "Replace the draft" : "Import"}
-          <Kbd keys={["mod", "enter"]} onAccent />
+          {/* Several exports are listed at once and the key submits the one with focus, so only that row shows it. */}
+          <span className="hidden group-focus-within:contents">
+            <Kbd keys={["mod", "enter"]} onAccent />
+          </span>
         </button>
       </div>
     </form>

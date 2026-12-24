@@ -20,7 +20,6 @@ export default function LessonMediaPanel({
   lessonUrl,
   thumbnailLink,
   thumbnailLinkBlocked,
-  chatShare = false,
   staff,
   frameThumbnail = null,
   captions = [],
@@ -38,7 +37,6 @@ export default function LessonMediaPanel({
   thumbnailLink: { url: string; imageUrl: string; title: string } | null;
   thumbnailLinkBlocked: string;
   /** Offer the "open to everyone" link in the Video actions menu. */
-  chatShare?: boolean;
   /** Staff-only watch-tracking items for the Video actions menu. */
   staff?: StaffToolsProps;
   /** For a Hub-owned lesson: the course and lesson the current frame can become the thumbnail of. */
@@ -60,10 +58,10 @@ export default function LessonMediaPanel({
             captions={captions}
             seconds={seconds}
             frameThumbnail
-            actions={{ statsHref, lessonUrl, thumbnailLink, thumbnailLinkBlocked, chatShare, staff }}
+            actions={{ statsHref, lessonUrl, thumbnailLink, thumbnailLinkBlocked, staff }}
           />
         ) : (
-          <VideoActions statsHref={statsHref} lessonUrl={lessonUrl} staff={staff} seconds={seconds} thumbnailLink={thumbnailLink} thumbnailLinkBlocked={thumbnailLinkBlocked} chatShare={chatShare} />
+          <VideoActions statsHref={statsHref} lessonUrl={lessonUrl} staff={staff} seconds={seconds} thumbnailLink={thumbnailLink} thumbnailLinkBlocked={thumbnailLinkBlocked} />
         )}
       </div>
     </div>

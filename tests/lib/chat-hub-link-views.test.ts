@@ -36,13 +36,13 @@ const row = (body: string, attachments: unknown[] = [loginCard, otherCard]): Mes
   chat_message_contents: { body, attachments },
 });
 
-const views = (message: MessageRow, hubLinkCards?: () => Promise<boolean>, dataset: ConstructorParameters<typeof InMemoryDataset>[0] = {}) =>
-  buildMessageViews(createInMemoryRepos(new InMemoryDataset(dataset)), { slackChannelId: null }, [message], FERN, undefined, { hubLinkCards }).then((out) => out.views[0]);
+const views = (message: MessageRow, dataset: ConstructorParameters<typeof InMemoryDataset>[0] = {}) =>
+  buildMessageViews(createInMemoryRepos(new InMemoryDataset(dataset)), { slackChannelId: null }, [message], FERN).then((out) => out.views[0]);
 const kinds = (v: { unfurls?: { kind: string }[] }) => (v.unfurls ?? []).map((u) => u.kind);
 
 describe("links to the Hub in a message's views", () => {
-  it("with the viewer's flag on: a card for the link, Slack's sign-in card gone and its other cards kept", async () => {
-    const view = await views(row(`look ${ADDRESS}`), async () => true);
+  it("a card for the link, Slack's sign-in card gone and its other cards kept", async () => {
+    const view = await views(row(`look ${ADDRESS}`));
     expect(kinds(view)).toEqual(["card", "hub"]);
     expect(view.unfurls?.[0]).toMatchObject({ title: "Elsewhere" });
     expect(view.unfurls?.[1]).toMatchObject({ kind: "hub", url: ADDRESS, link: { kind: "prickle", prickleId: "prkl_AAAAAAAAAAA1" }, removeKey: `url:${ADDRESS}` });
@@ -50,29 +50,15 @@ describe("links to the Hub in a message's views", () => {
     expect(view.body).toContain(ADDRESS);
   });
 
-  it("with the flag off, or no way to ask: today's cards and no Hub card", async () => {
-    for (const ask of [async () => false, undefined, async () => { throw new Error("lookup failed"); }]) {
-      expect(kinds(await views(row(`look ${ADDRESS}`), ask))).toEqual(["card", "card"]);
-    }
-  });
-
-  it("asks for the flag only when a message has a link to the Hub", async () => {
-    const ask = vi.fn(async () => true);
-    await views(row("no links here, or https://other.example.test/a"), ask);
-    expect(ask).not.toHaveBeenCalled();
-    await views(row(`here ${ADDRESS}`), ask);
-    expect(ask).toHaveBeenCalledTimes(1);
-  });
-
   it("leaves out a card its author removed, and still drops Slack's sign-in card", async () => {
     const hidden = [{ message_id: MSG, key: `url:${ADDRESS}`, hidden_at: "2026-10-02T00:00:00Z" }] as never;
-    const view = await views(row(`look ${ADDRESS}`), async () => true, { chatHiddenUnfurls: hidden });
+    const view = await views(row(`look ${ADDRESS}`), { chatHiddenUnfurls: hidden });
     expect(kinds(view)).toEqual(["card"]);
     expect(view.unfurls?.[0]).toMatchObject({ title: "Elsewhere" });
   });
 
   it("does not make a card for an address on another site, or inside code", async () => {
-    const view = await views(row(`https://other.example.test/prickles/prkl_AAAAAAAAAAA1 and \`${ADDRESS}\``, []), async () => true);
+    const view = await views(row(`https://other.example.test/prickles/prkl_AAAAAAAAAAA1 and \`${ADDRESS}\``, []));
     expect(kinds(view)).toEqual([]);
   });
 });

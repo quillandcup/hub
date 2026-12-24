@@ -34,7 +34,7 @@ export const SLACK_READ_SYNC_SCOPES = [
 ];
 
 /**
- * What the Hub needs to bring a member's Slack direct messages into chat (`slack_dm_bridge`): list and read their own DMs
+ * What the Hub needs to bring a member's Slack direct messages into chat: list and read their own DMs
  * (`im:read`, `im:history`, `mpim:history`), open and post in them (`im:write`), and copy files shared there (`files:read`).
  * A member with all of these is pulled; one without them is asked to reconnect.
  */

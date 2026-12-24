@@ -11,6 +11,8 @@ let counter = 0;
 let members: [string, string];
 let prickles: [string, string];
 let typeId: string;
+let typeName: string;
+let windows: [{ start: string; end: string }, { start: string; end: string }];
 
 const ok = <T extends { error: { message: string } | null }>(result: T) => {
   if (result.error) throw new Error(result.error.message);
@@ -29,6 +31,8 @@ const clear = async () => {
   ok(await db.from("ignored_zoom_appearances").delete().like("zoom_name", `${PREFIX}%`));
   ok(await db.from("ambiguous_zoom_names").delete().like("zoom_name", `${PREFIX}%`));
   ok(await db.from("prickle_join_settings").delete().like("join_url", `%${PREFIX}%`));
+  ok(await db.from("prickles").delete().like("zoom_meeting_uuid", `${PREFIX}%`));
+  if (prickles) ok(await db.from("zoom_meeting_pins").delete().in("prickle_id", prickles));
 };
 
 beforeAll(async () => {
@@ -39,7 +43,8 @@ beforeAll(async () => {
       .select("id, email")
   ).data!;
   members = [0, 1].map((i) => memberRows.find((m) => m.email === `zoom-repo-${RUN}-${i}@example.com`)!.id) as [string, string];
-  typeId = ok(await db.from("prickle_types").insert({ name: `Zoom Contract ${RUN}`, normalized_name: `zoom-contract-${RUN}`, purpose: "writing" }).select("id").single()).data!.id;
+  typeName = `Zoom Contract ${RUN}`;
+  typeId = ok(await db.from("prickle_types").insert({ name: typeName, normalized_name: `zoom-contract-${RUN}`, purpose: "writing" }).select("id").single()).data!.id;
   const rows = ok(
     await db
       .from("prickles")
@@ -54,6 +59,7 @@ beforeAll(async () => {
       .select("id, start_time")
   ).data!;
   prickles = rows.sort((a, b) => a.start_time.localeCompare(b.start_time)).map((r) => r.id) as [string, string];
+  windows = [0, 1].map((i) => ({ start: new Date(Date.UTC(2097, 8, 1, 9 + i)).toISOString(), end: new Date(Date.UTC(2097, 8, 1, 10 + i)).toISOString() })) as typeof windows;
 });
 
 afterAll(async () => {
@@ -72,6 +78,14 @@ defineZoomContract("SupabaseZoomRepository", () => ({
   get prickles() {
     return prickles;
   },
+  get prickleWindows() {
+    return windows;
+  },
+  get typeName() {
+    return typeName;
+  },
+  makePopUp: async (meetingUuid) =>
+    ok(await db.from("prickles").insert({ type_id: typeId, start_time: "2097-07-02T09:00:00.000Z", end_time: "2097-07-02T10:00:00.000Z", source: "zoom", zoom_meeting_uuid: meetingUuid }).select("id").single()).data!.id,
   clear,
   seedAmbiguousName: async ({ zoomName, zoomEmail, candidates, status = "unresolved", resolvedMemberId }) => {
     ok(await db.from("ambiguous_zoom_names").insert({ zoom_name: zoomName, zoom_email: zoomEmail, candidate_member_ids: candidates, status, resolved_member_id: resolvedMemberId ?? null }));

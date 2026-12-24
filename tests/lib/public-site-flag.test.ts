@@ -26,17 +26,17 @@ const LIVE = publicSite(true);
 
 describe("the addresses the switch changes", () => {
   it("keeps the public site and the Kajabi site at one address, today's, until the cutover", () => {
-    expect(NOT_LIVE.SITE_URL).toBe(NOT_LIVE.KAJABI_SITE_URL);
-    expect(NOT_LIVE.KAJABI_LOGIN_URL).toBe(`${NOT_LIVE.KAJABI_SITE_URL}/login`);
-    expect(NOT_LIVE.FEATURED_COURSE_OFFER_URL).toBe(`${NOT_LIVE.KAJABI_SITE_URL}/waitlist`);
+    expect(NOT_LIVE.SITE_URL).toBe(NOT_LIVE.KAJABI_COURSES_URL);
+    expect(NOT_LIVE.KAJABI_LOGIN_URL).toBe(`${NOT_LIVE.KAJABI_COURSES_URL}/login`);
+    expect(NOT_LIVE.FEATURED_COURSE_OFFER_URL).toBe(`${NOT_LIVE.KAJABI_COURSES_URL}/waitlist`);
     expect(NOT_LIVE.JOIN_URL).toBe(`${NOT_LIVE.SITE_URL}/free-trial`);
   });
 
   it("moves Kajabi to its own host and the public site to the root domain after it", () => {
-    expect(LIVE.SITE_URL).not.toBe(LIVE.KAJABI_SITE_URL);
-    expect(new URL(LIVE.KAJABI_SITE_URL).host.endsWith(`.${LIVE.ROOT_HOST}`)).toBe(true);
-    expect(LIVE.KAJABI_LOGIN_URL).toBe(`${LIVE.KAJABI_SITE_URL}/login`);
-    expect(LIVE.FEATURED_COURSE_OFFER_URL).toBe(`${LIVE.KAJABI_SITE_URL}/waitlist`);
+    expect(LIVE.SITE_URL).not.toBe(LIVE.KAJABI_COURSES_URL);
+    expect(new URL(LIVE.KAJABI_COURSES_URL).host.endsWith(`.${LIVE.ROOT_HOST}`)).toBe(true);
+    expect(LIVE.KAJABI_LOGIN_URL).toBe(`${LIVE.KAJABI_COURSES_URL}/login`);
+    expect(LIVE.FEATURED_COURSE_OFFER_URL).toBe(`${LIVE.KAJABI_COURSES_URL}/waitlist`);
     expect(LIVE.JOIN_URL).toBe(`${LIVE.SITE_URL}/free-trial`);
   });
 
@@ -47,12 +47,12 @@ describe("the addresses the switch changes", () => {
 
   it("takes every value in the committed config from the same function", () => {
     const committed = publicSiteConfig(publicSiteLive);
-    expect(publicSite(publicSiteLive).KAJABI_SITE_URL).toBe(committed.kajabiSiteUrl);
+    expect(publicSite(publicSiteLive).KAJABI_COURSES_URL).toBe(committed.kajabiCoursesUrl);
   });
 });
 
 describe("the routing while the switch is off", () => {
-  const off: RoutingConfig = { ...DEFAULT_ROUTING, live: false, rootHost: LIVE.ROOT_HOST, siteUrl: LIVE.SITE_URL, kajabiUrl: LIVE.KAJABI_SITE_URL, aliasHosts: LIVE.SITE_ALIAS_HOSTS };
+  const off: RoutingConfig = { ...DEFAULT_ROUTING, live: false, rootHost: LIVE.ROOT_HOST, siteUrl: LIVE.SITE_URL, kajabiUrl: LIVE.KAJABI_COURSES_URL, aliasHosts: LIVE.SITE_ALIAS_HOSTS };
   const on: RoutingConfig = { ...off, live: true };
   const request = (host: string, pathname: string) => ({ host, method: "GET", pathname, search: "?a=1" });
 
@@ -71,6 +71,6 @@ describe("the routing while the switch is off", () => {
 
   it("is the live behavior with the switch on (the root host sends an old address to Kajabi)", () => {
     const d = decideRoute(request(LIVE.ROOT_HOST, "/products/example"), on);
-    expect(d).toEqual({ action: "redirect", location: `${LIVE.KAJABI_SITE_URL}/products/example?a=1`, status: 307 });
+    expect(d).toEqual({ action: "redirect", location: `${LIVE.KAJABI_COURSES_URL}/products/example?a=1`, status: 307 });
   });
 });

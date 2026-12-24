@@ -1,5 +1,6 @@
 import { ORG_TIMEZONE } from "@/lib/config";
-import { recordedTicketSource, type SetTicketResult, type TicketInput, type TicketSource } from "@/lib/event-tickets";
+import type { MarkNotAttendingResult, NotAttendingMark, NotAttendingReason } from "@/lib/event-not-attending";
+import { originRefusal, recordedTicketSource, type AttendeeTicketInput, type RecordedTicketSource, type SetTicketResult, type TicketSource } from "@/lib/event-tickets";
 import { windowsOverlap, type EventOfferLink, type OfferWindow } from "@/lib/event-offer-window";
 import { chunk, fetchAllRows } from "@/lib/supabase/paginate";
 import { inChunks } from "./query";
@@ -95,6 +96,12 @@ const calendarOf = (data: InMemoryDataset, prickleId: string): Prickle | undefin
 
 /** A Kajabi offer linked to an event, as the in-memory dataset keeps it. */
 export type EventOfferRow = Pick<Row<"community_event_offers">, "event_id" | "kajabi_offer_id"> & Partial<Omit<Row<"community_event_offers">, "event_id" | "kajabi_offer_id">>;
+
+/** A Stripe-only product linked to an event, as the in-memory dataset keeps it. */
+export type EventStripeProductRow = Pick<Row<"community_event_stripe_products">, "event_id" | "stripe_product_id"> & Partial<Omit<Row<"community_event_stripe_products">, "event_id" | "stripe_product_id">>;
+
+/** A Stripe product link and the event it sells. */
+export type EventStripeProductLink = { event_id: string; stripe_product_id: string };
 
 /**
  * The result of linking an offer: done, or refused because the offer is linked to another event for
@@ -201,14 +208,37 @@ export interface EventRepository {
   /** Moves every event attendance of one member to another (a member merge). Events the target already attends are left alone: the source's row for them is dropped with the source. Returns how many moved. */
   moveAttendances(fromMemberId: string, toMemberId: string): Promise<number>;
   /**
-   * Records how an attendee got in; only the fields given change, null clears one. A giver is kept only
-   * while the source is gifted: setting the source to anything else (or clearing it) clears the giver.
-   * Refuses, changing nothing, when the member isn't an attendee, a member would be their own giver, a
-   * giver is given without a gifted source, or the giver is not a member.
+   * Records what the attendee row holds: a transferred source with its origin event, and the note; only the fields
+   * given change, null clears one. Comped and gifted tickets are not here: they are `sponsored_access` rows, written by
+   * `setAttendeeTicketSource` (`src/lib/event-ticket-sponsorship.ts`). Refuses, changing nothing, when the member isn't
+   * an attendee. A transferred ticket needs its origin event (not this event, and one that exists); the origin is kept
+   * only while the source is transferred, so changing the source away from it clears the origin.
    */
-  setAttendeeTicket(eventId: string, memberId: string, ticket: TicketInput): Promise<SetTicketResult>;
-  /** Moves the "gifted by" link of every attendee from one member to another (a member merge); returns how many moved. Without it deleting the duplicate would clear them. */
-  moveTicketGiver(fromMemberId: string, toMemberId: string): Promise<number>;
+  setAttendeeTicket(eventId: string, memberId: string, ticket: AttendeeTicketInput): Promise<SetTicketResult>;
+  /**
+   * The tickets of this event's buyers that were moved to another event: the attendees elsewhere whose
+   * transferred source names this event as the origin, with the destination's title, oldest first. Derived
+   * from the destination's row, nothing is stored on this event.
+   */
+  ticketsMovedAwayFrom(eventId: string): Promise<MovedTicket[]>;
+  /** The buyers staff marked as not attending the event, oldest first. A mark for a member who is an attendee is still returned: the reader ignores it. */
+  notAttendingOf(eventId: string): Promise<NotAttendingMark[]>;
+  /** How members got into events, for every event or only these members (chunked, paged). For the billing reconciliation. */
+  ticketRecords(filter?: { memberIds?: string[] }): Promise<TicketRecord[]>;
+  /** The not-attending marks of every event, or only of these members. */
+  notAttendingMarks(filter?: { memberIds?: string[] }): Promise<(NotAttendingMark & { event_id: string })[]>;
+  /**
+   * Marks a member who bought a ticket as not attending (marking again replaces the reason and note).
+   * Refused, changing nothing, for an attendee of the event and for "other" without a note.
+   */
+  markNotAttending(eventId: string, memberId: string, reason: NotAttendingReason, note: string | null, createdBy: string | null): Promise<MarkNotAttendingResult>;
+  /** Removes a mark; false when there was none. */
+  unmarkNotAttending(eventId: string, memberId: string): Promise<boolean>;
+  /**
+   * Moves one member's marks to another (a member merge). An event where the target already has a mark,
+   * or is an attendee, keeps the target's side and the source's mark is dropped. Returns how many moved.
+   */
+  moveNotAttending(fromMemberId: string, toMemberId: string): Promise<number>;
   /** The Kajabi offer ids that sell this event, oldest link first. */
   offerIdsOf(eventId: string): Promise<string[]>;
   /** The offers that sell this event with their purchase windows, oldest link first. */
@@ -225,6 +255,14 @@ export interface EventRepository {
   setOfferWindow(eventId: string, kajabiOfferId: string, window: OfferWindow): Promise<SetOfferWindowResult>;
   /** Unlinks an offer; false when it was not linked to this event. */
   unlinkOffer(eventId: string, kajabiOfferId: string): Promise<boolean>;
+  /** The Stripe-only products that sell this event (a balance or payment plan made in Stripe), oldest link first. */
+  stripeProductIdsOf(eventId: string): Promise<string[]>;
+  /** Every linked Stripe product and the event it sells. */
+  linkedStripeProducts(): Promise<EventStripeProductLink[]>;
+  /** Links a Stripe product to the event; linking it again is a no-op. Whether it may be linked (not Kajabi's) is the caller's check. */
+  linkStripeProduct(eventId: string, stripeProductId: string, createdBy: string | null): Promise<void>;
+  /** Unlinks a Stripe product; false when it was not linked to this event. */
+  unlinkStripeProduct(eventId: string, stripeProductId: string): Promise<boolean>;
   /**
    * The next events that may be announced to the public (shown, not hidden, `announced_publicly`) starting after `from`, soonest first,
    * at most `limit`; `kinds` narrows to those event types (empty or absent: every kind). The public landing page's "Coming up" reads it.
@@ -352,6 +390,23 @@ const photoOrder = (a: EventPhotoRow, b: EventPhotoRow) => {
   return a.created_at !== b.created_at ? (a.created_at < b.created_at ? -1 : 1) : a.id < b.id ? -1 : 1;
 };
 
+/** A buyer's ticket that was moved from an event to another: who holds it now, and where. */
+/** One attendee's ticket: how they got in, who gave it, which event it was bought for. */
+export interface TicketRecord {
+  event_id: string;
+  member_id: string;
+  /** What the attendee row records: transferred, or null. Comped and gifted tickets are `sponsored_access` rows. */
+  ticket_source: RecordedTicketSource | null;
+  ticket_from_event_id: string | null;
+}
+
+export interface MovedTicket {
+  member_id: string;
+  /** The event the ticket was moved to. */
+  event_id: string;
+  event_title: string;
+}
+
 /** An event with its count of photos that are not hidden. */
 export type EventWithPhotoCount = EventDetail & { photo_count: number };
 
@@ -364,6 +419,10 @@ export interface EventAttendeeEntry {
   ticket_note: string | null;
   /** Who gave the ticket (only with a gifted source); null when not recorded or the giver is gone. */
   ticket_giver: { id: string; name: string; display_name: string | null } | null;
+  /** The event the ticket was bought for (only with a transferred source); null when not recorded or that event is gone. */
+  ticket_from_event: { id: string; title: string } | null;
+  /** What a comped ticket was given in exchange for (its sponsored access record); absent or null when none. */
+  ticket_in_exchange_for?: string | null;
   member: { name: string; display_name: string | null; email: string } | null;
 }
 
@@ -682,21 +741,30 @@ export class SupabaseEventRepository implements EventRepository {
       ticket_source: string | null;
       ticket_note: string | null;
       members: EventAttendeeEntry["member"];
-      giver: EventAttendeeEntry["ticket_giver"];
+      ticket_from_event_id: string | null;
     };
     const rows = await fetchAllRows<Embedded>(
       (from, to) =>
         this.db
           .from("event_attendees")
           .select(
-            "id, member_id, ticket_source, ticket_note, members!event_attendees_member_id_fkey(name, display_name, email), giver:members!event_attendees_ticket_giver_id_fkey(id, name, display_name)"
+            "id, member_id, ticket_source, ticket_note, ticket_from_event_id, members!event_attendees_member_id_fkey(name, display_name, email)"
           )
           .eq("event_id", eventId)
           .order("created_at", { ascending: true })
           .order("id")
           .range(from, to)
     );
-    return rows.map((r) => ({ id: r.id, member_id: r.member_id, ticket_source: recordedTicketSource(r.ticket_source), ticket_note: r.ticket_note, ticket_giver: r.giver, member: r.members }));
+    const titles = await this.eventTitles(rows.flatMap((r) => (r.ticket_from_event_id ? [r.ticket_from_event_id] : [])));
+    return rows.map((r) => ({
+      id: r.id,
+      member_id: r.member_id,
+      ticket_source: recordedTicketSource(r.ticket_source),
+      ticket_note: r.ticket_note,
+      ticket_giver: null,
+      ticket_from_event: r.ticket_from_event_id && titles.has(r.ticket_from_event_id) ? { id: r.ticket_from_event_id, title: titles.get(r.ticket_from_event_id)! } : null,
+      member: r.members,
+    }));
   }
 
   async moveAttendances(fromMemberId: string, toMemberId: string) {
@@ -712,49 +780,128 @@ export class SupabaseEventRepository implements EventRepository {
     return ids.length;
   }
 
-  async setAttendeeTicket(eventId: string, memberId: string, ticket: TicketInput): Promise<SetTicketResult> {
-    if (ticket.giverId && ticket.giverId === memberId) return "self_gift";
+  /** Titles of events by id (missing ids are left out). */
+  private async eventTitles(ids: string[]): Promise<Map<string, string>> {
+    const rows = await inChunks(ids, 100, async (part) => {
+      const { data, error } = await this.db.from("community_event_details").select("id, title").in("id", part);
+      if (error) throw new Error(error.message);
+      return (data ?? []).flatMap((r) => (r.id && r.title !== null ? [{ id: r.id, title: r.title }] : []));
+    });
+    return new Map(rows.map((r) => [r.id, r.title]));
+  }
+
+  async ticketsMovedAwayFrom(eventId: string): Promise<MovedTicket[]> {
+    const rows = await fetchAllRows<{ member_id: string; event_id: string }>((from, to) =>
+      this.db
+        .from("event_attendees")
+        .select("member_id, event_id")
+        .eq("ticket_from_event_id", eventId)
+        .eq("ticket_source", "transferred")
+        .order("created_at")
+        .order("id")
+        .range(from, to)
+    );
+    const titles = await this.eventTitles(rows.map((r) => r.event_id));
+    return rows.map((r) => ({ member_id: r.member_id, event_id: r.event_id, event_title: titles.get(r.event_id) ?? "another event" }));
+  }
+
+  async setAttendeeTicket(eventId: string, memberId: string, ticket: AttendeeTicketInput): Promise<SetTicketResult> {
     const { data: current, error: readError } = await this.db
       .from("event_attendees")
-      .select("ticket_source, ticket_giver_id")
+      .select("ticket_source, ticket_from_event_id")
       .eq("event_id", eventId)
       .eq("member_id", memberId)
       .maybeSingle();
     if (readError) throw new Error(readError.message);
     if (!current) return "not_attendee";
     const source = ticket.source !== undefined ? ticket.source : recordedTicketSource(current.ticket_source);
-    if (ticket.giverId && source !== "gifted") return "not_gifted";
-    // A gifted ticket needs a giver, checked here and not by a CHECK constraint: the link is ON DELETE SET NULL
-    // (deleting or merging a member nulls it), which a CHECK would make fail. Only a request that touches the
-    // source or the giver is held to it, so a note edit on an older gifted row without a giver still saves.
-    if (source === "gifted" && (ticket.source !== undefined || ticket.giverId !== undefined)) {
-      const giver = ticket.giverId !== undefined ? ticket.giverId : current.ticket_giver_id;
-      if (!giver) return "giver_required";
+    // The origin's rules; like the giver, not a CHECK constraint, because deleting the origin event nulls the link.
+    const refusal = originRefusal(eventId, ticket, source, current.ticket_from_event_id);
+    if (refusal) return refusal;
+    if (ticket.fromEventId) {
+      const { data: origin, error: originError } = await this.db.from("community_events").select("id").eq("id", ticket.fromEventId).maybeSingle();
+      if (originError) throw new Error(originError.message);
+      if (!origin) return "unknown_origin";
     }
     const { error } = await this.db
       .from("event_attendees")
       .update({
         ...(ticket.source !== undefined && { ticket_source: ticket.source }),
         ...(ticket.note !== undefined && { ticket_note: ticket.note }),
-        ...(ticket.giverId !== undefined && { ticket_giver_id: ticket.giverId }),
-        ...(ticket.source !== undefined && ticket.source !== "gifted" && { ticket_giver_id: null }),
+        ...(ticket.fromEventId !== undefined && { ticket_from_event_id: ticket.fromEventId }),
+        ...(ticket.source !== undefined && ticket.source !== "transferred" && { ticket_from_event_id: null }),
       })
       .eq("event_id", eventId)
       .eq("member_id", memberId);
-    if (error) {
-      if (error.code === "23503") return "unknown_giver";
-      throw new Error(error.message);
-    }
+    if (error) throw new Error(error.message);
     return "set";
   }
 
-  async moveTicketGiver(fromMemberId: string, toMemberId: string) {
-    const { data, error } = await this.db.from("event_attendees").update({ ticket_giver_id: toMemberId }).eq("ticket_giver_id", fromMemberId).select("id");
+  async ticketRecords(filter: { memberIds?: string[] } = {}) {
+    const read = (members?: string[]) =>
+      fetchAllRows<{ event_id: string; member_id: string | null; ticket_source: string | null; ticket_from_event_id: string | null }>((from, to) => {
+        let query = this.db.from("event_attendees").select("event_id, member_id, ticket_source, ticket_from_event_id");
+        if (members) query = query.in("member_id", members);
+        return query.order("id").range(from, to);
+      });
+    const rows = filter.memberIds ? await inChunks(filter.memberIds, 100, read) : await read();
+    return rows.flatMap((r) => (r.member_id ? [{ ...r, member_id: r.member_id, ticket_source: recordedTicketSource(r.ticket_source) }] : []));
+  }
+
+  async notAttendingMarks(filter: { memberIds?: string[] } = {}) {
+    const read = (members?: string[]) =>
+      fetchAllRows<{ event_id: string; member_id: string; reason: string; note: string | null; created_at: string }>((from, to) => {
+        let query = this.db.from("event_buyers_not_attending").select("event_id, member_id, reason, note, created_at");
+        if (members) query = query.in("member_id", members);
+        return query.order("id").range(from, to);
+      });
+    const rows = filter.memberIds ? await inChunks(filter.memberIds, 100, read) : await read();
+    return rows.map((r) => ({ ...r, reason: r.reason as NotAttendingReason }));
+  }
+
+  async notAttendingOf(eventId: string) {
+    const rows = await fetchAllRows<{ member_id: string; reason: string; note: string | null; created_at: string }>((from, to) =>
+      this.db.from("event_buyers_not_attending").select("member_id, reason, note, created_at").eq("event_id", eventId).order("created_at").order("id").range(from, to)
+    );
+    return rows.map((r) => ({ ...r, reason: r.reason as NotAttendingReason }));
+  }
+
+  async markNotAttending(eventId: string, memberId: string, reason: NotAttendingReason, note: string | null, createdBy: string | null): Promise<MarkNotAttendingResult> {
+    const text = note?.trim() || null;
+    if (reason === "other" && !text) return "invalid_note";
+    const { data: attendee, error: attendeeError } = await this.db.from("event_attendees").select("id").eq("event_id", eventId).eq("member_id", memberId).limit(1);
+    if (attendeeError) throw new Error(attendeeError.message);
+    if ((attendee ?? []).length > 0) return "already_attendee";
+    const { error } = await this.db
+      .from("event_buyers_not_attending")
+      .upsert({ event_id: eventId, member_id: memberId, reason, note: text, created_by: createdBy }, { onConflict: "event_id,member_id" });
     if (error) throw new Error(error.message);
-    // The duplicate had given the survivor a ticket: a member is never their own giver.
-    const { error: selfError } = await this.db.from("event_attendees").update({ ticket_giver_id: null }).eq("member_id", toMemberId).eq("ticket_giver_id", toMemberId);
-    if (selfError) throw new Error(selfError.message);
-    return (data ?? []).length;
+    return "set";
+  }
+
+  async unmarkNotAttending(eventId: string, memberId: string) {
+    const { data, error } = await this.db.from("event_buyers_not_attending").delete().eq("event_id", eventId).eq("member_id", memberId).select("id");
+    if (error) throw new Error(error.message);
+    return (data ?? []).length > 0;
+  }
+
+  async moveNotAttending(fromMemberId: string, toMemberId: string) {
+    const marks = (member: string) =>
+      fetchAllRows<{ id: string; event_id: string }>((from, to) => this.db.from("event_buyers_not_attending").select("id, event_id").eq("member_id", member).order("id").range(from, to));
+    const attends = fetchAllRows<{ id: string; event_id: string }>((from, to) => this.db.from("event_attendees").select("id, event_id").eq("member_id", toMemberId).order("id").range(from, to));
+    const [mine, theirs, attended] = await Promise.all([marks(fromMemberId), marks(toMemberId), attends]);
+    const blocked = new Set([...theirs.map((r) => r.event_id), ...attended.map((r) => r.event_id)]);
+    const moving = mine.filter((r) => !blocked.has(r.event_id)).map((r) => r.id);
+    const dropping = mine.filter((r) => blocked.has(r.event_id)).map((r) => r.id);
+    for (const part of chunk(moving, 100)) {
+      const { error } = await this.db.from("event_buyers_not_attending").update({ member_id: toMemberId }).in("id", part);
+      if (error) throw new Error(error.message);
+    }
+    for (const part of chunk(dropping, 100)) {
+      const { error } = await this.db.from("event_buyers_not_attending").delete().in("id", part);
+      if (error) throw new Error(error.message);
+    }
+    return moving.length;
   }
 
   async offerIdsOf(eventId: string) {
@@ -815,6 +962,32 @@ export class SupabaseEventRepository implements EventRepository {
 
   async unlinkOffer(eventId: string, kajabiOfferId: string) {
     const { data, error } = await this.db.from("community_event_offers").delete().eq("event_id", eventId).eq("kajabi_offer_id", kajabiOfferId).select("id");
+    if (error) throw new Error(error.message);
+    return (data ?? []).length > 0;
+  }
+
+  async stripeProductIdsOf(eventId: string) {
+    const rows = await fetchAllRows<{ stripe_product_id: string }>((from, to) =>
+      this.db.from("community_event_stripe_products").select("stripe_product_id").eq("event_id", eventId).order("created_at").order("id").range(from, to)
+    );
+    return rows.map((r) => r.stripe_product_id);
+  }
+
+  async linkedStripeProducts() {
+    return fetchAllRows<EventStripeProductLink>((from, to) =>
+      this.db.from("community_event_stripe_products").select("event_id, stripe_product_id").order("id").range(from, to)
+    );
+  }
+
+  async linkStripeProduct(eventId: string, stripeProductId: string, createdBy: string | null) {
+    const { error } = await this.db
+      .from("community_event_stripe_products")
+      .upsert({ event_id: eventId, stripe_product_id: stripeProductId, created_by: createdBy }, { onConflict: "event_id,stripe_product_id", ignoreDuplicates: true });
+    if (error) throw new Error(error.message);
+  }
+
+  async unlinkStripeProduct(eventId: string, stripeProductId: string) {
+    const { data, error } = await this.db.from("community_event_stripe_products").delete().eq("event_id", eventId).eq("stripe_product_id", stripeProductId).select("id");
     if (error) throw new Error(error.message);
     return (data ?? []).length > 0;
   }
@@ -1071,7 +1244,11 @@ export class InMemoryEventRepository implements EventRepository {
     this.data.events = this.data.events.filter((e) => e.id !== id);
     this.data.eventPhotos = this.data.eventPhotos.filter((p) => p.event_id !== id);
     this.data.eventAttendees = this.data.eventAttendees.filter((a) => a.event_id !== id);
+    // The database nulls a transferred ticket's origin when the origin event goes (ON DELETE SET NULL).
+    for (const a of this.data.eventAttendees) if (a.ticket_from_event_id === id) a.ticket_from_event_id = null;
     this.data.eventOffers = this.data.eventOffers.filter((o) => o.event_id !== id);
+    this.data.eventStripeProducts = this.data.eventStripeProducts.filter((o) => o.event_id !== id);
+    this.data.eventNotAttending = this.data.eventNotAttending.filter((r) => r.event_id !== id);
   }
 
   async allPhotosOf(eventId: string) {
@@ -1097,14 +1274,14 @@ export class InMemoryEventRepository implements EventRepository {
     return this.data.eventAttendees
       .flatMap((a) =>
         a.event_id === eventId && a.member_id
-          ? [{ id: a.id ?? "", member_id: a.member_id, created_at: a.created_at ?? "", ticket_source: recordedTicketSource(a.ticket_source), ticket_note: a.ticket_note ?? null, giverId: a.ticket_giver_id ?? null }]
+          ? [{ id: a.id ?? "", member_id: a.member_id, created_at: a.created_at ?? "", ticket_source: recordedTicketSource(a.ticket_source), ticket_note: a.ticket_note ?? null, fromEventId: a.ticket_from_event_id ?? null }]
           : []
       )
       .sort((a, b) => (a.created_at !== b.created_at ? (a.created_at < b.created_at ? -1 : 1) : a.id < b.id ? -1 : 1))
       .map((a) => {
         const m = this.data.members.find((x) => x.id === a.member_id);
-        const g = a.giverId ? this.data.members.find((x) => x.id === a.giverId) : undefined;
-        return { id: a.id, member_id: a.member_id, ticket_source: a.ticket_source, ticket_note: a.ticket_note, ticket_giver: g ? { id: g.id, name: g.name, display_name: g.displayName ?? null } : null, member: m ? { name: m.name, display_name: m.displayName ?? null, email: m.email ?? "" } : null };
+        const from = a.fromEventId ? eventDetails(this.data).find((e) => e.id === a.fromEventId) : undefined;
+        return { id: a.id, member_id: a.member_id, ticket_source: a.ticket_source, ticket_note: a.ticket_note, ticket_giver: null, ticket_from_event: from ? { id: from.id, title: from.title } : null, member: m ? { name: m.name, display_name: m.displayName ?? null, email: m.email ?? "" } : null };
       });
   }
 
@@ -1151,6 +1328,25 @@ export class InMemoryEventRepository implements EventRepository {
     return this.data.eventOffers.length < before;
   }
 
+  async stripeProductIdsOf(eventId: string) {
+    return this.data.eventStripeProducts.filter((p) => p.event_id === eventId).map((p) => p.stripe_product_id);
+  }
+
+  async linkedStripeProducts() {
+    return this.data.eventStripeProducts.map((p) => ({ event_id: p.event_id, stripe_product_id: p.stripe_product_id }));
+  }
+
+  async linkStripeProduct(eventId: string, stripeProductId: string, createdBy: string | null) {
+    if (this.data.eventStripeProducts.some((p) => p.event_id === eventId && p.stripe_product_id === stripeProductId)) return;
+    this.data.eventStripeProducts.push({ event_id: eventId, stripe_product_id: stripeProductId, created_by: createdBy });
+  }
+
+  async unlinkStripeProduct(eventId: string, stripeProductId: string) {
+    const before = this.data.eventStripeProducts.length;
+    this.data.eventStripeProducts = this.data.eventStripeProducts.filter((p) => !(p.event_id === eventId && p.stripe_product_id === stripeProductId));
+    return this.data.eventStripeProducts.length < before;
+  }
+
   async moveAttendances(fromMemberId: string, toMemberId: string) {
     const already = new Set(this.data.eventAttendees.filter((a) => a.member_id === toMemberId).map((a) => a.event_id));
     let moved = 0;
@@ -1162,34 +1358,83 @@ export class InMemoryEventRepository implements EventRepository {
     return moved;
   }
 
-  async setAttendeeTicket(eventId: string, memberId: string, ticket: TicketInput): Promise<SetTicketResult> {
-    if (ticket.giverId && ticket.giverId === memberId) return "self_gift";
+  async ticketsMovedAwayFrom(eventId: string): Promise<MovedTicket[]> {
+    const details = eventDetails(this.data);
+    return this.data.eventAttendees
+      .filter((a) => a.ticket_from_event_id === eventId && recordedTicketSource(a.ticket_source) === "transferred" && a.member_id)
+      .sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "") || (a.id ?? "").localeCompare(b.id ?? ""))
+      .map((a) => ({ member_id: a.member_id!, event_id: a.event_id, event_title: details.find((e) => e.id === a.event_id)?.title ?? "another event" }));
+  }
+
+  async setAttendeeTicket(eventId: string, memberId: string, ticket: AttendeeTicketInput): Promise<SetTicketResult> {
     const row = this.data.eventAttendees.find((a) => a.event_id === eventId && a.member_id === memberId);
     if (!row) return "not_attendee";
     const source = ticket.source !== undefined ? ticket.source : recordedTicketSource(row.ticket_source);
-    if (ticket.giverId) {
-      if (source !== "gifted") return "not_gifted";
-      if (!this.data.members.some((m) => m.id === ticket.giverId)) return "unknown_giver";
-    }
-    // Same rule as the Supabase class (see there for why it is not a CHECK constraint).
-    if (source === "gifted" && (ticket.source !== undefined || ticket.giverId !== undefined)) {
-      const giver = ticket.giverId !== undefined ? ticket.giverId : row.ticket_giver_id;
-      if (!giver) return "giver_required";
-    }
+    const refusal = originRefusal(eventId, ticket, source, row.ticket_from_event_id ?? null);
+    if (refusal) return refusal;
+    if (ticket.fromEventId && !this.data.events.some((e) => e.id === ticket.fromEventId)) return "unknown_origin";
     if (ticket.source !== undefined) row.ticket_source = ticket.source;
     if (ticket.note !== undefined) row.ticket_note = ticket.note;
-    if (ticket.giverId !== undefined) row.ticket_giver_id = ticket.giverId;
-    if (ticket.source !== undefined && ticket.source !== "gifted") row.ticket_giver_id = null;
+    if (ticket.fromEventId !== undefined) row.ticket_from_event_id = ticket.fromEventId;
+    if (ticket.source !== undefined && ticket.source !== "transferred") row.ticket_from_event_id = null;
     return "set";
   }
 
-  async moveTicketGiver(fromMemberId: string, toMemberId: string) {
+  async ticketRecords(filter: { memberIds?: string[] } = {}) {
+    const wanted = filter.memberIds && new Set(filter.memberIds);
+    return this.data.eventAttendees.flatMap((a) =>
+      a.member_id && (!wanted || wanted.has(a.member_id))
+        ? [{ event_id: a.event_id, member_id: a.member_id, ticket_source: recordedTicketSource(a.ticket_source), ticket_from_event_id: a.ticket_from_event_id ?? null }]
+        : []
+    );
+  }
+
+  async notAttendingMarks(filter: { memberIds?: string[] } = {}) {
+    const wanted = filter.memberIds && new Set(filter.memberIds);
+    return this.data.eventNotAttending
+      .filter((r) => !wanted || wanted.has(r.member_id))
+      .map((r) => ({ event_id: r.event_id, member_id: r.member_id, reason: r.reason as NotAttendingReason, note: r.note ?? null, created_at: r.created_at ?? "" }));
+  }
+
+  async notAttendingOf(eventId: string) {
+    return this.data.eventNotAttending
+      .filter((r) => r.event_id === eventId)
+      .map((r) => ({ member_id: r.member_id, reason: r.reason as NotAttendingReason, note: r.note ?? null, created_at: r.created_at ?? "" }))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.member_id.localeCompare(b.member_id));
+  }
+
+  async markNotAttending(eventId: string, memberId: string, reason: NotAttendingReason, note: string | null, createdBy: string | null): Promise<MarkNotAttendingResult> {
+    const text = note?.trim() || null;
+    if (reason === "other" && !text) return "invalid_note";
+    if (this.data.eventAttendees.some((a) => a.event_id === eventId && a.member_id === memberId)) return "already_attendee";
+    const row = this.data.eventNotAttending.find((r) => r.event_id === eventId && r.member_id === memberId);
+    if (row) Object.assign(row, { reason, note: text, created_by: createdBy });
+    else this.data.eventNotAttending.push({ id: `evna_${this.data.eventNotAttending.length + 1}`, event_id: eventId, member_id: memberId, reason, note: text, created_by: createdBy, created_at: new Date().toISOString() });
+    return "set";
+  }
+
+  async unmarkNotAttending(eventId: string, memberId: string) {
+    const before = this.data.eventNotAttending.length;
+    this.data.eventNotAttending = this.data.eventNotAttending.filter((r) => !(r.event_id === eventId && r.member_id === memberId));
+    return this.data.eventNotAttending.length < before;
+  }
+
+  async moveNotAttending(fromMemberId: string, toMemberId: string) {
     let moved = 0;
-    for (const a of this.data.eventAttendees) {
-      if (a.ticket_giver_id !== fromMemberId) continue;
-      a.ticket_giver_id = a.member_id === toMemberId ? null : toMemberId;
+    const kept: typeof this.data.eventNotAttending = [];
+    for (const r of this.data.eventNotAttending) {
+      if (r.member_id !== fromMemberId) {
+        kept.push(r);
+        continue;
+      }
+      const blocked =
+        this.data.eventNotAttending.some((o) => o.event_id === r.event_id && o.member_id === toMemberId) ||
+        this.data.eventAttendees.some((a) => a.event_id === r.event_id && a.member_id === toMemberId);
+      if (blocked) continue;
+      kept.push({ ...r, member_id: toMemberId });
       moved++;
     }
+    this.data.eventNotAttending = kept;
     return moved;
   }
 

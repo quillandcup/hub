@@ -82,20 +82,6 @@ export async function membersWithFeature(repos: FeatureRepos, key: FeatureKey, m
 }
 
 /**
- * Like membersWithFeature, for a sender that reaches people outside the Hub (a Slack DM needs no
- * Hub account): when the flag is on globally it covers every member given, signed in or not.
- * Otherwise it's the same segments and per-user previews, which need an account.
- */
-export async function membersWithFeatureForOutreach(
-  repos: FeatureRepos,
-  key: FeatureKey,
-  memberIds: string[]
-): Promise<Set<string>> {
-  if (await repos.featureFlags.isGloballyEnabled(key)) return new Set(memberIds);
-  return membersWithFeature(repos, key, memberIds);
-}
-
-/**
  * Whether the effective member has `key` on: the signed-in user's own flags normally, the sudo'd
  * member's (not the admin's) in sudo, so an admin sees exactly what that member would.
  * `ownFeatures` is the signed-in user's getUserFeaturePreviews result.
@@ -107,17 +93,4 @@ export async function effectiveMemberHasFeature(
 ): Promise<boolean> {
   if (!identity.isSudo) return ownFeatures.includes(key);
   return (await membersWithFeature(createRepos(createServiceRoleClient()), key, [identity.memberId])).has(identity.memberId);
-}
-
-/**
- * Whether `key` is switched on for everyone (the global switch only, not segments or previews), for
- * what a signed-out visitor may see: nothing public may depend on a flag that only some members have.
- * Pass a service-role client.
- */
-export async function isFeatureOnForEveryone(repos: Pick<Repos, "featureFlags">, key: FeatureKey): Promise<boolean> {
-  try {
-    return await repos.featureFlags.isGloballyEnabled(key);
-  } catch (error) {
-    throw new Error(`feature_flags read failed: ${error instanceof Error ? error.message : error}`);
-  }
 }

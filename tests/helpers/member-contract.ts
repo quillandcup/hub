@@ -143,6 +143,15 @@ export function defineMemberContract(name: string, setup: () => MemberContractCo
       expect(await ctx.repo().count()).toBeGreaterThanOrEqual(3);
     });
 
+    it("finds members by their Stripe customer", async () => {
+      const [ada] = await ctx.seed([{ name: "Ada Example", stripeCustomerId: "cus_ada" }, { name: "Fern Example" }]);
+      // A Supabase run makes the customer id unique, so read back what was stored.
+      const cusAda = (await ctx.repo().byId(ada))!.stripeCustomerId!;
+
+      expect((await ctx.repo().byStripeCustomerIds([cusAda, "cus_nobody"])).map((m) => m.id)).toEqual([ada]);
+      expect(await ctx.repo().byStripeCustomerIds([])).toEqual([]);
+    });
+
     it("pages through more than a thousand members", async () => {
       const ids = await ctx.seed(Array.from({ length: 1050 }, (_, i) => ({ name: `Bulk Member ${i}` })));
 
@@ -459,6 +468,17 @@ export function defineMemberContract(name: string, setup: () => MemberContractCo
       expect((await ctx.repo().byId(gale))?.userId).toBe(ctx.authUserIds[0]);
       await ctx.repo().linkAuthUserByEmail(ctx.emailOf(fern), ctx.authUserIds[0]); // has an account: left alone
       expect((await ctx.repo().byId(fern))?.userId).toBe(ctx.authUserIds[1]);
+    });
+
+    it("sets and clears the team role, leaving other members alone", async () => {
+      const [ada, bo] = await ctx.seed([{ name: "Ada Example" }, { name: "Bo Example", staffRole: "owner" }]);
+
+      await ctx.repo().setStaffRole(ada, "conversion specialist");
+      expect((await ctx.repo().byId(ada))?.staffRole).toBe("conversion specialist");
+      expect((await ctx.repo().byId(bo))?.staffRole).toBe("owner");
+
+      await ctx.repo().setStaffRole(ada, null);
+      expect((await ctx.repo().byId(ada))?.staffRole).toBeNull();
     });
 
     it("copies external ids onto a member, only the ones given", async () => {

@@ -69,12 +69,12 @@ describe("resolveMatchDate + isDateWithinCohortWindow together (regression)", ()
 
 describe("computeCandidates", () => {
   const offerNameById = new Map([["offer-180", "You did it once. Let's 180. Again!"]]);
-  const kailey = { id: "member-kailey", name: "Kailey Haider", email: "kailey@example.com", status: "active" };
-  const emailByCustomerId = new Map([["cust-kailey", "kailey@example.com"]]);
-  const memberByEmail = new Map([["kailey@example.com", kailey]]);
+  const kestrel = { id: "member-kestrel", name: "Kestrel Hale", email: "kestrel@example.com", status: "active" };
+  const emailByCustomerId = new Map([["cust-kestrel", "kestrel@example.com"]]);
+  const memberByEmail = new Map([["kestrel@example.com", kestrel]]);
 
   // Full end-to-end reproduction of the real production bug (not just the
-  // two date helpers in isolation): Kailey's repeat purchase has a real
+  // two date helpers in isolation): Kestrel's repeat purchase has a real
   // transaction date inside Cohort 4's window, but a stale effective_start_at
   // left over from earlier evergreen-course access, inside Cohort 2's
   // window. Calling the actual computeCandidates function (the same one
@@ -84,7 +84,7 @@ describe("computeCandidates", () => {
     const cohort4 = { id: "cohort-4", starts_at: "2026-06-14", expires_at: "2026-12-14" };
     const purchases = [
       {
-        kajabi_customer_id: "cust-kailey",
+        kajabi_customer_id: "cust-kestrel",
         kajabi_offer_id: "offer-180",
         created_at_kajabi: "2026-06-18T14:00:00Z", // real transaction — Cohort 4's window
         effective_start_at: "2025-10-01T00:00:00Z", // stale — falls in Cohort 2's window
@@ -114,7 +114,7 @@ describe("computeCandidates", () => {
         new Map()
       );
       expect(candidates).toHaveLength(1);
-      expect(candidates[0].member_id).toBe("member-kailey");
+      expect(candidates[0].member_id).toBe("member-kestrel");
       expect(candidates[0].purchase_date).toBe("2026-06-18T14:00:00Z");
     });
   });
@@ -128,14 +128,14 @@ describe("computeCandidates", () => {
     const overlapCohort = { id: "cohort-3", starts_at: "2026-01-18", expires_at: "2026-07-15" };
     const purchases = [
       {
-        kajabi_customer_id: "cust-kailey",
+        kajabi_customer_id: "cust-kestrel",
         kajabi_offer_id: "offer-180",
         created_at_kajabi: "2026-06-18T14:00:00Z",
         effective_start_at: null,
         deactivated_at: null,
       },
     ];
-    const alreadyElsewhereByMember = new Map([["member-kailey", "Cohort 4"]]);
+    const alreadyElsewhereByMember = new Map([["member-kestrel", "Cohort 4"]]);
 
     const candidates = computeCandidates(
       purchases,
@@ -157,14 +157,14 @@ describe("computeCandidates", () => {
     ]);
     const purchases = [
       {
-        kajabi_customer_id: "cust-kailey",
+        kajabi_customer_id: "cust-kestrel",
         kajabi_offer_id: "offer-alumna",
         created_at_kajabi: "2026-06-18T14:00:00Z",
         effective_start_at: null,
         deactivated_at: null,
       },
       {
-        kajabi_customer_id: "cust-kailey",
+        kajabi_customer_id: "cust-kestrel",
         kajabi_offer_id: "offer-regular",
         created_at_kajabi: "2026-02-01T09:00:00Z",
         effective_start_at: null,

@@ -10,7 +10,7 @@ const state = {
   hits: [] as string[],
   page: null as { data: unknown } | null,
   /** When set, the relay reads pages from this real repository instead of the canned page. */
-  real: null as { published: (slug: string) => Promise<{ data: unknown } | null> } | null,
+  real: null as { published: (slug: string, audience: "public" | "members") => Promise<{ data: unknown } | null> } | null,
 };
 vi.mock("@/lib/data/server", () => ({
   getServiceRepos: () => ({
@@ -20,7 +20,7 @@ vi.mock("@/lib/data/server", () => ({
         return state.allow;
       },
     },
-    landingPages: { published: async (slug: string) => (state.real ? state.real.published(slug) : state.page) },
+    landingPages: { published: async (slug: string) => (state.real ? state.real.published(slug, "public") : state.page) },
   }),
 }));
 
@@ -148,6 +148,12 @@ describe("findOptInTarget", () => {
     expect(findOptInTarget(page().data, "missing")).toBeNull();
     expect(findOptInTarget(page().data, "bad id!")).toBeNull();
     expect(findOptInTarget(null, FORM)).toBeNull();
+  });
+
+  it("finds a form inside an exit popup, so the relay takes the sign-ups of the popup's form", () => {
+    const popup = { content: [{ type: "ExitPopup", props: { id: "p", enabled: true, content: [{ type: "OptInForm", props: { id: "o", kajabiFormId: FORM, instagramField: "none" } }] } }], root: {} };
+    expect(findOptInTarget(popup, FORM)).toEqual({ formId: FORM, instagramField: "none" });
+    expect(findOptInTarget(popup, "another")).toBeNull();
   });
 });
 

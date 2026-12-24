@@ -10,6 +10,7 @@ import {
   effectiveCommitmentStatus,
   expectedOccurrenceStart,
   findOverlappingCommitment,
+  isWeeklySeries,
   firstOccurrenceDate,
   formatCommitmentTitle,
   formatSlotLabel,
@@ -19,6 +20,7 @@ import {
   slotOccurrenceDates,
   slotTimeForInstant,
   validateCommitmentInput,
+  validateCommitmentWeeks,
   windowsOverlap,
   type Commitment,
   type CommitmentSlot,
@@ -436,6 +438,29 @@ describe("secondary time zone in labels", () => {
   });
 });
 
+describe("validateCommitmentWeeks", () => {
+  // Window 2026-09-21 + 1 week ends Sun 2026-09-27 (ET).
+  const START = "2026-09-21";
+
+  it("accepts a whole number of weeks in range that still reaches today", () => {
+    expect(validateCommitmentWeeks(START, 1, new Date("2026-09-26T15:00:00Z"))).toBeNull();
+    expect(validateCommitmentWeeks(START, 12, new Date("2026-09-26T15:00:00Z"))).toBeNull();
+  });
+
+  it("refuses weeks out of range or not whole", () => {
+    const now = new Date("2026-09-26T15:00:00Z");
+    for (const weeks of [0, 13, 2.5, NaN, "4", undefined]) {
+      expect(validateCommitmentWeeks(START, weeks, now)).toBe("Choose between 1 and 12 weeks");
+    }
+  });
+
+  it("counts the last day by Eastern time, either side of midnight", () => {
+    // 23:30 ET on the last day (Sep 27) is still in the window; 00:30 ET on Sep 28 is not.
+    expect(validateCommitmentWeeks(START, 1, new Date("2026-09-28T03:30:00Z"))).toBeNull();
+    expect(validateCommitmentWeeks(START, 1, new Date("2026-09-28T04:30:00Z"))).toBe("That would end before today -- cancel the commitment instead");
+  });
+});
+
 describe("validateCommitmentInput", () => {
   const NOW = new Date("2026-09-26T15:00:00Z"); // Sat 11am ET
   const valid = { slots: [slot()], startDate: "2026-09-28", weeks: 4 };
@@ -554,5 +579,46 @@ describe("defaultCommitmentStartDate", () => {
     expect(defaultCommitmentStartDate([slot({ dayOfWeek: 0, startTimeLocal: "09:00", timezone: "America/Los_Angeles" })], lateSat)).toBe(
       "2026-09-26"
     );
+  });
+});
+
+describe("isWeeklySeries", () => {
+  const weekly = ["2026-10-05T23:00:00Z", "2026-10-12T23:00:00Z", "2026-10-19T23:00:00Z", "2026-10-26T23:00:00Z"];
+
+  it("is true for sessions about a week apart, across a DST change", () => {
+    expect(isWeeklySeries(weekly)).toBe(true);
+    // 2026-11-01 is the end of daylight saving: the gap is 7 days and an hour.
+    expect(isWeeklySeries(["2026-10-26T23:00:00Z", "2026-11-02T00:00:00Z", "2026-11-09T00:00:00Z"])).toBe(true);
+  });
+
+  it("is false for a monthly or biweekly series, and for fewer than two sessions", () => {
+    expect(isWeeklySeries(["2026-10-05T23:00:00Z", "2026-11-02T00:00:00Z", "2026-11-30T00:00:00Z"])).toBe(false);
+    expect(isWeeklySeries(["2026-10-05T23:00:00Z", "2026-10-19T23:00:00Z", "2026-11-02T23:00:00Z"])).toBe(false);
+    expect(isWeeklySeries(["2026-10-05T23:00:00Z"])).toBe(false);
+    expect(isWeeklySeries([])).toBe(false);
+  });
+
+  it("ignores order and duplicates, and still calls a monthly series with one make-up session monthly", () => {
+    expect(isWeeklySeries([...weekly].reverse().concat(weekly))).toBe(true);
+    expect(isWeeklySeries(["2026-10-05T23:00:00Z", "2026-10-12T23:00:00Z", "2026-11-09T00:00:00Z", "2026-12-07T00:00:00Z"])).toBe(false);
+  });
+});
+
+describe("buildSlotOptions and series that are not weekly", () => {
+  const row = (weekly?: boolean) => ({
+    seriesKey: `${TYPE}:1-20:00`,
+    typeId: TYPE,
+    typeName: "Monthly Goal Review",
+    dayOfWeek: "Monday",
+    timeLabel: "8:00 PM EST",
+    hostName: null,
+    nextOccurrenceStart: "2026-12-08T01:00:00Z",
+    ...(weekly === undefined ? {} : { weekly }),
+  });
+
+  it("leaves out a series that is not weekly, and keeps one that is or is not known", () => {
+    expect(buildSlotOptions([row(false)])).toEqual([]);
+    expect(buildSlotOptions([row(true)])).toHaveLength(1);
+    expect(buildSlotOptions([row()])).toHaveLength(1);
   });
 });

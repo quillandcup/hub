@@ -36,7 +36,6 @@ describe("membershipAbilities", () => {
     ["a group message", { kind: "group_dm" as const }, "group message"],
     ["a direct message", { kind: "dm" as const }, "group message"],
     ["an archived conversation", { archived: true }, "archived"],
-    ["a conversation not bridged to Slack", { bridge: { ...BRIDGED, bridge_mode: "app_only" } }, "isn't connected to Slack"],
     ["one the bridge is turned off for", { bridge: { ...BRIDGED, bridge_disabled: true } }, "isn't connected to Slack"],
     ["one whose bot was removed", { bridge: { ...BRIDGED, bridge_status: "disconnected" } }, "isn't connected to Slack"],
     ["one with no Slack id", { slackChannelId: null }, "isn't connected to Slack"],

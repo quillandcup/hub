@@ -16,6 +16,16 @@ describe("InfoTip", () => {
     expect(tip).toHaveClass("max-sm:fixed", "max-sm:inset-x-4");
   });
 
+  it("opens toward the left when aligned right, for an icon near the edge of a panel that clips it", () => {
+    const { unmount } = render(<InfoTip>Definition</InfoTip>);
+    expect(screen.getByRole("tooltip", { hidden: true })).toHaveClass("sm:left-0");
+    unmount();
+    render(<InfoTip align="right">Definition</InfoTip>);
+    const tip = screen.getByRole("tooltip", { hidden: true });
+    expect(tip).toHaveClass("sm:right-0");
+    expect(tip).not.toHaveClass("sm:left-0");
+  });
+
   it("is described by its tip for keyboard and screen reader users, and can hold a link", () => {
     render(<InfoTip interactive label="About aliases"><a href="/x">Manage</a></InfoTip>);
     const tip = screen.getByRole("tooltip", { hidden: true });

@@ -2,7 +2,7 @@
 
 > **Status:** living. **Last reviewed:** 2026-11-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-Every request the app makes to a server that is not ours says who we are in its `User-Agent`:
+Every request the app makes to a server that is not ours identifies the Hub in its `User-Agent` header. The format is:
 
 ```
 HedgieHub/<short commit sha> (+https://<app url>; <support email>)
@@ -17,7 +17,7 @@ Why: some hosts refuse a request with no User-Agent (Wikimedia answers 403) or a
 | Client | How |
 | --- | --- |
 | Raw `fetch` to an external host (Resend, Kajabi, Zoom, Google Photos, TrackBear, Mux stills, course media, Checkly heartbeats, scripts) | `outboundFetch` / `outboundHeaders` (`src/lib/http/outbound.ts`) |
-| Picture and cover downloads (`src/lib/net/safe-fetch.ts`) | `DEFAULT_USER_AGENT` is the same constant; the `userAgent` option still overrides |
+| Picture and cover downloads (`src/lib/net/safe-fetch.ts`) | `DEFAULT_USER_AGENT` is the same constant; the `userAgent` option still overrides. The Kajabi page import's Wistia embed data (`src/lib/landing/kajabi-videos.ts`, a fixed host from `config/app.ts` `wistia`, an id matched against a strict pattern) goes through it too |
 | Slack (`@slack/web-api`) | `createSlackClient` (`src/lib/slack-client.ts`) calls `addAppMetadata`, which puts `HedgieHub/<sha>` in front of the SDK's own clause |
 | Stripe | `appInfo` (Stripe adds it to its own clause) |
 | Google Calendar (`@googleapis/calendar`) | `userAgentDirectives`, next to `google-api-nodejs-client` |

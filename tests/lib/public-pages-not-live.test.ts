@@ -64,7 +64,7 @@ describe("addresses while not live", () => {
 describe("a landing page's head while not live", () => {
   async function publish(slug: string) {
     const page = await state.repos.landingPages.create({ title: slug, slug, createdBy: null });
-    await state.repos.landingPages.updateDetails(page.id, { title: slug, slug, seoTitle: "Search title", seoDescription: "About", socialImageAssetId: "mda_SOCIAL" }, null);
+    await state.repos.landingPages.updateDetails(page.id, { title: slug, slug, seoTitle: "Search title", seoDescription: "About", socialImageAssetId: "mda_SOCIAL", audience: "public" }, null);
     await state.repos.landingPages.publish(page.id);
   }
 
@@ -98,14 +98,14 @@ describe("robots.txt and the layout while not live", () => {
     const { default: robots } = await import("@/app/robots");
     expect(await robots()).toEqual({
       rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/admin/"] },
-      sitemap: [`${APP_URL}/w/sitemap/0.xml`],
+      sitemap: [`${APP_URL}/sitemap.xml`, `${APP_URL}/w/sitemap/0.xml`],
     });
   });
 
   it("lists the same on any other host asked, since there is no root host yet", async () => {
     state.host = ROOT_HOST;
     const { default: robots } = await import("@/app/robots");
-    expect((await robots()).sitemap).toEqual([`${APP_URL}/w/sitemap/0.xml`]);
+    expect((await robots()).sitemap).toEqual([`${APP_URL}/sitemap.xml`, `${APP_URL}/w/sitemap/0.xml`]);
   });
 
   it("resolves metadata against the Hub host, even for a request with the root host's name", async () => {

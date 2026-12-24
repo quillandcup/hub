@@ -99,9 +99,9 @@ describe('requireApiPermission', () => {
       expect((await requireApiPermission(makeRequest(), 'system.users.manage')).forbidden).toBe(false)
     })
 
-    it('lets an admin with no factor through while the requirement is off', async () => {
+    it('is forbidden for an admin with no factor, now that the requirement is on (they set one up at /mfa first)', async () => {
       adminAt({ aal: 'aal1', factors: [] })
-      expect((await requireApiPermission(makeRequest(), 'system.users.manage')).forbidden).toBe(false)
+      expect((await requireApiPermission(makeRequest(), 'system.users.manage')).forbidden).toBe(true)
     })
   })
 

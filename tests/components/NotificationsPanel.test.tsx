@@ -53,8 +53,8 @@ describe("getNotificationSettings", () => {
     expect(await getNotificationSettings()).toEqual({
       channels: ["slack", "in_app", "email"],
       webPushPublicKey: null,
-      channelsByKind: { prickle_checkin: ["slack", "in_app", "web_push"], prickle_checkout: ["in_app", "web_push"], intro_nudge: ["slack", "in_app"], prickle_nudge: [], big_sister_match: ["slack", "in_app", "web_push"], changelog_digest: ["slack", "in_app"], book_visibility_notice: ["slack", "in_app"], chat_dm: [], chat_mention: [], chat_channel_message: [], lesson_comment_reply: ["slack", "in_app"], lesson_comment_instructor_reply: ["slack", "in_app"], lesson_comment_activity: ["slack", "in_app"], lesson_comment_moderation: ["slack", "in_app"] },
-      visibleKinds: ["prickle_checkin", "prickle_checkout", "intro_nudge", "prickle_nudge", "changelog_digest", "book_visibility_notice"],
+      channelsByKind: { prickle_checkin: ["slack", "in_app", "web_push"], prickle_checkout: ["in_app", "web_push"], intro_nudge: ["slack", "in_app"], prickle_nudge: [], big_sister_match: ["slack", "in_app", "web_push"], changelog_digest: ["slack", "in_app"], penned_ready: ["slack", "in_app", "email"], welcome: ["in_app", "email"], marketing: ["email"], chat_dm: [], chat_mention: [], chat_channel_message: [], lesson_comment_reply: ["slack", "in_app"], lesson_comment_instructor_reply: ["slack", "in_app"], lesson_comment_mention: ["slack", "in_app"], lesson_comment_activity: ["slack", "in_app"], lesson_comment_moderation: ["slack", "in_app"] },
+      visibleKinds: ["prickle_checkin", "prickle_checkout", "intro_nudge", "prickle_nudge", "welcome", "changelog_digest", "penned_ready", "marketing", "lesson_comment_reply", "lesson_comment_instructor_reply", "lesson_comment_mention", "lesson_comment_activity"],
       readOnly: false,
       chatNotifications: false,
       chatMainPlace: false,
@@ -72,7 +72,7 @@ describe("getNotificationSettings", () => {
     expect((await getNotificationSettings())?.visibleKinds).toContain("big_sister_match");
   });
 
-  it("shows the lesson comment kinds to a member with comments on, and the staff one only if they are an admin", async () => {
+  it("shows the lesson comment kinds to every member, and the staff one only if they are an admin", async () => {
     fake = createFakeSupabase({ notification_preferences: { data: [] } });
     serviceFake = createFakeSupabase({
       feature_flags: { data: { enabled_globally: true } },
@@ -340,7 +340,7 @@ describe("NotificationsPanel", () => {
   const initial = {
     channels: ["slack" as const],
     webPushPublicKey: null,
-    channelsByKind: { prickle_checkin: ["slack" as const], prickle_checkout: [], intro_nudge: [], prickle_nudge: [], big_sister_match: [], changelog_digest: [], book_visibility_notice: [], chat_dm: [], chat_mention: [], chat_channel_message: [], lesson_comment_reply: [], lesson_comment_instructor_reply: [], lesson_comment_activity: [], lesson_comment_moderation: [] },
+    channelsByKind: { prickle_checkin: ["slack" as const], prickle_checkout: [], intro_nudge: [], prickle_nudge: [], big_sister_match: [], changelog_digest: [], penned_ready: [], welcome: [], marketing: [], chat_dm: [], chat_mention: [], chat_channel_message: [], lesson_comment_reply: [], lesson_comment_instructor_reply: [], lesson_comment_mention: [], lesson_comment_activity: [], lesson_comment_moderation: [] },
     visibleKinds: ["prickle_checkin" as const, "prickle_checkout" as const, "intro_nudge" as const, "prickle_nudge" as const],
     readOnly: false,
     chatNotifications: false,
@@ -387,7 +387,7 @@ describe("NotificationsPanel", () => {
 
     render(
       <NotificationsPanel
-        initial={{ ...initial, channels: ["slack", "in_app"], channelsByKind: { prickle_checkin: ["in_app"], prickle_checkout: [], intro_nudge: [], prickle_nudge: [], big_sister_match: [], changelog_digest: [], book_visibility_notice: [], chat_dm: [], chat_mention: [], chat_channel_message: [], lesson_comment_reply: [], lesson_comment_instructor_reply: [], lesson_comment_activity: [], lesson_comment_moderation: [] } }}
+        initial={{ ...initial, channels: ["slack", "in_app"], channelsByKind: { prickle_checkin: ["in_app"], prickle_checkout: [], intro_nudge: [], prickle_nudge: [], big_sister_match: [], changelog_digest: [], penned_ready: [], welcome: [], marketing: [], chat_dm: [], chat_mention: [], chat_channel_message: [], lesson_comment_reply: [], lesson_comment_instructor_reply: [], lesson_comment_mention: [], lesson_comment_activity: [], lesson_comment_moderation: [] } }}
       />
     );
     expect(screen.getByRole("button", { name: "Prickle check-ins via In the Hub" })).toHaveAttribute("aria-pressed", "true");
@@ -466,7 +466,7 @@ describe("Hub chat is my main place", () => {
   const initial = {
     channels: ["slack" as const],
     webPushPublicKey: null,
-    channelsByKind: { prickle_checkin: ["slack" as const], prickle_checkout: [], intro_nudge: [], prickle_nudge: [], big_sister_match: [], changelog_digest: [], book_visibility_notice: [], chat_dm: [], chat_mention: [], chat_channel_message: [], lesson_comment_reply: [], lesson_comment_instructor_reply: [], lesson_comment_activity: [], lesson_comment_moderation: [] },
+    channelsByKind: { prickle_checkin: ["slack" as const], prickle_checkout: [], intro_nudge: [], prickle_nudge: [], big_sister_match: [], changelog_digest: [], penned_ready: [], welcome: [], marketing: [], chat_dm: [], chat_mention: [], chat_channel_message: [], lesson_comment_reply: [], lesson_comment_instructor_reply: [], lesson_comment_mention: [], lesson_comment_activity: [], lesson_comment_moderation: [] },
     visibleKinds: ["prickle_checkin" as const, "prickle_checkout" as const],
     readOnly: false,
     chatNotifications: false,

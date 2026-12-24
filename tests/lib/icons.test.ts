@@ -46,7 +46,7 @@ const SVG_BASELINE: Record<string, number> = {
   "src/app/(admin)/admin/members/[id]/MemberDetailPage.tsx": 2,
   "src/app/(admin)/admin/members/[id]/MemberSlackActivityPanel.tsx": 2,
   "src/app/(admin)/admin/pages/NewPageButton.tsx": 1,
-  "src/app/(member)/courses/LessonSectionList.tsx": 1,
+  "src/app/(member)/courses/LessonSectionRows.tsx": 1,
   "src/app/(member)/courses/[slug]/lessons/[lessonId]/page.tsx": 1,
   "src/app/(member)/courses/[slug]/modules/[moduleId]/page.tsx": 1,
   "src/app/(member)/my-prickles/AddToCalendar.tsx": 3,

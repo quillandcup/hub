@@ -11,7 +11,6 @@ import { notifyPulledMessages } from "@/lib/chat/notifications";
 import { deletionInferenceWindow, isSuspiciousDeletionCount, messagesMissingFromSlack, slackThreadKey } from "@/lib/slack-deletions";
 import { clock } from "@/lib/clock";
 import { ensureSlackFileCopied, slackFilesFromMessages } from "@/lib/slack-capture";
-import { membersWithFeatureForOutreach } from "@/lib/features.server";
 
 /**
  * Slack 1:1 DMs, read with the member's own token (docs/product/SLACK_BRIDGED_CHAT.md, "Slack 1:1 DMs through members'
@@ -19,7 +18,7 @@ import { membersWithFeatureForOutreach } from "@/lib/features.server";
  * store them in Bronze exactly like channel messages, and project them into chat as direct messages (kind
  * 'dm', private, restricted: staff only through break-glass access). Idempotent: Bronze is keyed on
  * (channel, ts), and both people in a DM see the same Slack channel id, so two connected members share one copy.
- * Service role. Behind the `slack_dm_bridge` feature (the caller checks it per member).
+ * Service role.
  */
 
 /** At most one pull of a member's DMs per this many seconds, however often they open chat. */
@@ -591,7 +590,7 @@ export interface NightlyDmPullResult {
 
 /**
  * The nightly backstop for live delivery (Slack's events can be missed, and a member who never opens chat is
- * never pulled): pull the DMs of every member the `slack_dm_bridge` feature covers who has a working
+ * never pulled): pull the DMs of every member who has a working
  * connection with the DM scopes, ignoring the interval. One member at a time, the one pulled longest ago first, and no new member after `deadline`
  * (a clock time, ms) so the run ends inside its function time; the rest are next run's. Each member gets a fair share
  * of the time left (what an earlier member didn't use carries over), but never less than a minute (see
@@ -603,8 +602,7 @@ export async function pullDmsForCoveredMembers(service: SupabaseClient, opts: { 
   const repos = createRepos(service);
   const connected = await repos.memberProfile.memberIdsWithSlackScopes(SLACK_DM_SCOPES);
   // Keeps the order of `connected`: the member whose DMs were pulled longest ago first.
-  const featured = await membersWithFeatureForOutreach(repos, "slack_dm_bridge", connected);
-  const covered = connected.filter((id) => featured.has(id));
+  const covered = connected;
   // A member whose pull finished completely a moment ago is not listed again: that listing is what Slack's shared rate limit slows down.
   const completedAt = await repos.memberProfile.dmsCompletedAt();
   const todo = covered.filter((id) => {

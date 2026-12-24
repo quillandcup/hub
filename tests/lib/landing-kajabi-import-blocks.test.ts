@@ -4,7 +4,7 @@ import { block, exportSettings } from "@/tests/helpers/kajabi-export";
 
 /** The block types the importer maps beyond text, pictures, buttons and forms. Every fixture is made up. */
 
-const OPTIONS = { siteUrl: "https://kajabi.example.test", cdnBase: "https://cdn.example.test/prefix", year: 2031 };
+const OPTIONS = { siteUrl: "https://kajabi.example.test", coursesUrl: "https://courses.example.test", cdnBase: "https://cdn.example.test/prefix", year: 2031 };
 type Puck = { type: string; props: Record<string, unknown> };
 type Made = ReturnType<typeof block>;
 
@@ -49,6 +49,62 @@ describe("feature", () => {
     const hidden = more({ f1: block("feature", { image: "assets/photo.png", text: "<p>Hidden one</p>" }, { hidden: "true" }), f2: block("text", { text: "<p>Kept</p>" }) });
     expect(hidden.json).not.toContain("Hidden one");
     expect(note(hidden.notes, "hidden", "feature (feature)")).toBe(true);
+  });
+});
+
+describe("features side by side", () => {
+  const feature = (title: string, over: Record<string, unknown> = {}) =>
+    block("feature", { width: "4", background_color: "#fff", image: "assets/photo.png", image_alt: "A logo", text: `<h4>${title}</h4><p><a href="https://example.com/">Words</a></p>`, use_btn: true, btn_text: "Go", btn_action: "https://example.com/go", ...over });
+  const cols = (b: Puck) => [b.props.col1, b.props.col2, b.props.col3] as Puck[][];
+  const six = Object.fromEntries(["A", "B", "C", "D", "E"].map((t) => [t, feature(t)]));
+
+  it("become rows of three columns, each a card with its picture, words and button", () => {
+    const { inner, section } = more(six);
+    expect(inner.map((b) => [b.type, b.props.count])).toEqual([["Columns", "3"], ["Columns", "3"]]);
+    const [first] = cols(inner[0]);
+    // A white card stays white in dark mode (the pictures on it are made for a light background), and the band around it follows the theme.
+    expect(first[0]).toMatchObject({ type: "Section", props: { card: true, cardColor: "white" } });
+    expect(section?.props.background).toBe("none");
+    const content = first[0].props.content as Puck[];
+    expect(content.map((b) => b.type)).toEqual(["Image", "Heading", "RichText", "Button"]);
+    // Cards in a row are one height, with their pictures in one frame.
+    expect(first[0].props.stretch).toBe(true);
+    expect(inner[0].props.verticalAlign).toBe("stretch");
+    expect(content[0].props).toMatchObject({ fit: "frame", size: "full" });
+    expect(content[2].props.html).toContain('href="https://example.com/"');
+    expect(cols(inner[1]).map((c) => c.length)).toEqual([1, 1, 0]);
+    expect(section?.props.width).toBe("wide");
+  });
+
+  it("have no card without a fill, and wrap a row of four into threes", () => {
+    const plain = { width: "3", background_color: "" };
+    const { inner } = more({ a: feature("A", plain), b: feature("B", plain) });
+    expect(inner).toHaveLength(1);
+    expect(inner[0].props.count).toBe("3");
+    expect(cols(inner[0])[0].map((b) => b.type)).toEqual(["Image", "Heading", "RichText", "Button"]);
+  });
+
+  it("stay one under another when they are wide, alone, or of another width", () => {
+    expect(more({ a: feature("A", { width: "12" }), b: feature("B", { width: "12" }) }).inner.map((b) => b.type)).toEqual(["Split", "Button", "Split", "Button"]);
+    expect(more({ a: feature("A"), b: feature("B", { width: "6" }) }).inner.map((b) => b.type)).toEqual(["Split", "Button", "Split", "Button"]);
+  });
+});
+
+describe("words with a narrower picture after them", () => {
+  const text = block("text", { width: "7", text: "<h2>Our list</h2><p>About it.</p>" });
+
+  it("sit side by side, and ask for the picture's description", () => {
+    const { inner, notes } = more({ t: text, i: block("image", { width: "5", image: "assets/photo.png" }) });
+    expect(inner).toHaveLength(1);
+    expect(inner[0]).toMatchObject({ type: "Columns", props: { count: "2", verticalAlign: "center" } });
+    expect((inner[0].props.col1 as Puck[]).map((b) => b.type)).toEqual(["Heading", "RichText"]);
+    expect(inner[0].props.col2).toMatchObject([{ type: "Image" }]);
+    expect(note(notes, "todo", "no description")).toBe(true);
+  });
+
+  it("stay stacked when the picture doesn't fit in the row", () => {
+    const { inner } = more({ t: text, i: block("image", { width: "8", image: "assets/photo.png", image_alt: "A desk" }) });
+    expect(inner.map((b) => b.type)).toEqual(["Heading", "RichText", "Image"]);
   });
 });
 
@@ -106,13 +162,13 @@ describe("pricing", () => {
     expect(inner.map((b) => b.type)).toEqual(["Pricing", "Button"]);
     const [a, b] = kids(inner[0]);
     expect(kids(inner[0]).map((k) => k.type)).toEqual(["PricingPlan", "PricingPlan"]);
-    expect(a.props).toMatchObject({ name: "Plan A", price: "$97", period: "", description: "Pay once.\nWhat you get", features: "One thing", badge: "", featured: false, buttonLabel: "Enroll", href: "https://kajabi.example.test/resource_redirect/offers/AAA" });
+    expect(a.props).toMatchObject({ name: "Plan A", price: "$97", period: "", description: "Pay once.\nWhat you get", features: "One thing", badge: "", featured: false, buttonLabel: "Enroll", href: "https://courses.example.test/resource_redirect/offers/AAA" });
     expect(b.props).toMatchObject({ name: "Plan B", price: "$197", href: "https://example.com/b" });
     expect(inner[1].props).toMatchObject({ label: "Payment plan", href: "https://example.com/plan", look: "outline" });
     expect(note(notes, "approximated", "2 pricing columns became a Pricing block")).toBe(true);
     expect(note(notes, "approximated", "billing period line is empty")).toBe(true);
     expect(note(notes, "approximated", "1 second button follow")).toBe(true);
-    expect(note(notes, "approximated", "/resource_redirect/offers/AAA")).toBe(true);
+    expect(note(notes, "approximated", "Offer links: 1 go to the offer through the courses site")).toBe(true);
   });
 
   it("splits a row of more than three plans into Pricing blocks of at most three", () => {
@@ -184,11 +240,19 @@ describe("countdown", () => {
 });
 
 describe("video", () => {
-  it("is an empty Video block with the Kajabi id in the to-do, never a made-up address", () => {
-    const { inner, notes, json } = more({ v1: block("video", { video: "VIDEO1", image: "assets/photo.png" }) });
+  it("with a poster is its poster picture, as on the original page, never a made-up address", () => {
+    const { inner, notes, json, result } = more({ v1: block("video", { video: "VIDEO1", image: "assets/photo.png", width: "6" }) });
+    expect(inner[0]).toMatchObject({ type: "Image", props: { alt: "", decorative: false, size: "medium", align: "center" } });
+    expect(result.videos).toEqual([expect.objectContaining({ kind: "block", kajabiId: "VIDEO1", posterPlaceholder: inner[0].props.imageAssetId })]);
+    expect(note(notes, "approximated", "Kajabi video VIDEO1")).toBe(true);
+    expect(note(notes, "todo", "no description")).toBe(true);
+    expect(json).not.toContain("VIDEO1");
+  });
+
+  it("with no poster is an empty Video block with the Kajabi id in the to-do", () => {
+    const { inner, notes } = more({ v1: block("video", { video: "VIDEO1" }) });
     expect(inner[0]).toMatchObject({ type: "Video", props: { url: "", title: "" } });
     expect(note(notes, "todo", "Kajabi video VIDEO1")).toBe(true);
-    expect(json).not.toContain("VIDEO1");
   });
 });
 
@@ -296,5 +360,95 @@ describe("the whole result stays safe", () => {
       k: block("code", { code: "<p>fine</p><script>alert(5)</script>" }),
     });
     expect(json).not.toMatch(/alert\(|<script|onerror/);
+  });
+});
+
+describe("buttons inside a text block", () => {
+  const withButton = (label: string, action: string, over: Record<string, unknown> = {}) => ({ use_btn: true, btn_text: label, btn_action: action, btn_background_color: "#a64d79", btn_width: "full", ...over });
+  const text = (html: string, over: Record<string, unknown> = {}) => block("text", { width: "7", text_align: "left", text: html, ...over });
+
+  it("follows its text as a Button block, with the look of a call to action", () => {
+    const { inner, notes } = more({ t1: text("<h2>Join us</h2><p>Words here.</p>", withButton("Join now", "https://example.com/join")) });
+    expect(inner.map((b) => b.type)).toEqual(["Heading", "RichText", "Button"]);
+    expect(inner[2].props).toMatchObject({ label: "Join now", href: "https://example.com/join", look: "solid", color: "plum", full: true });
+    expect(note(notes, "approximated", "1 button inside text blocks is now a Button block right after its text")).toBe(true);
+    expect(notes.some((n) => n.text.includes("has a button inside it"))).toBe(false);
+  });
+
+  it("takes two buttons in two text blocks, and none from a block with its button switched off", () => {
+    const { inner, notes } = more({
+      t1: text("<p>One</p>", withButton("First", "https://example.com/1")),
+      t2: text("<p>Two</p>", { use_btn: false, btn_text: "Call To Action", btn_action: "https://example.com/unused" }),
+      t3: text("<p>Three</p>", withButton("Second<br>one", "https://example.com/3", { btn_style: "outline", btn_text_color: "#a64d79", btn_background_color: "", text_align: "center" })),
+    });
+    expect(inner.map((b) => b.type)).toEqual(["RichText", "Button", "RichText", "RichText", "Button"]);
+    expect(inner[1].props.label).toBe("First");
+    expect(inner[4].props).toMatchObject({ label: "Second one", look: "outline", align: "center" });
+    expect(note(notes, "approximated", "2 buttons inside text blocks are now Button blocks")).toBe(true);
+  });
+
+  it("puts a block's button inside its card when the block has a fill of its own", () => {
+    const { inner } = more({ t1: text("<p>Boxed</p>", withButton("Go", "https://example.com/go", { background_color: "#ffffff" })), t2: text("<p>Plain</p>") });
+    const card = inner.find((b) => b.type === "Section");
+    expect((card?.props.content as Puck[]).map((b) => b.type)).toEqual(["RichText", "Button"]);
+  });
+
+  it("keeps a Kajabi path as it is, with the usual note", () => {
+    const { inner, notes } = more({ t1: text("<p>Wait</p>", withButton("Waitlist", "/resource_redirect/landing_pages/123")) });
+    expect(inner[1].props.href).toBe("https://kajabi.example.test/resource_redirect/landing_pages/123");
+    expect(note(notes, "approximated", "goes to a Kajabi path (/resource_redirect/landing_pages/123)")).toBe(true);
+  });
+
+  it("makes the button of an older export that has no switch, from its label and link", () => {
+    const { inner } = more({ t1: text("<p>Old</p>", { btn_text: "Older", btn_action: "https://example.com/old" }), t2: text("<p>None</p>", { btn_text: "Call To Action", btn_action: "" }) });
+    expect(inner.filter((b) => b.type === "Button")).toHaveLength(1);
+  });
+
+  it("asks for the link of a button that has none, and refuses an unsafe one", () => {
+    const { inner, notes } = more({ t1: text("<p>x</p>", withButton("No link", "")), t2: text("<p>y</p>", withButton("Bad link", "javascript:alert(1)")) });
+    expect(inner.filter((b) => b.type === "Button").map((b) => b.props.href)).toEqual(["", ""]);
+    expect(note(notes, "todo", 'Button "No link" has no link')).toBe(true);
+    expect(note(notes, "todo", 'Button "Bad link" has a link that can\'t be used')).toBe(true);
+  });
+
+  it("says a switched-on button with no label is left out", () => {
+    const { inner, notes } = more({ t1: text("<p>x</p>", withButton("<br>", "https://example.com/x")) });
+    expect(inner.some((b) => b.type === "Button")).toBe(false);
+    expect(note(notes, "left_out", 'The text block "text" has a button inside it with no label')).toBe(true);
+  });
+
+  it("removes a link styled as a button from the words and makes it a Button", () => {
+    const html = '<p>Before</p><p><a class="btn btn-primary" href="https://example.com/styled">Styled go</a></p><p>Read <a href="https://example.com/plain">a plain link</a>. <a class="button" href="https://example.com/inline">Inline go</a></p>';
+    const { inner, notes } = more({ t1: text(html) });
+    expect(inner.map((b) => b.type)).toEqual(["RichText", "Button", "Button"]);
+    expect(inner[0].props.html).toContain("Before");
+    expect(inner[0].props.html).toContain("a plain link");
+    expect(inner[0].props.html).not.toMatch(/Styled go|Inline go|<p><\/p>/);
+    expect(inner.slice(1).map((b) => b.props.label)).toEqual(["Styled go", "Inline go"]);
+    expect(note(notes, "approximated", "2 buttons inside text blocks")).toBe(true);
+  });
+
+  it("does not show a button twice when the words hold it and the settings name it", () => {
+    const { inner, json } = more({ t1: text('<p>Hi</p><p><a class="btn" href="https://example.com/join">Join now</a></p>', withButton("Join now", "https://example.com/join")) });
+    expect(inner.filter((b) => b.type === "Button")).toHaveLength(1);
+    expect(json.match(/Join now/g)).toHaveLength(1);
+  });
+
+  it("reports a button-styled link with no label", () => {
+    const { notes } = more({ t1: text('<p>x</p><p><a class="btn" href="https://example.com/e"><br></a></p>') });
+    expect(note(notes, "left_out", "has a button inside it with no label")).toBe(true);
+  });
+
+  it("reports pictures and embeds in the words, which the rich text drops", () => {
+    const one = more({ t1: text('<p>See</p><img src="x.png">') });
+    expect(note(one.notes, "left_out", 'The text block "text" has a picture or embed inside it')).toBe(true);
+    const many = more({ t1: text('<p>See</p><iframe src="https://example.com/e"></iframe><video src="v.mp4"></video>') });
+    expect(note(many.notes, "left_out", "has 2 pictures or embeds inside it")).toBe(true);
+    expect(many.json).not.toMatch(/iframe|video/);
+  });
+
+  it("gives the same page for the same export twice", () => {
+    const blocks = () => ({ t1: text("<p>One</p>", withButton("First", "/resource_redirect/offers/1")), t2: text('<p>Two</p><p><a class="btn" href="https://example.com/2">Second</a></p>') });
+    expect(more(blocks()).json).toBe(more(blocks()).json);
   });
 });
