@@ -4929,4 +4929,13 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
 
 Link a Stripe product only for a balance or plan you made by hand in Stripe, never for what Kajabi sells.`,
   },
+  {
+    slug: "event-no-payments-linked-notice",
+    date: "2026-12-24",
+    audience: "staff",
+    category: "improved",
+    title: "Events: a line tells you when no payments can be shown",
+    summary: "On the admin event page, an event people sign up or apply for, with no Kajabi offer and no Stripe product linked, now says so beside the link controls, so a missing payment badge is no longer a mystery.",
+    body: `Next to **Link offer** and **Link product**, the event page now says "No offers or Stripe products are linked, so payments aren't shown." It appears only when the event takes sign-ups or applications and nothing is linked; an event with no sign-up, or one with anything linked, shows nothing new.`,
+  },
 ];

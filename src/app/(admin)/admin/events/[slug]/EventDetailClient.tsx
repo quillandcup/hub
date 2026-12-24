@@ -302,7 +302,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
         photos={visiblePhotos}
       />
 
-      <EventKajabiTickets eventId={eventId} onAttendeesChanged={fetchData} />
+      <EventKajabiTickets eventId={eventId} registration={event.registration} onAttendeesChanged={fetchData} />
 
       {/* Attendees */}
       <section className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
