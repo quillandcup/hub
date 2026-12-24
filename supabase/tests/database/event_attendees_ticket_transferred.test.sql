@@ -1,6 +1,6 @@
 -- pgTAP tests for event_attendees.ticket_source = 'transferred' and ticket_from_event_id (20271124200000):
--- the source check allows comped, gifted and transferred only, and the origin link keeps the attendee
--- and goes null when the origin event is deleted. Rolled back. Run with `pnpm test:pgtap`.
+-- the source check allows transferred only (comped and gifted are sponsored_access rows since
+-- 20280105100000_event_tickets_contract), and the origin link keeps the attendee and goes null when the origin event is deleted. Rolled back. Run with `pnpm test:pgtap`.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = extensions, public;
@@ -30,13 +30,17 @@ SELECT throws_ok(
   'the origin must be an event'
 );
 
-SELECT lives_ok(
+SELECT throws_ok(
   $$UPDATE public.event_attendees SET ticket_source = 'comped', ticket_from_event_id = NULL WHERE id = '00000000-0000-4000-a000-00000000f521'$$,
-  'comped is still allowed'
+  '23514',
+  NULL,
+  'comped is a sponsored access row, not an attendee source'
 );
-SELECT lives_ok(
+SELECT throws_ok(
   $$UPDATE public.event_attendees SET ticket_source = 'gifted' WHERE id = '00000000-0000-4000-a000-00000000f521'$$,
-  'gifted is still allowed'
+  '23514',
+  NULL,
+  'and so is gifted'
 );
 
 SELECT throws_ok(
