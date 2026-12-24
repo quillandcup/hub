@@ -202,8 +202,12 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "product",
     category: "improved",
     title: "A shared Hedgie Bookshelf link now comes with a picture",
+    image: { src: "/changelog/bookshelf-link-shows-a-picture/01-shared-picture.webp", alt: "The Quill & Cup picture: our hedgehog helper in glasses and a pink jacket above the Quill & Cup logo." },
     summary: "When you share a link to the public Hedgie Bookshelf, the preview now shows the Quill & Cup picture above the title instead of words alone.",
-    body: "Paste the public Bookshelf address into a message or a post and the preview now carries the Quill & Cup picture, the same one other shared Hub links show. The picture also has a short description for people who use a screen reader.",
+    body: [
+      "Paste the public Bookshelf address into a message or a post and the preview now carries the Quill & Cup picture, the same one other shared Hub links show. The picture also has a short description for people who use a screen reader.",
+      "![The Quill & Cup picture: our hedgehog helper in glasses and a pink jacket above the Quill & Cup logo.](/changelog/bookshelf-link-shows-a-picture/01-shared-picture.webp)",
+    ].join("\n\n"),
   },
   {
     slug: "kajabi-import-live-page",
@@ -299,7 +303,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "![The My Awards list with three awards. Each has an icon and a label beside it: a globe for Everyone, a house for Other members and a lock for Only me.](/changelog/choose-who-sees-your-awards/01-my-awards.webp)",
       "![The Edit Award form, with a Who can see this award choice at the bottom, set to Everyone.](/changelog/choose-who-sees-your-awards/02-edit-an-award.webp)",
       "- **Lock:** only you.\n- **House:** other members, on your profile.\n- **Globe:** everyone, including people outside the Hub. It tells us you are fine with the award being shared.",
-      "New awards start with the globe, like your books, so check the icon before you save if you would rather keep one private. Awards you added before this change are still shown only to other members, so nothing you recorded became more public.",
+      "New awards start with the globe, like your books, so check the icon before you save if you would rather keep one private. Awards you added before this change are on the globe too, unless you have already set one to the lock. If you would rather keep any of them to yourself or to other members, click its icon.",
     ].join("\n\n"),
   },
   {
