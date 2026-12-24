@@ -247,7 +247,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     audience: "product",
     category: "improved",
     title: "Choose who sees each award",
-    summary: "Each award now has a lock, house or globe, like your books. Pick whether only you, other members or everyone can see it.",
+    summary: "Each award now has a lock, house or globe, like your books. Pick whether only you, other members or everyone can see it. New awards start on the globe.",
     body: [
       "When you add or edit an award in My Awards, you can choose who sees it. The same icon sits on each award in your list, and one click changes it.",
       "- **Lock:** only you.\n- **House:** other members, on your profile.\n- **Globe:** everyone, including people outside the Hub. It tells us you are fine with the award being shared.",
@@ -1314,7 +1314,7 @@ To check what they see, an admin opens the user menu, chooses **Preview as...**,
     body: [
       "Your photo now has its own place in Settings, under Profile.",
       "",
-      "- **See it and change it.** The picture other members see is shown, with a line saying where it comes from. Upload a JPEG, PNG or WebP of up to 4 MB, replace it later, or remove it.",
+      "- **See it and change it.** The picture other members see is shown, with a line saying where it comes from. Upload a photo of up to 4 MB, replace it later, or remove it.",
       "- **Your privacy.** We make your photo smaller and remove hidden details from the file, such as where it was taken.",
       "- **Who sees it.** The lock means only you: other members see your initials instead. The house means other members see your photo.",
     ].join("\n"),
@@ -2171,7 +2171,7 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
       "- **Write the way you do in channels.** Files, reactions, replies under a message, edits and deleting your own messages all work, and they stay up to date in both places.",
       "![A group message in Hub Chat](/changelog/direct-messages-in-hub-chat/02-group-message.webp)",
       "To use it, your Slack account needs to be connected in Settings. If you connected it before this, Settings and Hub Chat show a **Reconnect Slack** bar: reconnect once so the Hub can read and send your direct messages as you.",
-      "These stay private. The other person in a conversation sees it in their own Hub Chat once they've connected Slack, and Quill & Cup staff can see that a conversation exists, who is in it, who wrote and when, but not what it says, except through break-glass access, the same as for a restricted channel. When an admin views the Hub as you, your direct messages are not shown.",
+      "These stay private. The other person in a conversation sees it in their own Hub Chat once they've connected Slack, and Quill & Cup staff can see that a conversation exists, who is in it, who wrote and when, but not what it says, except through emergency access, the same as for a restricted channel. When an admin views the Hub as you, your direct messages are not shown.",
       "The Hub keeps its own copy of your direct messages, and Slack only shows about 90 days of history on our plan, so the Hub's copy stays until you ask us to remove it. There is no separate switch for direct messages: to stop the Hub reading them, disconnect Slack in Settings, and Hub Chat closes until you reconnect. The details are on the [privacy page](/privacy).",
     ].join("\n\n"),
   },
@@ -2186,7 +2186,7 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     image: { src: "/changelog/lesson-videos-in-chat/01-video-card.webp", alt: "A conversation in Hub Chat with a lesson video shown as a picture you press to play" },
     body: [
       "A lesson's video can now sit inside a chat message, as a picture you press once to play. It works in channels, in replies under a message, and in private messages.",
-      "We've wanted this for years. Slack never let us do it well: it can't keep track of what you've watched, pick a long video back up where you left off, or mark the lesson complete when you finish. Hub Chat can do all three, so this is the first feature that works only in Hub Chat. If you mostly chat in Slack, this is a good reason to try the same conversation here.",
+      "Slack never let us do this well: it can't keep track of what you've watched, pick a long video back up where you left off, or mark the lesson complete when you finish. Hub Chat can do all three, so this is the first feature that works only in Hub Chat. If you mostly chat in Slack, this is a good reason to try the same conversation here.",
       "- On a lesson, choose **Copy link** under the video and paste it into any message in Hub Chat or in Slack. It plays in Hub Chat; Slack shows links back to the Hub.",
       "- It shows the lesson, its course and its picture. If you have the course, it plays right in the message, from where you left off, and the lesson is marked complete once you've watched nearly all of it; if not, it says the video is part of a course and nothing plays.",
       "![A lesson video shared in a conversation](/changelog/lesson-videos-in-chat/01-video-card.webp)",
@@ -3594,7 +3594,7 @@ Moderation, notifications and the Kajabi import are later phases: see "Lesson co
     category: "new",
     title: "Links to a message, a prickle or a member show a card in Hub Chat",
     summary:
-      "When you paste a link to a chat message, a prickle or someone's profile in Hub Chat, it now shows as a small card under your message, instead of the \"Login | Hedgie Hub\" preview it used to show.",
+      "When you paste a link to a chat message, a prickle or someone's profile in Hub Chat, it now shows as a small card under your message, so people can see what it points to.",
     body: [
       "Paste a link from the Hub into a message in Hub Chat and the people reading it see what it points to:",
       "- **A message** (from \"Copy link\" on a message): who wrote it, when, and the first lines of it.\n- **A prickle**: its name and when it starts.\n- **A member**: their name and photo.",
