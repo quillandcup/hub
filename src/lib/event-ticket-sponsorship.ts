@@ -94,6 +94,7 @@ export async function setAttendeeTicketSource(repos: Repos, eventId: string, mem
   if (giver && giver !== (row?.giverMemberId ?? null) && (await repos.members.byIds([giver])).length === 0) return "unknown_giver";
 
   const note = ticket.note !== undefined ? ticket.note : (row?.note ?? null);
+  const inExchangeFor = ticket.inExchangeFor !== undefined ? ticket.inExchangeFor : (row?.inExchangeFor ?? null);
   const input: SponsoredAccessInput = {
     covers: "event",
     startsOn: null,
@@ -102,11 +103,11 @@ export async function setAttendeeTicketSource(repos: Repos, eventId: string, mem
     eventId,
     kind: source,
     giverMemberId: giver,
-    inExchangeFor: row?.inExchangeFor ?? null,
+    inExchangeFor,
     note,
   };
   if (row) {
-    if (row.kind !== source || row.giverMemberId !== giver || row.note !== note) await repos.sponsoredAccess.update(row.id, input);
+    if (row.kind !== source || row.giverMemberId !== giver || row.note !== note || row.inExchangeFor !== inExchangeFor) await repos.sponsoredAccess.update(row.id, input);
   } else await repos.sponsoredAccess.add(memberId, input, isUser(actorId) ? actorId : null);
 
   // The attendee row does not hold the source: a new source replaces whatever it held (a transfer and its origin too).
