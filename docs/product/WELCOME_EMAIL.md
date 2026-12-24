@@ -2,7 +2,7 @@
 
 > **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-The Hub welcomes each new member once: what the Hub is, how to sign in, and three things to try first. It is the notification kind `welcome` (`src/lib/notifications/registry.ts`), by email and in the Hub, sent by `sendWelcomes` (`src/lib/welcome-notify.ts`) through `createNotifier`. It ships in **dry run** and welcomes nobody for real until the `welcome_email` flag is widened.
+The Hub welcomes each new member once: a warm welcome to a writing home of their own, how to sign in, and three things to try first. It is the notification kind `welcome` (`src/lib/notifications/registry.ts`), by email and in the Hub, sent by `sendWelcomes` (`src/lib/welcome-notify.ts`) through `createNotifier`. It ships in **dry run** and welcomes nobody for real until the `welcome_email` flag is widened.
 
 ## Who
 
@@ -30,7 +30,7 @@ To go live: read the logs for a run or two, have the owner approve the copy (`we
 
 ## Copy
 
-The copy and the three first things (a prickle on the calendar, a project and a goal under Writing, Members) are a draft for the owner to approve. Every feature it names is in the member navigation for everyone (`src/lib/site-pages.ts`, no flag).
+The copy is a draft for the owner to approve. The email is laid out to skim (`src/emails/notifications/welcome.tsx`): a short welcome, three benefit-led lines (write beside someone in a prickle, keep a project and goal under Writing, meet members), a button and a sign-off; the in-Hub text is the first paragraph only. Every feature it names is in the member navigation for everyone (`src/lib/site-pages.ts`, no flag).
 
 ## Not done yet
 

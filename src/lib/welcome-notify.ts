@@ -24,13 +24,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export function welcomeMessage(): OutboundMessage {
   return {
-    title: "Welcome to Hedgie Hub",
+    title: "Welcome home, writer",
     text:
-      "Hedgie Hub is where the Quill & Cup writing community keeps your prickles (our group writing sessions), your projects and goals, and the other members. " +
-      "To sign in, enter your email address on the sign-in page, then use the code or the link we email you. " +
-      "Three good first things: put a prickle on your calendar, add a project and a goal under Writing, and look through Members to find fellow writers.",
+      "You have a place of your own here: a writing home online, where you write beside other writers, keep your projects close and cheer each other on, all the way to THE END. " +
+      "To come in, enter your email address on the sign-in page and we will send you a code or a link.",
     url: `${APP_URL}/login`,
-    linkLabel: "Sign in",
+    linkLabel: "Come on in",
   };
 }
 
