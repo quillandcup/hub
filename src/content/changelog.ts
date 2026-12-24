@@ -62,6 +62,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "check-in-from-the-on-air-light",
+    date: "2026-12-24",
+    audience: "product",
+    category: "improved",
+    title: "Check in and check out from the On Air light",
+    summary: "While a prickle is running, the On Air dropdown now has Check in and Check out buttons right under Join on Zoom.",
+    body: [
+      "Open the On Air light at the top of the page while a scheduled prickle is on and you will find **Check in** and **Check out** under **Join on Zoom**. They open the same check-in and check-out you already know, so you can answer without leaving the page you are on.",
+      "A Pop-Up Prickle (PUP) has no check-in, so the buttons only show for a scheduled prickle.",
+    ].join("\n\n"),
+  },
+  {
     slug: "identical-course-videos-share-one-asset",
     date: "2026-12-23",
     audience: "engineering",

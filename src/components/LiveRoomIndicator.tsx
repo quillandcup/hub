@@ -5,6 +5,8 @@ import Link from "next/link";
 import type { LiveRoom } from "@/lib/live-room";
 import { track } from "@/lib/analytics/client";
 import Tooltip from "@/components/Tooltip";
+import PrickleCheckModal from "@/components/writing/PrickleCheckModal";
+import type { CheckinHalf } from "@/app/(member)/prickles/checkin-actions";
 
 const POLL_MS = 30_000;
 
@@ -17,6 +19,7 @@ const POLL_MS = 30_000;
 export default function LiveRoomIndicator() {
   const [room, setRoom] = useState<LiveRoom | null>(null);
   const [open, setOpen] = useState(false);
+  const [check, setCheck] = useState<{ prickleId: string; half: CheckinHalf } | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
@@ -61,6 +64,28 @@ export default function LiveRoomIndicator() {
   if (!room) return null;
 
   const label = room.live ? `${room.count} ${room.count === 1 ? "Hedgie" : "Hedgies"} at the table` : "Off air";
+
+  // A Pop-Up Prickle has no prickle record to check into.
+  const checkPrickleId = room.live ? room.prickle?.id : undefined;
+  const checkButtons = (prickleId: string) => (
+    <div className="mt-3 grid grid-cols-2 gap-2">
+      {(["checkin", "checkout"] as const).map((half) => (
+        <button
+          key={half}
+          type="button"
+          data-track={`onair-${half}`}
+          onClick={() => {
+            track("onair_check_clicked", { half, room_size: room.count });
+            setOpen(false);
+            setCheck({ prickleId, half });
+          }}
+          className="rounded-lg border border-plum-600 text-plum-700 dark:text-plum-300 hover:bg-plum-50 dark:hover:bg-slate-800 font-medium px-3 py-2 transition-colors"
+        >
+          {half === "checkin" ? "Check in" : "Check out"}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div ref={wrapperRef} className="relative">
@@ -165,11 +190,25 @@ export default function LiveRoomIndicator() {
                   {room.join.passcode && <p>Passcode: {room.join.passcode}</p>}
                 </div>
               )}
+              {checkPrickleId && checkButtons(checkPrickleId)}
             </>
           ) : (
-            <p className="mt-4 text-xs text-slate-600 dark:text-slate-400">No Zoom link is set up yet.</p>
+            <>
+              <p className="mt-4 text-xs text-slate-600 dark:text-slate-400">No Zoom link is set up yet.</p>
+              {checkPrickleId && checkButtons(checkPrickleId)}
+            </>
           )}
         </div>
+      )}
+
+      {check && (
+        <PrickleCheckModal
+          key={`${check.prickleId}:${check.half}`}
+          prickleId={check.prickleId}
+          half={check.half}
+          onClose={() => setCheck(null)}
+          onSaved={() => {}}
+        />
       )}
     </div>
   );
