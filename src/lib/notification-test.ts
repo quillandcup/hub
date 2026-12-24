@@ -10,6 +10,7 @@ import { joinAt, loadPrickleJoinSettings } from "@/lib/prickle-join";
 import { APP_URL } from "@/lib/config";
 import { digestMessage } from "@/lib/changelog/digest";
 import { defaultPennedYear } from "@/lib/penned";
+import { welcomeMessage } from "@/lib/welcome-notify";
 import { pennedReadyMessage } from "@/lib/penned-notify";
 import { listProductChangelog } from "@/lib/changelog";
 import type { NotificationKindId } from "@/lib/notifications/registry";
@@ -102,6 +103,8 @@ export async function sampleMessages(
       return [mark(prickleNudgeMessage("first"))];
     case "changelog_digest":
       return [mark(digestMessage(listProductChangelog().slice(0, 1)))];
+    case "welcome":
+      return [mark(welcomeMessage())];
     case "marketing":
       return [mark({ text: "A note from the Quill & Cup team", url: APP_URL })];
     case "penned_ready":

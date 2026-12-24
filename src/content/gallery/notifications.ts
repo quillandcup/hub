@@ -1874,6 +1874,29 @@ export const NOTIFICATION_FIXTURES = [
     ]
   },
   {
+    "kind": "welcome",
+    "sentAt": "2026-12-28T15:00:00.000Z",
+    "variants": [
+      {
+        "id": "default",
+        "label": "A new member's welcome",
+        "description": "Once, when a member joins: how to sign in and a few things to try first.",
+        "message": {
+          "title": "Welcome to Hedgie Hub",
+          "text": "Hedgie Hub is where the Quill & Cup writing community keeps your prickles (our group writing sessions), your projects and goals, and the other members. To sign in, enter your email address on the sign-in page, then use the code or the link we email you. Three good first things: put a prickle on your calendar, add a project and a goal under Writing, and look through Members to find fellow writers.",
+          "url": "https://hub.quillandcup.com/login",
+          "linkLabel": "Sign in",
+          "footerLinks": [
+            {
+              "label": "Notification settings",
+              "url": "https://hub.quillandcup.com/settings/notifications"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
     "kind": "big_sister_match",
     "sentAt": "2026-12-28T15:00:00.000Z",
     "variants": [

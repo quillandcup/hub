@@ -81,6 +81,15 @@ export const NOTIFICATION_KINDS = [
     newcomerDefaultChannels: ["slack", "in_app"],
   },
   {
+    // One email when a new member joins, with how to sign in (src/lib/welcome-notify.ts). Email and the Hub only: a new member is not on
+    // Slack yet. It starts in dry run (the `welcome_email` flag), so for now nothing is sent for real.
+    id: "welcome",
+    category: "Getting started",
+    label: "Welcome to the Hub",
+    description: "One message when you join: what the Hub is, how to sign in, and a few good first things to try.",
+    defaultChannels: ["email", "in_app"],
+  },
+  {
     id: "big_sister_match",
     category: "Big Sisters",
     label: "Big Sister introductions",

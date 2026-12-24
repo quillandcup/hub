@@ -10,6 +10,7 @@ import { bigSisterMessageForMentor, bigSisterMessageForNewMember } from "@/lib/m
 import { introNudgeMessage, prickleNudgeMessage } from "@/lib/member-reminders";
 import { checkinMessage, checkoutMessage } from "@/lib/prickle-checkin-dms";
 import { pennedReadyMessage } from "@/lib/penned-notify";
+import { welcomeMessage } from "@/lib/welcome-notify";
 import { GALLERY_NOW } from "@/lib/gallery/penned-personas";
 
 /**
@@ -91,6 +92,7 @@ const BUILDERS: Record<NotificationKindId, () => NotificationVariant[]> = {
     variant("big-sister", "To the big sister", "Who they are looking after.", bigSisterMessageForMentor("Cleo", "Ada", "sample")),
   ],
   changelog_digest: () => [variant("single", "One thing new", "A quiet week with one addition.", digestMessage([SAMPLE_ENTRY]))],
+  welcome: () => [variant("default", "A new member's welcome", "Once, when a member joins: how to sign in and a few things to try first.", welcomeMessage())],
   marketing: () => [variant("default", "A note from the team", "A staff-written email to former members; the real ones have their own layout.", { text: "A note from the Quill & Cup team", url: APP_URL })],
   penned_ready: () => [variant("default", "Ready to look through", "Once a year, when the year in review is ready.", pennedReadyMessage(2026))],
   chat_dm: () => [
