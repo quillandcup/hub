@@ -156,7 +156,7 @@
     "sanitize-html": "^2.19.0",
     "sharp": "^0.35.6",
     "slack-blocks-to-jsx": "^1.7.0",
-    "stripe": "^22.6.2",
+    "stripe": "^23.4.0",
     "turndown": "^7.2.5",
     "web-push": "^3.6.7"
   },
