@@ -1,5 +1,6 @@
 import { createRepos } from "@/lib/data/repos";
 import { syncAuthAccess } from "@/lib/auth-provisioning";
+import { sendWelcomes } from "@/lib/welcome-notify";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { isMembershipOffer } from "@/lib/membership";
@@ -691,12 +692,21 @@ export async function POST(request: NextRequest) {
       console.error("Could not sync sign-in access after the member reprocess:", syncError instanceof Error ? syncError.message : syncError);
     }
 
+    // Welcome the members who just joined (dry run unless the welcome_email flag is on for them). Never fails the reprocess.
+    let welcome: Awaited<ReturnType<typeof sendWelcomes>> | null = null;
+    try {
+      welcome = await sendWelcomes(createRepos(createServiceRoleClient()));
+    } catch (welcomeError) {
+      console.error("Could not send the welcome emails after the member reprocess:", welcomeError instanceof Error ? welcomeError.message : welcomeError);
+    }
+
     return NextResponse.json({
       success: true,
       processed: allMembers.length,
       emailConflicts,
       statusBreakdown,
       accessSync,
+      welcome,
     });
   } catch (error: any) {
     console.error("Error processing members:", error);

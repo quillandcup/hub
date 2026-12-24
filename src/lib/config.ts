@@ -163,6 +163,8 @@ export const MUX_BACKGROUND_RENDITION: string = appConfig.mux.backgroundRenditio
 export const WISTIA_EMBED_HOST: string = appConfig.wistia.embedHost;
 export const WISTIA_DELIVERY_HOSTS: readonly string[] = appConfig.wistia.deliveryHosts;
 
+/** Welcome email (src/lib/welcome-notify.ts): how many days after first joining a member can still be welcomed (config/app.ts `welcomeWindowDays`). */
+export const WELCOME_WINDOW_DAYS: number = appConfig.welcomeWindowDays;
 export const ATTENDANCE_DATA_STARTS_ON = appConfig.attendanceDataStartsOn;
 
 /** The course the Courses page offers to members who have none, and its waitlist page (config/app.ts `featuredCourse`). */

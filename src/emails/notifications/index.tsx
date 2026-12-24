@@ -9,6 +9,7 @@ import { IntroNudgeEmail } from "./intro-nudge";
 import { PrickleNudgeEmail } from "./prickle-nudge";
 import { BigSisterMatchEmail } from "./big-sister-match";
 import { ChangelogDigestEmail } from "./changelog-digest";
+import { WelcomeEmail } from "./welcome";
 import { PennedReadyEmail } from "./penned-ready";
 import { MarketingEmail } from "./marketing";
 import { ChatDmEmail } from "./chat-dm";
@@ -36,6 +37,7 @@ const TEMPLATES = {
   prickle_nudge: PrickleNudgeEmail,
   big_sister_match: BigSisterMatchEmail,
   changelog_digest: ChangelogDigestEmail,
+  welcome: WelcomeEmail,
   penned_ready: PennedReadyEmail,
   marketing: MarketingEmail,
   chat_dm: ChatDmEmail,

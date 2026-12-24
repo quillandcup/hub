@@ -149,6 +149,12 @@ export const appConfig = {
   changelogDigestStartsOn: "2026-11-04",
 
   /**
+   * How many days after a member first joined the welcome email (src/lib/welcome-notify.ts) can still go out. It is what keeps the
+   * first run from welcoming the whole existing community: only someone who joined this recently is welcomed.
+   */
+  welcomeWindowDays: 14,
+
+  /**
    * First day we have prickle attendance for (YYYY-MM-DD). A member who joined before it may have
    * attended plenty that we can't see, so reminders never call a prickle their "first".
    */

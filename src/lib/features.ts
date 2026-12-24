@@ -1,4 +1,4 @@
-export type FeatureKey = 'browser_notifications' | 'big_sisters' | 'hosting' | 'writing_journey' | 'chat_notifications' | 'writer_profiles';
+export type FeatureKey = 'browser_notifications' | 'big_sisters' | 'hosting' | 'writing_journey' | 'chat_notifications' | 'writer_profiles' | 'welcome_email';
 
 export interface FeaturePreview {
   key: FeatureKey;
@@ -36,5 +36,10 @@ export const FEATURE_PREVIEWS: FeaturePreview[] = [
     key: 'writer_profiles',
     name: 'Writer profiles on the web',
     description: 'Lets a member have a page of their own on the open web (/w/<handle>), shown to anyone without signing in and listed by search engines. This is decided for the page\'s owner, not for the visitor: for a member it covers (everyone when switched on globally, otherwise members in a linked segment or with their own preview) Settings → Profile shows the page\'s section and they can switch it on. For everyone else the section is hidden, the page and its preview answer as if there were none, and the sitemap leaves it out. Turning this off never deletes or changes a page\'s settings: the page just stops being served, and comes back when the flag is on again',
+  },
+  {
+    key: 'welcome_email',
+    name: 'Send welcome emails',
+    description: 'The welcome email for new members, with their sign-in. While this is off for a member the nightly member job only logs who it would welcome and what it would say (no email, no login created, nothing recorded), so switching it on later starts from a clean slate. Covers everyone when switched on globally, otherwise members in a linked segment (a new member has no account yet, so a personal preview does not apply)',
   },
 ];

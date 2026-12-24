@@ -62,6 +62,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "welcome-email-dry-run",
+    date: "2026-12-23",
+    audience: "engineering",
+    category: "new",
+    title: "A welcome email for new members, with their login, behind a dry-run flag",
+    summary: "The nightly member job now welcomes each newly joined member once: it makes their login, then emails and notifies them how to sign in. Until its flag is widened it only logs who it would welcome.",
+    body: [
+      "`sendWelcomes` (`src/lib/welcome-notify.ts`) runs at the end of the nightly member reprocess. It welcomes an active, non-staff member with an address who first joined within `welcomeWindowDays` (`config/app.ts`), so the first run does not welcome the whole community. For each one it makes their open login first (`syncAuthAccess` with `createForActive`, no Supabase email, since signups are disabled), takes a claim in `notification_log`, then sends the `welcome` notification through `createNotifier` and gives the claim back if no channel delivered.",
+      "- **Rule:** a new automated sender starts in dry run. Without the flag a member only gets a log line (id, kind, channels, message), and no login, claim or message. A new member has no account, so the flag applies globally or through a linked segment, not a personal preview.",
+      "- **Hooks:** the `welcome` kind in the notification registry, its template in `src/emails/notifications/`, and `welcomeMessage()` for the copy.",
+      "How it works and how to take it live: `docs/product/WELCOME_EMAIL.md`.",
+    ].join("\n\n"),
+  },
+  {
     slug: "lesson-comments",
     date: "2026-12-23",
     audience: "product",

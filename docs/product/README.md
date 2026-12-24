@@ -24,6 +24,7 @@ How each feature works and why.
 - [Your year in review (Penned)](PENNED.md): A personal look back at a member's year, stepped through like a story at `/penned/<year>`, with a card they can choose to share
 - [Prospecting: finding ideal Hedgies on Instagram](PROSPECTING.md): Prospecting finds and ranks Instagram writers who would suit Quill & Cup, so daily outreach starts from a list
 - [Slack-Bridged Chat: Design](SLACK_BRIDGED_CHAT.md): Hub chat mirrors our Slack channels, so a message typed in either place shows in both, and the Hub keeps the permanent archive
+- [The welcome email](WELCOME_EMAIL.md): The Hub welcomes each new member once: what the Hub is, how to sign in, and three things to try first
 - [Writer profiles](WRITER_PROFILES.md): A member can opt in to a page of their own on the open web, at an address they choose: `/w/<handle>`
 - [Writer titles](WRITER_TITLES.md): The words we use for members and their milestones, in the Hub, on public pages, in emails and in the changelog
 
