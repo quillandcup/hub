@@ -176,6 +176,32 @@ describe("admin prickle page", () => {
     expect(screen.getByTestId("test-dms")).toBeInTheDocument();
   });
 
+  describe("Zoom meetings kept for it", () => {
+    const keepMeeting = async (decision: "kept" | "ignored") => {
+      const second = await repos.zoom.createAccount({ slug: "secondary", label: "Staff personal account", hostEmail: null, defaultPolicy: "exclude", credentialsPrefix: "ZOOM_SECONDARY" });
+      await repos.zoom.upsertMeeting({ zoom_account: second.id, meeting_uuid: "uuid-retreat", meeting_id: "87100000001", topic: "Retreat room", start_time: "2097-03-03T15:10:00Z", end_time: "2097-03-03T15:50:00Z", data: {} });
+      await repos.zoom.setDecision({ zoomAccount: second.id, scope: "instance", zoomKey: "uuid-retreat", decision, decidedBy: null });
+    };
+
+    it("lists a kept meeting of a reviewed account with a link to the review page for its Zoom meeting id", async () => {
+      await keepMeeting("kept");
+
+      await renderServerPage(AdminPrickleDetailPage, memberProps);
+
+      expect(screen.getByRole("link", { name: "Retreat room" })).toHaveAttribute("href", "/admin/hygiene/zoom-meetings?meeting=87100000001");
+      expect(screen.getByText(/Meeting ID 871 0000 0001/)).toBeInTheDocument();
+    });
+
+    it("says nothing when the meeting is ignored", async () => {
+      await keepMeeting("ignored");
+
+      await renderServerPage(AdminPrickleDetailPage, memberProps);
+
+      expect(screen.queryByText("Retreat room")).not.toBeInTheDocument();
+      expect(screen.queryByText("Zoom meetings kept for this prickle")).not.toBeInTheDocument();
+    });
+  });
+
   describe("editing", () => {
     it("makes a calendar prickle editable, with the types, the members and what is already set by hand", async () => {
       const calendarEventId = "00000000-0000-4000-8000-00000000000a";

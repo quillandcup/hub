@@ -509,6 +509,7 @@ describe("other adopted tables", () => {
       topic: `Meeting ${n}`,
       startTime: `2026-10-0${n}T15:00:00Z`,
       participantCount: n,
+      prickles: [],
       state: "undecided",
     });
     render(<ZoomMeetingsReview rows={[meeting(1), meeting(2)]} accounts={[{ id: "zacc_SecondAcct01", label: "Second account" }]} timeZone="America/New_York" />);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import DatePicker from "@/components/DatePicker";
 import { DataTablePager } from "@/components/DataTablePager";
@@ -23,6 +24,16 @@ export interface ReviewRow {
   startTime: string;
   participantCount: number | null;
   state: ZoomMeetingState;
+  /** The prickles a kept meeting became or is attached to (empty for a meeting that is not kept, or kept with no prickle yet). */
+  prickles: ReviewPrickle[];
+}
+
+export interface ReviewPrickle {
+  /** The prickle's id (Tier 1: safe in a URL). */
+  id: string;
+  /** Its title, or its type's name. */
+  label: string;
+  startTime: string;
 }
 
 type SortColumn = "topic" | "start" | "account" | "people" | "state";
@@ -62,15 +73,18 @@ export default function ZoomMeetingsReview({
   rows,
   accounts,
   timeZone,
+  initialState = "undecided",
 }: {
   rows: ReviewRow[];
   accounts: { id: string; label: string }[];
   timeZone: string;
+  /** Which state the list starts on (all of them when it was opened for one meeting). */
+  initialState?: StateFilter;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [account, setAccount] = useState("all");
-  const [state, setState] = useState<StateFilter>("undecided");
+  const [state, setState] = useState<StateFilter>(initialState);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -204,6 +218,7 @@ export default function ZoomMeetingsReview({
                 <SortableTh label="Account" {...table.sortProps("account")} />
                 <SortableTh label="People" {...table.sortProps("people")} />
                 <SortableTh label="State" {...table.sortProps("state")} />
+                <th className="px-6 py-3 text-left font-medium">Prickle</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
@@ -227,11 +242,29 @@ export default function ZoomMeetingsReview({
                   <td className="px-6 py-2">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATE_CLASS[r.state]}`}>{STATE_LABEL[r.state]}</span>
                   </td>
+                  <td className="px-6 py-2">
+                    {r.state !== "kept" ? (
+                      <span className="text-slate-500">Not kept</span>
+                    ) : r.prickles.length === 0 ? (
+                      <span className="text-slate-500">No prickle yet</span>
+                    ) : (
+                      <ul className="space-y-0.5">
+                        {r.prickles.map((p) => (
+                          <li key={p.id}>
+                            <Link href={`/admin/prickles/${p.id}`} className="text-plum-600 hover:text-plum-700 dark:text-plum-400 hover:underline">
+                              {p.label}
+                            </Link>
+                            <span className="text-xs text-slate-500"> {formatDateTime(p.startTime, timeZone)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
                 </tr>
               ))}
               {table.rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-slate-500">
+                  <td colSpan={7}className="px-6 py-8 text-center text-slate-500">
                     No meetings match.
                   </td>
                 </tr>
