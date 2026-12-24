@@ -399,17 +399,19 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
           <ul className="divide-y divide-gray-200 dark:divide-slate-800">
             {attendees.map((attendee) => (
               <li key={attendee.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
-                <span>
-                  <Link
-                    href={`/admin/members/${attendee.memberId}`}
-                    className="text-sm font-medium text-plum-600 dark:text-plum-400 hover:underline"
-                  >
-                    {attendee.memberName}
-                  </Link>
-                  {attendee.memberRealName && (
-                    <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{attendee.memberRealName}</span>
-                  )}
-                </span>
+                <span className="flex flex-col items-start gap-1">
+                  <span>
+                    <Link
+                      href={`/admin/members/${attendee.memberId}`}
+                      className="text-sm font-medium text-plum-600 dark:text-plum-400 hover:underline"
+                    >
+                      {attendee.memberName}
+                    </Link>
+                    {attendee.memberRealName && (
+                      <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{attendee.memberRealName}</span>
+                    )}
+                  </span>
+                  </span>
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 {(attendee.ticketSource === "gifted" || pendingGiftFor === attendee.memberId) && (
                   <div className="w-56 max-w-full" aria-label={`Gifted by, ${attendee.memberName}`}>

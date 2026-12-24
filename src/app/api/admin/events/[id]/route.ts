@@ -1,7 +1,7 @@
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { createRepos } from "@/lib/data/repos";
 import { getServiceRepos } from "@/lib/data/server";
-import { eventPaymentStatuses, type EventPaymentStatus } from "@/lib/event-payment-status";
+import { eventPaymentStatuses, statusForTicket, type EventPaymentStatus } from "@/lib/event-payment-status";
 import { attendeesWithSponsoredTickets } from "@/lib/event-ticket-sponsorship";
 import { purchasersOfEvent } from "@/lib/kajabi-event-matching";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
@@ -82,7 +82,7 @@ export async function GET(
     id: a.id,
     memberId: a.member_id,
     purchasedInKajabi: purchasers.has(a.member_id),
-    payment: payments.get(a.member_id) ?? null,
+    payment: statusForTicket(payments.get(a.member_id) ?? null, a.ticket_source),
     ticketSource: a.ticket_source,
     ticketNote: a.ticket_note,
     ticketFromEvent: a.ticket_from_event,
