@@ -29,6 +29,11 @@ const state = { repos: createInMemoryRepos(new InMemoryDataset()) };
 vi.mock("@/lib/data/server", () => ({ getServiceRepos: () => state.repos }));
 // The real cache needs a running Next server; its one-minute setting is checked in tests/lib/landing-live-server.test.ts.
 vi.mock("next/cache", () => ({ unstable_cache: (fn: (...args: never[]) => unknown) => fn }));
+// The sitemap asks which host it is answering for (once the public site is live, config/app.ts `publicSiteLive`): here, the app host.
+vi.mock("next/headers", async () => {
+  const { APP_URL } = await import("@/lib/config");
+  return { headers: async () => new Headers({ host: new URL(APP_URL).host }) };
+});
 
 import PublicBookshelfPage, { metadata } from "@/app/public-bookshelf/page";
 import sitemap from "@/app/sitemap";

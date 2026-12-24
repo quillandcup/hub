@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { APP_URL } from "@/lib/config";
+import { APP_URL, PUBLIC_PAGES_URL } from "@/lib/config";
 import { SITE_SHARE_IMAGE, SITE_DESCRIPTION, siteShareImage, siteShareMetadata } from "@/lib/link-previews/site";
 import { publicBookshelfMetadata } from "@/lib/link-previews/bookshelf";
 import { coursePreviewMetadata, lessonPreviewMetadata } from "@/lib/link-previews/course";
@@ -115,8 +115,8 @@ describe("landingPageMetadata", () => {
   it("uses the page's title for the card when staff wrote no search title, and the canonical address", () => {
     const m = landingPageMetadata(page, { imageUrl: null, faviconSrc: null });
     expect(m.title).toBe("Spring Sprint");
-    expect(m.alternates).toEqual({ canonical: `${APP_URL}/p/spring-sprint` });
-    expect(m.openGraph).toMatchObject({ title: "Spring Sprint", description: "Thirty days of showing up.", type: "website", url: `${APP_URL}/p/spring-sprint`, images: undefined });
+    expect(m.alternates).toEqual({ canonical: `${PUBLIC_PAGES_URL}/p/spring-sprint` });
+    expect(m.openGraph).toMatchObject({ title: "Spring Sprint", description: "Thirty days of showing up.", type: "website", url: `${PUBLIC_PAGES_URL}/p/spring-sprint`, images: undefined });
     expect(m.twitter).toMatchObject({ card: "summary", images: undefined });
     expect(m).not.toHaveProperty("icons");
   });
