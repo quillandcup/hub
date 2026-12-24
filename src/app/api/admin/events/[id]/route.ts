@@ -86,6 +86,7 @@ export async function GET(
     ticketSource: a.ticket_source,
     ticketNote: a.ticket_note,
     ticketFromEvent: a.ticket_from_event,
+    ticketInExchangeFor: a.ticket_in_exchange_for ?? null,
     ticketGiver: a.ticket_giver ? { id: a.ticket_giver.id, name: getMemberDisplayName(a.ticket_giver) } : null,
     memberName: a.member ? getMemberDisplayName(a.member) : "Unknown",
     memberRealName: a.member && getMemberDisplayName(a.member) !== a.member.name ? a.member.name : undefined,

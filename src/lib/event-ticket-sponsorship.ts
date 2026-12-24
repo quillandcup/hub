@@ -43,6 +43,7 @@ export function overlayTickets(entries: EventAttendeeEntry[], eventId: string, r
       ticket_source: row.kind as TicketSource,
       ticket_giver: row.kind === "gifted" && row.giverMemberId ? (givers.get(row.giverMemberId) ?? null) : null,
       ticket_from_event: null,
+      ticket_in_exchange_for: row.inExchangeFor,
     };
   });
 }

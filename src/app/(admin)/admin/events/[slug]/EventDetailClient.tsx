@@ -42,6 +42,8 @@ interface Attendee {
   purchasedInKajabi: boolean;
   /** Where they stand on what Stripe billed them for the linked products; null when nothing is known. */
   payment?: EventPaymentStatus | null;
+  /** What a comped ticket was given in exchange for, from the sponsored access record; null when none. */
+  ticketInExchangeFor?: string | null;
 }
 
 interface BadgeTypeLink {
@@ -411,8 +413,10 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                       <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{attendee.memberRealName}</span>
                     )}
                   </span>
-                  </span>
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  {attendee.payment && <AttendeePaymentStatus payment={attendee.payment} />}
+                  {attendee.ticketInExchangeFor && <span className="text-xs text-slate-500 dark:text-slate-400">In exchange for {attendee.ticketInExchangeFor}</span>}
+                </span>
+                <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
                 {(attendee.ticketSource === "gifted" || pendingGiftFor === attendee.memberId) && (
                   <div className="w-56 max-w-full" aria-label={`Gifted by, ${attendee.memberName}`}>
                     {pendingGiftFor === attendee.memberId ? (
@@ -506,7 +510,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                         setPendingTransferFor(null);
                       }
                     }}
-                    className="px-1 py-0.5 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900"
+                    className="px-1 py-0.5 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900 w-28"
                   >
                     {/* Purchased is derived from Kajabi, never stored: picking it clears a source recorded by hand. */}
                     {attendee.purchasedInKajabi ? <option value="purchased">Purchased</option> : <option value="">Not recorded</option>}
@@ -520,11 +524,10 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                 <button
                   onClick={() => handleRemoveAttendee(attendee.memberId)}
                   disabled={removingId === attendee.memberId}
-                  className="text-xs text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
+                  className="w-16 text-right text-xs text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
                 >
                   {removingId === attendee.memberId ? "Removing..." : "Remove"}
                 </button>
-                {attendee.payment && <AttendeePaymentStatus payment={attendee.payment} />}
                 </span>
               </li>
             ))}

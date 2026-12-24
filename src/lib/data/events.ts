@@ -421,6 +421,8 @@ export interface EventAttendeeEntry {
   ticket_giver: { id: string; name: string; display_name: string | null } | null;
   /** The event the ticket was bought for (only with a transferred source); null when not recorded or that event is gone. */
   ticket_from_event: { id: string; title: string } | null;
+  /** What a comped ticket was given in exchange for (its sponsored access record); absent or null when none. */
+  ticket_in_exchange_for?: string | null;
   member: { name: string; display_name: string | null; email: string } | null;
 }
 

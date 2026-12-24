@@ -89,6 +89,13 @@ describe("overlayTickets and attendeesWithSponsoredTickets", () => {
     expect(entries.find((e) => e.member_id === CY)).toMatchObject({ ticket_source: "transferred", ticket_from_event: { id: OTHER, title: "Spring retreat" } });
   });
 
+  it("carries what a comp was given in exchange for, and none for a ticket with no sponsored row", () => {
+    const entry = (member_id: string) => ({ id: `a_${member_id}`, member_id, ticket_source: null, ticket_note: null, ticket_giver: null, ticket_from_event: null, member: null });
+    const entries = overlayTickets([entry(BO), entry(CY)], EVENT, [row({ inExchangeFor: "editing a member's book" })], new Map());
+    expect(entries.find((e) => e.member_id === BO)?.ticket_in_exchange_for).toBe("editing a member's book");
+    expect(entries.find((e) => e.member_id === CY)?.ticket_in_exchange_for).toBeUndefined();
+  });
+
   it("shows no giver for a gift whose giver is gone", () => {
     const entries = overlayTickets(
       [{ id: "a1", member_id: BO, ticket_source: null, ticket_note: null, ticket_giver: null, ticket_from_event: null, member: null }],
