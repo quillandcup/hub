@@ -162,13 +162,13 @@ describe("pricing", () => {
     expect(inner.map((b) => b.type)).toEqual(["Pricing", "Button"]);
     const [a, b] = kids(inner[0]);
     expect(kids(inner[0]).map((k) => k.type)).toEqual(["PricingPlan", "PricingPlan"]);
-    expect(a.props).toMatchObject({ name: "Plan A", price: "$97", period: "", description: "Pay once.\nWhat you get", features: "One thing", badge: "", featured: false, buttonLabel: "Enroll", href: "https://courses.example.test/resource_redirect/offers/AAA" });
+    expect(a.props).toMatchObject({ name: "Plan A", price: "$97", period: "", description: "Pay once.\nWhat you get", features: "One thing", badge: "", featured: false, buttonLabel: "Enroll", href: "/resource_redirect/offers/AAA" });
     expect(b.props).toMatchObject({ name: "Plan B", price: "$197", href: "https://example.com/b" });
     expect(inner[1].props).toMatchObject({ label: "Payment plan", href: "https://example.com/plan", look: "outline" });
     expect(note(notes, "approximated", "2 pricing columns became a Pricing block")).toBe(true);
     expect(note(notes, "approximated", "billing period line is empty")).toBe(true);
     expect(note(notes, "approximated", "1 second button follow")).toBe(true);
-    expect(note(notes, "approximated", "Offer links: 1 go to the offer through the courses site")).toBe(true);
+    expect(note(notes, "approximated", "Offer links: 1 go to the offer as a path on this site")).toBe(true);
   });
 
   it("splits a row of more than three plans into Pricing blocks of at most three", () => {
@@ -395,7 +395,7 @@ describe("buttons inside a text block", () => {
 
   it("keeps a Kajabi path as it is, with the usual note", () => {
     const { inner, notes } = more({ t1: text("<p>Wait</p>", withButton("Waitlist", "/resource_redirect/landing_pages/123")) });
-    expect(inner[1].props.href).toBe("https://kajabi.example.test/resource_redirect/landing_pages/123");
+    expect(inner[1].props.href).toBe("/resource_redirect/landing_pages/123");
     expect(note(notes, "approximated", "goes to a Kajabi path (/resource_redirect/landing_pages/123)")).toBe(true);
   });
 

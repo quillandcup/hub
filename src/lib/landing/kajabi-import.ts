@@ -3,6 +3,7 @@ import { parseFragment, serialize, serializeOuter } from "parse5";
 import { BLOCK_DEFAULTS } from "@/components/landing/config";
 import { ITEM_LIMITS } from "@/components/landing/item-limits";
 import type { SocialNetwork } from "@/components/landing/social-networks";
+import { KAJABI_COURSES_URL, SITE_ALIAS_HOSTS, SITE_URL } from "@/lib/config";
 import { safeHref, type LandingData } from "@/lib/landing/data";
 import { describeTarget } from "@/lib/landing/countdown";
 import { liveHref, type LiveBlock, type LiveButton, type LiveField, type LivePage } from "@/lib/landing/kajabi-live";
@@ -146,12 +147,40 @@ const BUTTON_COLORS = { plum: [166, 77, 121], light: [244, 236, 232], brown: [14
 
 // ---- links, pictures -----------------------------------------------------------------------------------------
 
-/** An https address, or a Kajabi path resolved against the site, or "" when it is neither (mailto and anchors stay as they are). */
+/**
+ * The stored form of a link to the Kajabi site: a root-relative path (`/offers/abc/checkout?x=1#top`, path, query and fragment kept), so the
+ * same link works before the root domain moves (Kajabi serves that path on the root host) and after (the proxy sends paths the Hub doesn't
+ * serve to Kajabi, src/lib/root-routing.ts), with no host in the page. "The Kajabi site" is every host we know for it: the export's
+ * site address, the courses address, the public site and its aliases (www, apex). A link to any other host, a link with no path (the bare
+ * site address would become "/", the Hub's own home) and anything that is not an https address stays absolute and unchanged.
+ */
+export function relativeKajabiLink(href: string, ...siteUrls: string[]): string {
+  const bare = (host: string) => host.toLowerCase().replace(/^www\./, "");
+  const hostOf = (u: string) => {
+    try {
+      return new URL(u).hostname;
+    } catch {
+      return "";
+    }
+  };
+  const own = new Set([...siteUrls, KAJABI_COURSES_URL, SITE_URL].map(hostOf).concat(SITE_ALIAS_HOSTS).filter(Boolean).map(bare));
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return href;
+  }
+  if (url.protocol !== "https:" || !own.has(bare(url.hostname))) return href;
+  if (url.pathname === "/" && !url.search) return href;
+  return safeHref(`${url.pathname}${url.search}${url.hash}`) || href;
+}
+
+/** An https address, or a Kajabi path (kept as that path, see `relativeKajabiLink`), or "" when it is neither (mailto and anchors stay as they are). */
 function resolveLink(value: unknown, siteUrl: string): string {
   const v = str(value).trim();
   if (!v) return "";
-  if (v.startsWith("/") && !v.startsWith("//")) return safeHref(`${siteUrl.replace(/\/$/, "")}${v}`);
-  return safeHref(v);
+  if (v.startsWith("/") && !v.startsWith("//")) return safeHref(v);
+  return relativeKajabiLink(safeHref(v), siteUrl);
 }
 
 class Pictures {
@@ -384,7 +413,7 @@ function checkedLink(ctx: Ctx, label: string, action: unknown, what: string): st
   if (offer) {
     ctx.refs.offerCodes.add(offer[1]);
     const known = ctx.lookups?.offerLinks[offer[1]];
-    const href = known && safeHref(known) ? known : safeHref(`${ctx.coursesUrl.replace(/\/$/, "")}/resource_redirect/offers/${offer[1]}`);
+    const href = known && safeHref(known) ? relativeKajabiLink(known, ctx.siteUrl, ctx.coursesUrl) : safeHref(`/resource_redirect/offers/${offer[1]}`);
     if (href) {
       ctx.moved[known ? "knownOffers" : "otherOffers"] += 1;
       return href;
@@ -1428,7 +1457,7 @@ export function mapKajabiPage(settingsData: unknown, options: KajabiMapOptions):
     notes.push({ kind: "approximated", text: `Links to other Kajabi pages now go to the address Kajabi sends them to: ${where}. Once the root domain serves the Hub these open the Hub's page at that address, or the Kajabi page on the courses site if there is none; before that they only work on the Kajabi site itself.` });
   }
   if (ctx.moved.knownOffers > 0) notes.push({ kind: "approximated", text: `Offer links: ${ctx.moved.knownOffers} now go to the offer's checkout page, as the Hub already knows it (checkout stays in Kajabi).` });
-  if (ctx.moved.otherOffers > 0) notes.push({ kind: "approximated", text: `Offer links: ${ctx.moved.otherOffers} go to the offer through the courses site (${ctx.coursesUrl}), where Kajabi stays, because the Hub doesn't know the offer; that address works once the courses site is set up.` });
+  if (ctx.moved.otherOffers > 0) notes.push({ kind: "approximated", text: `Offer links: ${ctx.moved.otherOffers} go to the offer as a path on this site (/resource_redirect/offers/...), which Kajabi serves (now) or the root-host proxy sends to it (after the move), because the Hub doesn't know the offer.` });
   if (!ctx.live && ctx.moved.knownOffers + ctx.moved.otherOffers > 0) {
     const n = ctx.moved.knownOffers + ctx.moved.otherOffers;
     notes.push({ kind: "todo", text: `${n} button${n === 1 ? " goes" : "s go"} to a checkout page. An export can be older than the live page (an offer may have closed since, and the page may now show a waitlist button instead): compare ${n === 1 ? "it" : "them"} with the live page, or give the page's address in the import to have it compared for you.` });

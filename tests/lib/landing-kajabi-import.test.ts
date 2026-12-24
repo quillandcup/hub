@@ -33,7 +33,7 @@ describe("mapKajabiPage", () => {
   it("maps buttons: label without markup, colours to the nearest we have, Kajabi paths through the site", () => {
     const { inner, notes } = map();
     expect(inner[5].props).toMatchObject({ label: "Read more here", href: "https://example.com/more", color: "plum", look: "solid", shape: "pill", full: true });
-    expect(inner[6].props).toMatchObject({ label: "Dark one", href: "https://kajabi.example.test/resource_redirect/landing_pages/1", color: "brown" });
+    expect(inner[6].props).toMatchObject({ label: "Dark one", href: "/resource_redirect/landing_pages/1", color: "brown" });
     expect(notes.some((n) => n.kind === "approximated" && n.text.includes("Dark one") && n.text.includes("/resource_redirect/"))).toBe(true);
   });
 
