@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Comment counts beside the lessons of the course outline: behind the `lesson_comments` flag, staff also see the unanswered questions. */
+/** Comment counts beside the lessons of the course outline: staff also see the unanswered questions. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { buildOutline, courseProgress, type OutlineLesson, type OutlineModule } from "@/lib/courses/outline";
@@ -19,11 +19,6 @@ vi.mock("@/lib/courses/member", async (importOriginal) => ({
 }));
 vi.mock("@/lib/courses/address-redirect", () => ({ redirectOldCourseAddress: vi.fn() }));
 
-const flag = { on: true };
-vi.mock("@/lib/features.server", () => ({
-  getUserFeaturePreviews: async () => [],
-  effectiveMemberHasFeature: async (key: string) => key === "lesson_comments" && flag.on,
-}));
 
 const LESSON_A = "les_AAAAAAAAAAA1";
 const LESSON_B = "les_AAAAAAAAAAA2";
@@ -54,7 +49,6 @@ beforeEach(() => {
   resetServerPageMocks();
   loadCourseView.mockReset();
   outlineCounts.mockClear();
-  flag.on = true;
   caller.scope.isAdminActing = false;
 });
 
@@ -88,7 +82,7 @@ describe("CourseOutline comment badges", () => {
 });
 
 describe("course page comment counts", () => {
-  it("reads the counts for the member when the flag is on and the lessons open", async () => {
+  it("reads the counts for the member when the lessons open", async () => {
     loadCourseView.mockResolvedValue(view());
     await renderServerPage(CoursePage, params);
     expect(outlineCounts).toHaveBeenCalledWith("crs_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA1");
@@ -103,15 +97,7 @@ describe("course page comment counts", () => {
     expect(screen.getByTestId("comment-badge")).toHaveTextContent("1 unanswered");
   });
 
-  it("reads nothing with the flag off, or once the member's access has ended", async () => {
-    flag.on = false;
-    loadCourseView.mockResolvedValue(view());
-    await renderServerPage(CoursePage, params);
-    expect(outlineCounts).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("comment-badge")).toBeNull();
-
-    cleanup();
-    flag.on = true;
+  it("reads nothing once the member's access has ended", async () => {
     loadCourseView.mockResolvedValue(view({ kind: "ended", endsAt: "2027-01-01T00:00:00Z" }));
     await renderServerPage(CoursePage, params);
     expect(outlineCounts).not.toHaveBeenCalled();

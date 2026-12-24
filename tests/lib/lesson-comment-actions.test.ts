@@ -3,15 +3,14 @@ import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
 import { setClock, systemClock } from "@/lib/clock";
 
-const state = vi.hoisted(() => ({ caller: null as unknown, feature: true }));
-const notify = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ sent: [], dryRun: [] })));
+const state = vi.hoisted(() => ({ caller: null as unknown }));
+const notify = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ sent: [] })));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 // after() runs its callback when the response is done; here, at once.
 vi.mock("next/server", () => ({ after: (run: () => unknown) => void run() }));
 vi.mock("@/lib/courses/comment-notifications", () => ({ notifyLessonComment: (...args: unknown[]) => notify(...args) }));
 vi.mock("@/lib/analytics/server", () => ({ withAction: (_name: string, run: () => unknown) => run() }));
 vi.mock("@/lib/courses/caller", () => ({ getCoursesCaller: async () => state.caller }));
-vi.mock("@/lib/features.server", () => ({ effectiveMemberHasFeature: async () => state.feature, getUserFeaturePreviews: async () => [] }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({}) }));
 
 let data = new InMemoryDataset();
@@ -37,7 +36,6 @@ function callerFor(memberId: string, extra: { isSudo?: boolean; isAdminActing?: 
 beforeEach(() => {
   data = new InMemoryDataset();
   setClock({ now: () => NOW, sleep: async () => {} });
-  state.feature = true;
   state.caller = callerFor(ADA);
   data.lessonComments.length = 0;
   data.courseAccess.length = 0;
@@ -100,13 +98,9 @@ describe("postLessonComment", () => {
     expect((await comments().byId(other.id!))?.isInstructorReply).toBe(false);
   });
 
-  it("refuses a signed-out caller, the flag being off, and sudo", async () => {
+  it("refuses a signed-out caller, and sudo", async () => {
     state.caller = null;
     expect((await postLessonComment(LESSON, "Hi", null)).error).toBeTruthy();
-    state.caller = callerFor(ADA);
-    state.feature = false;
-    expect((await postLessonComment(LESSON, "Hi", null)).error).toBeTruthy();
-    state.feature = true;
     state.caller = callerFor(ADA, { isSudo: true });
     expect((await postLessonComment(LESSON, "Hi", null)).error).toBe("Read-only while previewing");
     expect(data.lessonComments).toHaveLength(0);
@@ -195,13 +189,9 @@ describe("setLessonCommentFollow", () => {
     expect(await comments().isFollowing(ADA, LESSON)).toBe(false);
   });
 
-  it("refuses a signed-out caller, the flag being off, sudo, bad input and a lesson the member can't open", async () => {
+  it("refuses a signed-out caller, sudo, bad input and a lesson the member can't open", async () => {
     state.caller = null;
     expect((await setLessonCommentFollow(LESSON, true)).error).toBeTruthy();
-    state.caller = callerFor(ADA);
-    state.feature = false;
-    expect((await setLessonCommentFollow(LESSON, true)).error).toBeTruthy();
-    state.feature = true;
     state.caller = callerFor(ADA, { isSudo: true });
     expect((await setLessonCommentFollow(LESSON, true)).error).toBe("Read-only while previewing");
     state.caller = callerFor(ADA);
@@ -284,14 +274,10 @@ describe("reportLessonComment", () => {
     expect(data.lessonCommentReports).toHaveLength(0);
   });
 
-  it("refuses a signed-out caller, the flag being off, sudo, bad ids, and a lesson the reporter can't open", async () => {
+  it("refuses a signed-out caller, sudo, bad ids, and a lesson the reporter can't open", async () => {
     const id = await post(ADA);
     state.caller = null;
     expect((await reportLessonComment(id, "x")).error).toBeTruthy();
-    state.caller = callerFor(CAL);
-    state.feature = false;
-    expect((await reportLessonComment(id, "x")).error).toBeTruthy();
-    state.feature = true;
     state.caller = callerFor(CAL, { isSudo: true });
     expect((await reportLessonComment(id, "x")).error).toBe("Read-only while previewing");
     state.caller = callerFor(CAL);
@@ -466,13 +452,10 @@ describe("suggestCommentMentions", () => {
     expect(await suggestCommentMentions(LESSON, "ada")).toEqual([]);
   });
 
-  it("offers nothing for an empty query, a bad lesson, the flag off, sudo, no caller or a lesson that is not open", async () => {
+  it("offers nothing for an empty query, a bad lesson, sudo, no caller or a lesson that is not open", async () => {
     expect(await suggestCommentMentions(LESSON, "  ")).toEqual([]);
     expect(await suggestCommentMentions("nope", "cal")).toEqual([]);
     expect(await suggestCommentMentions(SOON, "cal")).toEqual([]);
-    state.feature = false;
-    expect(await suggestCommentMentions(LESSON, "cal")).toEqual([]);
-    state.feature = true;
     state.caller = callerFor(ADA, { isSudo: true });
     expect(await suggestCommentMentions(LESSON, "cal")).toEqual([]);
     state.caller = null;

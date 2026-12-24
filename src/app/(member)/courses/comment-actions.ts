@@ -9,7 +9,6 @@ import { notifyLessonComment } from "@/lib/courses/comment-notifications";
 import { mentionError, suggestMentionable, type MentionChoice } from "@/lib/courses/comment-mentions";
 import { COMMENT_MAX_LINKS, COMMENT_RATE_LIMITS, REPORT_RATE_LIMIT, cleanCommentBody, cleanReportReason, isRemovedComment, lessonOpenForComments, shouldHoldComment, withinEditWindow } from "@/lib/courses/comments";
 import { createRepos } from "@/lib/data/repos";
-import { effectiveMemberHasFeature, getUserFeaturePreviews } from "@/lib/features.server";
 import { isId } from "@/lib/ids";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 
@@ -30,17 +29,11 @@ export type CommentResult = {
   held?: boolean;
 };
 
-/** The `lesson_comments` flag, for the member the caller is acting as: with it off, nothing about comments works. */
-async function commentsOn(caller: NonNullable<Awaited<ReturnType<typeof getCoursesCaller>>>): Promise<boolean> {
-  return effectiveMemberHasFeature("lesson_comments", caller.identity, await getUserFeaturePreviews(caller.userId));
-}
-
 async function postLessonCommentImpl(lessonId: string, rawBody: string, parentId: string | null): Promise<CommentResult> {
   if (!isId(lessonId, "les") || (parentId !== null && !isId(parentId, "cmnt"))) return { error: NOT_AVAILABLE };
   const caller = await getCoursesCaller();
   if (!caller) return { error: "Not available" };
   if (caller.identity.isSudo) return { error: "Read-only while previewing" };
-  if (!(await commentsOn(caller))) return { error: NOT_AVAILABLE };
 
   const repos = createRepos(createServiceRoleClient());
   const open = await lessonOpenForComments(repos, caller, lessonId);
@@ -100,7 +93,6 @@ async function editLessonCommentImpl(commentId: string, rawBody: string): Promis
   const caller = await getCoursesCaller();
   if (!caller) return { error: "Not available" };
   if (caller.identity.isSudo) return { error: "Read-only while previewing" };
-  if (!(await commentsOn(caller))) return { error: NOT_AVAILABLE };
 
   const repos = createRepos(createServiceRoleClient());
   const comment = await repos.courseComments.byId(commentId);
@@ -134,7 +126,6 @@ async function deleteLessonCommentImpl(commentId: string): Promise<CommentResult
   const caller = await getCoursesCaller();
   if (!caller) return { error: "Not available" };
   if (caller.identity.isSudo) return { error: "Read-only while previewing" };
-  if (!(await commentsOn(caller))) return { error: NOT_AVAILABLE };
 
   const repos = createRepos(createServiceRoleClient());
   const comment = await repos.courseComments.byId(commentId);
@@ -156,7 +147,6 @@ async function reportLessonCommentImpl(commentId: string, rawReason: string): Pr
   const caller = await getCoursesCaller();
   if (!caller) return { error: "Not available" };
   if (caller.identity.isSudo) return { error: "Read-only while previewing" };
-  if (!(await commentsOn(caller))) return { error: NOT_AVAILABLE };
 
   const repos = createRepos(createServiceRoleClient());
   const comment = await repos.courseComments.byId(commentId);
@@ -194,7 +184,6 @@ async function setLessonCommentFollowImpl(lessonId: string, following: boolean):
   const caller = await getCoursesCaller();
   if (!caller) return { error: "Not available" };
   if (caller.identity.isSudo) return { error: "Read-only while previewing" };
-  if (!(await commentsOn(caller))) return { error: NOT_AVAILABLE };
 
   const repos = createRepos(createServiceRoleClient());
   if (!(await lessonOpenForComments(repos, caller, lessonId))) return { error: NOT_AVAILABLE };
@@ -214,7 +203,7 @@ async function setLessonCommentFollowImpl(lessonId: string, following: boolean):
 export async function suggestCommentMentions(lessonId: string, typed: string): Promise<MentionChoice[]> {
   if (!isId(lessonId, "les") || typeof typed !== "string") return [];
   const caller = await getCoursesCaller();
-  if (!caller || caller.identity.isSudo || !(await commentsOn(caller))) return [];
+  if (!caller || caller.identity.isSudo) return [];
   const repos = createRepos(createServiceRoleClient());
   const open = await lessonOpenForComments(repos, caller, lessonId);
   if (!open) return [];

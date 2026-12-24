@@ -33,9 +33,6 @@ export const COMMENTS: Comment[] = [
 ];
 
 export async function seedShowcaseCourse(admin: Admin, now: Date) {
-  const { error: flagError } = await admin.from("feature_flags").upsert({ feature_key: "lesson_comments", enabled_globally: true }, { onConflict: "feature_key" });
-  if (flagError) throw new Error(`feature_flags: ${flagError.message}`);
-
   const { data: lesson, error: lessonError } = await admin.from("course_lessons").select("id").eq("source_key", SHOWCASE_LESSON_KEY).single();
   if (lessonError || !lesson) throw new Error(`No lesson ${SHOWCASE_LESSON_KEY}: ${lessonError?.message}`);
 

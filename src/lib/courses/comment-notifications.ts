@@ -3,7 +3,6 @@ import { APP_URL, ORG_TIMEZONE } from "@/lib/config";
 import { clock } from "@/lib/clock";
 import type { LessonInfo, ModerationBacklogItem } from "@/lib/data/course-comments";
 import type { Repos } from "@/lib/data/repos";
-import { membersWithFeature } from "@/lib/features.server";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { createNotifier } from "@/lib/notifications/notify";
 import type { NotificationKindId } from "@/lib/notifications/registry";
@@ -21,12 +20,8 @@ import { mentionIds } from "@/lib/courses/comment-text";
  *  - `lesson_comment_activity`: a daily digest of new comments on the lessons you follow (the cron route).
  *  - `lesson_comment_moderation`: a daily note to staff while reported or held comments wait (the cron route).
  *
- * Rollout: all of it starts in dry run. The `lesson_comment_notifications` flag says who gets a notification for real; for
- * everyone else the sender logs the member id, kind, why, channels and message, and writes no claim, so switching it on starts
- * from a clean slate. A member the kind can't reach on any channel never uses a claim.
+ * A member the kind can't reach on any channel never uses a claim, and a member whose access to the course ended is not told.
  */
-
-export const LESSON_COMMENT_NOTIFICATIONS_FEATURE = "lesson_comment_notifications" as const;
 
 /** The claim kind of the digest's own bookkeeping row: when the digest last ran for real (notification_log, place `job:...`). */
 const RUN_KIND = "lesson_comment_activity_run";
@@ -143,34 +138,25 @@ export const orgDay = (now: Date) => new Intl.DateTimeFormat("en-CA", { timeZone
 /** What a send did, for the logs and the cron route's answer. */
 export interface CommentNotifyResult {
   sent: { memberId: string; kind: NotificationKindId; channels: string[] }[];
-  /** Members it would have gone to if the flag were on for them. */
-  dryRun: { memberId: string; kind: NotificationKindId }[];
 }
 
-const emptyResult = (): CommentNotifyResult => ({ sent: [], dryRun: [] });
+const emptyResult = (): CommentNotifyResult => ({ sent: [] });
 
 interface Delivery {
   memberId: string;
   kind: NotificationKindId;
   /** The claim key in notification_log under this kind: the same send twice is one send. */
   dedupKey: string;
-  /** In words, for the dry-run log. */
-  why: string;
   message: OutboundMessage;
 }
 
-/** Sends the deliveries of one kind: dry run for members the flag is not on for, else claim, send, and give the claim back when nothing got through. */
-async function deliver(repos: Repos, kind: NotificationKindId, deliveries: Delivery[], live: ReadonlySet<string>, now: Date): Promise<CommentNotifyResult> {
+/** Sends the deliveries of one kind: claim, send, and give the claim back when nothing got through. */
+async function deliver(repos: Repos, kind: NotificationKindId, deliveries: Delivery[], now: Date): Promise<CommentNotifyResult> {
   const result = emptyResult();
   if (deliveries.length === 0) return result;
   const notifier = await createNotifier(repos, kind, deliveries.map((d) => d.memberId));
   await Promise.all(
     deliveries.map(async (delivery) => {
-      if (!live.has(delivery.memberId)) {
-        console.info("[lesson-comment-notifications] dry run: member %s, %s (%s), channels [%s]: %s", delivery.memberId, kind, delivery.why, notifier.channelsFor(delivery.memberId).join(", "), delivery.message.text);
-        result.dryRun.push({ memberId: delivery.memberId, kind });
-        return;
-      }
       // Not reachable on any channel: no claim, so turning a channel on later still sends.
       if (!notifier.canReach(delivery.memberId)) return;
       const claimed = await repos.notificationLog.claim({ memberId: delivery.memberId }, kind, delivery.dedupKey, now);
@@ -186,7 +172,7 @@ async function deliver(repos: Repos, kind: NotificationKindId, deliveries: Deliv
   return result;
 }
 
-const merge = (a: CommentNotifyResult, b: CommentNotifyResult): CommentNotifyResult => ({ sent: [...a.sent, ...b.sent], dryRun: [...a.dryRun, ...b.dryRun] });
+const merge = (a: CommentNotifyResult, b: CommentNotifyResult): CommentNotifyResult => ({ sent: [...a.sent, ...b.sent] });
 
 /** Every admin's member id: who the moderation note goes to. */
 export async function staffRecipients(repos: Repos): Promise<string[]> {
@@ -225,12 +211,11 @@ async function notifyLessonCommentUnsafe(repos: Repos, commentId: string, now: D
   if (!lesson || (comment.parentId && !parent)) return emptyResult();
   const authorName = authors[0] ? getMemberDisplayName({ name: authors[0].name, display_name: authors[0].displayName }) : "Someone";
 
-  const targets = new Map<string, { kind: ReplyKind; why: string; audience: ReplyAudience }>();
+  const targets = new Map<string, { kind: ReplyKind; audience: ReplyAudience }>();
   if (parent && only !== "mentions") {
     if (parent.memberId !== comment.memberId && !parent.deletedAt && !parent.hiddenAt) {
       targets.set(parent.memberId, {
         kind: comment.isInstructorReply ? "lesson_comment_instructor_reply" : "lesson_comment_reply",
-        why: comment.isInstructorReply ? "an instructor replied to their comment" : "someone replied to their comment",
         audience: "author",
       });
     }
@@ -238,7 +223,7 @@ async function notifyLessonCommentUnsafe(repos: Repos, commentId: string, now: D
       const followers = (await repos.courseComments.followers([comment.lessonId])).get(comment.lessonId) ?? [];
       for (const follower of followers) {
         if (follower !== comment.memberId && !targets.has(follower)) {
-          targets.set(follower, { kind: "lesson_comment_instructor_reply", why: "an instructor replied in a thread they follow", audience: "follower" });
+          targets.set(follower, { kind: "lesson_comment_instructor_reply", audience: "follower" });
         }
       }
     }
@@ -248,7 +233,7 @@ async function notifyLessonCommentUnsafe(repos: Repos, commentId: string, now: D
   if (targets.size === 0 && mentionTargets.length === 0) return emptyResult();
 
   const ids = [...new Set([...targets.keys(), ...mentionTargets])];
-  const [readers, live] = await Promise.all([readersOf(repos, [lesson.courseId], ids, now), membersWithFeature(repos, LESSON_COMMENT_NOTIFICATIONS_FEATURE, ids)]);
+  const readers = await readersOf(repos, [lesson.courseId], ids, now);
   const url = lessonCommentUrl(lesson, comment.id);
   const canOpen = (memberId: string) => Boolean(readers.get(lesson.courseId)?.has(memberId));
   const deliveries: Delivery[] = [
@@ -258,21 +243,19 @@ async function notifyLessonCommentUnsafe(repos: Repos, commentId: string, now: D
         memberId,
         kind: target.kind,
         dedupKey: comment.id,
-        why: target.why,
         message: replyMessage(target.kind, { authorName, lessonTitle: lesson.title, url, lessonId: lesson.lessonId, audience: target.audience }),
       })),
     ...mentionTargets.filter(canOpen).map((memberId) => ({
       memberId,
       kind: "lesson_comment_mention" as const,
       dedupKey: comment.id,
-      why: "someone mentioned them in a comment",
       message: mentionMessage({ authorName, lessonTitle: lesson.title, url, lessonId: lesson.lessonId }),
     })),
   ];
 
   let result = emptyResult();
   for (const kind of ["lesson_comment_reply", "lesson_comment_instructor_reply", "lesson_comment_mention"] as const) {
-    result = merge(result, await deliver(repos, kind, deliveries.filter((d) => d.kind === kind), live, now));
+    result = merge(result, await deliver(repos, kind, deliveries.filter((d) => d.kind === kind), now));
   }
   return result;
 }
@@ -304,9 +287,8 @@ export async function sendLessonCommentDigests(repos: Repos, now = new Date(cloc
   const recipients = [...new Set([...followersByLesson.values()].flat())];
   if (recipients.length === 0) return emptyResult();
 
-  const [readers, live, told] = await Promise.all([
+  const [readers, told] = await Promise.all([
     readersOf(repos, [...new Set([...lessons.values()].map((l) => l.courseId))], recipients, now),
-    membersWithFeature(repos, LESSON_COMMENT_NOTIFICATIONS_FEATURE, recipients),
     // A comment that already caused a reply notification for this member is not news again.
     Promise.all([
       repos.notificationLog.sentKeys("lesson_comment_reply", recipients.map((memberId) => ({ memberId }))),
@@ -330,11 +312,11 @@ export async function sendLessonCommentDigests(repos: Repos, now = new Date(cloc
     }
     if (items.length === 0) continue;
     items.sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
-    deliveries.push({ memberId, kind: "lesson_comment_activity", dedupKey: `day:${day}`, why: `new comments on ${items.length} followed lesson(s)`, message: activityMessage(items) });
+    deliveries.push({ memberId, kind: "lesson_comment_activity", dedupKey: `day:${day}`, message: activityMessage(items) });
   }
 
-  const result = await deliver(repos, "lesson_comment_activity", deliveries, live, now);
-  // Remember when it last ran for real, so the next digest starts where this one ended. A dry run leaves no mark.
+  const result = await deliver(repos, "lesson_comment_activity", deliveries, now);
+  // Remember when it last ran for real, so the next digest starts where this one ended.
   if (result.sent.length > 0) await repos.notificationLog.claim(RUN_PLACE, RUN_KIND, now.toISOString(), now);
   return result;
 }
@@ -345,8 +327,7 @@ export async function sendModerationDigest(repos: Repos, now = new Date(clock.no
   if (backlog.length === 0) return emptyResult();
   const staff = await staffRecipients(repos);
   if (staff.length === 0) return emptyResult();
-  const live = await membersWithFeature(repos, LESSON_COMMENT_NOTIFICATIONS_FEATURE, staff);
   const message = moderationMessage(backlog);
-  const deliveries = staff.map((memberId) => ({ memberId, kind: "lesson_comment_moderation" as const, dedupKey: `day:${orgDay(now)}`, why: "comments wait for review", message }));
-  return deliver(repos, "lesson_comment_moderation", deliveries, live, now);
+  const deliveries = staff.map((memberId) => ({ memberId, kind: "lesson_comment_moderation" as const, dedupKey: `day:${orgDay(now)}`, message }));
+  return deliver(repos, "lesson_comment_moderation", deliveries, now);
 }

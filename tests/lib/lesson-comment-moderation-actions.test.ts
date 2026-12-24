@@ -4,7 +4,7 @@ import { createInMemoryRepos } from "@/lib/data/repos";
 
 const state = vi.hoisted(() => ({ auth: { ok: true } as unknown, fail: null as Error | null }));
 const revalidatePath = vi.hoisted(() => vi.fn());
-const notify = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ sent: [], dryRun: [] })));
+const notify = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ sent: [] })));
 vi.mock("next/cache", () => ({ revalidatePath }));
 vi.mock("next/server", () => ({ after: (run: () => unknown) => void run() }));
 vi.mock("@/lib/courses/comment-notifications", () => ({ notifyLessonComment: (...args: unknown[]) => notify(...args) }));

@@ -12,7 +12,6 @@ import { courseTitle } from "@/lib/courses/page-title";
 import { courseImageUrl } from "@/lib/courses/image-urls";
 import { formatCourseDate } from "@/lib/courses/format";
 import { createRepos } from "@/lib/data/repos";
-import { effectiveMemberHasFeature, getUserFeaturePreviews } from "@/lib/features.server";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -74,11 +73,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   const hero = courseImageUrl(course.hero_url);
   const buttonLabel = progress.allDone ? "Review" : started ? "Continue" : "Start";
 
-  // Comment counts beside the lessons (flag `lesson_comments`), only where the comments themselves can be opened.
+  // Comment counts beside the lessons only where the comments themselves can be opened.
   const commentCounts =
-    canOpen && (await effectiveMemberHasFeature("lesson_comments", caller.identity, await getUserFeaturePreviews(caller.userId)))
-      ? await repos.courseComments.outlineCounts(course.id, caller.identity.memberId)
-      : undefined;
+    canOpen ? await repos.courseComments.outlineCounts(course.id, caller.identity.memberId) : undefined;
 
   return (
     <div>

@@ -33,13 +33,11 @@ const ASKER = "mbr_AAAAAAAAAAA1";
 const FOLLOWER = "mbr_AAAAAAAAAAA2";
 const STAFF = "mbr_AAAAAAAAAAA3";
 const request = () => new NextRequest("http://localhost/api/internal/lesson-comment-notifications");
-const flag = (enabled: boolean) => ({ feature_key: "lesson_comment_notifications", enabled_globally: enabled, created_at: "2027-01-01T00:00:00Z", updated_at: "2027-01-01T00:00:00Z" });
 
-function setup(enabled: boolean) {
+function setup() {
   dataset = new InMemoryDataset({
     members: [ASKER, FOLLOWER, STAFF].map((id) => ({ id, name: `Member ${id}`, firstJoinedAt: "2024-01-01", userId: `u-${id}` })),
     userProfiles: [{ id: `u-${STAFF}`, email: "staff@example.test", role: "admin" }],
-    featureFlags: [flag(enabled)],
     courses: [{ id: COURSE, slug: "story-basics", title: "Story Basics" } as never],
     courseLessons: [{ id: LESSON, course_id: COURSE, title: "Scene one" } as never],
     courseAccess: [ASKER, FOLLOWER].map((member_id) => ({ member_id, course_id: COURSE, starts_at: "2027-01-01T00:00:00Z", ends_at: null, origin: "purchase" })),
@@ -57,12 +55,11 @@ async function addNews() {
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(console, "log").mockImplementation(() => {});
-  vi.spyOn(console, "info").mockImplementation(() => {});
   heartbeat.mockClear();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   requireApiPermission.mockResolvedValue({ user: { id: "cron" }, forbidden: false });
-  setup(true);
+  setup();
 });
 
 afterEach(() => vi.useRealTimers());
@@ -81,23 +78,12 @@ describe("GET /api/internal/lesson-comment-notifications", () => {
 
     const body = await (await GET(request())).json();
 
-    expect(body).toEqual({ members: { sent: 1, dryRun: 0 }, staff: { sent: 1, dryRun: 0 } });
+    expect(body).toEqual({ members: { sent: 1 }, staff: { sent: 1 } });
     expect(heartbeat).toHaveBeenCalledWith("lesson-comment-notifications");
     expect(dataset.inAppNotifications.map((n) => n.memberId).sort()).toEqual([FOLLOWER, STAFF]);
 
     const again = await (await GET(request())).json();
-    expect(again).toEqual({ members: { sent: 0, dryRun: 0 }, staff: { sent: 0, dryRun: 0 } });
-  });
-
-  it("only logs while the flag is off: nothing sent or recorded", async () => {
-    setup(false);
-    await addNews();
-
-    const body = await (await GET(request())).json();
-
-    expect(body).toEqual({ members: { sent: 0, dryRun: 1 }, staff: { sent: 0, dryRun: 1 } });
-    expect(dataset.inAppNotifications).toEqual([]);
-    expect(dataset.notificationLog).toEqual([]);
+    expect(again).toEqual({ members: { sent: 0 }, staff: { sent: 0 } });
   });
 
   it("answers 500 without a heartbeat when one half fails, and still runs the other", async () => {
@@ -108,7 +94,7 @@ describe("GET /api/internal/lesson-comment-notifications", () => {
     const response = await GET(request());
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ members: { sent: 1, dryRun: 0 }, staff: { error: "failed" } });
+    expect(await response.json()).toEqual({ members: { sent: 1 }, staff: { error: "failed" } });
     expect(heartbeat).not.toHaveBeenCalled();
   });
 });
