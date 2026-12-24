@@ -1075,8 +1075,12 @@ production:
 - Record each webhook-triggered sync as a gap-fill per "On-Demand Incremental Fetch", and show channel age/expiry on `/admin/data-health`.
 - The channel renews only once a day; if Google ends it early (rare) edits wait for the next 02:00 UTC run. A second, more frequent renewal check would close that.
 
-### Move Quill & Cup DNS to Cloudflare _(Needs Scoping)_
-The domain is registered at Squarespace, but its DNS records are currently managed at Kajabi. Move DNS to Cloudflare so web and email traffic can be treated differently:
+### Move Quill & Cup DNS to Cloudflare _(Moved 2026-12-24; proxying still open)_
+**Resolved (2026-12-24):** DNS is in the team's own Cloudflare account (Free plan, two owners, two-factor required); Squarespace's name servers now point at it; the 28 records were copied from Kajabi's zone and compared name by name against it (identical); every record is DNS only; a test message to `support@` still reached the team Google Group with SPF and DKIM passing. Documented in `docs/infrastructure/INTEGRATION_LINKS.md`.
+
+**Still open:** whether to proxy any web hostname (the Vercel trade-offs below; today everything is DNS only); Cloudflare Email Routing in place of Squarespace forwarding (not needed while forwarding works); the Resend subdomain records of "Email Routing on Separate Subdomains" now go in this zone (DNS only), and the root domain cutover is `docs/runbooks/DOMAIN_MIGRATION.md`.
+
+**The original plan, kept for the open items:** the domain is registered at Squarespace, but its DNS records were managed at Kajabi. Move DNS to Cloudflare so web and email traffic can be treated differently:
 
 - **Web** (`hub.quillandcup.com` and any other site hostnames): orange cloud (proxied) for Cloudflare's CDN/WAF/DDoS layer. Vercel has its own edge network and documents caveats for proxying behind another CDN (SSL mode must be Full (strict), and Vercel's own caching/analytics see Cloudflare IPs), so confirm that trade-off before flipping the proxy on rather than assuming it's a pure win.
 - **Email** (Resend's DKIM/return-path records, MX, SPF/DKIM/DMARC TXT): grey cloud (DNS only). Mail records can't be proxied.
