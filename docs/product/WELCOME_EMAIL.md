@@ -30,7 +30,7 @@ To go live: read the logs for a run or two, have the owner approve the copy (`we
 
 ## Copy
 
-The copy is a draft for the owner to approve. The email is laid out to skim (`src/emails/notifications/welcome.tsx`): a short welcome, three benefit-led lines (write beside someone in a prickle, keep a project and goal under Writing, meet members), a button and a sign-off; the in-Hub text is the first paragraph only. Every feature it names is in the member navigation for everyone (`src/lib/site-pages.ts`, no flag).
+The copy is a draft for the owner to approve. The email is laid out to skim (`src/emails/notifications/welcome.tsx`): a short welcome, three bullets (write beside someone in a prickle, commit to a project and goal under Writing, meet members), a button and a sign-off; the in-Hub text is the first paragraph only. Every feature it names is in the member navigation for everyone (`src/lib/site-pages.ts`, no flag).
 
 ## Not done yet
 
