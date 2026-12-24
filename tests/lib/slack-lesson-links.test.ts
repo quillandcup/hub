@@ -18,25 +18,25 @@ const SOON_LESSON = "les_AAAAAAAAAAA2";
 const NO_VIDEO_LESSON = "les_AAAAAAAAAAA3";
 const CHANNEL = "chn_AAAAAAAAAAA1";
 const NOW = Date.parse("2026-11-10T12:00:00Z");
-const FLAG = { feature_key: "chat_videos", enabled_globally: true, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" };
+const NO_ACCOUNT = "mbr_AAAAAAAAAAA3";
 
 const address = (lesson: string, query = "") => `${APP_URL}/courses/ready-writer/lessons/${lesson}${query}`;
 
 let repos: Repos;
 let dataset: InMemoryDataset;
 
-/** Fern (a member with the course) and Bramble (an admin, no course access row) in a world where chat videos is on. */
-function world(over: { flags?: object[]; access?: boolean; messages?: object[] } = {}) {
+/** Fern (a member with the course) and Bramble (an admin, no course access row) (plus a member with the course but no Hub account). */
+function world(over: { access?: boolean; messages?: object[] } = {}) {
   dataset = new InMemoryDataset({
     members: [
       { id: FERN, name: "Fern Example", userId: "user-fern" },
       { id: BRAMBLE, name: "Bramble Example", userId: "user-bramble" },
+      { id: NO_ACCOUNT, name: "Quill Example", userId: null },
     ],
     userProfiles: [
       { id: "user-fern", email: "fern@example.test", role: "member" },
       { id: "user-bramble", email: "bramble@example.test", role: "admin" },
     ],
-    featureFlags: (over.flags ?? [FLAG]) as never,
     courses: [courseRow({ id: COURSE, slug: "ready-writer", title: "The Ready Writer", is_draft: false })],
     courseLessons: [
       lessonRow({ id: OPEN_LESSON, course_id: COURSE, title: "Show up", state: "open", video_id: "video_AAAAAAAAAAA1" }),
@@ -44,7 +44,7 @@ function world(over: { flags?: object[]; access?: boolean; messages?: object[] }
       lessonRow({ id: NO_VIDEO_LESSON, course_id: COURSE, title: "Reading", state: "open", video_id: null }),
     ],
     videos: [videoRow({ id: "video_AAAAAAAAAAA1", status: "ready", mux_playback_id: "pb" })],
-    courseAccess: over.access === false ? [] : [accessRow({ member_id: FERN, course_id: COURSE, starts_at: "2020-01-01T00:00:00.000Z" })],
+    courseAccess: over.access === false ? [] : [accessRow({ member_id: FERN, course_id: COURSE, starts_at: "2020-01-01T00:00:00.000Z" }), accessRow({ member_id: NO_ACCOUNT, course_id: COURSE, starts_at: "2020-01-01T00:00:00.000Z" })],
     chatChannels: [{ id: CHANNEL, slack_channel_id: "C_HOSTS" }],
     ...(over.messages ? { chatMessages: over.messages as never } : {}),
   });
@@ -109,12 +109,12 @@ describe("shareLessonLinkInMessage", () => {
     expect(await shared()).toBeNull();
   });
 
-  it("leaves it alone for a member without the course, and when chat videos isn't on for the author", async () => {
+  it("leaves it alone for a member without the course, and for an author with no Hub account", async () => {
     world({ access: false });
     expect(await shareLessonLinkInMessage(repos, message(address(OPEN_LESSON)))).toBe("skipped");
 
-    world({ flags: [] });
-    expect(await shareLessonLinkInMessage(repos, message(address(OPEN_LESSON)))).toBe("skipped");
+    world();
+    expect(await shareLessonLinkInMessage(repos, message(address(OPEN_LESSON), NO_ACCOUNT))).toBe("skipped");
     expect(await shared()).toBeNull();
   });
 

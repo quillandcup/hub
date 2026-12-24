@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import FinishersClient from "@/app/(admin)/admin/finishers/FinishersClient";
 import * as actions from "@/app/(admin)/admin/finishers/actions";
 import type { StaffMilestone } from "@/lib/data/milestones";
+import { CONSENT_NOT_SHARED, CONSENT_SHARED, NOT_OPTED_IN_LABEL } from "@/lib/finishers";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
@@ -33,13 +34,16 @@ const row = (overrides: Partial<StaffMilestone> = {}): StaffMilestone => ({
   displayName: "Ada Example",
   consentTestimonial: false,
   hasPhoto: false,
+  hasStory: false,
   photo: null,
   ...overrides,
 });
 
+const confirmedRow = (overrides: Partial<StaffMilestone> = {}) => row({ status: "confirmed", source: "member", ...overrides });
+
 const renderPage = (props: Partial<React.ComponentProps<typeof FinishersClient>> = {}) =>
   render(
-    <FinishersClient counts={{ proposed: 3, confirmed: 1, declined: 0 }} rows={[row()]} hasNext={false} page={1} status={null} members={members} {...props} />,
+    <FinishersClient counts={{ proposed: 3, confirmed: 1, declined: 0 }} rows={[row()]} status={null} members={members} {...props} />,
   );
 
 beforeEach(() => {
@@ -147,20 +151,49 @@ describe("FinishersClient", () => {
     expect(await screen.findByText("Taken back.")).toBeInTheDocument();
   });
 
-  it("pages the list and filters by status", () => {
-    renderPage({ page: 2, hasNext: true, status: "proposed" });
-    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", "/admin/finishers?status=proposed");
-    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", "/admin/finishers?status=proposed&page=3");
+  it("filters by status and offers Show all", () => {
+    renderPage({ status: "proposed" });
     expect(screen.getByRole("link", { name: "Show all" })).toHaveAttribute("href", "/admin/finishers");
+  });
+
+  it("sorts by a column header and searches the rows", async () => {
+    const user = userEvent.setup();
+    renderPage({
+      rows: [
+        row({ id: "mlst_2", name: "Zed Example", displayName: null, workTitle: "Zebra Tale" }),
+        row({ id: "mlst_3", name: "Abe Example", displayName: null, workTitle: "Aardvark Tale" }),
+      ],
+    });
+    const names = () => screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent);
+    await user.click(screen.getByRole("button", { name: /Member/ }));
+    expect(names()).toEqual(["Abe Example", "Zed Example"]);
+    await user.type(screen.getByRole("searchbox", { name: "Search milestones" }), "zebra");
+    expect(names()).toEqual(["Zed Example"]);
+  });
+
+  it("sorts by every column without error", async () => {
+    const user = userEvent.setup();
+    renderPage({ rows: [row({ id: "mlst_2" }), confirmedRow({ id: "mlst_3", hasStory: true, consentTestimonial: true })] });
+    for (const label of ["Work", "Milestone", "Status", "Started by", "Celebrate publicly", "Story"]) {
+      await user.click(screen.getByRole("button", { name: new RegExp(label) }));
+      expect(screen.getAllByRole("row")).toHaveLength(3);
+    }
+  });
+
+  it("pages a long list with the shared pager", () => {
+    const many = Array.from({ length: 60 }, (_, i) => row({ id: `mlst_${i}`, createdAt: `2026-11-${String((i % 28) + 1).padStart(2, "0")}T12:00:00Z` }));
+    renderPage({ rows: many });
+    expect(screen.getAllByRole("row").length).toBeLessThan(61);
+    expect(screen.getByText(/of 60 milestones/)).toBeInTheDocument();
   });
 
   describe("photos and the share consent", () => {
     const TOKEN = "0123456789abcdef0123456789abcdef";
     const confirmed = (overrides: Partial<StaffMilestone> = {}) => row({ status: "confirmed", source: "member", ...overrides });
 
-    it("says whether 'Share my story' is ticked on a confirmed milestone, and shows no consent for one not confirmed", () => {
+    it("says whether the member agreed to be celebrated publicly on a confirmed milestone, and shows no consent for one not confirmed", () => {
       renderPage({ rows: [confirmed({ id: "mlst_2", consentTestimonial: true }), confirmed({ id: "mlst_3" }), row({ id: "mlst_4" })] });
-      expect(screen.getAllByTestId("finisher-consent").map((c) => c.textContent)).toEqual(["Yes", "No", "-"]);
+      expect(screen.getAllByTestId("finisher-consent").map((c) => c.textContent)).toEqual([CONSENT_SHARED, CONSENT_NOT_SHARED, "-"]);
     });
 
     it("shows the photo only where the member ticked the consent, and says only that one exists where they did not", () => {
@@ -177,6 +210,26 @@ describe("FinishersClient", () => {
       expect(within(cells[1]).queryByRole("img")).not.toBeInTheDocument();
       expect(cells[2]).toHaveTextContent("-");
     });
+  });
+
+  it("says whether a confirmed milestone has a story, never showing its words", () => {
+    renderPage({ rows: [confirmedRow({ id: "mlst_2", hasStory: true }), confirmedRow({ id: "mlst_3" })] });
+    expect(screen.getAllByTestId("finisher-story").map((c) => c.textContent)).toEqual(["Has a story", "-"]);
+  });
+
+  it("offers the 'story or photo, not opted in' list, and leaves it with Show all", () => {
+    const { unmount } = renderPage();
+    expect(screen.getByRole("link", { name: NOT_OPTED_IN_LABEL })).toHaveAttribute("href", "/admin/finishers?filter=not-opted-in");
+    unmount();
+    renderPage({ notOptedIn: true, rows: [confirmedRow({ hasStory: true })] });
+    expect(screen.getByRole("heading", { name: NOT_OPTED_IN_LABEL })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: NOT_OPTED_IN_LABEL })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Show all" })).toHaveAttribute("href", "/admin/finishers");
+  });
+
+  it("says no one is waiting when the not-opted-in list is empty", () => {
+    renderPage({ notOptedIn: true, rows: [] });
+    expect(screen.getByText("No one is waiting for a word right now.")).toBeInTheDocument();
   });
 
   it("says so when nothing is listed", () => {

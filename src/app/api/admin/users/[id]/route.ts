@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createRepos } from "@/lib/data/repos";
 import { RoleChangeRefused } from "@/lib/data/profiles";
 import { roleChangeRefusal } from "@/lib/permissions";
+import { syncTeamRole } from "@/lib/team-roles";
 import type { Database } from "@/lib/data/database.types";
 
 function getServiceClient() {
@@ -12,6 +13,11 @@ function getServiceClient() {
   return createServiceClient<Database>(url, key, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+}
+
+/** Syncs one member's team role and status; a failure is logged, not fatal (the next reprocess corrects it). */
+async function syncMember(supabase: ReturnType<typeof getServiceClient>, memberId: string) {
+  await syncTeamRole(createRepos(supabase), memberId).catch((error) => console.error("Syncing the team role failed:", error));
 }
 
 export async function PATCH(
@@ -52,6 +58,9 @@ export async function PATCH(
       console.error("Updating the roles failed:", error);
       return NextResponse.json({ error: error instanceof Error ? error.message : "Updating the roles failed" }, { status: error instanceof RoleChangeRefused ? 403 : 400 });
     }
+    // Roles make someone team (or not): bring their member's team role and status in line now, not at the next reprocess.
+    const linked = await createRepos(supabase).members.byUserId(id).catch(() => null);
+    if (linked) await syncMember(supabase, linked.id);
   }
 
   const tasks: PromiseLike<unknown>[] = [];
@@ -69,8 +78,12 @@ export async function PATCH(
       (async () => {
         // Clear any existing member link for this user
         const members = createRepos(supabase).members;
+        const previous = await members.byUserId(id);
         await members.unlinkAuthUser(id);
         if (memberId) await members.linkAuthUser(memberId, id);
+        // The member that lost the account may stop being team; the one that gained it may start.
+        if (previous) await syncMember(supabase, previous.id);
+        if (memberId) await syncMember(supabase, memberId);
       })()
     );
   }
@@ -103,11 +116,14 @@ export async function DELETE(
     const refusal = roleChangeRefusal({ actor: actorRoles, target: targetRoles, next: [], self: false, otherAdmins: adminIds.filter((a) => a !== id).length });
     if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
   }
+  const linked = await createRepos(supabase).members.byUserId(id).catch(() => null);
   try {
     await createRepos(supabase).authUsers.delete(id);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to delete user" }, { status: 500 });
   }
+  // The account's roles went with it: its member may stop being team.
+  if (linked) await syncMember(supabase, linked.id);
 
   return NextResponse.json({ success: true });
 }

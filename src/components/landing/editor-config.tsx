@@ -2,13 +2,17 @@
 
 import type { Config, Field, Fields } from "@puckeditor/core";
 import { installedPageBlockEditors } from "@/modules/editor";
+import { DELAY_MAX, DELAY_MIN, REMEMBER_MAX } from "@/lib/landing/exit-popup";
 import { LIVE_STAT_OPTIONS } from "@/lib/landing/live-stats";
+import { FOOTER_TEXT_PLACEHOLDERS } from "@/lib/landing/placeholders";
 import type { PageBlockRegistry } from "./block-registry";
 import { withStandIns } from "./block-placeholder";
 import { buildRenderConfig, pageBlocks, renderConfig, rootConfigFor, type FrameContext } from "./config";
 import { SOCIAL_LOOK_OPTIONS, SOCIAL_NETWORK_OPTIONS } from "./social-networks";
 import { createEditorKit, type EditorKit, type PageBlockEditorContribution } from "./editor-kit";
-import { PaddingField, SpanField } from "./layout-fields";
+import { GroupHeading, PaddingField, SpanField } from "./layout-fields";
+import { EditPopupField } from "./ExitPopupEditing";
+import { PopupNameField } from "./PopupNameField";
 import { BACKGROUND_OPTIONS, PADDING_OPTIONS, WIDTH_OPTIONS } from "./theme";
 
 /**
@@ -17,13 +21,15 @@ import { BACKGROUND_OPTIONS, PADDING_OPTIONS, WIDTH_OPTIONS } from "./theme";
  */
 
 // The field helpers are the editor kit's (editor-kit.tsx), shared with the fields modules contribute; the ones below are the pages code's own.
-const { text, area, select, toggle, opts, image, richText, dateTime, link } = createEditorKit(pageBlocks);
+const { text, area, select, toggle, opts, image, richText, placeholderText, dateTime, link } = createEditorKit(pageBlocks);
 
 const padding = (label: string, size: "desktop" | "mobile"): Field => ({
   type: "custom",
   label,
   render: ({ value, onChange }) => <PaddingField label={label} size={size} value={value} onChange={onChange} />,
 });
+/** A heading between groups of fields; it edits nothing and stores nothing. */
+const heading = (label: string): Field => ({ type: "custom", label, render: () => <GroupHeading label={label} /> });
 const span = (label: string): Field => ({
   type: "custom",
   label,
@@ -42,6 +48,9 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
   Section: {
     background: select("Background colour", BACKGROUND_OPTIONS),
     backgroundImageAssetId: image("Background picture"),
+    backgroundVideoPlaybackId: text("Background video: Mux playback id (loops muted behind the content; the picture above shows first, and alone in this editor, under reduced motion and on Data Saver)"),
+    backgroundPosition: select("Which part of the picture stays in view", [{ label: "The middle", value: "center" }, { label: "The top (keeps heads in)", value: "top" }, { label: "The bottom", value: "bottom" }]),
+    backgroundFixed: toggle("Keep the picture still while the page scrolls (desktop only)"),
     overlay: select("Shade over the picture", [
       { label: "None", value: "none" },
       { label: "Dark (light text)", value: "dark" },
@@ -51,28 +60,33 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
     width: select("Width of the content", WIDTH_OPTIONS),
     align: select("Text alignment", opts("left", "center")),
     card: toggle("Put the content on a card"),
-    cardColor: select("Card colour", [{ label: "White", value: "default" }, ...BACKGROUND_OPTIONS.filter((o) => o.value !== "none" && o.value !== "white")]),
+    cardColor: select("Card colour", [{ label: "Standard (white, dark in dark mode)", value: "default" }, ...BACKGROUND_OPTIONS.filter((o) => o.value !== "none").map((o) => (o.value === "white" ? { ...o, label: "White (stays white in dark mode)" } : o))]),
     cardSoft: toggle("Let the picture show faintly through the card"),
-    place: select("Where the content sits when it is narrower than the page", opts("left", "center", "right")),
+    cardBorder: toggle("A thin line around the card"),
     textTone: select("Text colour", [{ label: "Follows the background", value: "auto" }, { label: "Plum", value: "plum" }]),
     fadeIn: toggle("Fade in as it appears"),
-    fill: toggle("Fill the page (on a short page, grow down to the footer)"),
-    paddingDesktop: padding("Space inside on desktop", "desktop"),
-    paddingMobile: padding("Space inside on mobile", "mobile"),
+    desktopHeading: heading("Desktop layout"),
     hideOnDesktop: toggle("Hide on desktop"),
+    paddingDesktop: padding("Space inside on desktop", "desktop"),
+    place: select("Where the content sits when it is narrower than the page", opts("left", "center", "right")),
+    fill: toggle("Fill the page (on a short page, grow down to the footer)"),
+    stretch: toggle("Same height as its neighbours (in a column of Columns set to Same height)"),
+    verticalAlign: select("Where the content sits when the section is taller than it (needs Fill the page)", [{ label: "In the middle", value: "center" }, { label: "At the top", value: "top" }, { label: "At the bottom", value: "bottom" }]),
+    mobileHeading: heading("Mobile layout"),
     hideOnMobile: toggle("Hide on mobile"),
+    paddingMobile: padding("Space inside on mobile", "mobile"),
     content: contentSlot(),
   },
   Columns: {
     count: select("Columns", [{ label: "Two", value: "2" }, { label: "Three", value: "3" }]),
     gap: select("Space between the columns", opts("small", "medium", "large")),
-    verticalAlign: select("Line up the columns", [{ label: "At the top", value: "top" }, { label: "In the middle", value: "center" }]),
+    verticalAlign: select("Line up the columns", [{ label: "At the top", value: "top" }, { label: "In the middle", value: "center" }, { label: "Same height (cards in a row)", value: "stretch" }]),
     col1: contentSlot(),
     col2: contentSlot(),
     col3: contentSlot(),
   },
   RichText: { html: richText("Text"), align: select("Alignment", opts("left", "center")) },
-  Heading: { text: text("Heading"), level: select("Level", [{ label: "Page title (h1)", value: "h1" }, { label: "Section heading (h2)", value: "h2" }, { label: "Subheading (h3)", value: "h3" }]), align: select("Alignment", opts("left", "center", "right")) },
+  Heading: { text: text("Heading (*word* for italics, **word** for bold)"), level: select("Level", [{ label: "Page title (h1)", value: "h1" }, { label: "Section heading (h2)", value: "h2" }, { label: "Subheading (h3)", value: "h3" }]), align: select("Alignment", opts("left", "center", "right")) },
   Button: { label: text("Label"), href: text("Link (https://, or a path on this site)"), look: LOOK, color: COLOR, shape: select("Shape", [{ label: "Pill", value: "pill" }, { label: "Rectangle", value: "rect" }]), align: select("Alignment", opts("left", "center", "right")), full: toggle("Full width") },
   ButtonRow: {
     items: itemsSlot("ButtonRow", "Buttons (1 to 3)"),
@@ -80,7 +94,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
     gap: select("Space between the buttons", opts("small", "medium")),
   },
   RowButton: { label: text("Label"), href: text("Link (https://, or a path on this site)"), look: LOOK, color: COLOR, shape: select("Shape", [{ label: "Pill", value: "pill" }, { label: "Rectangle", value: "rect" }]) },
-  Image: { imageAssetId: image("Picture"), alt: text("Describe the picture (for screen readers)"), decorative: toggle("Decoration only, no description needed"), size: select("Size", opts("small", "medium", "full")), rounded: toggle("Rounded corners"), align: select("Alignment", opts("left", "center", "right")) , fit: select("Fit", [{ label: "Whole picture", value: "whole" }, { label: "Fill a wide frame (cuts the edges)", value: "crop" }]) },
+  Image: { imageAssetId: image("Picture"), alt: text("Describe the picture (for screen readers)"), decorative: toggle("Decoration only, no description needed"), size: select("Size", opts("tiny", "small", "medium", "full")), rounded: toggle("Rounded corners"), align: select("Alignment", opts("left", "center", "right")) , fit: select("Fit", [{ label: "Whole picture", value: "whole" }, { label: "Fill a wide frame (cuts the edges)", value: "crop" }, { label: "Whole picture in a frame of one shape", value: "frame" }]) },
   Split: { imageAssetId: image("Picture"), alt: text("Describe the picture (for screen readers)"), decorative: toggle("Decoration only, no description needed"), imageSide: select("Picture on", opts("left", "right")), html: richText("Text") },
   List: {
     items: itemsSlot("List", "Items"),
@@ -273,7 +287,30 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
     color: COLOR,
     shape: select("Shape", [{ label: "Pill", value: "pill" }, { label: "Rectangle", value: "rect" }]),
   },
+  // Kajabi's Exit Popup, as a block that holds blocks: the popup's own blocks are its `content` slot (docs/product/LANDING_PAGES.md, "Exit popup").
+  ExitPopup: {
+    enabled: toggle("Enable exit popup (it shows to visitors only while this is on)"),
+    editPopup: { type: "custom", label: "Edit popup", render: () => <EditPopupField /> },
+    content: { type: "slot", label: "Blocks in the popup", allow: POPUP_BLOCKS },
+    trigger: select("When to show it", [
+      { label: "After a time, or when they go to leave (computers)", value: "either" },
+      { label: "When they go to leave (computers only; never on a phone)", value: "exit" },
+      { label: "After a time", value: "time" },
+    ]),
+    delaySeconds: { type: "number", label: "Seconds before it shows (for the time trigger)", min: DELAY_MIN, max: DELAY_MAX },
+    rememberDays: { type: "number", label: "Days to leave a visitor alone after they close it (0: it may show on every visit). It covers every popup with the same name below, on any page", min: 0, max: REMEMBER_MAX },
+    popupName: { type: "custom", label: "Popup name", render: ({ value, onChange }) => <PopupNameField label="Popup name (popups with the same name on different pages are remembered together)" value={value} onChange={onChange} /> },
+    closeOnOverlay: toggle("Close it when the visitor clicks outside the box (Escape and the close button always work)"),
+    hideOnDesktop: toggle("Hide on desktop"),
+    hideOnMobile: toggle("Hide on mobile"),
+    label: text("Name for screen readers (for example, Join the newsletter)"),
+    width: select("Width of the box", [{ label: "Small", value: "small" }, { label: "Medium", value: "medium" }, { label: "Large", value: "large" }]),
+    background: select("Background of the box", BACKGROUND_OPTIONS),
+  },
 });
+
+/** What a popup takes: a picture, words, a button and the sign-up form, and the small blocks between them. Not another popup, a Section or a list of items. */
+const POPUP_BLOCKS = ["Image", "Heading", "RichText", "Button", "OptInForm", "Divider", "Spacer"];
 
 const ROOT_FIELDS: Fields = {
   showHeader: toggle("Show a header"),
@@ -282,7 +319,7 @@ const ROOT_FIELDS: Fields = {
   logoHref: text("Where the logo links to"),
   navLinks: { type: "array", label: "Header links", arrayFields: { label: text("Label"), href: text("Link") }, defaultItemProps: { label: "Link", href: "" }, getItemSummary: (i) => i.label || "Link" },
   showFooter: toggle("Show a footer"),
-  footerText: text("Footer text (for example, a copyright line)"),
+  footerText: placeholderText("Footer text (for example, a copyright line)", FOOTER_TEXT_PLACEHOLDERS),
   footerLinks: { type: "array", label: "Footer links", arrayFields: { label: text("Label"), href: text("Link") }, defaultItemProps: { label: "Link", href: "" }, getItemSummary: (i) => i.label || "Link" },
 };
 

@@ -1,14 +1,15 @@
 -- pgTAP tests for 20270416000000_admin_adoption_summary.sql: the adoption numbers at the top of /admin/analytics.
 --   * active members, those with an account, and those seen in the last day, 7 and 30 days;
 --   * a cancelled member isn't counted, and staff viewing as a member don't count as that member being seen;
---   * only admins get a row.
+--   * only admins get a row;
+--   * the admin policy on access_events is evaluated once per query, not per row (that timed the page out).
 -- The database is shared, so the numbers are compared with what the function says before the fixtures go in.
 -- Runs in one transaction that is rolled back. Run with `pnpm test:pgtap`.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = extensions, public;
 
-SELECT plan(8);
+SELECT plan(9);
 
 INSERT INTO auth.users (id, instance_id, aud, role, email) VALUES
   ('00000000-0000-4000-a000-00000000ad01', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'adopt-admin@example.test'),
@@ -62,6 +63,11 @@ SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-a000-000000
 SELECT is((SELECT count(*) FROM public.admin_adoption_summary()), 0::bigint, 'a member gets nothing');
 RESET ROLE;
 SELECT ok(NOT has_function_privilege('anon', 'public.admin_adoption_summary()', 'EXECUTE'), 'a signed-out visitor can''t run it');
+
+SELECT matches(
+  (SELECT qual FROM pg_policies WHERE schemaname = 'public' AND tablename = 'access_events' AND policyname = 'Admins can view all access events'),
+  'SELECT\s+(public\.)?is_admin\(\)',
+  'the admin policy on access_events checks is_admin() once per query');
 
 SELECT * FROM finish(true);
 ROLLBACK;

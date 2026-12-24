@@ -1,8 +1,8 @@
 # OpenSSF Best Practices: where we stand
 
-> **Status:** living. **Last reviewed:** 2026-11-23. Review: quarterly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-11-29. Review: quarterly. Kept up to date with the code; if it is wrong, fix it.
 
-The OpenSSF Best Practices badge (bestpractices.dev) is a self-assessed checklist at three levels. **We are not applying for the badge**: the Passing level requires a FLOSS license and ours is proprietary (`LICENSE`). This page uses the checklist as a list of good practice and records how we score, so we know what is already done and what is worth doing anyway.
+Where the project stands against the OpenSSF Best Practices criteria, used as a guide to good practice rather than for a badge. The OpenSSF Best Practices badge (bestpractices.dev) is a self-assessed checklist at three levels. **We are not applying for the badge**: the Passing level requires a FLOSS license and ours is proprietary (`LICENSE`). This page uses the checklist as a list of good practice and records how we score, so we know what is already done and what is worth doing anyway.
 
 **The source of truth is OpenSSF's own criteria**, which change over time; if this page disagrees with them, they win:
 [Passing](https://www.bestpractices.dev/en/criteria/0) · [Silver](https://www.bestpractices.dev/en/criteria/1) · [Gold](https://www.bestpractices.dev/en/criteria/2) · [source text](https://github.com/coreinfrastructure/best-practices-badge/blob/main/docs/criteria.md) and [Silver/Gold text](https://github.com/coreinfrastructure/best-practices-badge/blob/main/docs/other.md).
@@ -10,6 +10,26 @@ The OpenSSF Best Practices badge (bestpractices.dev) is a self-assessed checklis
 Last assessed 2026-11-20 against the criteria as published that day. A different tool, the [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/quillandcup/hub), grades automatically; see `docs/TODO.md`, "External security scanners: what is left" for its findings. The newer [OSPS Baseline](https://baseline.openssf.org) is mapped control by control in `docs/checklists/OSPS_BASELINE.md`.
 
 **Status words.** *Met*: done, with where to look. *Partly*: some of it. *Not met*. *N/A*: the criterion doesn't apply (for example, no native binaries). *Unverified*: believed true but not checked against the repo or the live setting. A level word in brackets is the criterion's own: MUST, SHOULD or SUGGESTED. Names in `code font` are the criterion ids on bestpractices.dev.
+
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
+- [Summary](#summary)
+- [Passing](#passing)
+  - [Basics](#basics)
+  - [Documentation](#documentation)
+  - [Other](#other)
+  - [Change control](#change-control)
+  - [Reporting](#reporting)
+  - [Quality](#quality)
+  - [Security](#security)
+  - [Analysis](#analysis)
+- [Silver](#silver)
+- [Gold](#gold)
+- [Decided not to pursue](#decided-not-to-pursue)
+- [What is worth doing even without the badge](#what-is-worth-doing-even-without-the-badge)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
 ## Summary
 
@@ -69,7 +89,7 @@ Last assessed 2026-11-20 against the criteria as published that day. A different
 | Criterion | Status | Evidence or gap |
 |---|---|---|
 | `build`, `build_common_tools`, `build_floss_tools` | Met | `pnpm build` (Next.js), standard Node tooling. |
-| `test`, `test_invocation` | Met | Vitest and pgTAP (`pnpm test:unit`, `pnpm test:db`, `pnpm test:pgtap`), documented in `CLAUDE.md`. |
+| `test`, `test_invocation` | Met | Vitest and pgTAP (`pnpm test:unit`, `pnpm test:db`, `pnpm test:pgtap`), documented in `AGENTS.md`. |
 | `test_most` [SUGGESTED] | Met | Coverage floors per area and 80% on new lines (`scripts/coverage-report.ts`). |
 | `test_continuous_integration` [SUGGESTED] | Met | `.github/workflows/ci.yml`. |
 | `test_policy`, `tests_are_added`, `tests_documented_added` | Met | `.claude/rules/tests-with-every-change.md`; the patch-coverage check enforces it on every PR; `.github/CONTRIBUTING.md` points to it. |
@@ -83,7 +103,7 @@ Last assessed 2026-11-20 against the criteria as published that day. A different
 | `crypto_*` (published, call, FLOSS, keylength, working, weaknesses, pfs, password storage, random) | N/A | No cryptography of our own; TLS and password-less sign-in are provided by Vercel and Supabase. Provider tokens we store are encrypted (`docs/TODO.md`, "Secrets at Rest"). |
 | `delivery_mitm` [MUST] | Met | HTTPS everywhere. |
 | `delivery_unsigned` [MUST NOT] | Met | Nothing fetches a hash over HTTP. |
-| `vulnerabilities_fixed_60_days` [MUST] | Met | `pnpm audit` reports none as of 2026-11-20. OSV-Scanner accepts two advisories with no published fix, in a dev-only dependency of the Vercel CLI, with an expiry (`config/osv-scanner.toml`); Dependabot weekly. |
+| `vulnerabilities_fixed_60_days` [MUST] | Met | The weekly OSV-Scanner run passed on 2026-11-23; it accepts two advisories with no published fix, in a dev-only dependency of the Vercel CLI, with an expiry (`config/osv-scanner.toml`); Dependabot weekly. |
 | `vulnerabilities_critical_fixed` [SHOULD] | Met | Same. |
 | `no_leaked_credentials` [MUST NOT] | Met | Secrets live outside the repo (`.claude/rules/public-repo-hygiene.md`, `docs/runbooks/SECRET_ROTATION.md`) and gitleaks scans the full history. Triaged 2026-11-20: 22 of 23 findings are the public local Supabase demo keys and fake test values; the other was a database password in an early deployment doc, rotated long ago (owner-confirmed). No valid credential is in the repository. |
 
@@ -134,7 +154,7 @@ Silver also requires every Passing criterion, and promotes several SHOULD or SUG
 | `crypto_credential_agility` [MUST] | Met | Credentials are environment variables and vault entries, not code. |
 | `crypto_used_network`, `crypto_tls12`, `crypto_certificate_verification`, `crypto_verification_private` | Met | Platform defaults (Vercel, Supabase, Node). |
 | `signed_releases`, `version_tags_signed` | Not met | No releases. |
-| `dependency_monitoring` [MUST] | Met | Dependabot, OSV-Scanner, `pnpm audit`. |
+| `dependency_monitoring` [MUST] | Met | Dependabot, OSV-Scanner (weekly, and a required check on every pull request). |
 
 ## Gold
 Gold also requires Silver.
@@ -158,6 +178,19 @@ Gold also requires Silver.
 | `test_branch_coverage80` [MUST] | Partly | Floors are 85% for `lib`, 82% for `components` and 71% for `src/app/api`. |
 | `security_review` [MUST] | Partly | `docs/trust/THREAT_MODEL.md` (2026-11-17) is our own review, not an independent one. |
 | `hardened_site` [MUST] | Unverified | Headers are set; Observatory and securityheaders grades haven't been run (`docs/TODO.md`). |
+
+## Decided not to pursue
+
+Decided 2026-11-24, with the OpenSSF Scorecard at 8.0, and applying to the Baseline (`docs/checklists/OSPS_BASELINE.md`) and the Scorecard as well. The public Compliance page lists this as "Used as a guide", not "Working toward": these are checklists we use, not a certificate we are aiming for. We take the checks that make the Hub safer (required checks that nobody can skip, pinned tools, generated-input tests) and skip what would only raise a score. These are decisions, not backlog, so they are not in `docs/TODO.md`; reopen one only if its reason below stops being true.
+
+| What | Why not | Reopen when |
+|---|---|---|
+| The Best Practices badge | The Passing level requires a FLOSS license (`floss_license`), and ours is proprietary (`LICENSE`); the source is public for transparency only. | The project is relicensed as open source. |
+| A DCO or CLA (`OSPS-LE-01.01`) | It certifies outside contributions, and we accept none. | We accept outside code. |
+| Releases with signed provenance (the Scorecard's Signed-Releases and Packaging checks, the "release" controls of the Baseline) | The app deploys continuously from `main`; the `production` tag and the build provenance already say what is live (`docs/infrastructure/DEPLOYMENT.md`). A release made only to be signed would add a step nobody uses. | We publish something others install. |
+| A bot approver for Code-Review and Branch-Protection | The Scorecard check describes human review, and a bot that approves to satisfy a rule is not a review. | A second maintainer joins (this is also what `OSPS-QA-07.01` and Baseline Level 3 need). |
+
+What stays out of reach and is not a decision: Scorecard's Contributors (one organization) and License (the license is proprietary) checks.
 
 ## What is worth doing even without the badge
 Ordered by value for effort; each is, or should become, an entry in `docs/TODO.md`.

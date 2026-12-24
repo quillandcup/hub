@@ -33,6 +33,7 @@ function row(key: string, typeId: string, typeName: string, next: string, hostId
     hostName: hostId ? "Jenn Parker" : null,
     sessionCount: 3,
     avgAttendance: 4,
+    weekly: true,
   };
 }
 

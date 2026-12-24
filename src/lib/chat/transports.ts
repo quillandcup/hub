@@ -1,10 +1,12 @@
 import type { ChatTransport } from "@/lib/chat/transport";
 import { installedChatTransports } from "@/modules/chat-transport";
 
-/** Used when no transport is installed: every call is a polite no-op, so chat works as Hub-only conversations. */
+/** Used when no transport is installed: every call is a polite no-op, so chat works without Slack. */
 export const NO_TRANSPORT: ChatTransport = {
   id: "none",
   writesEnabled: () => false,
+  requiresLink: () => false,
+  hasFullLink: async () => false,
   isConnected: async () => false,
   send: async () => ({ status: "skipped" }),
   syncReaction: async () => false,
@@ -12,6 +14,9 @@ export const NO_TRANSPORT: ChatTransport = {
   deleteMessage: async () => ({ ok: true }),
   deleteFile: async () => ({ ok: true }),
   removePreview: async () => "not_needed",
+  messageLink: () => null,
+  bodyFromBlocks: () => null,
+  fetchFile: async () => ({ ok: false, reason: "no chat transport installed" }),
   keepFileCopies: async () => {},
   pushRead: async () => false,
   pushUnread: async () => false,

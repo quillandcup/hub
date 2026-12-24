@@ -6,9 +6,9 @@ import { withAction } from "@/lib/analytics/server";
 import { clock } from "@/lib/clock";
 import { getCoursesCaller } from "@/lib/courses/caller";
 import { notifyLessonComment } from "@/lib/courses/comment-notifications";
+import { mentionError, suggestMentionable, type MentionChoice } from "@/lib/courses/comment-mentions";
 import { COMMENT_MAX_LINKS, COMMENT_RATE_LIMITS, REPORT_RATE_LIMIT, cleanCommentBody, cleanReportReason, isRemovedComment, lessonOpenForComments, shouldHoldComment, withinEditWindow } from "@/lib/courses/comments";
 import { createRepos } from "@/lib/data/repos";
-import { effectiveMemberHasFeature, getUserFeaturePreviews } from "@/lib/features.server";
 import { isId } from "@/lib/ids";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 
@@ -29,17 +29,11 @@ export type CommentResult = {
   held?: boolean;
 };
 
-/** The `lesson_comments` flag, for the member the caller is acting as: with it off, nothing about comments works. */
-async function commentsOn(caller: NonNullable<Awaited<ReturnType<typeof getCoursesCaller>>>): Promise<boolean> {
-  return effectiveMemberHasFeature("lesson_comments", caller.identity, await getUserFeaturePreviews(caller.userId));
-}
-
 async function postLessonCommentImpl(lessonId: string, rawBody: string, parentId: string | null): Promise<CommentResult> {
   if (!isId(lessonId, "les") || (parentId !== null && !isId(parentId, "cmnt"))) return { error: NOT_AVAILABLE };
   const caller = await getCoursesCaller();
   if (!caller) return { error: "Not available" };
   if (caller.identity.isSudo) return { error: "Read-only while previewing" };
-  if (!(await commentsOn(caller))) return { error: NOT_AVAILABLE };
 
   const repos = createRepos(createServiceRoleClient());
   const open = await lessonOpenForComments(repos, caller, lessonId);
@@ -47,6 +41,8 @@ async function postLessonCommentImpl(lessonId: string, rawBody: string, parentId
 
   const cleaned = cleanCommentBody(rawBody);
   if ("error" in cleaned) return { error: cleaned.error };
+  const badMention = await mentionError(repos, open.courseId, cleaned.body);
+  if (badMention) return { error: badMention };
 
   // A reply goes under a top-level comment on this lesson; replying to a reply attaches to the comment above it.
   let attachTo: string | null = null;
@@ -69,12 +65,14 @@ async function postLessonCommentImpl(lessonId: string, rawBody: string, parentId
   // More than two links goes to staff first (never staff's own); no word filter, which mangles writing talk.
   const held = !caller.scope.isAdminActing && shouldHoldComment(cleaned.body);
   try {
+    // The Instructor badge is for this course's instructors only: staff who are not on its list post as ordinary members.
+    const isInstructorReply = await repos.courseInstructors.isInstructor(open.courseId, memberId);
     const comment = await repos.courseComments.create({
       lessonId,
       memberId,
       parentId: attachTo,
       body: cleaned.body,
-      isStaffReply: caller.scope.isAdminActing,
+      isInstructorReply,
       held,
     });
     // Posting follows the lesson (unless the member already chose), and a reply tells the people it is for: after the response, so
@@ -95,22 +93,26 @@ async function editLessonCommentImpl(commentId: string, rawBody: string): Promis
   const caller = await getCoursesCaller();
   if (!caller) return { error: "Not available" };
   if (caller.identity.isSudo) return { error: "Read-only while previewing" };
-  if (!(await commentsOn(caller))) return { error: NOT_AVAILABLE };
 
   const repos = createRepos(createServiceRoleClient());
   const comment = await repos.courseComments.byId(commentId);
   // Someone else's comment looks the same as one that isn't there.
   if (!comment || comment.memberId !== caller.identity.memberId || isRemovedComment(comment)) return { error: NOT_AVAILABLE };
-  if (!(await lessonOpenForComments(repos, caller, comment.lessonId))) return { error: NOT_AVAILABLE };
+  const open = await lessonOpenForComments(repos, caller, comment.lessonId);
+  if (!open) return { error: NOT_AVAILABLE };
   if (!withinEditWindow(comment.createdAt, clock.now())) return { error: "Comments can be edited for 15 minutes after you post them" };
 
   const cleaned = cleanCommentBody(rawBody);
   if ("error" in cleaned) return { error: cleaned.error };
   // An edit can't be used to slip past the link rule.
   if (!caller.scope.isAdminActing && shouldHoldComment(cleaned.body)) return { error: `Comments can have up to ${COMMENT_MAX_LINKS} links` };
+  const badMention = await mentionError(repos, open.courseId, cleaned.body);
+  if (badMention) return { error: badMention };
 
   try {
     await repos.courseComments.edit(commentId, cleaned.body, new Date(clock.now()).toISOString());
+    // Someone mentioned by the edit is told (each person once per comment); replies were told when it was posted.
+    if (!comment.heldAt) after(() => notifyLessonComment(createRepos(createServiceRoleClient()), commentId, new Date(clock.now()), "mentions"));
     revalidatePath("/courses", "layout");
     return { id: commentId };
   } catch (error) {
@@ -124,7 +126,6 @@ async function deleteLessonCommentImpl(commentId: string): Promise<CommentResult
   const caller = await getCoursesCaller();
   if (!caller) return { error: "Not available" };
   if (caller.identity.isSudo) return { error: "Read-only while previewing" };
-  if (!(await commentsOn(caller))) return { error: NOT_AVAILABLE };
 
   const repos = createRepos(createServiceRoleClient());
   const comment = await repos.courseComments.byId(commentId);
@@ -146,7 +147,6 @@ async function reportLessonCommentImpl(commentId: string, rawReason: string): Pr
   const caller = await getCoursesCaller();
   if (!caller) return { error: "Not available" };
   if (caller.identity.isSudo) return { error: "Read-only while previewing" };
-  if (!(await commentsOn(caller))) return { error: NOT_AVAILABLE };
 
   const repos = createRepos(createServiceRoleClient());
   const comment = await repos.courseComments.byId(commentId);
@@ -184,7 +184,6 @@ async function setLessonCommentFollowImpl(lessonId: string, following: boolean):
   const caller = await getCoursesCaller();
   if (!caller) return { error: "Not available" };
   if (caller.identity.isSudo) return { error: "Read-only while previewing" };
-  if (!(await commentsOn(caller))) return { error: NOT_AVAILABLE };
 
   const repos = createRepos(createServiceRoleClient());
   if (!(await lessonOpenForComments(repos, caller, lessonId))) return { error: NOT_AVAILABLE };
@@ -195,6 +194,20 @@ async function setLessonCommentFollowImpl(lessonId: string, following: boolean):
     console.error("lesson_comment_follows write failed:", error instanceof Error ? error.message : error);
     return { error: "Couldn't save that" };
   }
+}
+
+/**
+ * People the writer can mention while typing `@name` under this lesson: members who can open its course (and staff, badged as
+ * instructors), never the writer. A read: it needs the same gate as posting, and returns names only.
+ */
+export async function suggestCommentMentions(lessonId: string, typed: string): Promise<MentionChoice[]> {
+  if (!isId(lessonId, "les") || typeof typed !== "string") return [];
+  const caller = await getCoursesCaller();
+  if (!caller || caller.identity.isSudo) return [];
+  const repos = createRepos(createServiceRoleClient());
+  const open = await lessonOpenForComments(repos, caller, lessonId);
+  if (!open) return [];
+  return suggestMentionable(repos, open.courseId, caller.identity.memberId, typed);
 }
 
 // Usage analytics: each action records whether it worked (src/lib/analytics/server.ts).

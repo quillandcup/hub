@@ -23,6 +23,7 @@ const row = (over: Partial<LandingPageSummary>): LandingPageSummary => ({
   title: "Spring sprint",
   kind: "page",
   page_type: "landing",
+  audience: "public",
   status: "draft",
   seo_title: null,
   seo_description: null,
@@ -62,6 +63,19 @@ describe("the pages list", () => {
     expect(within(rows[1]).getByRole("link", { name: "Customize" })).toHaveAttribute("href", "/admin/pages/spring");
     expect(within(rows[1]).getByRole("link", { name: "Preview" })).toHaveAttribute("href", "/admin/pages/spring/preview");
     expect(screen.getByText("/p/waitlist")).toBeInTheDocument();
+  });
+
+  it("marks a members-only page, shows its bare address, and copies that link", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<PagesTable pages={[row({ slug: "perks", title: "Perks", status: "published", audience: "members" })]} publicBase="https://hub.example.test" />);
+    expect(screen.getByText("Members only")).toBeInTheDocument();
+    expect(screen.getByText("/perks")).toBeInTheDocument();
+    expect(screen.queryByText("/p/perks")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    });
+    expect(writeText).toHaveBeenCalledWith("https://hub.example.test/perks");
   });
 
   it("searches by title or address", () => {

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/data/db";
 import { SupabasePrickleRepository, type PrickleType } from "@/lib/data/prickles";
 import { definePrickleContract, type PrickleSeed } from "@/tests/helpers/prickle-contract";
@@ -112,3 +112,38 @@ definePrickleContract("SupabasePrickleRepository", () => ({
     return ids;
   },
 }));
+
+describe("SupabasePrickleRepository.relinkCalendarEvents", () => {
+  it("points an orphaned prickle at a new calendar event, and leaves one that already has an event alone", async () => {
+    const insertCalendarEvent = async (n: number) => {
+      const { data, error } = await db
+        .schema("bronze")
+        .from("calendar_events")
+        .insert({ google_event_id: `prickle-contract-${RUN}-relink-${n}`, summary: "Relink", start_time: "2098-01-01T15:00:00Z", end_time: "2098-01-01T16:00:00Z", raw_data: {} })
+        .select("id")
+        .single();
+      if (error) throw new Error(error.message);
+      return data!.id;
+    };
+    const [first, second] = [await insertCalendarEvent(1), await insertCalendarEvent(2)];
+    const { data: made, error } = await db
+      .from("prickles")
+      .insert([
+        { title: "Relink", start_time: "2098-01-01T15:00:00Z", end_time: "2098-01-01T16:00:00Z", source: "calendar", calendar_event_id: null },
+        { title: "Relink", start_time: "2098-01-01T15:00:00Z", end_time: "2098-01-01T16:00:00Z", source: "calendar", calendar_event_id: second },
+      ])
+      .select("id, calendar_event_id");
+    if (error) throw new Error(error.message);
+    const orphan = made!.find((r) => r.calendar_event_id === null)!.id;
+    const linked = made!.find((r) => r.calendar_event_id === second)!.id;
+    created.push(orphan, linked);
+
+    const repo = new SupabasePrickleRepository(db);
+    await repo.relinkCalendarEvents([{ prickleId: orphan, calendarEventId: first }]);
+    await repo.relinkCalendarEvents([{ prickleId: linked, calendarEventId: first }]);
+    await repo.relinkCalendarEvents([]);
+
+    expect((await repo.byId(orphan))?.calendarEventId).toBe(first);
+    expect((await repo.byId(linked))?.calendarEventId).toBe(second);
+  });
+});

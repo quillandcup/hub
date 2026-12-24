@@ -1,6 +1,8 @@
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { createRepos } from "@/lib/data/repos";
 import { attendedPrickleRow } from "@/lib/attendance-view";
+import MyPrickleTime from "@/components/MyPrickleTime";
+import { minutesByDay, staysFromAttended } from "@/lib/prickle-minutes";
 import { Suspense } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -304,6 +306,11 @@ export default async function MyPricklesPage({
               id: "history",
               label: MY_PRICKLES_TAB_LABELS.history,
               content: (
+                <>
+                <MyPrickleTime
+                  minutesByDay={minutesByDay(staysFromAttended(attendedPrickles), timeZone)}
+                  today={new Intl.DateTimeFormat("en-CA", { timeZone }).format(now)}
+                />
                 <MemberCalendarClient
                   memberId={memberId}
                   attendance={attendedPrickles.map(attendedPrickleRow)}
@@ -313,6 +320,7 @@ export default async function MyPricklesPage({
                   checkins={checkins}
                   initialCheck={check ?? null}
                 />
+                </>
               ),
             },
           ]}

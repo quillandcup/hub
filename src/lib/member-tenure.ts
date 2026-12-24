@@ -2,8 +2,10 @@ import { detectResubscriptions } from "@/lib/resubscription-detection";
 import type { MembershipPurchase } from "@/lib/kajabi/membership-history";
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
+// A lapse in coverage shorter than this is a handoff (program to membership), not a return.
+const MIN_RETURN_GAP_DAYS = 2;
 
-// A hiatus window from member_status_overrides (override_type='hiatus').
+// A hiatus window (member_hiatus_history).
 // endsAt null means the hiatus is still ongoing (open-ended or a planned
 // end date that hasn't arrived yet).
 export interface HiatusWindow {
@@ -59,9 +61,10 @@ export interface MemberTenure {
 // buildMembershipStints in src/lib/kajabi/membership-history.ts — the single
 // definition of "what counts as a membership stint", reused here so this
 // never disagrees with the "Membership History" display) and their hiatus
-// windows (from member_status_overrides, override_type='hiatus').
+// windows (member_hiatus_history).
 //
-// - firstJoinedAt: the earliest stint start — unaffected by hiatus.
+// - firstJoinedAt: the earliest stint start or program / sponsored / direct Stripe coverage start
+//   (`otherCoverage`) — unaffected by hiatus.
 // - mostRecentJoinedAt: the latest "rejoin" event, where a rejoin is either
 //   a real cancel/resubscribe gap (detected the same way the existing
 //   resubscription-gap-label UI does) OR an *ended* hiatus. A hiatus is a
@@ -70,14 +73,16 @@ export interface MemberTenure {
 //   more, so returning from one is exactly the "welcome back" moment this
 //   field exists to capture. An ongoing hiatus (no end date yet, or an end
 //   date still in the future) hasn't "come back" yet and doesn't reset
-//   anything.
+//   anything. A return through `otherCoverage` counts too: coverage starting
+//   after a lapse of at least MIN_RETURN_GAP_DAYS (a member back via a program).
 // - totalActiveMonths: total time across all stints, excluding any time
 //   that overlapped a hiatus window, in whole months (days/30, matching the
 //   convention already used for per-stint duration in MemberDetails.tsx).
 export function computeMemberTenure(
   stints: MembershipPurchase[],
   hiatusWindows: HiatusWindow[],
-  asOf: Date
+  asOf: Date,
+  otherCoverage: ActiveWindow[] = []
 ): MemberTenure {
   if (stints.length === 0) {
     return { firstJoinedAt: null, mostRecentJoinedAt: null, totalActiveMonths: 0 };
@@ -87,7 +92,12 @@ export function computeMemberTenure(
     a.created_at_kajabi.localeCompare(b.created_at_kajabi)
   );
 
-  const firstJoinedAt = toDateOnly(ascending[0].created_at_kajabi);
+  // Membership-program cohort, sponsored access and direct Stripe time counts as being a member, so
+  // it can move the first-joined date earlier than the first Kajabi stint.
+  const firstJoinedAt = [
+    toDateOnly(ascending[0].created_at_kajabi),
+    ...otherCoverage.map((w) => toDateOnly(w.start)),
+  ].reduce((earliest, d) => (d < earliest ? d : earliest));
 
   const resubscriptionEvents = detectResubscriptions(
     ascending.map((s, i) => ({
@@ -98,7 +108,16 @@ export function computeMemberTenure(
     }))
   );
 
-  const rejoinCandidates: string[] = resubscriptionEvents.map((e) => e.resubscribedAt);
+  const rejoinCandidates: string[] = resubscriptionEvents.map((e) => toDateOnly(e.resubscribedAt));
+  // A return through a program, sponsored access or direct Stripe: the end of a gap in the merged coverage. A gap shorter
+  // than MIN_RETURN_GAP_DAYS is a handoff (a cohort ending the day before a membership starts),
+  // not a return.
+  if (otherCoverage.length > 0) {
+    for (const gap of computeInactiveGaps(stints, firstJoinedAt, otherCoverage)) {
+      const days = (utcDate(gap.end!).getTime() - utcDate(gap.start).getTime()) / MS_PER_DAY;
+      if (days >= MIN_RETURN_GAP_DAYS) rejoinCandidates.push(gap.end!);
+    }
+  }
   for (const window of hiatusWindows) {
     if (window.endsAt && new Date(window.endsAt).getTime() <= asOf.getTime()) {
       rejoinCandidates.push(window.endsAt);
@@ -109,7 +128,7 @@ export function computeMemberTenure(
     rejoinCandidates.length > 0
       ? toDateOnly(
           rejoinCandidates.reduce((latest, candidate) =>
-            new Date(candidate).getTime() > new Date(latest).getTime() ? candidate : latest
+            candidate > latest ? candidate : latest
           )
         )
       : firstJoinedAt;
@@ -131,6 +150,63 @@ export function computeMemberTenure(
     mostRecentJoinedAt,
     totalActiveMonths: Math.floor(totalActiveDays / 30),
   };
+}
+
+// A member's total active months: the time covered by at least one of their
+// Kajabi membership stints, the extra coverage (program-cohort enrollments,
+// sponsored access periods and direct Stripe memberships, the same windows
+// computeInactiveGaps reads),
+// and, when there is a join-date override, everything from the override to
+// `asOf` ("continuously active since the real join date"). The coverage is
+// merged first, so time two sources cover counts once (a duplicate
+// subscription, a plan change that overlaps for a day, a program inside a
+// membership), and time none covers (the gap between a 2023 membership and a
+// 2026 program) is not counted. Hiatus windows are merged too and taken away
+// once, however many overlap. Result in whole months of 30 days, the same
+// convention as computeMemberTenure. Date-only strings are UTC midnight; an
+// open end, or an end after `asOf`, is cut to `asOf`; a start at or after
+// `asOf` contributes nothing.
+export function computeTotalActiveMonths(
+  stints: MembershipPurchase[],
+  otherCoverage: ActiveWindow[],
+  hiatusWindows: HiatusWindow[],
+  joinDateOverride: string | null,
+  asOf: Date
+): number {
+  const asOfMs = asOf.getTime();
+  const clip = (start: string, end: string | null): [number, number] | null => {
+    const startMs = new Date(start).getTime();
+    const endMs = Math.min(end ? new Date(end).getTime() : asOfMs, asOfMs);
+    if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) return null;
+    return [startMs, endMs];
+  };
+  const merge = (intervals: ([number, number] | null)[]): [number, number][] => {
+    const sorted = intervals.filter((i): i is [number, number] => i !== null).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged: [number, number][] = [];
+    for (const [start, end] of sorted) {
+      const last = merged[merged.length - 1];
+      if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+      else merged.push([start, end]);
+    }
+    return merged;
+  };
+
+  const coverage = merge([
+    ...stints.map((s) => clip(s.created_at_kajabi, s.derived_end_at)),
+    ...otherCoverage.map((w) => clip(w.start, w.end)),
+    ...(joinDateOverride ? [clip(joinDateOverride, null)] : []),
+  ]);
+  const hiatus = merge(hiatusWindows.map((w) => clip(w.startsAt, w.endsAt)));
+
+  let activeMs = 0;
+  for (const [start, end] of coverage) {
+    activeMs += end - start;
+    for (const [hStart, hEnd] of hiatus) {
+      const overlap = Math.min(end, hEnd) - Math.max(start, hStart);
+      if (overlap > 0) activeMs -= overlap;
+    }
+  }
+  return Math.max(0, Math.floor(activeMs / (30 * MS_PER_DAY)));
 }
 
 // Total hiatus time across all windows, in whole calendar months (overlapping
@@ -172,27 +248,55 @@ export interface MergedInactivePeriod {
   months: number; // calendar months, rounded once for the whole merged period
 }
 
-// The cancel/resubscribe gaps between a member's membership stints, dated.
-// Uses detectResubscriptions, the same definition computeMemberTenure and the
-// "Membership History" display use, so the three never disagree. Gaps that
-// end on or before `earliestStart` (the first-joined date, which a join-date
-// override can move later than the first stint) are dropped: they happened
-// before the member's Hedgie time began.
+// A stretch of non-Kajabi active coverage: a program-cohort enrollment
+// (starts_at to expires_at), a sponsored access period or a membership
+// subscription made directly in Stripe (src/lib/membership-coverage.ts). Dates
+// are "YYYY-MM-DD" (or an ISO timestamp, cut to its date); end null means open.
+export interface ActiveWindow {
+  start: string;
+  end: string | null;
+}
+
+const OPEN_END = "9999-12-31";
+
+// The dated stretches between a member's active coverage with no coverage at
+// all: Kajabi membership stints (buildMembershipStints in
+// src/lib/kajabi/membership-history.ts, the same definition computeMemberTenure
+// and the "Membership History" display use) plus `otherCoverage` (program
+// enrollments, sponsored access and direct Stripe memberships: the same notion of "active" as
+// buildMembershipTimeline in src/lib/membership-timeline.ts). Coverage is merged
+// first, so overlapping or touching windows leave no gap, and a gap is only
+// reported when later coverage follows it (no trailing gap). Hiatus is not
+// coverage here: it is read live and merged by mergeInactivePeriods.
+//
+// Gaps that end on or before `earliestStart` (the first-joined date, which a
+// join-date override can move later than the first stint) are dropped: they
+// happened before the member's Hedgie time began.
+//
+// Known edge versus the old stint-only pairing: an open-ended stint now covers
+// the dates of any later cancelled stint (the member was a member throughout),
+// where the old code could report a gap after the cancelled one.
 export function computeInactiveGaps(
   stints: MembershipPurchase[],
-  earliestStart?: string | null
+  earliestStart?: string | null,
+  otherCoverage: ActiveWindow[] = []
 ): InactivePeriod[] {
-  const gaps = detectResubscriptions(
-    stints.map((s, i) => ({
-      kajabi_purchase_id: String(i),
-      effective_start_at: null,
-      created_at_kajabi: s.created_at_kajabi,
-      deactivated_at: s.derived_end_at,
-    }))
-  ).map((e) => ({ start: toDateOnly(e.cancelledAt), end: toDateOnly(e.resubscribedAt) }));
-  return gaps
-    .filter((g) => g.end > g.start && (!earliestStart || g.end > earliestStart))
-    .sort((a, b) => a.start.localeCompare(b.start));
+  const windows = [
+    ...stints.map((s) => ({ start: toDateOnly(s.created_at_kajabi), end: s.derived_end_at ? toDateOnly(s.derived_end_at) : OPEN_END })),
+    ...otherCoverage.map((w) => ({ start: toDateOnly(w.start), end: w.end ? toDateOnly(w.end) : OPEN_END })),
+  ]
+    .filter((w) => w.end >= w.start)
+    .sort((x, y) => x.start.localeCompare(y.start) || x.end.localeCompare(y.end));
+
+  const gaps: { start: string; end: string }[] = [];
+  let coveredUntil: string | null = null;
+  for (const w of windows) {
+    if (coveredUntil !== null && w.start > coveredUntil) {
+      gaps.push({ start: coveredUntil, end: w.start });
+    }
+    if (coveredUntil === null || w.end > coveredUntil) coveredUntil = w.end;
+  }
+  return gaps.filter((g) => !earliestStart || g.end > earliestStart);
 }
 
 // Hiatus windows plus the stored gaps, as one list of periods. `gaps` null

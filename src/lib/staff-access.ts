@@ -21,18 +21,21 @@ export const STAFF_FEATURES = [
   "member.activity_tab",
   "member.activity_tab_limited",
   "member.billing_links",
+  "member.transactions_tab",
   "member.record_history",
   "member.push_devices",
-  "member.status_overrides",
+  "members.sponsored_access.read",
   "member.alias_admin",
   "members.bulk_merge",
   "prickle.edit",
   "prickle.show_in_events",
   "prickle.test_dms",
   "prickle.ignore_names",
+  "prickle.zoom_link",
   "prickle.alias_form",
   "prickle.insights_link",
   "care.write",
+  "care.member_activity.read",
 ] as const satisfies readonly Permission[];
 export type StaffFeature = (typeof STAFF_FEATURES)[number];
 

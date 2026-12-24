@@ -20,12 +20,17 @@ import { buildDataset } from "@/lib/data/seed-profile";
 import { zonedTimeToUtc } from "@/lib/prickle-schedules";
 import { loadDemoEnv } from "./env";
 import { ATTENDANCE_RATE, DEMO_JOIN, DEMO_PASSWORD, FILLER_MEMBERS, PERSONAS, demoEvents } from "./personas";
+import { SHOWCASE_DAYS_BACK, busyFrom, showcaseEvents, targetAttendance } from "./showcase-events";
+import { hostPool, showcaseCast } from "./showcase-cast";
+import { announceDemoEvents, clearOutsidePhotos, seedBillingInputs, seedMemberHistory, seedShowcaseBadges, seedShowcaseFlags } from "./showcase-seed";
+import { seedShowcaseWriting } from "./showcase-writing";
+import { seedShowcaseCourse } from "./showcase-courses";
 import { DEMO_TOPIC_PREFIX, attendanceRows } from "./attendance";
-import { eventCalendarRows, seedEventDetails, seedKajabiContact, withFormattedDescription } from "./rest-seed";
+import { DEMO_EVENTS, eventCalendarRows, seedEventDetails, seedKajabiContact, withFormattedDescription } from "./rest-seed";
 import { addLivePrickleToCalendar, liveCalendarEvent, seedLiveRoom, withLapsedStreak } from "./live-seed";
-import { seedChat, seedChatVideoShare } from "./chat-seed";
+import { seedChat, seedChatHubLinks, seedChatVideoShare } from "./chat-seed";
 import { seedCourses } from "./courses-seed";
-import { seedAliases, seedBooks, seedCheckinHistory, seedGuestSpeaker, seedNewcomerTour, seedProfileLinks, seedWritingGoals } from "./member-content-seed";
+import { seedAliases, seedAwards, seedBooks, seedCheckinHistory, seedGuestSpeaker, seedNewcomerTour, seedProfileLinks, seedServiceProvidersPage, seedWritingGoals } from "./member-content-seed";
 import { giveRoles } from "../helpers/user-roles";
 
 /** Today's date in the org's timezone as YYYY-MM-DD, plus a number of days. */
@@ -33,6 +38,16 @@ export function orgDate(offsetDays: number, now: Date = new Date()): string {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: ORG_TIMEZONE }).format(now);
   const [y, m, d] = today.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + offsetDays)).toISOString().slice(0, 10);
+}
+
+/** Bronze to Silver members through the app's own route (service role authorizes it). Waits a moment after, since the route reprocesses attendance in the background when members changed. */
+async function processMembers(env: ReturnType<typeof loadDemoEnv>) {
+  const res = await fetch(`${env.appUrl}/api/process/members`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.serviceRoleKey}` }, body: "{}" }).catch((e) => {
+    throw new Error(`Could not reach the demo app at ${env.appUrl}: start it with \`pnpm demo:app\` (${e.message})`);
+  });
+  if (!res.ok) throw new Error(`/api/process/members ${res.status}: ${await res.text()}`);
+  console.log("Members:", await res.json());
+  await new Promise((resolve) => setTimeout(resolve, 6000));
 }
 
 export async function seed(now: Date = new Date()) {
@@ -66,9 +81,12 @@ export async function seed(now: Date = new Date()) {
 
   // Members an older seed wrote by hand (example.com, no profile marker) are replaced by the profile's: remove them first,
   // along with any leftovers of a cast that was renamed. Everything hanging off them is seeded again below.
-  const { data: demoMembers, error: demoMembersError } = await admin.from("members").select("id, raw_payload").like("email", "%@example.com");
+  const { data: demoMembers, error: demoMembersError } = await admin.from("members").select("id, kajabi_id, raw_payload").like("email", "%@example.com");
   if (demoMembersError) throw new Error(`members: ${demoMembersError.message}`);
-  const unmarked = (demoMembers ?? []).filter((m) => typeof (m.raw_payload as { seed_profile?: unknown } | null)?.seed_profile !== "string").map((m) => m.id as string);
+  // Members the showcase seed made through the Kajabi processing carry a demo Kajabi id and are kept (their ids stay put between runs).
+  const unmarked = (demoMembers ?? [])
+    .filter((m) => typeof (m.raw_payload as { seed_profile?: unknown } | null)?.seed_profile !== "string" && !String(m.kajabi_id ?? "").startsWith("demo-"))
+    .map((m) => m.id as string);
   if (unmarked.length > 0) {
     const { error } = await admin.from("members").delete().in("id", unmarked);
     if (error) throw new Error(`members cleanup: ${error.message}`);
@@ -146,6 +164,8 @@ export async function seed(now: Date = new Date()) {
 
   // Books with covers, alternate names, the demo member's profile links, and the newcomer's tour.
   await seedBooks(admin, now);
+  await seedAwards(admin, now);
+  await seedServiceProvidersPage(admin, now);
   await seedAliases(admin);
   if (memberEmail) {
     await seedProfileLinks(admin, memberEmail);
@@ -153,23 +173,30 @@ export async function seed(now: Date = new Date()) {
   }
   if (newcomerEmail) await seedNewcomerTour(admin, newcomerEmail);
 
+  // The showcase community (docs/product/DEMO_AND_HELP.md, "Showcase seed"): Kajabi and Stripe copies, then the app's own
+  // member processing; hiatuses, a program cohort and outreach on top of the processed members, then processing again so
+  // status follows them; badges, flags and the showcase member's writing.
+  await seedBillingInputs(admin, now);
+  await processMembers(env);
+  await seedMemberHistory(admin, now);
+  await processMembers(env);
+  await clearOutsidePhotos(admin);
+  await seedShowcaseFlags(admin);
+  await seedShowcaseBadges(admin, now);
+  await seedShowcaseWriting(admin, now);
+
   // Hosting for members (the Hosting tab in My Prickles) is behind a feature flag that is off by default.
   const { error: hostingFlagError } = await admin.from("feature_flags").upsert({ feature_key: "hosting", enabled_globally: true }, { onConflict: "feature_key" });
   if (hostingFlagError) throw new Error(`feature_flags: ${hostingFlagError.message}`);
-
-  // Link previews in Hub Chat are behind a flag (on for everyone in production).
-  const { error: previewFlagError } = await admin.from("feature_flags").upsert({ feature_key: "chat_link_previews", enabled_globally: true }, { onConflict: "feature_key" });
-  if (previewFlagError) throw new Error(`feature_flags: ${previewFlagError.message}`);
 
   // Chat: the features on, and a few days of conversation in four channels.
   await seedChat(admin, now, env.supabaseUrl);
 
   // Courses: the feature on, three invented ones in different states, and the demo member's progress.
   if (memberId) await seedCourses(admin, memberId, now);
+  await seedShowcaseCourse(admin, now);
 
-  // Chat videos (behind a feature flag that decides who can share): on for the demo, and one craft-talk message shares a lesson's video.
-  const { error: chatVideosFlagError } = await admin.from("feature_flags").upsert({ feature_key: "chat_videos", enabled_globally: true }, { onConflict: "feature_key" });
-  if (chatVideosFlagError) throw new Error(`feature_flags: ${chatVideosFlagError.message}`);
+  // Chat videos: one craft-talk message shares a lesson's video.
   await seedChatVideoShare(admin);
 
   // The Zoom room members see under "On air" (append-only: add only when the demo's isn't the latest).
@@ -186,7 +213,8 @@ export async function seed(now: Date = new Date()) {
 
   // The calendar, as the importer would have stored it.
   const weekdayOfToday = new Date(`${orgDate(0, now)}T12:00:00Z`).getUTCDay();
-  const events = demoEvents(weekdayOfToday).map((e) => {
+  const cast = showcaseCast();
+  const events = showcaseEvents(weekdayOfToday, demoEvents(weekdayOfToday), COMMUNITY.weeklyPattern, hostPool(cast), busyFrom(DEMO_EVENTS)).map((e) => {
     const start = zonedTimeToUtc(orgDate(e.dayOffset, now), e.startLocal, ORG_TIMEZONE);
     return {
       google_event_id: `demo-${e.key}`,
@@ -207,8 +235,9 @@ export async function seed(now: Date = new Date()) {
   const keep = new Set([...events, ...eventItems].map((e) => e.google_event_id));
   const { data: stale } = await admin.schema("bronze").from("calendar_events").select("google_event_id").like("google_event_id", "demo-%");
   const gone = (stale ?? []).map((e) => e.google_event_id).filter((id) => !keep.has(id));
-  if (gone.length > 0) {
-    const { error } = await admin.schema("bronze").from("calendar_events").delete().in("google_event_id", gone);
+  // In chunks: a changed pattern can leave a thousand ids, more than a request address holds.
+  for (let i = 0; i < gone.length; i += 100) {
+    const { error } = await admin.schema("bronze").from("calendar_events").delete().in("google_event_id", gone.slice(i, i + 100));
     if (error) throw new Error(`calendar_events cleanup: ${error.message}`);
   }
 
@@ -216,14 +245,17 @@ export async function seed(now: Date = new Date()) {
   const res = await fetch(`${env.appUrl}/api/process/calendar`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${env.serviceRoleKey}` },
-    body: JSON.stringify({ fromDate: orgDate(-30, now), toDate: orgDate(45, now) }),
+    body: JSON.stringify({ fromDate: orgDate(-SHOWCASE_DAYS_BACK - 7, now), toDate: orgDate(45, now) }),
   }).catch((e) => {
     throw new Error(`Could not reach the demo app at ${env.appUrl}: start it with \`pnpm demo:app\` (${e.message})`);
   });
   if (!res.ok) throw new Error(`/api/process/calendar ${res.status}: ${await res.text()}`);
   console.log("Seeded:", await res.json());
   await seedGuestSpeaker(admin, now);
+  // The craft-talk message that links to a chat message, a prickle and a member needs the prickle, so it comes after the calendar.
+  await seedChatHubLinks(admin, now);
   await seedEventDetails(admin);
+  await announceDemoEvents(admin);
 
   // Who came to the prickles that have ended: Zoom's record (Bronze), replaced on every run, then the real
   // attendance processing. The prickles must exist first, so this runs after the calendar is processed.
@@ -231,13 +263,19 @@ export async function seed(now: Date = new Date()) {
   const people = [
     ...PERSONAS.filter((p) => p.joinedDaysAgo !== null).map((p) => ({ name: p.name, email: p.email, joinedAt: joinedAt(p.joinedDaysAgo ?? 0), rate: ATTENDANCE_RATE[p.email] ?? 0.5 })),
     ...FILLER_MEMBERS.map((f) => ({ name: f.name, email: f.email, joinedAt: joinedAt(f.joinedDaysAgo), rate: f.rate })),
+    ...cast.filter((m) => m.rate > 0).map((m) => ({ name: m.name, email: m.email, joinedAt: joinedAt(m.joinedDaysAgo), rate: m.rate })),
   ];
   const slots = events.map((e) => ({ key: e.google_event_id.slice("demo-".length), summary: e.summary, start: new Date(e.start_time), end: new Date(e.end_time) }));
   const zoom = admin.schema("bronze").from("zoom_attendees");
   const { error: clearError } = await zoom.delete().like("topic", `${DEMO_TOPIC_PREFIX}%`);
   if (clearError) throw new Error(`zoom_attendees clear: ${clearError.message}`);
   const demoMember = PERSONAS.find((p) => p.key === "member");
-  const generated = attendanceRows(slots, people, now, DEMO_JOIN.meetingId.replace(/\s/g, ""));
+  const meetingId = DEMO_JOIN.meetingId.replace(/\s/g, "");
+  // How many come to each prickle is decided (`targetAttendance`): most draw 3 to 6, Educational ones 10 to 20, the night ones 1 to 3. Who comes is drawn by
+  // weight, so regulars come more often than the rest, and a member who has hiatus or has drifted away (a tiny rate) comes to none.
+  // The demo member is a regular of her few weeks, so her attendance history and streaks have something in them.
+  const weighted = people.map((p) => ({ ...p, rate: p.rate < 0.05 ? 0 : p.email === demoMember?.email ? 2.5 : 1 + p.rate * 0.3 }));
+  const generated = attendanceRows(slots, weighted, now, meetingId, undefined, (slot) => targetAttendance(slot.key, slot.summary) ?? undefined);
   const rows = demoMember ? withLapsedStreak(generated, slots, demoMember, now) : generated;
   for (let i = 0; i < rows.length; i += 500) {
     const { error } = await admin.schema("bronze").from("zoom_attendees").insert(rows.slice(i, i + 500));
@@ -246,7 +284,7 @@ export async function seed(now: Date = new Date()) {
   const attendance = await fetch(`${env.appUrl}/api/process/attendance`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${env.serviceRoleKey}` },
-    body: JSON.stringify({ fromDate: orgDate(-30, now), toDate: orgDate(1, now) }),
+    body: JSON.stringify({ fromDate: orgDate(-SHOWCASE_DAYS_BACK - 7, now), toDate: orgDate(1, now) }),
   });
   if (!attendance.ok) throw new Error(`/api/process/attendance ${attendance.status}: ${await attendance.text()}`);
   // Live states: the room is lit, and the running prickle is on the demo member's calendar so check-in is offered.

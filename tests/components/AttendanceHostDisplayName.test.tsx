@@ -16,20 +16,20 @@ const attendance = (host: { id: string; name: string; display_name: string | nul
   prickles: { id: `p-${id}`, host, prickle_types: { name: typeName } },
 });
 
-const BESTIE = { id: "h1", name: "Laura May Best", display_name: "Bestie" };
+const BOOKER = { id: "h1", name: "Rosa May Fenwick", display_name: "Booker" };
 
 describe("attendance views name the host by display name", () => {
   it("in the list", () => {
-    render(<AttendanceListTable attendance={[attendance(BESTIE)]} timezone="America/New_York" activeListDateKey={undefined} memberId="m1" />);
-    expect(screen.getByRole("link", { name: "Bestie" })).toHaveAttribute("href", expect.stringContaining("h1"));
-    expect(screen.queryByText("Laura May Best")).not.toBeInTheDocument();
+    render(<AttendanceListTable attendance={[attendance(BOOKER)]} timezone="America/New_York" activeListDateKey={undefined} memberId="m1" />);
+    expect(screen.getByRole("link", { name: "Booker" })).toHaveAttribute("href", expect.stringContaining("h1"));
+    expect(screen.queryByText("Rosa May Fenwick")).not.toBeInTheDocument();
   });
 
   it("falls back to the legal name in the list when there is no display name", () => {
     render(
-      <AttendanceListTable attendance={[attendance({ ...BESTIE, display_name: null })]} timezone="America/New_York" activeListDateKey={undefined} memberId="m1" />
+      <AttendanceListTable attendance={[attendance({ ...BOOKER, display_name: null })]} timezone="America/New_York" activeListDateKey={undefined} memberId="m1" />
     );
-    expect(screen.getByRole("link", { name: "Laura May Best" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Rosa May Fenwick" })).toBeInTheDocument();
   });
 
   it("sorts the list by the host name shown", async () => {
@@ -51,10 +51,10 @@ describe("attendance views name the host by display name", () => {
 
   it("in the month grid", () => {
     render(
-      <AttendanceMonthGrid attendance={[attendance(BESTIE)]} timezone="America/New_York" currentMonthDate={new Date(2026, 9, 15)} memberId="m1" />
+      <AttendanceMonthGrid attendance={[attendance(BOOKER)]} timezone="America/New_York" currentMonthDate={new Date(2026, 9, 15)} memberId="m1" />
     );
     const tips = tooltipTexts().map((t) => t.text);
-    expect(tips.some((t) => /Midnight Crew w\/ Bestie/.test(t))).toBe(true);
+    expect(tips.some((t) => /Midnight Crew w\/ Booker/.test(t))).toBe(true);
     expect(tips.some((t) => /Laura/.test(t))).toBe(false);
   });
 });

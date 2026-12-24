@@ -2,15 +2,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { ADMIN_USER, renderServerPage, resetServerPageMocks, signInAs } from "@/tests/helpers/server-page";
+import { ADMIN_USER, expectRedirect, renderServerPage, resetServerPageMocks, signInAs } from "@/tests/helpers/server-page";
 import { InMemoryDataset } from "@/lib/data/in-memory";
 import { createInMemoryRepos } from "@/lib/data/repos";
 
 vi.mock("next/navigation", () => import("@/tests/helpers/server-page").then((m) => m.nextNavigationModule));
 vi.mock("@/lib/auth", () => import("@/tests/helpers/server-page").then((m) => m.authModule));
 vi.mock("@/lib/supabase/server", () => import("@/tests/helpers/server-page").then((m) => m.supabaseServerModule));
-vi.mock("@/lib/admin-auth", () => ({ requirePermission: vi.fn(async () => undefined) }));
-vi.mock("@/lib/features.server", () => ({ getUserFeaturePreviews: vi.fn(async () => ["work_queue"]) }));
+const requirePermission = vi.hoisted(() => vi.fn(async (_permission: string): Promise<void> => undefined));
+vi.mock("@/lib/admin-auth", () => ({ requirePermission }));
+vi.mock("@/lib/features.server", () => ({ getUserFeaturePreviews: vi.fn(async () => []) }));
 
 // Roles and everything the page lists come from the repositories, in memory here.
 let dataset = new InMemoryDataset();
@@ -35,6 +36,7 @@ beforeEach(() => {
   dataset = new InMemoryDataset();
   resetServerPageMocks();
   signInAs(ADMIN_USER);
+  requirePermission.mockClear();
 });
 
 describe("work queue page", () => {
@@ -55,5 +57,16 @@ describe("work queue page", () => {
 
     const names = screen.getAllByRole("listitem").map((li) => li.textContent);
     expect(names.sort()).toEqual(["Ada E", "Bo Example"]);
+  });
+
+  it("is open to anyone with the permission, with no feature preview needed", async () => {
+    await renderServerPage(WorkQueuePage, {});
+    expect(requirePermission).toHaveBeenCalledWith("community.manage");
+  });
+
+  it("still sends someone without the permission away", async () => {
+    const { redirect } = await import("@/tests/helpers/server-page");
+    requirePermission.mockImplementationOnce(async () => redirect("/no-access"));
+    await expectRedirect(WorkQueuePage, {}, "/no-access");
   });
 });

@@ -20,7 +20,7 @@ import { createRepos } from "@/lib/data/repos";
 import { getUserTimezonePreference } from "@/lib/timezone";
 import { ORG_TIMEZONE } from "@/lib/config";
 import { localDateOf } from "@/lib/prickle-writing";
-import { progressMeasureFor, progressQuestion, type WritingMeasure } from "@/lib/writing-projects";
+import { PAST_PHASES, progressMeasureFor, progressQuestion, type WritingMeasure } from "@/lib/writing-projects";
 
 import { withAction } from "@/lib/analytics/server";
 export type SaveCheckinResult = { success: true } | { error: string };
@@ -84,6 +84,8 @@ export async function getMyFrequentEmotions(): Promise<Emotion[]> {
 export interface CheckoutProject {
   id: string;
   title: string;
+  /** In a hibernating phase (PAST_PHASES): the check-out folds these away. */
+  hibernating: boolean;
   measure: WritingMeasure;
   /** e.g. "How many words did you write on The Hedgehog's Journey during Monday Progress Prickle with Jenn P?" */
   question: string;
@@ -156,6 +158,7 @@ export async function getCheckModalData(prickleId: string): Promise<CheckModalDa
     return {
       id: p.id as string,
       title: p.title as string,
+      hibernating: (PAST_PHASES as readonly string[]).includes(p.phase),
       measure,
       question: progressQuestion(measure, p.title, prickleTitle),
       logged: (logged.get(p.id) ?? []).map((e) => ({ amount: Number(e.amount), measure: e.measure, mode: e.mode })),

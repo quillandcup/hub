@@ -130,7 +130,7 @@ describe('Admin Users API', () => {
     expect(found).toBeTruthy()
     // Fields exist on every user (null when unlinked)
     expect('staffName' in found).toBe(true)
-    expect('staffRole' in found).toBe(true)
+    expect('staffRole' in found).toBe(false) // the roster's role column is no longer read
     expect('memberId' in found).toBe(true)
     expect('memberName' in found).toBe(true)
   })
@@ -215,7 +215,7 @@ describe('Admin Users API', () => {
     const res = await apiFetch(`${base}/api/admin/users/${testUserId}`, {
       method: 'PATCH',
       headers: { ...getTestAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ features: ['hedgieversaries', 'work_queue'] }),
+      body: JSON.stringify({ features: ['big_sisters', 'hosting'] }),
     })
 
     expect(res.ok).toBe(true)
@@ -226,14 +226,14 @@ describe('Admin Users API', () => {
       .eq('user_id', testUserId)
 
     const keys = (rows ?? []).map((r) => r.feature_key).sort()
-    expect(keys).toEqual(['hedgieversaries', 'work_queue'])
+    expect(keys).toEqual(['big_sisters', 'hosting'])
   })
 
   it('PATCH replaces feature flags (remove one)', async () => {
     const res = await apiFetch(`${base}/api/admin/users/${testUserId}`, {
       method: 'PATCH',
       headers: { ...getTestAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ features: ['hedgieversaries'] }),
+      body: JSON.stringify({ features: ['big_sisters'] }),
     })
 
     expect(res.ok).toBe(true)
@@ -244,7 +244,7 @@ describe('Admin Users API', () => {
       .eq('user_id', testUserId)
 
     const keys = (rows ?? []).map((r) => r.feature_key)
-    expect(keys).toEqual(['hedgieversaries'])
+    expect(keys).toEqual(['big_sisters'])
   })
 
   it('PATCH clears all feature flags when given empty array', async () => {
@@ -268,7 +268,7 @@ describe('Admin Users API', () => {
     const res = await apiFetch(`${base}/api/admin/users/${testUserId}`, {
       method: 'PATCH',
       headers: { ...getTestAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roles: [], features: ['member_overrides'] }),
+      body: JSON.stringify({ roles: [], features: ['big_sisters'] }),
     })
 
     expect(res.ok).toBe(true)
@@ -279,7 +279,7 @@ describe('Admin Users API', () => {
     ])
 
     expect(held ?? []).toEqual([])
-    expect((rows ?? []).map((r) => r.feature_key)).toEqual(['member_overrides'])
+    expect((rows ?? []).map((r) => r.feature_key)).toEqual(['big_sisters'])
   })
 
   // ── PATCH memberId ────────────────────────────────────────────────────────
@@ -309,7 +309,6 @@ describe('Admin Users API', () => {
       await supabase.from('staff').insert({
         name: 'Test Member',
         email: memberEmail,
-        role: 'staff',
         member_id: memberRecordId,
       })
     })
@@ -349,7 +348,7 @@ describe('Admin Users API', () => {
       expect(found.memberName).toBe('Test Member')
       // Staff role is derived via staff.member_id, not a separate link.
       expect(found.staffName).toBe('Test Member')
-      expect(found.staffRole).toBe('staff')
+      expect(found.staffRole).toBeUndefined()
       expect(found.staffId).toEqual(expect.any(String))
     })
 

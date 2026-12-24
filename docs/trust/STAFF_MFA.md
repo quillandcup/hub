@@ -1,8 +1,8 @@
 # Staff two-step sign-in (TOTP)
 
-> **Status:** living. **Last reviewed:** 2026-11-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-Why: a staff account takeover is the highest-impact risk in `docs/trust/THREAT_MODEL.md` (A07). A sign-in link or code is enough to become that person, and sudo, imports and the admin pages are powerful. A second factor, a 6-digit code from an authenticator app, puts something a stolen email link cannot supply in front of the admin area.
+How staff accounts are protected by a second sign-in step, a 6-digit code from an authenticator app. Why: a staff account takeover is the highest-impact risk in `docs/trust/THREAT_MODEL.md` (A07). A sign-in link or code is enough to become that person, and sudo, imports and the admin pages are powerful. A second factor, a 6-digit code from an authenticator app, puts something a stolen email link cannot supply in front of the admin area.
 
 It uses Supabase Auth's MFA (TOTP), switched on in production by `[remotes.prod.auth.mfa.totp]` in `supabase/config.toml` (and locally by `[auth.mfa.totp]`). No migration, no table: the factor lives in Supabase Auth.
 
@@ -15,7 +15,7 @@ A session is `aal1` after a link or code sign-in and `aal2` once it has also pas
 | has a verified factor | aal2 | in |
 | has a verified factor | aal1 | **challenge**: sent to `/mfa` for the code (always, whether or not the requirement is on) |
 | no factor, requirement on | any | **enrol**: sent to `/mfa` to set one up |
-| no factor, requirement off (today) | any | in, with a banner in the admin layout |
+| no factor, requirement off (`staffMfaRequiredFrom` is `null`; not the case since 2026-12-23) | any | in, with a banner in the admin layout |
 
 "Staff" is anyone with a staff role (admin, assistant, community manager, conversion specialist; `src/lib/permissions.ts`). Four places hold it, and a new admin entry point needs the same check (`.claude/rules/admin-route-protection.md`):
 
@@ -30,11 +30,13 @@ The guards use `src/lib/staff-mfa.server.ts`: aal2 comes from the verified token
 
 - **Settings, Account, "Two-step sign-in"** (`src/components/mfa/MfaPanel.tsx`): for every signed-in member, not while in sudo. Scan the QR code or type the key, confirm with a code, see the enrolled app, remove it (a `ConfirmDialog`). One authenticator app per account in the UI.
 - **`/mfa`** (`src/app/mfa/page.tsx`, outside both route groups like `/no-access`): the code screen, or the set-up screen when the account has no factor. It follows the gate standard (`.claude/rules/gates-and-return-to.md`): the destination is carried through, and "Not now" goes to the dashboard.
-- **Banner** in the admin layout for staff with no factor while the requirement is off.
+- **Banner** in the admin layout for staff with no factor while the requirement is off (it only shows when `staffMfaRequiredFrom` is `null`).
 
 ## Turning the requirement on (owner)
 
-It is off in code. In `config/app.ts`, set `staffMfaRequiredFrom` to an ISO instant with an offset, for example `"2027-02-01T00:00:00-05:00"`, and merge the change (it deploys like any code change; no migration). From that instant, staff without a factor are sent to the set-up screen instead of the admin area.
+**It has been on since 2026-12-23** (`staffMfaRequiredFrom` is `"2026-12-23T00:00:00-05:00"` in `config/app.ts`), set by the owner without the week's notice below. Before it deployed, production had 5 staff accounts and 3 of them had a verified factor (read-only count), so the other 2 are sent to the set-up screen the next time they open the admin area. The same rule covers a Slack sign-in: Billie Bot's `/hub` command and Home tab give every admin a sign-in link, like members (no opt-in; the link lasts 10 minutes and works once, `src/lib/slack-sign-in.ts`), and it makes an ordinary `aal1` session, so an admin without a factor must enrol first and one with a factor is asked for the code. `tests/lib/staff-mfa.test.ts` and `tests/lib/proxy-admin-guard.test.ts` pin that, with the requirement as configured.
+
+To turn it on (or back on): in `config/app.ts`, set `staffMfaRequiredFrom` to an ISO instant with an offset, for example `"2027-02-01T00:00:00-05:00"`, and merge the change (it deploys like any code change; no migration). From that instant, staff without a factor are sent to the set-up screen instead of the admin area.
 
 Do it in this order, so nobody is locked out:
 

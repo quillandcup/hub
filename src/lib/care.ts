@@ -143,6 +143,8 @@ export type CareTimes = {
   opened_at: string;
   last_staff_message_at: string | null;
   last_member_message_at: string | null;
+  /** The member joined in, when the row carries it: their `members.status` makes a cancelled or paused member visible (`member_left`, `on_hiatus`). */
+  member?: { status: string | null } | null;
 };
 
 /**
@@ -150,6 +152,9 @@ export type CareTimes = {
  * - `closed`: she closed it (or renewed it);
  * - `needs_reply`: the member wrote last. This wins over everything while it is open, **however old the period**: a
  *   member who wrote is never quietly dropped, it stays here until she replies, renews or closes it;
+ * - `member_left`: the member has cancelled (`members.status`), so the period's review is moot: close it as "Left the
+ *   community". It stays Active until she does; it follows the member, so one who resubscribes is back to the usual statuses;
+ * - `on_hiatus`: the member is on a break (`members.status`). Nothing is due; she can still renew or close it;
  * - `lapsed`: the period ended more than `lapseGraceDays` days ago and nobody has dealt with it. Shown under Earlier,
  *   not counted as active;
  * - `review_due`: the period has ended, and it is still inside the grace window: renew it or close it;
@@ -157,10 +162,12 @@ export type CareTimes = {
  * - `waiting`: she wrote last (or opened it) and the quiet window has not passed.
  * Days are org-timezone calendar days (the period is a date); the quiet window compares instants.
  */
-export type CareStatus = "needs_reply" | "review_due" | "waiting" | "gone_quiet" | "lapsed" | "closed";
+export type CareStatus = "needs_reply" | "member_left" | "on_hiatus" | "review_due" | "waiting" | "gone_quiet" | "lapsed" | "closed";
 
 export const CARE_STATUS_LABELS: Record<CareStatus, string> = {
   needs_reply: "Needs your reply",
+  member_left: "Member cancelled",
+  on_hiatus: "On hiatus",
   review_due: "Review due",
   waiting: "Waiting on them",
   gone_quiet: "Gone quiet",
@@ -185,6 +192,8 @@ export function memberWroteLast(c: Pick<CareTimes, "last_staff_message_at" | "la
 export function careStatus(c: CareTimes, now: Date, settings: CareSettings = CARE_SETTINGS): CareStatus {
   if (c.closed_at) return "closed";
   if (memberWroteLast(c)) return "needs_reply";
+  if (c.member?.status === "cancelled") return "member_left";
+  if (c.member?.status === "on_hiatus") return "on_hiatus";
   const today = orgYmd(now);
   if (today > addDays(c.period_ends_on, settings.lapseGraceDays)) return "lapsed";
   if (today > c.period_ends_on) return "review_due";
@@ -197,7 +206,7 @@ export function isActiveStatus(status: CareStatus): boolean {
 }
 
 /** The order the Active tab shows: what needs her first, who she is only waiting on last. */
-const ACTIVE_RANK: Record<CareStatus, number> = { needs_reply: 0, review_due: 1, gone_quiet: 2, waiting: 3, lapsed: 4, closed: 5 };
+const ACTIVE_RANK: Record<CareStatus, number> = { needs_reply: 0, member_left: 1, review_due: 2, gone_quiet: 3, waiting: 4, on_hiatus: 5, lapsed: 6, closed: 7 };
 
 /** The day an ended engagement ended, for ordering Earlier: when it was closed, or the last day of a lapsed period. */
 function endedDay(c: Pick<CareTimes, "closed_at" | "period_ends_on">): string {

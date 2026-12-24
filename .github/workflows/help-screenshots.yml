@@ -44,6 +44,9 @@ env:
   LOCAL_SUPABASE_URL: http://127.0.0.1:54321
   LOCAL_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
   LOCAL_SUPABASE_SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU
+  # The Demo gallery draws every notification email, and an email carries the postal address (`postalAddress()` throws without it).
+  # A made-up one: the pictures are of a fictional community, and the real address is not for a public repo.
+  POSTAL_ADDRESS: Example Press, 1 Example Street, Exampleville, EX 00000
 
 jobs:
   capture:
@@ -73,7 +76,7 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: "package.json"
           cache: pnpm
@@ -211,7 +214,7 @@ jobs:
       # current UI, so it leaves them out.
       - name: Capture the scenes
         if: steps.run.outputs.capture == 'true'
-        run: pnpm demo:capture --project=desktop-light --grep-invert "@published|@changelog"
+        run: pnpm demo:capture --project=desktop-light --grep-invert "@published|@changelog|@newsletter"
         env:
           DEMO_APP_URL: http://localhost:3000
           DEMO_CHECKS: "off"
@@ -290,7 +293,7 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: "package.json"
           cache: pnpm
@@ -395,9 +398,9 @@ jobs:
           DEMO_APP_URL: http://localhost:3000
 
       # The scenes the baseline was made from (not `@published`, which read from the bucket, nor `@changelog`, the
-      # recipes for a changelog entry's screenshots), at this combination only.
+      # recipes for a changelog entry's screenshots, nor `@newsletter`, pictures for a newsletter), at this combination only.
       - name: Open every page the scenes open, and check it
-        run: pnpm demo:capture --project=${{ matrix.project }} --grep-invert "@published|@changelog"
+        run: pnpm demo:capture --project=${{ matrix.project }} --grep-invert "@published|@changelog|@newsletter"
         env:
           DEMO_APP_URL: http://localhost:3000
 
@@ -423,7 +426,7 @@ jobs:
 
   # A failed run emails whoever GitHub notifies for a scheduled workflow, but a run that is CANCELLED (the 30 minute limit
   # did that for weeks) sends nothing, so this job also posts to the alerts channel when the capture or a page-check
-  # job failed or was cancelled. The same incoming webhook as audit.yml (SLACK_ALERTS_WEBHOOK_URL); not set, or a
+  # job failed or was cancelled. The same incoming webhook as osv-scan.yml (SLACK_ALERTS_WEBHOOK_URL); not set, or a
   # fork: it does nothing. A job that was skipped (nothing changed since the newest set) is not a problem.
   alert:
     name: Tell the alerts channel

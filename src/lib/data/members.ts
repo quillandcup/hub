@@ -57,6 +57,9 @@ export type AdminMember = {
   totalActiveMonths: number;
 };
 
+/** A member's marketing-email consent as Kajabi last reported it. Only `subscribed === true` is consent; null is unknown. */
+export type MemberMarketingConsent = { id: string; email: string; status: string; subscribed: boolean | null };
+
 /** Which members a search matches; all given conditions must hold. Results are ordered by name. */
 export type MemberSearch = {
   /** Each word must appear, in any case, in the name, the display name, an active name alias or the email. */
@@ -125,6 +128,11 @@ export interface MemberRepository {
    * reports; use `identities` when only the name and email are needed.
    */
   list(options?: { status?: string; orderBy?: "id" | "name" }): Promise<Member[]>;
+  /**
+   * Every member's Kajabi marketing-email consent (optionally one status), paginated, ordered by id. Treat anything
+   * but `subscribed === true` as "do not send": null means unknown (no Kajabi contact, or never synced).
+   */
+  marketingConsent(options?: { status?: string }): Promise<MemberMarketingConsent[]>;
   /** The members tagged with this Kajabi tag whose status is one of these, ordered by name then id. Paginated. */
   withKajabiTag(tag: string, statuses: string[]): Promise<TaggedMember[]>;
   /** The members whose status is one of these, with their tenure, ordered by id. Paginated. */
@@ -135,6 +143,8 @@ export interface MemberRepository {
   count(): Promise<number>;
   /** The members whose email is one of these (exact, as stored), in no particular order. */
   byEmails(emails: string[]): Promise<Member[]>;
+  /** The members whose Stripe customer is one of these. Chunked. */
+  byStripeCustomerIds(stripeCustomerIds: string[]): Promise<Member[]>;
   byId(id: string): Promise<Member | null>;
   /** The members that exist among these ids, in no particular order. */
   byIds(ids: string[]): Promise<Member[]>;
@@ -191,6 +201,8 @@ export interface MemberRepository {
   setEmail(id: string, email: string): Promise<EmailChange>;
   /** Sets the status and stamps `updated_at`. */
   setStatus(id: string, status: string): Promise<void>;
+  /** Sets the team role (`staff_role`), or clears it with null, and stamps `updated_at`. A member with one is on the team: always active, left out of member counts. */
+  setStaffRole(id: string, role: string | null): Promise<void>;
   /** Links the member to an auth user; with `onlyIfUnlinked`, leaves a member who already has an account alone. */
   linkAuthUser(memberId: string, userId: string, options?: { onlyIfUnlinked?: boolean }): Promise<void>;
   /** Links the member with exactly this email to an auth user, if they have no account yet. */
@@ -300,6 +312,15 @@ export class SupabaseMemberRepository implements MemberRepository {
     return rows.map(toMember);
   }
 
+  async marketingConsent({ status }: { status?: string } = {}): Promise<MemberMarketingConsent[]> {
+    const rows = await fetchAllRows<{ id: string; email: string; status: string; kajabi_subscribed: boolean | null }>((from, to) => {
+      let query = this.db.from("members").select("id, email, status, kajabi_subscribed");
+      if (status !== undefined) query = query.eq("status", status);
+      return query.order("id").range(from, to);
+    });
+    return rows.map((r) => ({ id: r.id, email: r.email, status: r.status, subscribed: r.kajabi_subscribed }));
+  }
+
   async withKajabiTag(tag: string, statuses: string[]): Promise<TaggedMember[]> {
     type Row = { id: string; name: string; display_name: string | null; email: string; photo_url: string | null; instagram_url: string | null; status: string };
     const rows = await fetchAllRows<Row>(
@@ -368,6 +389,15 @@ export class SupabaseMemberRepository implements MemberRepository {
         (from, to) =>
           this.db.from("members").select(MEMBER_COLUMNS).in("email", emailChunk).order("id").range(from, to),
       );
+      found.push(...rows.map(toMember));
+    }
+    return found;
+  }
+
+  async byStripeCustomerIds(stripeCustomerIds: string[]): Promise<Member[]> {
+    const found: Member[] = [];
+    for (const part of chunk(stripeCustomerIds, ID_CHUNK_SIZE)) {
+      const rows = await fetchAllRows<MemberRow>((from, to) => this.db.from("members").select(MEMBER_COLUMNS).in("stripe_customer_id", part).order("id").range(from, to));
       found.push(...rows.map(toMember));
     }
     return found;
@@ -599,6 +629,11 @@ export class SupabaseMemberRepository implements MemberRepository {
     if (error) throw new Error(error.message);
   }
 
+  async setStaffRole(id: string, role: string | null): Promise<void> {
+    const { error } = await this.db.from("members").update({ staff_role: role, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) throw new Error(error.message);
+  }
+
   async linkAuthUser(memberId: string, userId: string, { onlyIfUnlinked = false }: { onlyIfUnlinked?: boolean } = {}): Promise<void> {
     let query = this.db.from("members").update({ user_id: userId }).eq("id", memberId);
     if (onlyIfUnlinked) query = query.is("user_id", null);
@@ -683,6 +718,13 @@ export class InMemoryMemberRepository implements MemberRepository {
     return this.all()
       .filter((m) => status === undefined || m.status === status)
       .sort((a, b) => (orderBy === "name" ? a.name.localeCompare(b.name) : 0) || a.id.localeCompare(b.id));
+  }
+
+  async marketingConsent({ status }: { status?: string } = {}) {
+    return this.data.members
+      .filter((m) => status === undefined || (m.status ?? "active") === status)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((m) => ({ id: m.id, email: m.email ?? "", status: m.status ?? "active", subscribed: m.kajabiSubscribed ?? null }));
   }
 
   async withKajabiTag(tag: string, statuses: string[]) {
@@ -785,6 +827,11 @@ export class InMemoryMemberRepository implements MemberRepository {
   async byEmails(emails: string[]) {
     const wanted = new Set(emails);
     return this.all().filter((m) => wanted.has(m.email));
+  }
+
+  async byStripeCustomerIds(stripeCustomerIds: string[]) {
+    const wanted = new Set(stripeCustomerIds);
+    return this.all().filter((m) => m.stripeCustomerId !== null && wanted.has(m.stripeCustomerId));
   }
 
   async byId(id: string) {
@@ -897,6 +944,13 @@ export class InMemoryMemberRepository implements MemberRepository {
     const m = this.find(id);
     if (!m) return;
     m.status = status;
+    m.updatedAt = new Date().toISOString();
+  }
+
+  async setStaffRole(id: string, role: string | null) {
+    const m = this.find(id);
+    if (!m) return;
+    m.staffRole = role;
     m.updatedAt = new Date().toISOString();
   }
 

@@ -138,6 +138,19 @@ describe('Mux webhook', () => {
     expect(from).not.toHaveBeenCalled()
   })
 
+  it("acknowledges a landing page clip's events without looking for a video row, so Mux does not redeliver them for ever", async () => {
+    const ready = JSON.stringify({ type: 'video.asset.ready', data: { id: 'clip-1', passthrough: 'landing-import:abcde12345', playback_ids: [{ id: 'public-pb', policy: 'public' }] } })
+    const response = await POST(signedRequest(ready))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ received: true, processed: false })
+    expect(from).not.toHaveBeenCalled()
+    const errored = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failed = await POST(signedRequest(JSON.stringify({ type: 'video.asset.errored', data: { id: 'clip-2', passthrough: 'landing-import:abcde12345' } })))
+    expect(failed.status).toBe(200)
+    expect(errored).toHaveBeenCalledWith(expect.stringContaining('landing page clip failed'), 'clip-2')
+    errored.mockRestore()
+  })
+
   it('answers 500 so Mux retries when the asset has no videos row yet', async () => {
     select.mockResolvedValue({ data: [], error: null })
     const response = await POST(signedRequest(JSON.stringify(readyEvent)))

@@ -2,7 +2,7 @@
 
 > **Status:** living. **Last reviewed:** never (known out of date, see docs/TODO.md "Refresh the aging architecture docs"). Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-Reconstructed from the full migration history (`supabase/migrations/`, 87 files) plus
+Entity-relationship diagram of the Bronze, Local and Silver tables, with the foreign keys and processing links between them. Reconstructed from the migration history (`supabase/migrations/`) plus
 verification against current application code. See `MEDALLION_ARCHITECTURE.md` for how
 data flows between these layers, and `SEQUENCE_DIAGRAMS.md` for how each integration
 populates the Bronze layer.
@@ -219,7 +219,6 @@ erDiagram
         uuid id PK
         text name
         text email UK
-        text role "owner | staff | contractor"
         date hire_date
         uuid user_id FK "auth.users, ON DELETE SET NULL"
         timestamptz created_at
@@ -287,17 +286,6 @@ erDiagram
         timestamptz created_at
     }
 
-    member_status_overrides {
-        uuid id PK
-        uuid member_id FK "members, ON DELETE CASCADE"
-        text override_type "hiatus | gift | special"
-        text reason
-        timestamptz starts_at
-        timestamptz expires_at
-        uuid created_by FK "auth.users"
-        timestamptz created_at
-    }
-
     ambiguous_zoom_names {
         uuid id PK
         text zoom_name
@@ -354,7 +342,7 @@ erDiagram
         text status "active | inactive | on_hiatus"
         text plan
         text source "kajabi | staff"
-        text staff_role "owner | staff | contractor | null"
+        text staff_role "team role derived from user_roles (e.g. admin), or 'team member' for a roster-only person; null = not team"
         uuid user_id FK "auth.users, ON DELETE SET NULL"
         text kajabi_id
         text stripe_customer_id
@@ -456,7 +444,6 @@ erDiagram
     members ||--o{ prickle_host_vibes : "self-tags own hosted slots"
     members ||--o{ member_name_aliases : "has aliases"
     members ||--o{ member_hiatus_history : "has hiatuses"
-    members ||--o{ member_status_overrides : "has overrides"
     members ||--o{ ambiguous_zoom_names : "resolved to (optional)"
     prickle_types ||--o{ unmatched_calendar_events : "resolved type (optional)"
     calendar_events ||--o{ unmatched_calendar_events : "flagged unmatched"
@@ -503,7 +490,7 @@ erDiagram
 
 ## Notes on things that look inconsistent but aren't bugs
 
-- **`members.status` has three values but Kajabi processing only ever sets `active`/`inactive`.** `on_hiatus` is set via a separate path (`member_status_overrides` / `/api/process/hiatus`), not by the Kajabi sync — see `../decisions/SUBSCRIPTION_ACTION_ITEMS.md`.
+- **`members.status` has three values but Kajabi processing only ever sets `active`/`inactive`.** `on_hiatus` is set from `member_hiatus_history` by `reprocess_members_atomic`, not by the Kajabi sync — see `../decisions/SUBSCRIPTION_ACTION_ITEMS.md`.
 - **`prickles.type` (free text) coexists with `prickles.type_id` (FK).** `type` was superseded by `type_id` + `prickle_types` in `20260405070000` but never dropped. Current processing code only writes `type_id`.
 - **`member_email_aliases` vs `member_name_aliases` are two different tables**, not a rename — `member_email_aliases` dedupes Kajabi contacts by email during member processing; `member_name_aliases` maps Zoom/Slack display names to a member for attendance/activity matching. Both are Local, both are hand-maintained (plus some auto-inserts from `reprocess_members_atomic` on email change).
 - **No table is named `attendance` anymore** — it was renamed to `prickle_attendance` in `20260422000001`. the attendance-design rules in `.claude/rules/attendance-table.md` still apply verbatim to `prickle_attendance`.

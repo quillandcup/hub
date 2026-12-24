@@ -2,7 +2,7 @@
 
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { useWithSecondaryTime } from "@/components/SecondaryTimezone";
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { SortableTh } from "@/components/SortableTh";
@@ -13,6 +13,7 @@ import type { CheckinInput } from "@/lib/prickle-checkins";
 import type { CheckinHalf } from "@/app/(member)/prickles/checkin-actions";
 import { DataTablePager } from "@/components/DataTablePager";
 import TableKeyboardNav from "@/components/TableKeyboardNav";
+import { scrollToElement } from "@/lib/scroll-to-element";
 
 interface Props {
   attendance: any[];
@@ -105,11 +106,15 @@ export default function AttendanceListTable({
   const formatTime = (date: Date) =>
     date.toLocaleTimeString("en-US", { timeZone: timezone, hour: "numeric", minute: "2-digit" });
 
-  // Scroll to the active date section when it changes
+  // Scroll to the active date section when it changes, not on the first render: on load (or a refresh)
+  // that would pull the page away from where the member is, and past anything above the list.
+  const shownDateKey = useRef(activeListDateKey);
   useEffect(() => {
-    if (!activeListDateKey) return;
+    if (!activeListDateKey || activeListDateKey === shownDateKey.current) return;
+    shownDateKey.current = activeListDateKey;
     const id = `list-date-${activeListDateKey.replace(/\//g, "-")}`;
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const target = document.getElementById(id);
+    if (target) scrollToElement(target, { block: "start", smooth: true });
   }, [activeListDateKey]);
 
   if (attendance.length === 0) {

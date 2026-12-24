@@ -6,7 +6,7 @@ import { POST } from '@/app/api/webhooks/slack/route'
 
 /**
  * A DM message delivered on behalf of a member (`user_events`, an authorization that isn't the bot) is kept only for
- * a member the slack_dm_bridge feature covers; with nobody covered nothing is stored. A DM with the bot (a bot
+ * a member with the DM permissions; with nobody who has them nothing is stored. A DM with the bot (a bot
  * authorization), and events naming nobody, are handled as they always were.
  */
 const pendingAfter: Promise<unknown>[] = []
@@ -48,7 +48,7 @@ describe('Slack webhook: DM messages delivered on behalf of a user', () => {
   }
   const dmEvent = (channel: string, ts: string) => ({ type: 'message', channel, channel_type: 'im', user: 'UPGTAPDM', text: 'private words', ts })
 
-  it("stores nothing when no member the feature covers can see the DM", async () => {
+  it("stores nothing when no member with the DM permissions can see the DM", async () => {
     const channel = `DUSER${tag}`
     await send({ event: dmEvent(channel, `${nowSec}.000100`), authorizations: [{ user_id: 'UPGTAPNOBODY', is_bot: false }] })
     expect(await stored(channel)).toEqual([])
@@ -62,7 +62,7 @@ describe('Slack webhook: DM messages delivered on behalf of a user', () => {
 
   const groupEvent = (channel: string, ts: string) => ({ type: 'message', channel, channel_type: 'mpim', user: 'UPGTAPDM', text: 'private group words', ts })
 
-  it("stores nothing of a group DM when no member the feature covers can see it", async () => {
+  it("stores nothing of a group DM when no member with the DM permissions can see it", async () => {
     const channel = `GUSER${tag}`
     await send({ event: groupEvent(channel, `${nowSec}.000400`), authorizations: [{ user_id: 'UPGTAPNOBODY', is_bot: false }] })
     expect(await stored(channel)).toEqual([])
@@ -88,7 +88,7 @@ describe('Slack webhook: DM messages delivered on behalf of a user', () => {
     }
     const reactionEvent = (channel: string) => ({ type: 'reaction_added', user: 'UPGTAPDM', reaction: 'tada', item: { type: 'message', channel, ts: `${nowSec}.000400` }, event_ts: `${nowSec}.000500` })
 
-    it('stores nothing for a reaction on a DM that no covered member can see, or one on a channel delivered on a member\'s behalf', async () => {
+    it('stores nothing for a reaction on a DM that no member with the DM permissions can see, or one on a channel delivered on a member\'s behalf', async () => {
       const dm = `DRXN${tag}`
       const channel = `CRXN${tag}`
       await send({ event: reactionEvent(dm), authorizations: [{ user_id: 'UPGTAPNOBODY', is_bot: false }] })

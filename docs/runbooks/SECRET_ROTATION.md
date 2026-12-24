@@ -1,8 +1,8 @@
 # Secret Rotation Runbook
 
-> **Status:** living. **Last reviewed:** 2026-11-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-When to use this: after any credential exposure (a leaked `.env` file, a secret dumped into
+Steps to rotate the project's secrets and credentials after an exposure or as routine hygiene. When to use this: after any credential exposure (a leaked `.env` file, a secret dumped into
 a session log, a compromised laptop, etc.), or routine rotation hygiene. Written up after a
 real incident on 2026-09-25 where `.env.prod` was accidentally dumped in full, in plaintext,
 into 16 local Claude Code session transcripts going back to late August.
@@ -11,6 +11,28 @@ See `config/env-vars.ts` at the repo root for the full list of vars, which are s
 where each one is synced. See `docs/infrastructure/INTEGRATION_LINKS.md` for dashboard links to every
 integrated service (this doc only covers rotation-specific steps, not general account
 management).
+
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
+- [General process (every var)](#general-process-every-var)
+- [Per-service rotation steps](#per-service-rotation-steps)
+  - [Stripe](#stripe)
+  - [Supabase](#supabase)
+  - [Vercel](#vercel)
+  - [Zoom](#zoom)
+  - [Kajabi](#kajabi)
+  - [Google Cloud (service account + OAuth)](#google-cloud-service-account--oauth)
+  - [Slack](#slack)
+  - [GitHub](#github)
+  - [Sentry](#sentry)
+  - [Checkly](#checkly)
+  - [Resend](#resend)
+  - [Self-generated secrets (no external dashboard)](#self-generated-secrets-no-external-dashboard)
+- [Backfilling vars missing from the value files](#backfilling-vars-missing-from-the-value-files)
+- [Gotchas learned the hard way (2026-09-25 incident)](#gotchas-learned-the-hard-way-2026-09-25-incident)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
 ## General process (every var)
 
@@ -110,7 +132,7 @@ management).
   it isn't synced from `.env.prod`: CI replaces it on every run. See `docs/infrastructure/SLACK_MANIFEST.md`.
 
 ### GitHub
-- `SLACK_ALERTS_WEBHOOK_URL` (GitHub Actions secret, used by `.github/workflows/audit.yml` to post to #hub-alerts when the dependency audit finds something): a Slack incoming webhook for that one channel. It can only post there. It belongs to Billie Bot's installation (the `incoming-webhook` scope in `config/slack-app-manifest.yml`); setup is under "The #hub-alerts webhook" in `docs/infrastructure/SLACK_MANIFEST.md`. To rotate: open the app's Incoming Webhooks page (api.slack.com/apps/<`SLACK_APP_ID`>), revoke the webhook and add a new one for #hub-alerts, then `gh secret set SLACK_ALERTS_WEBHOOK_URL --repo quillandcup/hub` again. Until it is set the step does nothing.
+- `SLACK_ALERTS_WEBHOOK_URL` (GitHub Actions secret, used by the scheduled scan workflows, for example `.github/workflows/osv-scan.yml`, to post to #hub-alerts when one finds something): a Slack incoming webhook for that one channel. It can only post there. It belongs to Billie Bot's installation (the `incoming-webhook` scope in `config/slack-app-manifest.yml`); setup is under "The #hub-alerts webhook" in `docs/infrastructure/SLACK_MANIFEST.md`. To rotate: open the app's Incoming Webhooks page (api.slack.com/apps/<`SLACK_APP_ID`>), revoke the webhook and add a new one for #hub-alerts, then `gh secret set SLACK_ALERTS_WEBHOOK_URL --repo quillandcup/hub` again. Until it is set the step does nothing.
 - `GH_TOKEN_SLACK_MANIFEST`: https://github.com/settings/personal-access-tokens -> generate a
   fine-grained token, resource owner `quillandcup`, only this repository, **Secrets: Read and
   write**. Put it in `.env.shared`, run `pnpm env:sync:github`, then delete the old token on
@@ -146,7 +168,7 @@ management).
 - `RESEND_WEBHOOK_SECRET`: https://resend.com/webhooks -> the webhook posting to `/api/webhooks/resend` -> signing secret. Rotating it: Resend accepts both secrets' signatures for a while, but this route checks only the one it has, so sync the new value (`pnpm env:sync --only=RESEND_WEBHOOK_SECRET`) right after rotating.
 
 ### Self-generated secrets (no external dashboard)
-`SUDO_SECRET`, `CRON_SECRET`, `CRON_INTERNAL_SECRET` aren't tied to any provider -- just
+`SUDO_SECRET`, `CRON_SECRET`, `CRON_INTERNAL_SECRET` and `PENNED_SHARE_SECRET` (a comma separated list of keys: append to rotate, blank a slot if one leaks, never reorder; see `docs/architecture/SHARING.md`, "Rotating the key") aren't tied to any provider -- just
 generate a fresh one and paste it in:
 ```bash
 openssl rand -hex 32

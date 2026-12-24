@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import AttendeePaymentStatus from "./AttendeePaymentStatus";
+import type { EventPaymentStatus } from "@/lib/event-payment-status";
 import Link from "next/link";
 import { track } from "@/lib/analytics/client";
 import PhotoLightbox from "@/components/PhotoLightbox";
@@ -34,8 +36,14 @@ interface Attendee {
   ticketNote: string | null;
   /** Who gave the ticket (a gifted attendee); null when not recorded. */
   ticketGiver?: { id: string; name: string } | null;
+  /** The event the ticket was bought for (a transferred attendee); null when not recorded or that event is gone. */
+  ticketFromEvent?: { id: string; title: string } | null;
   /** Holds an active purchase of the event's linked Kajabi offers (derived by the server). */
   purchasedInKajabi: boolean;
+  /** Where they stand on what Stripe billed them for the linked products; null when nothing is known. */
+  payment?: EventPaymentStatus | null;
+  /** What a comped ticket was given in exchange for, from the sponsored access record; null when none. */
+  ticketInExchangeFor?: string | null;
 }
 
 interface BadgeTypeLink {
@@ -70,6 +78,11 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
   const [addingTicketSource, setAddingTicketSource] = useState<TicketSource | "">("");
   const [addingTicketNote, setAddingTicketNote] = useState("");
   const [addingGiver, setAddingGiver] = useState<Member | null>(null);
+  // The other events a ticket can be transferred from, and the one picked in the add form.
+  const [otherEvents, setOtherEvents] = useState<{ id: string; title: string }[]>([]);
+  const [addingFromEvent, setAddingFromEvent] = useState("");
+  // The attendee whose dropdown was set to Transferred and who is waiting for the origin event: nothing is saved until one is picked.
+  const [pendingTransferFor, setPendingTransferFor] = useState<string | null>(null);
   // The attendee whose dropdown was set to Gifted and who is waiting for a giver: nothing is saved until one is picked.
   const [pendingGiftFor, setPendingGiftFor] = useState<string | null>(null);
   // The attendee whose giver somebody tried to clear in the picker (it can't be: the server refuses a gifted ticket without one).
@@ -96,6 +109,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
       setHubSession(!!body.hubSession);
       setOverridden(body.overridden ?? NOTHING_OVERRIDDEN);
       setAttendees(body.attendees);
+      setOtherEvents(body.otherEvents ?? []);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -122,6 +136,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
           ...(addingTicketSource && { ticketSource: addingTicketSource }),
           ...(addingTicketNote.trim() && { ticketNote: addingTicketNote }),
           ...(addingTicketSource === "gifted" && addingGiver && { ticketGiverId: addingGiver.id }),
+          ...(addingTicketSource === "transferred" && addingFromEvent && { ticketFromEventId: addingFromEvent }),
         }),
       });
       const body = await response.json();
@@ -130,6 +145,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
       setAddingTicketSource("");
       setAddingTicketNote("");
       setAddingGiver(null);
+      setAddingFromEvent("");
       await fetchData();
     } catch (err: any) {
       setError(err.message);
@@ -139,7 +155,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
   };
 
   /** Saves the ticket fields it is given (the source, the note, or both); null clears one. */
-  const saveTicket = async (memberId: string, ticket: { ticketSource?: TicketSource | null; ticketNote?: string | null; ticketGiverId?: string | null }) => {
+  const saveTicket = async (memberId: string, ticket: { ticketSource?: TicketSource | null; ticketNote?: string | null; ticketGiverId?: string | null; ticketFromEventId?: string | null }) => {
     setError(null);
     try {
       const response = await fetch(`/api/admin/events/${eventId}/attendees/${memberId}`, {
@@ -163,9 +179,17 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
     if (value === "gifted") {
       // A gifted ticket needs a giver, so the choice is saved together with it once the picker has one.
       setPendingGiftFor(memberId);
+      setPendingTransferFor(null);
+      return;
+    }
+    if (value === "transferred") {
+      // Likewise a transferred ticket needs the event it came from.
+      setPendingTransferFor(memberId);
+      setPendingGiftFor(null);
       return;
     }
     setPendingGiftFor(null);
+    setPendingTransferFor(null);
     // Back to what it already was: a cancel, nothing to save.
     if (value === (current ?? "") || (value === "purchased" && !current)) return;
     return saveTicket(memberId, isTicketSource(value) ? { ticketSource: value } : { ticketSource: null, ticketNote: null });
@@ -278,7 +302,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
         photos={visiblePhotos}
       />
 
-      <EventKajabiTickets eventId={eventId} onAttendeesChanged={fetchData} />
+      <EventKajabiTickets eventId={eventId} registration={event.registration} onAttendeesChanged={fetchData} />
 
       {/* Attendees */}
       <section className="bg-white dark:bg-slate-900 rounded-lg shadow p-6">
@@ -296,6 +320,9 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
             No badge is linked to this event yet -- attendance is just recorded here for now.
           </p>
         )}
+        <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+          Comped and gifted tickets are recorded as sponsored access for this event, so they also show on the member&apos;s Transactions tab, where a partly paid ticket can be comped for the rest.
+        </p>
 
         <form onSubmit={handleAddAttendee} className="flex flex-wrap items-start gap-2 mb-4">
           <div className="flex-1 min-w-[16rem] max-w-sm">
@@ -312,6 +339,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
             onChange={(e) => {
               setAddingTicketSource(e.target.value as TicketSource | "");
               if (e.target.value !== "gifted") setAddingGiver(null);
+              if (e.target.value !== "transferred") setAddingFromEvent("");
             }}
             className="px-2 py-1.5 border border-gray-300 dark:border-slate-700 rounded text-sm bg-white dark:bg-slate-900"
           >
@@ -332,6 +360,21 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
               />
             </div>
           )}
+          {addingTicketSource === "transferred" && (
+            <select
+              aria-label="Transferred from event"
+              value={addingFromEvent}
+              onChange={(e) => setAddingFromEvent(e.target.value)}
+              className="px-2 py-1.5 border border-gray-300 dark:border-slate-700 rounded text-sm bg-white dark:bg-slate-900 w-56"
+            >
+              <option value="">Transferred from...</option>
+              {otherEvents.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.title}
+                </option>
+              ))}
+            </select>
+          )}
           <input
             type="text"
             aria-label="Ticket note"
@@ -343,12 +386,13 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
           />
           <button
             type="submit"
-            disabled={addingAttendee || !addingMember || (addingTicketSource === "gifted" && !addingGiver)}
+            disabled={addingAttendee || !addingMember || (addingTicketSource === "gifted" && !addingGiver) || (addingTicketSource === "transferred" && !addingFromEvent)}
             className="px-3 py-1.5 bg-plum-600 text-white rounded hover:bg-plum-700 text-sm disabled:opacity-50"
           >
             {addingAttendee ? "Adding..." : "Add attendee"}
           </button>
           {addingTicketSource === "gifted" && !addingGiver && <p className="w-full text-xs text-slate-500 dark:text-slate-400">Pick who gave the ticket</p>}
+          {addingTicketSource === "transferred" && !addingFromEvent && <p className="w-full text-xs text-slate-500 dark:text-slate-400">Pick the event the ticket was bought for</p>}
         </form>
 
         {attendees.length === 0 ? (
@@ -356,21 +400,25 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
         ) : (
           <ul className="divide-y divide-gray-200 dark:divide-slate-800">
             {attendees.map((attendee) => (
-              <li key={attendee.id} className="flex items-center justify-between py-2">
-                <span>
-                  <Link
-                    href={`/admin/members/${attendee.memberId}`}
-                    className="text-sm font-medium text-plum-600 dark:text-plum-400 hover:underline"
-                  >
-                    {attendee.memberName}
-                  </Link>
-                  {attendee.memberRealName && (
-                    <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{attendee.memberRealName}</span>
-                  )}
+              <li key={attendee.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
+                <span className="flex flex-col items-start gap-1">
+                  <span>
+                    <Link
+                      href={`/admin/members/${attendee.memberId}`}
+                      className="text-sm font-medium text-plum-600 dark:text-plum-400 hover:underline"
+                    >
+                      {attendee.memberName}
+                    </Link>
+                    {attendee.memberRealName && (
+                      <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{attendee.memberRealName}</span>
+                    )}
+                  </span>
+                  {attendee.payment && <AttendeePaymentStatus payment={attendee.payment} />}
+                  {attendee.ticketInExchangeFor && <span className="text-xs text-slate-500 dark:text-slate-400">In exchange for {attendee.ticketInExchangeFor}</span>}
                 </span>
-                <span className="flex items-center gap-3">
+                <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
                 {(attendee.ticketSource === "gifted" || pendingGiftFor === attendee.memberId) && (
-                  <div className="w-56" aria-label={`Gifted by, ${attendee.memberName}`}>
+                  <div className="w-56 max-w-full" aria-label={`Gifted by, ${attendee.memberName}`}>
                     {pendingGiftFor === attendee.memberId ? (
                       <p className="text-xs text-amber-700 dark:text-amber-400 mb-1">Who gave this ticket? Pick them to save it as gifted.</p>
                     ) : (
@@ -404,6 +452,36 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                     />
                   </div>
                 )}
+                {(attendee.ticketSource === "transferred" || pendingTransferFor === attendee.memberId) && (
+                  <div className="flex flex-col gap-1 @pair:flex-row @pair:items-center @pair:gap-2">
+                    {pendingTransferFor === attendee.memberId ? (
+                      <p className="text-xs text-amber-700 dark:text-amber-400">Which event was this ticket bought for? Pick it to save it as transferred.</p>
+                    ) : attendee.ticketFromEvent ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400 shrink-0">Transferred from</p>
+                    ) : (
+                      <p className="text-xs text-amber-700 dark:text-amber-400">No origin on record: the event it came from may have been deleted. Pick it.</p>
+                    )}
+                    <select
+                      aria-label={`Transferred from, ${attendee.memberName}`}
+                      value={pendingTransferFor === attendee.memberId ? "" : (attendee.ticketFromEvent?.id ?? "")}
+                      onChange={(e) => {
+                        // An empty choice is refused by the server (a transferred ticket always has an origin): nothing to save.
+                        if (!e.target.value) return;
+                        const becoming = pendingTransferFor === attendee.memberId;
+                        setPendingTransferFor(null);
+                        return saveTicket(attendee.memberId, becoming ? { ticketSource: "transferred", ticketFromEventId: e.target.value } : { ticketFromEventId: e.target.value });
+                      }}
+                      className="px-1 py-0.5 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900 w-56 max-w-full"
+                    >
+                      <option value="">Transferred from...</option>
+                      {otherEvents.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 {attendee.ticketSource && (
                   <input
                     key={`${attendee.id}:${attendee.ticketNote ?? ""}`}
@@ -418,18 +496,21 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                     onKeyDown={(e) => {
                       if (e.key === "Enter") e.currentTarget.blur();
                     }}
-                    className="px-1 py-0.5 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900 w-56"
+                    className="px-1 py-0.5 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900 w-56 max-w-full"
                   />
                 )}
                 <Tooltip content={attendee.purchasedInKajabi ? "Bought in Kajabi" : undefined}>
                   <select
                     aria-label={`How ${attendee.memberName} got in`}
-                    value={pendingGiftFor === attendee.memberId ? "gifted" : (attendee.ticketSource ?? (attendee.purchasedInKajabi ? "purchased" : ""))}
+                    value={pendingGiftFor === attendee.memberId ? "gifted" : pendingTransferFor === attendee.memberId ? "transferred" : (attendee.ticketSource ?? (attendee.purchasedInKajabi ? "purchased" : ""))}
                     onChange={(e) => handleTicketSource(attendee.memberId, attendee.ticketSource, e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Escape") setPendingGiftFor(null);
+                      if (e.key === "Escape") {
+                        setPendingGiftFor(null);
+                        setPendingTransferFor(null);
+                      }
                     }}
-                    className="px-1 py-0.5 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900"
+                    className="px-1 py-0.5 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900 w-28"
                   >
                     {/* Purchased is derived from Kajabi, never stored: picking it clears a source recorded by hand. */}
                     {attendee.purchasedInKajabi ? <option value="purchased">Purchased</option> : <option value="">Not recorded</option>}
@@ -443,7 +524,7 @@ export default function EventDetailClient({ eventId }: { eventId: string }) {
                 <button
                   onClick={() => handleRemoveAttendee(attendee.memberId)}
                   disabled={removingId === attendee.memberId}
-                  className="text-xs text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
+                  className="w-16 text-right text-xs text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
                 >
                   {removingId === attendee.memberId ? "Removing..." : "Remove"}
                 </button>

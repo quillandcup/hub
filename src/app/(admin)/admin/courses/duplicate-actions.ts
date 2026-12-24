@@ -25,7 +25,8 @@ async function duplicateImpl(auth: Auth, courseId: string): Promise<DuplicateRes
 
   let id: string;
   try {
-    id = await createRepos(auth.supabase).courses.duplicateCourse(courseId);
+    const repos = createRepos(auth.supabase);
+    id = await repos.courses.duplicateCourse(courseId);
   } catch (error) {
     const message = messageOf(error);
     if (message === "not_found") return { error: "Course not found." };

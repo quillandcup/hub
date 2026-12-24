@@ -5,6 +5,7 @@ import { OUTBOUND_USER_AGENT, SUPPORT_EMAIL } from "@/lib/config";
 import { membersWithFeature } from "@/lib/features.server";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { notificationKind, isNotificationKind } from "@/lib/notifications/registry";
+import { PUSH_BADGE, PUSH_ICON } from "@/lib/push-icons";
 import { notificationUrl } from "./in-app";
 import type { ChannelAdapter, OutboundMessage, SendContext } from "./types";
 
@@ -33,6 +34,10 @@ export interface PushPayload {
   url: string;
   /** Replaces an earlier notification with the same tag instead of stacking. */
   tag?: string;
+  /** Hub path of the large image beside the text (`PUSH_ICON`). public/sw.js falls back to the same one when it is missing. */
+  icon?: string;
+  /** Hub path of the small monochrome status-bar image Android draws (`PUSH_BADGE`). */
+  badge?: string;
 }
 
 export function vapidKeys(): { publicKey: string; privateKey: string } | null {
@@ -163,6 +168,8 @@ export function pushPayload(message: OutboundMessage, { kind }: SendContext, now
     body: message.text,
     url: notificationUrl(message.url) ?? "/",
     tag: message.ref ? `${kind}:${message.ref}` : undefined,
+    icon: PUSH_ICON,
+    badge: PUSH_BADGE,
   };
 }
 

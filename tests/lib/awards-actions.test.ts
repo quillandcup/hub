@@ -33,7 +33,7 @@ vi.mock("@/lib/slack", () => ({
   celebrateNewAward: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { addAward, deleteAward, getMyAwards, updateAward, type AwardInput } from "@/app/(member)/awards/actions";
+import { addAward, deleteAward, getMyAwards, setAwardVisibility, updateAward, type AwardInput } from "@/app/(member)/awards/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { getEffectiveIdentity } from "@/lib/sudo";
 import { celebrateNewAward } from "@/lib/slack";
@@ -56,6 +56,7 @@ const award = (id: string, fields: Partial<InMemoryDataset["awards"][number]> = 
   award_date: "2026-03-15",
   url: null,
   notes: null,
+  visibility: "public",
   created_at: "2026-03-15T00:00:00Z",
   deleted_at: null,
   ...fields,
@@ -120,6 +121,89 @@ describe("updateAward", () => {
   it("surfaces a database error", async () => {
     mocks.repos.awards.update = vi.fn().mockRejectedValue(new Error("boom"));
     expect(await updateAward("award-1", VALID_INPUT)).toEqual({ error: "boom" });
+  });
+});
+
+describe("who can see an award", () => {
+  it("starts a new award public when no level is given, and keeps the level the member chose", async () => {
+    await addAward(VALID_INPUT);
+    await addAward({ ...VALID_INPUT, awardName: "Quiet", visibility: "private" });
+
+    expect(data.awards.map((a) => [a.award_name, a.visibility])).toEqual([["Best Poem", "public"], ["Quiet", "private"]]);
+  });
+
+  it("refuses a level that is not private, community or public", async () => {
+    expect(await addAward({ ...VALID_INPUT, visibility: "everyone" as never })).toEqual({ error: "That choice is not available." });
+    expect(data.awards).toEqual([]);
+  });
+
+  it("keeps the level when an edit names none, and changes it when one is given", async () => {
+    data.awards = [award("award-1", { visibility: "community" })];
+
+    await updateAward("award-1", { ...VALID_INPUT, awardName: "Better Poem" });
+    expect(data.awards[0].visibility).toBe("community");
+    await updateAward("award-1", { ...VALID_INPUT, visibility: "private" });
+    expect(data.awards[0].visibility).toBe("private");
+  });
+
+  it("never lets staff acting as the member change the level, on add or edit", async () => {
+    vi.mocked(getEffectiveIdentity).mockResolvedValue({ ...IDENTITY, isSudo: true });
+    data.awards = [award("award-1", { visibility: "community" })];
+
+    await updateAward("award-1", { ...VALID_INPUT, visibility: "public" });
+    expect(data.awards[0].visibility).toBe("community");
+    await addAward({ ...VALID_INPUT, awardName: "Added by staff", visibility: "private" });
+    expect(data.awards[1].visibility).toBe("public");
+  });
+
+  it("lists the level in the member's own awards, private ones included", async () => {
+    data.awards = [award("award-1", { visibility: "private" })];
+    expect(await getMyAwards()).toEqual([expect.objectContaining({ id: "award-1", visibility: "private" })]);
+  });
+});
+
+describe("setAwardVisibility", () => {
+  it("saves the level the member clicked and refreshes the pages", async () => {
+    data.awards = [award("award-1")];
+
+    expect(await setAwardVisibility("award-1", "community")).toEqual({ success: true });
+    expect(data.awards[0]).toMatchObject({ visibility: "community", award_name: "Best Poem", work_title: "A Poem" });
+    expect(revalidatePath).toHaveBeenCalledWith(`/members/${MEMBER}`);
+  });
+
+  it("writes nothing when the level is already that one", async () => {
+    data.awards = [award("award-1")];
+    mocks.repos.awards.update = vi.fn();
+
+    expect(await setAwardVisibility("award-1", "public")).toEqual({ success: true });
+    expect(mocks.repos.awards.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses staff acting as the member, an unknown level, and someone else's award", async () => {
+    data.awards = [award("award-1"), award("award-2", { member_id: "mbr_AAAAAAAAAAA2" })];
+
+    expect(await setAwardVisibility("award-1", "banana")).toEqual({ error: "That choice is not available." });
+    expect(await setAwardVisibility("award-2", "private")).toEqual({ error: "Award not found" });
+    expect(await setAwardVisibility("", "private")).toEqual({ error: "Award not found" });
+    vi.mocked(getEffectiveIdentity).mockResolvedValue({ ...IDENTITY, isSudo: true });
+    expect(await setAwardVisibility("award-1", "private")).toEqual({ error: "Only the member can change who sees their award." });
+    expect(data.awards.map((a) => a.visibility)).toEqual(["public", "public"]);
+  });
+
+  it("answers a visitor who is not signed in, and a database error, without a detail", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValueOnce(null);
+    expect(await setAwardVisibility("award-1", "private")).toEqual({ error: "Not authenticated" });
+
+    data.awards = [award("award-1")];
+    mocks.repos.awards.update = vi.fn().mockRejectedValue(new Error("boom"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await setAwardVisibility("award-1", "private")).toEqual({ error: "We couldn't save that. Please try again in a moment." });
+  });
+
+  it("reports award not found when the update changes no row", async () => {
+    data.awards = [award("award-1")];
+    mocks.repos.awards.update = vi.fn().mockResolvedValue(false);
+    expect(await setAwardVisibility("award-1", "private")).toEqual({ error: "Award not found" });
   });
 });
 

@@ -10,6 +10,7 @@ export const OUTCOME_ACTIONS = [
   "checkin_half_saved",
   "commitment_created",
   "commitment_cancelled",
+  "commitment_length_changed",
   "calendar_item_added",
   "calendar_feed_regenerated",
   "host_vibe_saved",
@@ -28,6 +29,8 @@ export const OUTCOME_ACTIONS = [
   "award_added",
   // Courses
   "lesson_completion_saved",
+  "quiz_attempt_submitted",
+  "quiz_file_upload_prepared",
   "lesson_comment_posted",
   "lesson_comment_edited",
   "lesson_comment_deleted",
@@ -62,9 +65,17 @@ export const OUTCOME_ACTIONS = [
   "course_lesson_file_upload_started",
   "course_lesson_file_added",
   "course_lesson_file_removed",
+  "course_quiz_added",
+  "course_quiz_question_saved",
+  "course_quiz_question_deleted",
+  "course_quiz_questions_reordered",
+  "course_quiz_settings_saved",
+  "course_quiz_removed",
   "course_taken_over",
   "course_duplicated",
   "course_deleted",
+  "course_instructors_saved",
+  "course_instructors_added_to_all",
   // Landing pages (the page builder)
   "landing_page_created",
   "landing_page_details_saved",
@@ -185,6 +196,7 @@ export const OUTCOME_ACTIONS = [
   "book_visibility_set",
   "award_edited",
   "award_deleted",
+  "award_visibility_set",
   "chat_message_retried",
   "chat_link_previews_built",
   "chat_unfurl_hidden",
@@ -213,6 +225,29 @@ export const OUTCOME_ACTIONS = [
   "big_sister_note_saved",
   // Data hygiene (staff)
   "zoom_meetings_decided",
+  "zoom_link_pinned",
+  "zoom_link_unpinned",
+  "billing_row_acknowledged",
+  "billing_acknowledgement_revoked",
+  "billing_catch_up_confirmed",
+  "billing_catch_up_link_removed",
+  "stripe_customer_mapped",
+  "stripe_customer_marked_not_member",
+  "stripe_customer_decision_undone",
+  // Sponsored access (staff)
+  "sponsored_access_added",
+  "sponsored_access_changed",
+  "sponsored_access_ended",
+  "sponsored_access_deleted",
+  // Staff email broadcasts
+  "broadcast_saved",
+  "broadcast_test_sent",
+  "broadcast_sent",
+  // Staff email layouts
+  "email_layout_saved",
+  "email_layout_renamed",
+  "email_layout_deleted",
+  "broadcast_inbox_ticked",
 ] as const;
 
 export type OutcomeAction = (typeof OUTCOME_ACTIONS)[number];

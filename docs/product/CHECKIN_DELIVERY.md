@@ -1,10 +1,25 @@
 # Check-ins and Check-outs: When and Where They Appear
 
-> **Status:** living. **Last reviewed:** 2026-11-16. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-22. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-What the questions are, and why, is in `CHECKINS.md`. This is the other half: **when each
+Prickle check-in and check-out offers appear and disappear at set times, on set surfaces and for set members. What the questions are, and why, is in `CHECKINS.md`. This is the other half: **when each
 offer appears and disappears, on which surface, and for whom.** It is written from the code
 (constants named below), so when you change a timing, change it here too.
+
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
+- [The pieces](#the-pieces)
+- [Pop-Up Prickles are paused](#pop-up-prickles-are-paused)
+- [Who is "tied" to a prickle](#who-is-tied-to-a-prickle)
+- [Timing constants](#timing-constants)
+- [When the check-in appears and disappears](#when-the-check-in-appears-and-disappears)
+- [When the check-out appears and disappears](#when-the-check-out-appears-and-disappears)
+- [Scenario by channel](#scenario-by-channel)
+- [Overlap](#overlap)
+- [Checking it](#checking-it)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
 ## The pieces
 
@@ -51,14 +66,7 @@ member who just joins (a "drop-in") gets a second kind of check-in message
 started less than `DROP_IN_CHECKIN_WINDOW_MS` (18 minutes, the end of the talking time) ago, they
 are sent the same check-in through the same notifier, worded "You're in …" instead of "starts in
 about 20 minutes". The dedup log keeps it to one per member and prickle, so a member who got the
-usual one is not sent another. It is behind the `checkin_dropins` flag, switched on for everyone
-since 2026-11-06 (migration `20270517000000_enable_checkin_dropins.sql`; it ran as a dry run for
-everyone before, which logged about 18 a day), so a member who joins without a plan gets the
-check-in and the check-out as a pair. The flag stays so an admin can turn it off from the feature
-flags admin page if members push back on the volume. While it is off, or for a member it does not
-cover (flag off, no segment, no preview), it is a dry run: it logs the member, prickle, channels and
-why (`DRY RUN drop-in check-in` in the logs of `/api/internal/prickle-checkins`) and sends and
-records nothing.
+usual one is not sent another. It went live for everyone on 2026-11-06 (it ran as a dry run for everyone before, which logged about 18 a day), so a member who joins without a plan gets the check-in and the check-out as a pair. Its flag, `checkin_dropins`, was retired on 2026-12-22 (with the dry-run mode it gated): there is no longer a switch to turn it off, so a push-back on the volume is a code change.
 
 The **check-out message** does not use ties at all. It goes to anyone Zoom presence shows in the
 room (`dueCheckoutMembers`), and as a backstop to anyone with imported attendance. A member
@@ -131,7 +139,7 @@ sent when the questions are already answered, or the offer was dismissed.
 | Scenario | Channels | Dashboard and search |
 |---|---|---|
 | Check-in, prickle on the calendar, with or without a goal | Sent 15–30 minutes before the start | Pill from 2 hours before the start until the end |
-| Check-in, drop-in with no tie | When the Zoom join arrives, if the prickle started less than 18 minutes ago (live for members the `checkin_dropins` flag covers, a dry run for the rest) | Pill once the Zoom join arrives and the prickle has started |
+| Check-in, drop-in with no tie | When the Zoom join arrives, if the prickle started less than 18 minutes ago  | Pill once the Zoom join arrives and the prickle has started |
 | Check-out, in the room, with a goal | Sent 10 to 5 minutes before the end, with progress questions | "Check out →" from the start; card after the end |
 | Check-out, in the room, no goal | Same send, no progress questions; Slack and email add the tip line | Same pill and card; the web check-out shows the tip too |
 | Check-out, left early | Sent 10 minutes after leaving without rejoining | Same pill and card |

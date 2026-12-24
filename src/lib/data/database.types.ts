@@ -282,11 +282,109 @@ export type Database = {
         }
         Relationships: []
       }
+      kajabi_email_broadcasts: {
+        Row: {
+          body_html: string | null
+          body_html_hash: string | null
+          campaign_kajabi_id: string | null
+          content_hash: string
+          deleted_at: string | null
+          fetched_at: string
+          kajabi_id: string
+          preview_text: string | null
+          raw_payload: Json
+          sent_at: string | null
+          sent_label: string | null
+          stats: Json | null
+          status: string
+          subject: string | null
+          title: string | null
+        }
+        Insert: {
+          body_html?: string | null
+          body_html_hash?: string | null
+          campaign_kajabi_id?: string | null
+          content_hash: string
+          deleted_at?: string | null
+          fetched_at?: string
+          kajabi_id: string
+          preview_text?: string | null
+          raw_payload?: Json
+          sent_at?: string | null
+          sent_label?: string | null
+          stats?: Json | null
+          status: string
+          subject?: string | null
+          title?: string | null
+        }
+        Update: {
+          body_html?: string | null
+          body_html_hash?: string | null
+          campaign_kajabi_id?: string | null
+          content_hash?: string
+          deleted_at?: string | null
+          fetched_at?: string
+          kajabi_id?: string
+          preview_text?: string | null
+          raw_payload?: Json
+          sent_at?: string | null
+          sent_label?: string | null
+          stats?: Json | null
+          status?: string
+          subject?: string | null
+          title?: string | null
+        }
+        Relationships: []
+      }
+      kajabi_email_events: {
+        Row: {
+          broadcast_kajabi_id: string
+          captured_at: string
+          click_count: number | null
+          content_hash: string
+          deleted_at: string | null
+          email: string
+          event_type: string
+          kajabi_contact_id: string | null
+          link: string
+          occurred_at: string
+          time_approximate: boolean
+        }
+        Insert: {
+          broadcast_kajabi_id: string
+          captured_at?: string
+          click_count?: number | null
+          content_hash: string
+          deleted_at?: string | null
+          email: string
+          event_type: string
+          kajabi_contact_id?: string | null
+          link?: string
+          occurred_at: string
+          time_approximate?: boolean
+        }
+        Update: {
+          broadcast_kajabi_id?: string
+          captured_at?: string
+          click_count?: number | null
+          content_hash?: string
+          deleted_at?: string | null
+          email?: string
+          event_type?: string
+          kajabi_contact_id?: string | null
+          link?: string
+          occurred_at?: string
+          time_approximate?: boolean
+        }
+        Relationships: []
+      }
       kajabi_lesson_comments: {
         Row: {
+          author_contact_kajabi_id: string | null
           author_name: string
           body: string
           captured_at: string
+          captured_from: string | null
           comment_key: string
           course_kajabi_id: string
           deleted_at: string | null
@@ -295,9 +393,11 @@ export type Database = {
           posted_at: string | null
         }
         Insert: {
+          author_contact_kajabi_id?: string | null
           author_name: string
           body: string
           captured_at?: string
+          captured_from?: string | null
           comment_key: string
           course_kajabi_id: string
           deleted_at?: string | null
@@ -306,9 +406,11 @@ export type Database = {
           posted_at?: string | null
         }
         Update: {
+          author_contact_kajabi_id?: string | null
           author_name?: string
           body?: string
           captured_at?: string
+          captured_from?: string | null
           comment_key?: string
           course_kajabi_id?: string
           deleted_at?: string | null
@@ -411,6 +513,33 @@ export type Database = {
           email?: string
           id?: string
           imported_at?: string
+        }
+        Relationships: []
+      }
+      kajabi_offer_holders: {
+        Row: {
+          contact_kajabi_id: string
+          deleted_at: string | null
+          fetched_at: string
+          first_seen_at: string
+          granted_on: string | null
+          offer_kajabi_id: string
+        }
+        Insert: {
+          contact_kajabi_id: string
+          deleted_at?: string | null
+          fetched_at?: string
+          first_seen_at?: string
+          granted_on?: string | null
+          offer_kajabi_id: string
+        }
+        Update: {
+          contact_kajabi_id?: string
+          deleted_at?: string | null
+          fetched_at?: string
+          first_seen_at?: string
+          granted_on?: string | null
+          offer_kajabi_id?: string
         }
         Relationships: []
       }
@@ -531,6 +660,72 @@ export type Database = {
           kajabi_purchase_id?: string
           status?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      kajabi_quiz_responses: {
+        Row: {
+          answers: Json
+          captured_at: string
+          content_hash: string
+          course_kajabi_id: string
+          deleted_at: string | null
+          email: string
+          quiz_kajabi_id: string
+          submission_key: string
+          submitted_at: string | null
+        }
+        Insert: {
+          answers: Json
+          captured_at?: string
+          content_hash: string
+          course_kajabi_id: string
+          deleted_at?: string | null
+          email: string
+          quiz_kajabi_id: string
+          submission_key: string
+          submitted_at?: string | null
+        }
+        Update: {
+          answers?: Json
+          captured_at?: string
+          content_hash?: string
+          course_kajabi_id?: string
+          deleted_at?: string | null
+          email?: string
+          quiz_kajabi_id?: string
+          submission_key?: string
+          submitted_at?: string | null
+        }
+        Relationships: []
+      }
+      kajabi_quizzes: {
+        Row: {
+          captured_at: string
+          content_hash: string
+          course_kajabi_id: string
+          deleted_at: string | null
+          kajabi_id: string
+          lesson_kajabi_id: string
+          raw_payload: Json
+        }
+        Insert: {
+          captured_at?: string
+          content_hash: string
+          course_kajabi_id: string
+          deleted_at?: string | null
+          kajabi_id: string
+          lesson_kajabi_id: string
+          raw_payload: Json
+        }
+        Update: {
+          captured_at?: string
+          content_hash?: string
+          course_kajabi_id?: string
+          deleted_at?: string | null
+          kajabi_id?: string
+          lesson_kajabi_id?: string
+          raw_payload?: Json
         }
         Relationships: []
       }
@@ -2070,6 +2265,106 @@ export type Database = {
           },
         ]
       }
+      billing_acknowledgements: {
+        Row: {
+          acknowledged_at: string
+          acknowledged_by: string | null
+          amount_cents_at_ack: number | null
+          id: string
+          member_id: string
+          note: string | null
+          purchase_type: string
+          reason: string
+          revoked_at: string | null
+          revoked_by: string | null
+          row_key: string
+          status_at_ack: string
+        }
+        Insert: {
+          acknowledged_at?: string
+          acknowledged_by?: string | null
+          amount_cents_at_ack?: number | null
+          id?: string
+          member_id: string
+          note?: string | null
+          purchase_type: string
+          reason: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          row_key: string
+          status_at_ack: string
+        }
+        Update: {
+          acknowledged_at?: string
+          acknowledged_by?: string | null
+          amount_cents_at_ack?: number | null
+          id?: string
+          member_id?: string
+          note?: string | null
+          purchase_type?: string
+          reason?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          row_key?: string
+          status_at_ack?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_acknowledgements_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_settlements: {
+        Row: {
+          confirmed_at: string
+          confirmed_by: string | null
+          id: string
+          member_id: string
+          revoked_at: string | null
+          revoked_by: string | null
+          settled_amount_cents: number
+          settled_invoice_id: string
+          settling_amount_cents: number
+          settling_invoice_id: string
+        }
+        Insert: {
+          confirmed_at?: string
+          confirmed_by?: string | null
+          id?: string
+          member_id: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          settled_amount_cents: number
+          settled_invoice_id: string
+          settling_amount_cents: number
+          settling_invoice_id: string
+        }
+        Update: {
+          confirmed_at?: string
+          confirmed_by?: string | null
+          id?: string
+          member_id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          settled_amount_cents?: number
+          settled_invoice_id?: string
+          settling_amount_cents?: number
+          settling_invoice_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_settlements_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       calendar_feed_items: {
         Row: {
           created_at: string
@@ -2420,7 +2715,6 @@ export type Database = {
           bridge_mode: string
           bridge_status: string
           created_at: string
-          dm_key: string | null
           id: string
           kind: string
           last_message_at: string | null
@@ -2437,7 +2731,6 @@ export type Database = {
           bridge_mode?: string
           bridge_status?: string
           created_at?: string
-          dm_key?: string | null
           id?: string
           kind: string
           last_message_at?: string | null
@@ -2454,7 +2747,6 @@ export type Database = {
           bridge_mode?: string
           bridge_status?: string
           created_at?: string
-          dm_key?: string | null
           id?: string
           kind?: string
           last_message_at?: string | null
@@ -2969,6 +3261,45 @@ export type Database = {
           },
         ]
       }
+      community_event_stripe_products: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          event_id: string
+          id: string
+          stripe_product_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          event_id: string
+          id?: string
+          stripe_product_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          event_id?: string
+          id?: string
+          stripe_product_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_event_stripe_products_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "community_event_details"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_event_stripe_products_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "community_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       community_events: {
         Row: {
           agenda: string | null
@@ -3162,6 +3493,42 @@ export type Database = {
             columns: ["course_id"]
             isOneToOne: false
             referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      course_instructors: {
+        Row: {
+          course_id: string
+          created_at: string
+          id: string
+          member_id: string
+        }
+        Insert: {
+          course_id: string
+          created_at?: string
+          id?: string
+          member_id: string
+        }
+        Update: {
+          course_id?: string
+          created_at?: string
+          id?: string
+          member_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_instructors_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_instructors_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
             referencedColumns: ["id"]
           },
         ]
@@ -3498,6 +3865,87 @@ export type Database = {
         }
         Relationships: []
       }
+      email_broadcasts: {
+        Row: {
+          compat_check: Json | null
+          compat_checklist: Json
+          content: Json
+          created_at: string
+          created_by: string | null
+          html: string
+          id: string
+          last_sent_at: string | null
+          last_sent_by: string | null
+          preheader: string
+          sent_count: number
+          subject: string
+          text: string
+          updated_at: string
+        }
+        Insert: {
+          compat_check?: Json | null
+          compat_checklist?: Json
+          content: Json
+          created_at?: string
+          created_by?: string | null
+          html: string
+          id?: string
+          last_sent_at?: string | null
+          last_sent_by?: string | null
+          preheader?: string
+          sent_count?: number
+          subject: string
+          text: string
+          updated_at?: string
+        }
+        Update: {
+          compat_check?: Json | null
+          compat_checklist?: Json
+          content?: Json
+          created_at?: string
+          created_by?: string | null
+          html?: string
+          id?: string
+          last_sent_at?: string | null
+          last_sent_by?: string | null
+          preheader?: string
+          sent_count?: number
+          subject?: string
+          text?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      email_layouts: {
+        Row: {
+          content: Json
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          content: Json
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          content?: Json
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       event_attendees: {
         Row: {
           created_at: string
@@ -3505,7 +3953,7 @@ export type Database = {
           event_id: string
           id: string
           member_id: string
-          ticket_giver_id: string | null
+          ticket_from_event_id: string | null
           ticket_note: string | null
           ticket_source: string | null
         }
@@ -3515,7 +3963,7 @@ export type Database = {
           event_id: string
           id?: string
           member_id: string
-          ticket_giver_id?: string | null
+          ticket_from_event_id?: string | null
           ticket_note?: string | null
           ticket_source?: string | null
         }
@@ -3525,7 +3973,7 @@ export type Database = {
           event_id?: string
           id?: string
           member_id?: string
-          ticket_giver_id?: string | null
+          ticket_from_event_id?: string | null
           ticket_note?: string | null
           ticket_source?: string | null
         }
@@ -3552,8 +4000,67 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "event_attendees_ticket_giver_id_fkey"
-            columns: ["ticket_giver_id"]
+            foreignKeyName: "event_attendees_ticket_from_event_id_fkey"
+            columns: ["ticket_from_event_id"]
+            isOneToOne: false
+            referencedRelation: "community_event_details"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_attendees_ticket_from_event_id_fkey"
+            columns: ["ticket_from_event_id"]
+            isOneToOne: false
+            referencedRelation: "community_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      event_buyers_not_attending: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          event_id: string
+          id: string
+          member_id: string
+          note: string | null
+          reason: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          event_id: string
+          id?: string
+          member_id: string
+          note?: string | null
+          reason: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          event_id?: string
+          id?: string
+          member_id?: string
+          note?: string | null
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_buyers_not_attending_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "community_event_details"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_buyers_not_attending_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "community_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_buyers_not_attending_member_id_fkey"
+            columns: ["member_id"]
             isOneToOne: false
             referencedRelation: "members"
             referencedColumns: ["id"]
@@ -3948,6 +4455,7 @@ export type Database = {
       }
       landing_pages: {
         Row: {
+          audience: string
           created_at: string
           created_by: string | null
           deleted_at: string | null
@@ -3973,6 +4481,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          audience?: string
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
@@ -3998,6 +4507,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          audience?: string
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
@@ -4108,6 +4618,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      landing_video_imports: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          duration_seconds: number | null
+          id: string
+          kajabi_video_id: string | null
+          mux_asset_id: string
+          mux_playback_id: string
+          wistia_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          duration_seconds?: number | null
+          id?: string
+          kajabi_video_id?: string | null
+          mux_asset_id: string
+          mux_playback_id: string
+          wistia_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          duration_seconds?: number | null
+          id?: string
+          kajabi_video_id?: string | null
+          mux_asset_id?: string
+          mux_playback_id?: string
+          wistia_id?: string
+        }
+        Relationships: []
       }
       lesson_comment_follows: {
         Row: {
@@ -4246,6 +4789,7 @@ export type Database = {
           deleted_at: string | null
           deleted_by: string | null
           edited_at: string | null
+          erased_at: string | null
           handled_at: string | null
           handled_by: string | null
           held_at: string | null
@@ -4256,6 +4800,8 @@ export type Database = {
           lesson_id: string
           member_id: string
           parent_id: string | null
+          source: string | null
+          source_key: string | null
         }
         Insert: {
           body: string
@@ -4263,6 +4809,7 @@ export type Database = {
           deleted_at?: string | null
           deleted_by?: string | null
           edited_at?: string | null
+          erased_at?: string | null
           handled_at?: string | null
           handled_by?: string | null
           held_at?: string | null
@@ -4273,6 +4820,8 @@ export type Database = {
           lesson_id: string
           member_id: string
           parent_id?: string | null
+          source?: string | null
+          source_key?: string | null
         }
         Update: {
           body?: string
@@ -4280,6 +4829,7 @@ export type Database = {
           deleted_at?: string | null
           deleted_by?: string | null
           edited_at?: string | null
+          erased_at?: string | null
           handled_at?: string | null
           handled_by?: string | null
           held_at?: string | null
@@ -4290,6 +4840,8 @@ export type Database = {
           lesson_id?: string
           member_id?: string
           parent_id?: string | null
+          source?: string | null
+          source_key?: string | null
         }
         Relationships: [
           {
@@ -4621,6 +5173,7 @@ export type Database = {
           notes: string | null
           project_id: string | null
           url: string | null
+          visibility: string
           work_title: string
         }
         Insert: {
@@ -4635,6 +5188,7 @@ export type Database = {
           notes?: string | null
           project_id?: string | null
           url?: string | null
+          visibility?: string
           work_title: string
         }
         Update: {
@@ -4649,6 +5203,7 @@ export type Database = {
           notes?: string | null
           project_id?: string | null
           url?: string | null
+          visibility?: string
           work_title?: string
         }
         Relationships: [
@@ -5664,53 +6219,6 @@ export type Database = {
           },
         ]
       }
-      member_status_overrides: {
-        Row: {
-          created_at: string
-          created_by: string | null
-          expires_at: string | null
-          id: string
-          member_id: string | null
-          notes: string | null
-          override_type: string
-          reason: string
-          starts_at: string
-          updated_at: string
-        }
-        Insert: {
-          created_at?: string
-          created_by?: string | null
-          expires_at?: string | null
-          id?: string
-          member_id?: string | null
-          notes?: string | null
-          override_type: string
-          reason: string
-          starts_at?: string
-          updated_at?: string
-        }
-        Update: {
-          created_at?: string
-          created_by?: string | null
-          expires_at?: string | null
-          id?: string
-          member_id?: string | null
-          notes?: string | null
-          override_type?: string
-          reason?: string
-          starts_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "member_status_overrides_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       members: {
         Row: {
           bio: string | null
@@ -5728,6 +6236,8 @@ export type Database = {
           is_trial: boolean
           joined_at: string
           kajabi_id: string | null
+          kajabi_subscribed: boolean | null
+          kajabi_subscribed_synced_at: string | null
           kajabi_tags: string[]
           most_recent_joined_at: string | null
           name: string
@@ -5760,6 +6270,8 @@ export type Database = {
           is_trial?: boolean
           joined_at: string
           kajabi_id?: string | null
+          kajabi_subscribed?: boolean | null
+          kajabi_subscribed_synced_at?: string | null
           kajabi_tags?: string[]
           most_recent_joined_at?: string | null
           name: string
@@ -5792,6 +6304,8 @@ export type Database = {
           is_trial?: boolean
           joined_at?: string
           kajabi_id?: string | null
+          kajabi_subscribed?: boolean | null
+          kajabi_subscribed_synced_at?: string | null
           kajabi_tags?: string[]
           most_recent_joined_at?: string | null
           name?: string
@@ -6931,6 +7445,243 @@ export type Database = {
           },
         ]
       }
+      quiz_attempt_answers: {
+        Row: {
+          answer_text: string | null
+          attempt_id: string
+          file_bytes: number | null
+          file_name: string | null
+          file_path: string | null
+          is_correct: boolean | null
+          prompt_snapshot: string | null
+          question_id: string
+          selected_option_ids: string[]
+        }
+        Insert: {
+          answer_text?: string | null
+          attempt_id: string
+          file_bytes?: number | null
+          file_name?: string | null
+          file_path?: string | null
+          is_correct?: boolean | null
+          prompt_snapshot?: string | null
+          question_id: string
+          selected_option_ids?: string[]
+        }
+        Update: {
+          answer_text?: string | null
+          attempt_id?: string
+          file_bytes?: number | null
+          file_name?: string | null
+          file_path?: string | null
+          is_correct?: boolean | null
+          prompt_snapshot?: string | null
+          question_id?: string
+          selected_option_ids?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quiz_attempt_answers_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "quiz_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quiz_attempt_answers_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "quiz_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quiz_attempts: {
+        Row: {
+          correct_count: number
+          id: string
+          imported_from: string | null
+          member_id: string
+          passed: boolean
+          question_count: number
+          quiz_id: string
+          score_percent: number
+          source_key: string | null
+          submitted_at: string
+          unlinked_answers: Json | null
+        }
+        Insert: {
+          correct_count: number
+          id?: string
+          imported_from?: string | null
+          member_id: string
+          passed: boolean
+          question_count: number
+          quiz_id: string
+          score_percent: number
+          source_key?: string | null
+          submitted_at?: string
+          unlinked_answers?: Json | null
+        }
+        Update: {
+          correct_count?: number
+          id?: string
+          imported_from?: string | null
+          member_id?: string
+          passed?: boolean
+          question_count?: number
+          quiz_id?: string
+          score_percent?: number
+          source_key?: string | null
+          submitted_at?: string
+          unlinked_answers?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quiz_attempts_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quiz_attempts_quiz_id_fkey"
+            columns: ["quiz_id"]
+            isOneToOne: false
+            referencedRelation: "quizzes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quiz_options: {
+        Row: {
+          created_at: string
+          id: string
+          is_correct: boolean
+          label: string
+          position: number
+          question_id: string
+          source_key: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_correct?: boolean
+          label: string
+          position?: number
+          question_id: string
+          source_key?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_correct?: boolean
+          label?: string
+          position?: number
+          question_id?: string
+          source_key?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quiz_options_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "quiz_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quiz_questions: {
+        Row: {
+          allows_multiple: boolean
+          created_at: string
+          graded: boolean
+          id: string
+          kind: string
+          position: number
+          prompt: string
+          quiz_id: string
+          source_key: string | null
+          updated_at: string
+        }
+        Insert: {
+          allows_multiple?: boolean
+          created_at?: string
+          graded?: boolean
+          id?: string
+          kind?: string
+          position?: number
+          prompt: string
+          quiz_id: string
+          source_key?: string | null
+          updated_at?: string
+        }
+        Update: {
+          allows_multiple?: boolean
+          created_at?: string
+          graded?: boolean
+          id?: string
+          kind?: string
+          position?: number
+          prompt?: string
+          quiz_id?: string
+          source_key?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quiz_questions_quiz_id_fkey"
+            columns: ["quiz_id"]
+            isOneToOne: false
+            referencedRelation: "quizzes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quizzes: {
+        Row: {
+          created_at: string
+          hide_answers: boolean
+          id: string
+          lesson_id: string
+          passing_percent: number | null
+          revision: number
+          source_key: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          hide_answers?: boolean
+          id?: string
+          lesson_id: string
+          passing_percent?: number | null
+          revision?: number
+          source_key?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          hide_answers?: boolean
+          id?: string
+          lesson_id?: string
+          passing_percent?: number | null
+          revision?: number
+          source_key?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quizzes_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: true
+            referencedRelation: "course_lessons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rate_limit_counters: {
         Row: {
           bucket: string
@@ -6946,6 +7697,24 @@ export type Database = {
           bucket?: string
           hits?: number
           window_start?: string
+        }
+        Relationships: []
+      }
+      removal_tombstones: {
+        Row: {
+          created_at: string
+          key_hash: string
+          kind: string
+        }
+        Insert: {
+          created_at?: string
+          key_hash: string
+          kind: string
+        }
+        Update: {
+          created_at?: string
+          key_hash?: string
+          kind?: string
         }
         Relationships: []
       }
@@ -7114,6 +7883,86 @@ export type Database = {
         }
         Relationships: []
       }
+      sponsored_access: {
+        Row: {
+          covers: string
+          created_at: string
+          created_by: string | null
+          ends_on: string | null
+          event_id: string | null
+          giver_member_id: string | null
+          id: string
+          in_exchange_for: string | null
+          kajabi_purchase_id: string | null
+          kind: string
+          member_id: string
+          note: string | null
+          starts_on: string | null
+          updated_at: string
+        }
+        Insert: {
+          covers: string
+          created_at?: string
+          created_by?: string | null
+          ends_on?: string | null
+          event_id?: string | null
+          giver_member_id?: string | null
+          id?: string
+          in_exchange_for?: string | null
+          kajabi_purchase_id?: string | null
+          kind: string
+          member_id: string
+          note?: string | null
+          starts_on?: string | null
+          updated_at?: string
+        }
+        Update: {
+          covers?: string
+          created_at?: string
+          created_by?: string | null
+          ends_on?: string | null
+          event_id?: string | null
+          giver_member_id?: string | null
+          id?: string
+          in_exchange_for?: string | null
+          kajabi_purchase_id?: string | null
+          kind?: string
+          member_id?: string
+          note?: string | null
+          starts_on?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sponsored_access_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "community_event_details"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sponsored_access_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "community_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sponsored_access_giver_member_id_fkey"
+            columns: ["giver_member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sponsored_access_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       staff: {
         Row: {
           created_at: string | null
@@ -7123,7 +7972,6 @@ export type Database = {
           member_id: string | null
           name: string
           notes: string | null
-          role: string
           updated_at: string | null
         }
         Insert: {
@@ -7134,7 +7982,6 @@ export type Database = {
           member_id?: string | null
           name: string
           notes?: string | null
-          role: string
           updated_at?: string | null
         }
         Update: {
@@ -7145,12 +7992,52 @@ export type Database = {
           member_id?: string | null
           name?: string
           notes?: string | null
-          role?: string
           updated_at?: string | null
         }
         Relationships: [
           {
             foreignKeyName: "staff_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stripe_customer_decisions: {
+        Row: {
+          decided_at: string
+          decided_by: string | null
+          id: string
+          kind: string
+          member_id: string | null
+          note: string | null
+          reason: string | null
+          stripe_customer_id: string
+        }
+        Insert: {
+          decided_at?: string
+          decided_by?: string | null
+          id?: string
+          kind: string
+          member_id?: string | null
+          note?: string | null
+          reason?: string | null
+          stripe_customer_id: string
+        }
+        Update: {
+          decided_at?: string
+          decided_by?: string | null
+          id?: string
+          kind?: string
+          member_id?: string | null
+          note?: string | null
+          reason?: string | null
+          stripe_customer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_customer_decisions_member_id_fkey"
             columns: ["member_id"]
             isOneToOne: false
             referencedRelation: "members"
@@ -7303,6 +8190,41 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      video_aliases: {
+        Row: {
+          created_at: string
+          id: string
+          source_key: string
+          source_kind: string
+          source_sha256: string
+          video_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          source_key: string
+          source_kind: string
+          source_sha256: string
+          video_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          source_key?: string
+          source_kind?: string
+          source_sha256?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "video_aliases_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
             referencedColumns: ["id"]
           },
         ]
@@ -7961,6 +8883,38 @@ export type Database = {
           },
         ]
       }
+      zoom_meeting_pins: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          prickle_id: string
+          zoom_meeting_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          prickle_id: string
+          zoom_meeting_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          prickle_id?: string
+          zoom_meeting_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zoom_meeting_pins_prickle_id_fkey"
+            columns: ["prickle_id"]
+            isOneToOne: false
+            referencedRelation: "prickles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       community_event_details: {
@@ -8463,10 +9417,6 @@ export type Database = {
         Args: { p_body: string; p_message_id: string }
         Returns: undefined
       }
-      chat_find_or_create_dm: {
-        Args: { p_other_member_id: string }
-        Returns: string
-      }
       chat_is_channel_member: {
         Args: { p_channel_id: string }
         Returns: boolean
@@ -8606,6 +9556,10 @@ export type Database = {
         Args: { p_from_lesson: string; p_to_lesson: string }
         Returns: number
       }
+      copy_lesson_quiz: {
+        Args: { p_from_lesson: string; p_to_lesson: string }
+        Returns: string
+      }
       count_activity_feed: {
         Args: {
           p_actor_user_id?: string
@@ -8690,6 +9644,10 @@ export type Database = {
         }
       }
       delete_course: { Args: { p_course_id: string }; Returns: undefined }
+      delete_quiz_question: {
+        Args: { p_question_id: string; p_quiz_id: string }
+        Returns: undefined
+      }
       delete_stale_calendar_events: {
         Args: {
           p_current_google_ids: string[]
@@ -8886,7 +9844,9 @@ export type Database = {
         }[]
       }
       has_course_access: { Args: { p_course_id: string }; Returns: boolean }
+      import_quiz_attempt: { Args: { p_attempt: Json }; Returns: string }
       is_admin: { Args: never; Returns: boolean }
+      is_assistant: { Args: never; Returns: boolean }
       is_community_manager: { Args: never; Returns: boolean }
       is_conversion_specialist: { Args: never; Returns: boolean }
       is_prickle_schedule_month_locked: {
@@ -8946,6 +9906,10 @@ export type Database = {
           row_count: number
           table_name: string
         }[]
+      }
+      member_removal_emails: {
+        Args: { p_member_id: string; p_only_unshared?: boolean }
+        Returns: string[]
       }
       member_removal_extras: {
         Args: { p_member_id: string }
@@ -9199,6 +10163,7 @@ export type Database = {
         Returns: undefined
       }
       publish_landing_site_template: { Args: never; Returns: boolean }
+      purge_removed_member_bronze: { Args: never; Returns: Json }
       rate_limit_hit: {
         Args: { p_bucket: string; p_max_hits: number; p_window_seconds: number }
         Returns: boolean
@@ -9211,6 +10176,7 @@ export type Database = {
         Args: { p_member_id: string }
         Returns: undefined
       }
+      removal_hash: { Args: { p_value: string }; Returns: string }
       remove_event_attendee: {
         Args: { p_event_id: string; p_member_id: string }
         Returns: undefined
@@ -9268,6 +10234,10 @@ export type Database = {
           p_kind: string
           p_parent_id: string
         }
+        Returns: undefined
+      }
+      reorder_quiz_questions: {
+        Args: { p_ids: string[]; p_quiz_id: string }
         Returns: undefined
       }
       reorder_writing_goals: {
@@ -9341,6 +10311,28 @@ export type Database = {
       revoke_user_sessions: {
         Args: { target_user_id: string }
         Returns: undefined
+      }
+      save_quiz_question: {
+        Args: {
+          p_allows_multiple: boolean
+          p_options: Json
+          p_prompt: string
+          p_question_id: string
+          p_quiz_id: string
+        }
+        Returns: string
+      }
+      save_quiz_question_of_kind: {
+        Args: {
+          p_allows_multiple: boolean
+          p_graded: boolean
+          p_kind: string
+          p_options: Json
+          p_prompt: string
+          p_question_id: string
+          p_quiz_id: string
+        }
+        Returns: string
       }
       schedule_host: {
         Args: { "": Database["public"]["Tables"]["prickle_schedules"]["Row"] }
@@ -9492,6 +10484,10 @@ export type Database = {
       sync_event_badge_awards: {
         Args: { p_event_id: string }
         Returns: undefined
+      }
+      sync_imported_quiz: {
+        Args: { p_lesson_id: string; p_quiz: Json }
+        Returns: Json
       }
       take_over_kajabi_course: {
         Args: { p_course_id: string }

@@ -7,7 +7,7 @@ import type { ReminderLogRow } from "./reminder-log";
 import type { NotificationLogRow } from "./notification-log";
 import type { ProspectSeed } from "./prospects";
 import type { InAppNotificationRow, NotificationPreference } from "./notifications";
-import type { EventAttendeeRow, EventOfferRow, EventPhotoRow, EventRow } from "./events";
+import type { EventAttendeeRow, EventOfferRow, EventPhotoRow, EventRow, EventStripeProductRow } from "./events";
 import type { MediaAsset } from "./media";
 import type { BookSeed } from "./books";
 import type { CheckinSeed, CommitmentSeed, DismissalSeed } from "./prickle-activity";
@@ -18,16 +18,17 @@ import type { SlackUserSeed } from "./slack-users";
 import type { IgnoredSlackUserSeed, RestrictedChannelSeed, SlackChannelMembershipSeed, SlackChannelSeed, SlackEmojiSeed, SlackMemberEventSeed } from "./slack-workspace";
 import type { SlackFileSeed, SlackMessageSeed, SlackReactionSeed } from "./slack-messages";
 import type { NewKajabiMember, NewSubscriptionHistory, KajabiContactSeed, KajabiCustomerSeed, KajabiOfferSeed, KajabiPurchaseSeed, StripeCustomerSeed, StripeProductSeed, StripeSubscriptionSeed, StripeInvoiceSeed, StripeChargeSeed } from "./billing";
-import type { AmbiguousZoomNameRow, IgnoredZoomAppearanceRow, IgnoredZoomNameRow, PrickleJoinSettingRow, ZoomAccountRow, ZoomAttendeeRow, ZoomChatMessageRow, ZoomDecisionRow, ZoomMeetingRow, ZoomParticipantEventRow, ZoomSeeds } from "./zoom";
+import type { AmbiguousZoomNameRow, IgnoredZoomAppearanceRow, IgnoredZoomNameRow, PrickleJoinSettingRow, ZoomAccountRow, ZoomAttendeeRow, ZoomChatMessageRow, ZoomDecisionRow, ZoomMeetingPinRow, ZoomMeetingRow, ZoomParticipantEventRow, ZoomSeeds } from "./zoom";
 import { PRIMARY_ZOOM_ACCOUNT_ID, primaryZoomAccountRow } from "../zoom-accounts";
 import type { UnmatchedEvent } from "./unmatched-events";
+import type { KajabiEmailBroadcastRow, KajabiEmailEventRow } from "./kajabi-emails";
 import type { ResendEventRow } from "./resend";
 import type { ChatChannelMemberSeed, ChatChannelSeed, ChatGapFillSeed, ChatMessageContentSeed, ChatMessageSeed, ChatReactionSeed, ChatSlackAuthorSeed } from "./chat";
 import type { UserProfileSeed } from "./profiles";
 import type { ScheduleRow } from "./prickle-schedules";
 import type { Prickle, PrickleType } from "./prickles";
 import type { Program, ProgramCohort, ProgramEnrollment } from "./programs";
-import type { HiatusRow, JoinDateOverrideRow, ProfileOverrideStoredRow, StatusOverrideRow } from "./member-status-overrides";
+import type { HiatusRow, JoinDateOverrideRow, ProfileOverrideStoredRow } from "./member-status-overrides";
 import type { KajabiCourse, KajabiCourseOffer, KajabiLesson, KajabiLessonFile, KajabiModule } from "./kajabi-courses";
 import type { Database } from "./database.types";
 import type { Row } from "./db";
@@ -82,6 +83,8 @@ export type MemberSeed = {
   inactivePeriods?: { start: string; end: string | null }[] | null;
   /** The Kajabi tags on the contact. */
   kajabiTags?: string[];
+  /** Kajabi's marketing opt-in for the contact; null/absent = unknown. */
+  kajabiSubscribed?: boolean | null;
   joinedAt?: string;
   firstJoinedAt?: string | null;
   mostRecentJoinedAt?: string | null;
@@ -165,6 +168,14 @@ export class InMemoryDataset implements PeopleTables {
   /** The Zoom accounts the Hub imports from and the keep/ignore decisions about their meetings (ZoomRepository). The primary account is always there. */
   zoomAccounts: ZoomAccountRow[];
   zoomDecisions: ZoomDecisionRow[];
+  /** Staff pins of a Zoom meeting link to a prickle (ZoomRepository). */
+  zoomMeetingPins: ZoomMeetingPinRow[];
+  /** Marketing emails staff wrote (`email_broadcasts`). */
+  emailBroadcasts: Row<"email_broadcasts">[];
+  /** Email layouts staff saved (`email_layouts`). */
+  emailLayouts: Row<"email_layouts">[];
+  /** The Mux assets the Kajabi page import made, one per Wistia media (`landing_video_imports`). */
+  landingVideoImports: Row<"landing_video_imports">[];
   ignoredZoomNames: IgnoredZoomNameRow[];
   /** Zoom names ignored for one prickle, the live join/leave events and the ambiguous-name queue (ZoomRepository). */
   ignoredZoomAppearances: IgnoredZoomAppearanceRow[];
@@ -173,6 +184,9 @@ export class InMemoryDataset implements PeopleTables {
   zoomChatMessages: ZoomChatMessageRow[];
   /** The email events Resend reported (`bronze.resend_events`, ResendEventRepository). */
   resendEvents: ResendEventRow[];
+  /** Kajabi's sent email broadcasts and what recipients did with them (`bronze.kajabi_email_*`, KajabiEmailRepository). */
+  kajabiEmailBroadcasts: KajabiEmailBroadcastRow[];
+  kajabiEmailEvents: KajabiEmailEventRow[];
   ambiguousZoomNames: AmbiguousZoomNameRow[];
   /** How to join the prickle room (ZoomRepository). */
   joinSettings: PrickleJoinSettingRow[];
@@ -206,8 +220,16 @@ export class InMemoryDataset implements PeopleTables {
   kajabiLessonFiles: KajabiLessonFile[];
   kajabiCourseOffers: KajabiCourseOffer[];
   kajabiProductProgress: Database["bronze"]["Tables"]["kajabi_product_progress"]["Row"][];
+  /** Who holds each offer in Kajabi, bought or granted (`bronze.kajabi_offer_holders`). */
+  kajabiOfferHolders: Database["bronze"]["Tables"]["kajabi_offer_holders"]["Row"][];
   kajabiLessonProgress: Database["bronze"]["Tables"]["kajabi_lesson_progress"]["Row"][];
   kajabiLessonComments: Database["bronze"]["Tables"]["kajabi_lesson_comments"]["Row"][];
+  /** The quizzes the lesson capture read from Kajabi's quiz editor (`bronze.kajabi_quizzes`). */
+  kajabiQuizzes: Database["bronze"]["Tables"]["kajabi_quizzes"]["Row"][];
+  /** Members' past quiz submissions read from Kajabi's Results tab (`bronze.kajabi_quiz_responses`). */
+  kajabiQuizResponses: Database["bronze"]["Tables"]["kajabi_quiz_responses"]["Row"][];
+  /** What a member removal keeps so a capture can not bring the data back (`public.removal_tombstones`). */
+  removalTombstones: Database["public"]["Tables"]["removal_tombstones"]["Row"][];
   /** The Bronze copy of Kajabi and Stripe billing (`bronze.kajabi_contacts`, `kajabi_customers`, `kajabi_purchases`, `kajabi_offers`, `stripe_customers`, `stripe_products`, `stripe_subscriptions`). */
   kajabiContacts: KajabiContactSeed[];
   kajabiCustomers: KajabiCustomerSeed[];
@@ -225,8 +247,6 @@ export class InMemoryDataset implements PeopleTables {
   // --- member status and profile overrides (MemberStatusRepository) ---
   /** Hiatus windows (`member_hiatus_history`). */
   memberHiatuses: HiatusRow[];
-  /** Admin grants of membership (`member_status_overrides`). */
-  memberStatusOverrides: StatusOverrideRow[];
   /** Legacy join-date corrections (`member_join_date_overrides`). */
   memberJoinDateOverrides: JoinDateOverrideRow[];
   /** What members edited in their profile (`member_profile_overrides`). */
@@ -254,6 +274,8 @@ export class InMemoryDataset implements PeopleTables {
   courseLessons: Row<"course_lessons">[];
   courseLessonFiles: Row<"course_lesson_files">[];
   videos: Row<"videos">[];
+  /** Media ids that share another video (`video_aliases`). */
+  videoAliases: Row<"video_aliases">[];
   /** The caption, subtitle and transcript files of a video (`video_text_tracks`). */
   videoTextTracks: Row<"video_text_tracks">[];
   /** What members did and may open: `lesson_progress`, `course_access`, staff `course_access_grants`, `video_watch_segments`. */
@@ -276,10 +298,18 @@ export class InMemoryDataset implements PeopleTables {
   memberInteractions: Row<"member_interactions">[];
   /** The lesson video each chat message shares (ChatVideoRepository). */
   chatMessageVideos: Row<"chat_message_videos">[];
+  /** Course quizzes (QuizRepository): `quizzes`, their questions and options, members' attempts and what they picked. */
+  quizzes: Row<"quizzes">[];
+  quizQuestions: Row<"quiz_questions">[];
+  quizOptions: Row<"quiz_options">[];
+  quizAttempts: Row<"quiz_attempts">[];
+  quizAttemptAnswers: Row<"quiz_attempt_answers">[];
   lessonComments: Row<"lesson_comments">[];
   lessonCommentReports: Row<"lesson_comment_reports">[];
   lessonCommentFollows: Row<"lesson_comment_follows">[];
   lessonCommentReads: Row<"lesson_comment_reads">[];
+  /** The members who teach each course (CourseInstructorRepository). */
+  courseInstructors: Row<"course_instructors">[];
   /** The preview cards of links in Hub-written chat messages (ChatLinkPreviewRepository). */
   chatLinkPreviews: Row<"chat_link_previews">[];
   /** The cards an author removed from a chat message (ChatLinkPreviewRepository). */
@@ -330,10 +360,21 @@ export class InMemoryDataset implements PeopleTables {
   eventAttendees: EventAttendeeRow[];
   /** The Kajabi offers that sell each event (`community_event_offers`). */
   eventOffers: EventOfferRow[];
+  eventStripeProducts: EventStripeProductRow[];
+  /** Buyers marked as not attending an event (`event_buyers_not_attending`). */
+  eventNotAttending: Row<"event_buyers_not_attending">[];
+  /** Why staff say a billing reconciliation row is as it is (`billing_acknowledgements`). */
+  billingAcknowledgements: Row<"billing_acknowledgements">[];
+  /** Links staff confirmed between a hand-made invoice and the invoices it collected (`billing_settlements`). */
+  billingSettlements: Row<"billing_settlements">[];
+  /** What staff decided about Stripe customers no member matched (`stripe_customer_decisions`). */
+  stripeCustomerDecisions: Row<"stripe_customer_decisions">[];
+  /** Who paid for a member's access when the member did not (`sponsored_access`). */
+  sponsoredAccess: Row<"sponsored_access">[];
 
   constructor(
     init: Partial<
-      Pick<InMemoryDataset, "members" | "prickleTypes" | "prickles" | "attendance" | "notificationPreferences" | "inAppNotifications" | "badgeTypes" | "badgeLevels" | "memberBadges" | "events" | "hubSessions" | "pushSubscriptions" | "reminderLog" | "notificationLog" | "prospects" | "nameAliases" | "emailAliases" | "writingProjects" | "writingGoals" | "writingEntries" | "writingBalances" | "eventPhotos" | "eventAttendees" | "eventOffers" | "prickleSchedules" | "activities" | "userProfiles" | "userRoles" | "calendarEvents" | "slackUsers" | "slackChannels" | "ignoredSlackUsers" | "restrictedSlackChannels" | "slackChannelMembers" | "slackMemberEvents" | "slackCustomEmoji" | "slackMessages" | "slackReactions" | "slackFiles" | "ignoredZoomNames" | "unmatchedEvents" | "programs" | "programCohorts" | "programEnrollments" | "chatChannels" | "chatChannelMembers" | "chatMessages" | "chatMessageContents" | "chatReactions" | "chatSlackAuthors" | "chatGapFills" | "mediaAssets" | "memberBooks" | "courseImages" | "kajabiCourses" | "kajabiModules" | "kajabiLessons" | "kajabiLessonFiles" | "kajabiCourseOffers" | "kajabiProductProgress" | "kajabiLessonProgress" | "kajabiLessonComments" | "kajabiContacts" | "kajabiCustomers" | "kajabiPurchases" | "kajabiOffers" | "stripeCustomers" | "stripeProducts" | "stripeSubscriptions" | "stripeInvoices" | "stripeCharges" | "kajabiMembers" | "subscriptionHistory" | "memberHiatuses" | "memberStatusOverrides" | "memberJoinDateOverrides" | "memberProfileOverrides" | "prickleCommitments" | "prickleCheckins" | "checkinDismissals" | "checkoutDismissals" | "calendarFeedTokens" | "calendarFeedItems" | "calendarSyncStates" | "courses" | "courseAddressRedirects" | "courseModules" | "courseLessons" | "courseLessonFiles" | "videos" | "videoTextTracks" | "lessonProgress" | "courseAccess" | "courseAccessGrants" | "videoWatchSegments" | "ignoredZoomAppearances" | "zoomAccounts" | "zoomDecisions" | "resendEvents" | "ambiguousZoomNames" | "memberMetrics" | "memberEngagement" | "hostVibes" | "scheduleLocks" | "checkinDmLog" | "wheelMatches" | "accessEvents" | "chatMessageVideos" | "lessonComments" | "lessonCommentReports" | "lessonCommentFollows" | "lessonCommentReads" | "careEngagements" | "careTrackedDms" | "memberInteractions" | "chatLinkPreviews" | "chatHiddenUnfurls" | "chatPreviewBlocks" | "chatDrafts" | "adminNotes" | "joinSettings" | "segments" | "segmentMembers" | "featureFlags" | "featureFlagSegments" | "userFeaturePreviews" | "slackIdentities" | "slackSignInTokens" | "analyticsEvents" | "calendarWatchChannels" | "authUsers" | "landingPages" | "landingPageVersions" | "landingSiteTemplates" | "landingSiteTemplateVersions" | "writerProfiles" | "writerProfileHandles" | "memberMilestones" | "memberMilestoneSnoozes" | "memberBookPhotos">
+      Pick<InMemoryDataset, "members" | "prickleTypes" | "prickles" | "attendance" | "notificationPreferences" | "inAppNotifications" | "badgeTypes" | "badgeLevels" | "memberBadges" | "events" | "hubSessions" | "pushSubscriptions" | "reminderLog" | "notificationLog" | "prospects" | "nameAliases" | "emailAliases" | "writingProjects" | "writingGoals" | "writingEntries" | "writingBalances" | "eventPhotos" | "eventAttendees" | "eventOffers" | "eventStripeProducts" | "eventNotAttending" | "billingAcknowledgements" | "billingSettlements" | "stripeCustomerDecisions" | "sponsoredAccess" | "prickleSchedules" | "activities" | "userProfiles" | "userRoles" | "calendarEvents" | "slackUsers" | "slackChannels" | "ignoredSlackUsers" | "restrictedSlackChannels" | "slackChannelMembers" | "slackMemberEvents" | "slackCustomEmoji" | "slackMessages" | "slackReactions" | "slackFiles" | "ignoredZoomNames" | "unmatchedEvents" | "programs" | "programCohorts" | "programEnrollments" | "chatChannels" | "chatChannelMembers" | "chatMessages" | "chatMessageContents" | "chatReactions" | "chatSlackAuthors" | "chatGapFills" | "mediaAssets" | "memberBooks" | "courseImages" | "kajabiCourses" | "kajabiModules" | "kajabiLessons" | "kajabiLessonFiles" | "kajabiCourseOffers" | "kajabiProductProgress" | "kajabiOfferHolders" | "kajabiLessonProgress" | "kajabiLessonComments" | "kajabiQuizzes" | "kajabiQuizResponses" | "removalTombstones" | "kajabiContacts" | "kajabiCustomers" | "kajabiPurchases" | "kajabiOffers" | "stripeCustomers" | "stripeProducts" | "stripeSubscriptions" | "stripeInvoices" | "stripeCharges" | "kajabiMembers" | "subscriptionHistory" | "memberHiatuses" | "memberJoinDateOverrides" | "memberProfileOverrides" | "prickleCommitments" | "prickleCheckins" | "checkinDismissals" | "checkoutDismissals" | "calendarFeedTokens" | "calendarFeedItems" | "calendarSyncStates" | "courses" | "courseAddressRedirects" | "courseModules" | "courseLessons" | "courseLessonFiles" | "videos" | "videoAliases" | "videoTextTracks" | "lessonProgress" | "courseAccess" | "courseAccessGrants" | "videoWatchSegments" | "ignoredZoomAppearances" | "zoomAccounts" | "zoomDecisions" | "zoomMeetingPins" | "emailBroadcasts" | "emailLayouts" | "resendEvents" | "kajabiEmailBroadcasts" | "kajabiEmailEvents" | "ambiguousZoomNames" | "memberMetrics" | "memberEngagement" | "hostVibes" | "scheduleLocks" | "checkinDmLog" | "wheelMatches" | "accessEvents" | "chatMessageVideos" | "quizzes" | "quizQuestions" | "quizOptions" | "quizAttempts" | "quizAttemptAnswers" | "lessonComments" | "lessonCommentReports" | "lessonCommentFollows" | "lessonCommentReads" | "courseInstructors" | "careEngagements" | "careTrackedDms" | "memberInteractions" | "chatLinkPreviews" | "chatHiddenUnfurls" | "chatPreviewBlocks" | "chatDrafts" | "adminNotes" | "joinSettings" | "segments" | "segmentMembers" | "featureFlags" | "featureFlagSegments" | "userFeaturePreviews" | "slackIdentities" | "slackSignInTokens" | "analyticsEvents" | "calendarWatchChannels" | "authUsers" | "landingPages" | "landingPageVersions" | "landingSiteTemplates" | "landingSiteTemplateVersions" | "landingVideoImports" | "writerProfiles" | "writerProfileHandles" | "memberMilestones" | "memberMilestoneSnoozes" | "memberBookPhotos">
     > &
       Partial<ZoomSeeds> &
       Partial<PeopleTables> = {},
@@ -371,6 +412,12 @@ export class InMemoryDataset implements PeopleTables {
     this.hubSessions = (init.hubSessions ?? []).map((row) => ({ ...row }));
     this.eventAttendees = (init.eventAttendees ?? []).map((row) => ({ ...row }));
     this.eventOffers = (init.eventOffers ?? []).map((row) => ({ ...row }));
+    this.eventStripeProducts = (init.eventStripeProducts ?? []).map((row) => ({ ...row }));
+    this.eventNotAttending = (init.eventNotAttending ?? []).map((row) => ({ ...row }));
+    this.billingAcknowledgements = (init.billingAcknowledgements ?? []).map((row) => ({ ...row }));
+    this.billingSettlements = (init.billingSettlements ?? []).map((row) => ({ ...row }));
+    this.stripeCustomerDecisions = (init.stripeCustomerDecisions ?? []).map((row) => ({ ...row }));
+    this.sponsoredAccess = (init.sponsoredAccess ?? []).map((row) => ({ ...row }));
     this.prickleSchedules = (init.prickleSchedules ?? []).map((row) => ({ ...row }));
     this.writingProjects = (init.writingProjects ?? []).map((row) => ({ ...row }));
     this.writingGoals = (init.writingGoals ?? []).map((row) => ({ ...row }));
@@ -395,11 +442,17 @@ export class InMemoryDataset implements PeopleTables {
     this.zoomMeetings = (init.zoomMeetings ?? []).map((row) => ({ ...row, zoom_account: row.zoom_account ?? PRIMARY_ZOOM_ACCOUNT_ID }));
     this.zoomAccounts = (init.zoomAccounts ?? [primaryZoomAccountRow()]).map((row) => ({ ...row }));
     this.zoomDecisions = (init.zoomDecisions ?? []).map((row) => ({ ...row }));
+    this.zoomMeetingPins = (init.zoomMeetingPins ?? []).map((row) => ({ ...row }));
+    this.emailBroadcasts = (init.emailBroadcasts ?? []).map((row) => ({ ...row }));
+    this.emailLayouts = (init.emailLayouts ?? []).map((row) => ({ ...row }));
+    this.landingVideoImports = (init.landingVideoImports ?? []).map((row) => ({ ...row }));
     this.ignoredZoomNames = (init.ignoredZoomNames ?? []).map((row) => ({ ...row }));
     this.ignoredZoomAppearances = (init.ignoredZoomAppearances ?? []).map((row) => ({ ...row }));
     this.zoomParticipantEvents = (init.zoomParticipantEvents ?? []).map((row) => ({ ...row, zoom_account: row.zoom_account ?? PRIMARY_ZOOM_ACCOUNT_ID }));
     this.zoomChatMessages = (init.zoomChatMessages ?? []).map((row) => ({ ...row, zoom_account: row.zoom_account ?? PRIMARY_ZOOM_ACCOUNT_ID }));
     this.resendEvents = (init.resendEvents ?? []).map((row) => ({ ...row, recipients: [...row.recipients] }));
+    this.kajabiEmailBroadcasts = (init.kajabiEmailBroadcasts ?? []).map((row) => ({ ...row }));
+    this.kajabiEmailEvents = (init.kajabiEmailEvents ?? []).map((row) => ({ ...row }));
     this.ambiguousZoomNames = (init.ambiguousZoomNames ?? []).map((row) => ({ ...row, candidate_member_ids: [...row.candidate_member_ids] }));
     this.joinSettings = (init.joinSettings ?? []).map((row) => ({ ...row }));
     this.memberMetrics = (init.memberMetrics ?? []).map((row) => ({ ...row }));
@@ -424,8 +477,12 @@ export class InMemoryDataset implements PeopleTables {
     this.kajabiLessonFiles = (init.kajabiLessonFiles ?? []).map((row) => ({ ...row }));
     this.kajabiCourseOffers = (init.kajabiCourseOffers ?? []).map((row) => ({ ...row }));
     this.kajabiProductProgress = (init.kajabiProductProgress ?? []).map((row) => ({ ...row }));
+    this.kajabiOfferHolders = (init.kajabiOfferHolders ?? []).map((row) => ({ ...row }));
     this.kajabiLessonProgress = (init.kajabiLessonProgress ?? []).map((row) => ({ ...row }));
     this.kajabiLessonComments = (init.kajabiLessonComments ?? []).map((row) => ({ ...row }));
+    this.kajabiQuizzes = (init.kajabiQuizzes ?? []).map((row) => ({ ...row }));
+    this.kajabiQuizResponses = (init.kajabiQuizResponses ?? []).map((row) => ({ ...row }));
+    this.removalTombstones = (init.removalTombstones ?? []).map((row) => ({ ...row }));
     this.kajabiContacts = (init.kajabiContacts ?? []).map((row) => ({ ...row }));
     this.kajabiCustomers = (init.kajabiCustomers ?? []).map((row) => ({ ...row }));
     this.kajabiPurchases = (init.kajabiPurchases ?? []).map((row) => ({ ...row }));
@@ -438,7 +495,6 @@ export class InMemoryDataset implements PeopleTables {
     this.kajabiMembers = (init.kajabiMembers ?? []).map((row) => ({ ...row }));
     this.subscriptionHistory = (init.subscriptionHistory ?? []).map((row) => ({ ...row }));
     this.memberHiatuses = (init.memberHiatuses ?? []).map((row) => ({ ...row }));
-    this.memberStatusOverrides = (init.memberStatusOverrides ?? []).map((row) => ({ ...row }));
     this.memberJoinDateOverrides = (init.memberJoinDateOverrides ?? []).map((row) => ({ ...row }));
     this.memberProfileOverrides = (init.memberProfileOverrides ?? []).map((row) => ({ ...row }));
     this.prickleCommitments = (init.prickleCommitments ?? []).map((row) => ({ ...row, slots: row.slots.map((slot) => ({ ...slot })) }));
@@ -454,6 +510,7 @@ export class InMemoryDataset implements PeopleTables {
     this.courseLessons = (init.courseLessons ?? []).map((row) => ({ ...row }));
     this.courseLessonFiles = (init.courseLessonFiles ?? []).map((row) => ({ ...row }));
     this.videos = (init.videos ?? []).map((row) => ({ ...row }));
+    this.videoAliases = (init.videoAliases ?? []).map((row) => ({ ...row }));
     this.videoTextTracks = (init.videoTextTracks ?? []).map((row) => ({ ...row }));
     this.lessonProgress = (init.lessonProgress ?? []).map((row) => ({ ...row }));
     this.courseAccess = (init.courseAccess ?? []).map((row) => ({ ...row }));
@@ -468,10 +525,16 @@ export class InMemoryDataset implements PeopleTables {
     this.careTrackedDms = (init.careTrackedDms ?? []).map((row) => ({ ...row }));
     this.memberInteractions = (init.memberInteractions ?? []).map((row) => ({ ...row }));
     this.chatMessageVideos = (init.chatMessageVideos ?? []).map((row) => ({ ...row }));
+    this.quizzes = (init.quizzes ?? []).map((row) => ({ ...row }));
+    this.quizQuestions = (init.quizQuestions ?? []).map((row) => ({ ...row }));
+    this.quizOptions = (init.quizOptions ?? []).map((row) => ({ ...row }));
+    this.quizAttempts = (init.quizAttempts ?? []).map((row) => ({ ...row }));
+    this.quizAttemptAnswers = (init.quizAttemptAnswers ?? []).map((row) => ({ ...row }));
     this.lessonComments = (init.lessonComments ?? []).map((row) => ({ ...row }));
     this.lessonCommentReports = (init.lessonCommentReports ?? []).map((row) => ({ ...row }));
     this.lessonCommentFollows = (init.lessonCommentFollows ?? []).map((row) => ({ ...row }));
     this.lessonCommentReads = (init.lessonCommentReads ?? []).map((row) => ({ ...row }));
+    this.courseInstructors = (init.courseInstructors ?? []).map((row) => ({ ...row }));
     this.chatLinkPreviews = (init.chatLinkPreviews ?? []).map((row) => ({ ...row }));
     this.chatHiddenUnfurls = (init.chatHiddenUnfurls ?? []).map((row) => ({ ...row }));
     this.chatPreviewBlocks = (init.chatPreviewBlocks ?? []).map((row) => ({ ...row }));

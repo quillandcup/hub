@@ -32,6 +32,14 @@ describe("HedgieBookshelf", () => {
     expect(live.container).toBeEmptyDOMElement();
   });
 
+  it("keeps the grid off the window edges and caps its width, so a cover is never drawn far larger than its image", () => {
+    render(<HedgieBookshelf {...props} live={{ books: [card(1), card(2)] }} />);
+    const list = screen.getByRole("list");
+    expect(list.className).toContain("max-w-5xl");
+    expect(list.className).toContain("px-4");
+    expect(list.className).toContain("@columns:grid-cols-5");
+  });
+
   it("says the line it was given when there are no books", () => {
     render(<HedgieBookshelf {...props} emptyText="Our first books are coming." />);
     expect(screen.getByText("Our first books are coming.")).toBeInTheDocument();

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pingCronHeartbeat } from "@/lib/cron-heartbeats";
 import { createRepos } from "@/lib/data/repos";
+import { getServiceRepos } from "@/lib/data/server";
 import { importStripeBilling, type StripeBillingResult } from "@/lib/stripe/billing-import";
 import { importStripeCore, type StripeCoreResult } from "@/lib/stripe/core-import";
 import { createStripeClient } from "@/lib/stripe/client";
@@ -51,7 +52,8 @@ export async function GET(request: NextRequest) {
   let invoices: StripeBillingResult | undefined;
   let invoicesError: string | undefined;
   try {
-    invoices = await importStripeBilling(billing, stripe, { full });
+    // Service role only tables: a staff member running this by hand has a user client, which they refuse.
+    invoices = await importStripeBilling(getServiceRepos().billing, stripe, { full });
     console.log("[Reconciliation] Stripe invoices and charges:", invoices);
   } catch (error) {
     console.error("[Reconciliation] Error importing Stripe invoices and charges:", error);

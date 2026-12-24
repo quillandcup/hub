@@ -1,4 +1,4 @@
-import { APP_URL, KAJABI_SITE_URL, PUBLIC_SITE_LIVE, ROOT_HOST, SITE_ALIAS_HOSTS, SITE_URL } from "@/lib/config";
+import { APP_URL, KAJABI_COURSES_URL, PUBLIC_SITE_LIVE, ROOT_HOST, SITE_ALIAS_HOSTS, SITE_URL } from "@/lib/config";
 import { ROOT_REDIRECTS, fillTarget, matchRedirect, type RootRedirect } from "@/lib/root-redirects";
 
 /**
@@ -58,10 +58,17 @@ export const HUB_ONLY_SEGMENTS: readonly string[] = [
   "big-sisters", "bookshelf", "changelog", "chat", "courses", "dashboard", "events", "help", "members",
   "my-prickles", "notifications", "prickles", "projects", "search", "settings", "streaks", "wheel-of-wonder",
   "writer-profile",
+  // `(member)/[slug]` (a members-only page from the page builder, at the bare address `/<slug>`) is the one top-level dynamic segment.
+  // It has no entry: the proxy decides before routing, so on the root host an unnamed `/<slug>` is an old Kajabi address and goes to Kajabi,
+  // and the segment only ever answers on the app host (tests/lib/root-routing-drift.test.ts keeps it the only one).
   // (admin) route group
   "admin",
   // outside both groups
-  "auth", "course-preview", "lesson-preview", "login", "mfa", "no-access", "unsubscribe", "verify-email",
+  // `penned`: the member's year in review (signed in) and `/penned/share`, the public card a member chose to share, whose address
+  // and picture are built on the app host (`APP_URL`), so a link to it on the root host goes there too.
+  // `public-bookshelf`: where the proxy sends a signed-out visit to `/bookshelf` (the public Hedgie Bookshelf, canonical on the app
+  // host); not a page of the public site until the Bookshelf is moved to it on purpose.
+  "auth", "course-preview", "lesson-preview", "login", "mfa", "no-access", "penned", "public-bookshelf", "unsubscribe", "verify-email",
 ];
 
 export interface RouteRequest {
@@ -96,7 +103,7 @@ export const DEFAULT_ROUTING: RoutingConfig = {
   aliasHosts: SITE_ALIAS_HOSTS,
   siteUrl: SITE_URL,
   appUrl: APP_URL,
-  kajabiUrl: KAJABI_SITE_URL,
+  kajabiUrl: KAJABI_COURSES_URL,
   redirects: ROOT_REDIRECTS,
   rootServed: ROOT_SERVED_SEGMENTS,
   infrastructure: INFRASTRUCTURE_SEGMENTS,

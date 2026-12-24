@@ -1,12 +1,46 @@
 # Hedgie Care: tracking a community manager's reach-outs
 
-> **Status:** living. **Last reviewed:** 2026-11-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-22. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-The community manager reaches out to members (an introduction, a check-in on their writing, a welcome back) and some of those turn into long conversations. She started with a spreadsheet, one row per message. **Hedgie Care** tracks it in the Hub instead: one record per **care plan** (one reach-out period with one member; the code, table and events still call it an engagement), a status that follows from the dates and who spoke last, and results measured against the member's own activity before, during and after.
+Hedgie Care tracks the community manager's reach-outs to members in the Hub, one care plan per member, in place of a spreadsheet. The community manager reaches out to members (an introduction, a check-in on their writing, a welcome back) and some of those turn into long conversations. She started with a spreadsheet, one row per message. **Hedgie Care** tracks it in the Hub instead: one record per **care plan** (one reach-out period with one member; the code, table and events still call it an engagement), a status that follows from the dates and who spoke last, and results measured against the member's own activity before, during and after.
 
 Status: **built** (2026-11-11; its events are in the Activity Log and each plan lists the member's activity during it, 2026-11-14, below): write access, the `care_engagements` table, the repository, the measured results and the page at `/admin/care`, with manual logging. **Slack DMs fill in who spoke last** (step 2, 2026-11-11): her own 1:1 DM with each member she holds a care plan with, below; **no choices to make** (2026-11-14), and **a care plan changes hands only when the receiver accepts** (2026-11-14), see "Owners". Email filling in the messages, the cohort comparison and the import of her sheet are design and are in `docs/TODO.md`, "Hedgie Care: what is left". It replaced a first build called Conversations (one open-ended row per member and channel), which was never announced and had no rows.
 
 **A care plan belongs to the member, not to a channel** (2026-11-12, the owner's decision). The first build gave each plan a channel (Slack DM, prickle, email, other) and allowed one open plan per member *and* channel. The point of Hedgie Care is one place to read a member's care: staff will have all the channels (Slack DMs now, emails and Instagram DMs later) and the member's other activity during a plan, and more channels will come, so nothing bakes in "a plan has a channel". One open plan per member; the channel selector and the "They wrote to me first" tick are gone from the start form (who spoke first comes from a tracked DM or the log buttons); the DM derivation reads the owner's tracked DM with the member whatever the plan is about. The `care_engagements.channel` column is gone (dropped 2026-11-14 in `20270726000100_care_engagements_drop_channel.sql`, once nothing read or wrote it any more).
+
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
+- [Why not the spreadsheet, and why not Outreach](#why-not-the-spreadsheet-and-why-not-outreach)
+  - [Next to the Big Sister program, and the work queue](#next-to-the-big-sister-program-and-the-work-queue)
+- [What the system fills in, and what only she knows](#what-the-system-fills-in-and-what-only-she-knows)
+- [A care plan](#a-care-plan)
+  - [Status is derived: no job, no stored lifecycle](#status-is-derived-no-job-no-stored-lifecycle)
+  - [How an engagement ends](#how-an-engagement-ends)
+  - [Renewal is a decision, not a habit](#renewal-is-a-decision-not-a-habit)
+  - [Starting in the past, and changing a start (built 2026-11-12)](#starting-in-the-past-and-changing-a-start-built-2026-11-12)
+  - [Owners](#owners)
+  - [Lapse is an accountability signal](#lapse-is-an-accountability-signal)
+- [Data model](#data-model)
+- [Care plans in the Activity Log (built 2026-11-14)](#care-plans-in-the-activity-log-built-2026-11-14)
+  - [Activity during this plan (built 2026-11-14)](#activity-during-this-plan-built-2026-11-14)
+- [What success is](#what-success-is)
+- [Measuring her influence](#measuring-her-influence)
+  - [On every care plan: the engagement score and last in the community (built 2026-11-12)](#on-every-care-plan-the-engagement-score-and-last-in-the-community-built-2026-11-12)
+- [Two kinds of follow-up (the second is not built)](#two-kinds-of-follow-up-the-second-is-not-built)
+- [Who owns it, still open](#who-owns-it-still-open)
+- [Slack DMs fill it in (built)](#slack-dms-fill-it-in-built)
+  - [The decisions (the owner's)](#the-decisions-the-owners)
+  - [What the page says when her DM is not there](#what-the-page-says-when-her-dm-is-not-there)
+  - [What the page says about privacy](#what-the-page-says-about-privacy)
+  - [Open the DM](#open-the-dm)
+  - [Plan messages: the text of tracked DMs, inside the plan (decided 2026-11-12)](#plan-messages-the-text-of-tracked-dms-inside-the-plan-decided-2026-11-12)
+  - [The rule for "who spoke last" (derived, `src/lib/care-dm.ts`, `src/lib/care-dm-rules.ts`)](#the-rule-for-who-spoke-last-derived-srclibcare-dmts-srclibcare-dm-rulests)
+- [Email (not built)](#email-not-built)
+- [Build order](#build-order)
+- [Decisions to confirm with her](#decisions-to-confirm-with-her)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
 ## Why not the spreadsheet, and why not Outreach
 
@@ -47,19 +81,24 @@ One row is one **care plan**. It has an end date, and when the period is over sh
 |---|---|
 | Closed | she closed it, or renewed it |
 | Needs your reply | the member wrote last (their message is later than hers, or hers is missing). **However old the period.** |
+| Member cancelled | the member's own status is `cancelled` (2026-12-11). Stays Active until she closes it as "Left the community"; the close dialog opens on that ending |
+| On hiatus | the member's status is `on_hiatus` (2026-12-11). Nothing is due; she can still renew or close it |
 | Lapsed | the period ended more than `careLapseGraceDays` (14) Eastern days ago and nobody dealt with it |
 | Review due | the period has ended, inside the grace window: renew it or close it |
 | Gone quiet | nothing from either side for more than `careQuietDays` (14) days |
 | Waiting on them | she wrote last (or opened it) and the quiet window has not passed |
 
+**Cancelled and hiatus follow the member, nothing is stored or closed for her (2026-12-11).** `careStatus` reads the member's `members.status` (joined in with the plan), so a plan whose member cancelled shows "Member cancelled" instead of "Review due" or "Lapsed", and one on a break shows "On hiatus"; a member who wrote last is still "Needs your reply". A member who resubscribes or returns from a break is back to the usual statuses by themselves, which is why no job closes the plan: closing is her call, with "Left the community".
+
 **The lapse rule.** A member who wrote last is never silently dropped: it stays "Needs your reply" until she replies, renews or closes it, even months after the period ended. Everything else with a period that has run out waits a grace window for her, and then **lapses** into the Earlier tab, so the Active list cannot grow forever. A lapsed engagement is still open in the database: she can renew it from Earlier. The grace window and the quiet window are config (`careLapseGraceDays`, `careQuietDays`); all three numbers are starting points to settle from real use.
 
 ### How an engagement ends
 
-Four endings, plus `renewed`, which only Renew sets. The close dialog lists them top to bottom with a one-line definition under each and the measured results beside them; **the first that fits is the one to pick**:
+Five endings, plus `renewed`, which only Renew sets. The close dialog lists them top to bottom with a one-line definition under each and the measured results beside them; **the first that fits is the one to pick**:
 
 | Ending | Means |
 |---|---|
+| **Left the community** (`left_community`, 2026-12-11) | The member is no longer a member (they cancelled or their membership ended), so there is nobody left to look after. Listed first: it is a fact, not a judgment. |
 | **Handed to someone else** (`handed_off`) | The need was not hers (billing, Big Sister, a host, an admin). The note says to whom. Also used if a member asks her to stop, and she tells an admin in the note. (There is deliberately no "do not contact" ending or warning: the owner doubts it fits a subscription whose point is accountability.) |
 | **No reply** (`no_reply`) | She wrote and they never answered, even after a follow-up. Never if they replied even once. |
 | **Back in the community** (`back_in_community`) | They replied **and** the measured results show participation resumed after her first message. |
@@ -186,7 +225,7 @@ Windows are half open (the start counts, the end does not). Before is exact 24-h
 - **Programs started**: the programs whose cohort starts inside the window (`ProgramRepository.enrollmentsOf`), by name and length. It includes programs that come with membership, so it is a list to read, not a count of upsells. This is the secondary goal's row (below).
 - **People connected**: the distinct members they interacted with (`member_interactions`: DMs, thread replies, mentions, reactions, in either direction), **not counting staff**: every member who is in the `staff` table, and the person who opened the engagement (she is paid in comps and may not be in `staff`). If it rises after, the outreach opened a door; if only their contact with her rises, it did not outlast her.
 
-The membership and program rows read tables she cannot all read with her own client. Her client can read the membership timeline's billing Bronze (Kajabi and Stripe customers, purchases, offers, subscriptions), the hiatus history and `members` (`20270430000500_community_manager_role.sql`), but no policy found gives her `member_status_overrides` or `member_program_enrollments`, which the membership at each checkpoint and the programs started need. That is why `getEngagementResults` hands the service role to `loadCareResults` after `requireActionPermission(...)` and `care.write`, and only the derived answer (member, on hiatus, not a member, program names) leaves it. Courses are **not** included: `course_access.starts_at` says access began (a membership grants many courses), not that the member started one (`docs/TODO.md`).
+The membership and program rows read tables she cannot all read with her own client. Her client can read the membership timeline's billing Bronze (Kajabi and Stripe customers, purchases, offers, subscriptions), the hiatus history and `members` (`20270430000500_community_manager_role.sql`), but no policy found gives her `sponsored_access` or `member_program_enrollments`, which the membership at each checkpoint and the programs started need. That is why `getEngagementResults` hands the service role to `loadCareResults` after `requireActionPermission(...)` and `care.write`, and only the derived answer (member, on hiatus, not a member, program names) leaves it. Courses are **not** included: `course_access.starts_at` says access began (a membership grants many courses), not that the member started one (`docs/TODO.md`).
 
 The reads are repository methods with both a start and an end date, paginated past 1000 rows with a stable order: `ActivityRepository.countsBetween` and `firsts` (`src/lib/data/activities.ts`) and the new `MemberInteractionRepository.counterpartsBetween` (`src/lib/data/member-interactions.ts`; nothing owned `member_interactions` before: the member network page reads it through an RPC). `member_interactions` was admin-only, so the migration gives the community manager a **read-only** `is_community_manager()` SELECT policy on it. It holds who interacted with whom, when and whether in the open or in private (DMs and private channels included), never what was said; she sees only counts on this page, but the policy lets her read the rows.
 
@@ -218,7 +257,7 @@ She, and possibly others (admins, a future second community manager), are the ow
 
 ## Slack DMs fill it in (built)
 
-The Slack DM bridge already pulls 1:1 and group DMs each night using a member's own Slack token (`src/modules/chat/slack/dms.ts`, `/api/reconcile/slack-dms`; `docs/product/SLACK_BRIDGED_CHAT.md`, "Slack 1:1 DMs through members' own tokens"). The bot cannot be in a 1:1 DM, which is why it is the member's token. When she has connected her Slack with the DM scopes and `slack_dm_bridge` is on for her, every DM between her and a member reaches Bronze. Hedgie Care's status derivation reads **who wrote and when** in her DM with each member she holds a care plan with, and nothing else. A separate, narrower reader shows the messages themselves inside the member's care plans ("Plan messages", below).
+The Slack DM bridge already pulls 1:1 and group DMs each night using a member's own Slack token (`src/modules/chat/slack/dms.ts`, `/api/reconcile/slack-dms`; `docs/product/SLACK_BRIDGED_CHAT.md`, "Slack 1:1 DMs through members' own tokens"). The bot cannot be in a 1:1 DM, which is why it is the member's token. When she has connected her Slack with the DM scopes (the `slack_dm_bridge` flag, on for everyone, was retired on 2026-12-22), every DM between her and a member reaches Bronze. Hedgie Care's status derivation reads **who wrote and when** in her DM with each member she holds a care plan with, and nothing else. A separate, narrower reader shows the messages themselves inside the member's care plans ("Plan messages", below).
 
 ### The decisions (the owner's)
 
@@ -232,7 +271,7 @@ The Slack DM bridge already pulls 1:1 and group DMs each night using a member's 
 
 On a plan she owns that is open and whose DM is not tracked, the card says why, quietly (`dmNote`, from `ownDmAccess`, `src/lib/care-dm.ts`):
 
-- **Slack is not connected for her** (no connection, a dropped one, one without the DM permissions, or `slack_dm_bridge` not on for her): "Connect Slack so your DM with them fills in", with the existing Slack connect flow (`/api/oauth/slack/start?next=/admin/care`, back to Hedgie Care; not a gate of its own, since nothing here is mandatory: `.claude/rules/gates-and-return-to.md` is not involved). On the Active tab one calm banner says the same, **only when she holds at least one open plan** and it applies; it can be dismissed on that device ("Not now"). Where she connects Slack used to be the DMs tab.
+- **Slack is not connected for her** (no connection, a dropped one, or one without the DM permissions): "Connect Slack so your DM with them fills in", with the existing Slack connect flow (`/api/oauth/slack/start?next=/admin/care`, back to Hedgie Care; not a gate of its own, since nothing here is mandatory: `.claude/rules/gates-and-return-to.md` is not involved). On the Active tab one calm banner says the same, **only when she holds at least one open plan** and it applies; it can be dismissed on that device ("Not now"). Where she connects Slack used to be the DMs tab.
 - **Connected, but no DM with them yet:** "No DM with them yet.", nothing more.
 - An account with no member profile has no Slack account to connect, so nothing is offered. It is never shown on someone else's plan or a closed one, and nothing nags.
 
@@ -246,7 +285,7 @@ A care plan with a tracked Slack DM (hers, open or closed) has an **Open the DM*
 
 ### Plan messages: the text of tracked DMs, inside the plan (decided 2026-11-12)
 
-The owner's decision: the team does **not** get a general reader for DMs with staff (a DM with a staff member outside a care plan is exactly as before: break-glass only; no chat policy changed). Instead the **Messages** panel on a care plan (`CarePlanMessages`, the `getCareMessages` action, `src/lib/care-messages.ts`) shows the **full messages** of the member's tracked DM(s) sent **inside the windows of the member's care plans**, to whoever can open Hedgie Care with the `care.write` feature (admins and community managers; `requireActionPermission(...)` refuses an assistant, a member and a signed-out caller).
+The owner's decision: the team does **not** get a general reader for DMs with staff (a DM with a staff member outside a care plan is exactly as before: break-glass only; no chat policy changed). Instead the **Messages** panel on a care plan (`CarePlanMessages`, the `getCareMessages` action, `src/lib/care-messages.ts`) shows the **full messages** of the member's tracked DM(s) sent **inside the windows of the member's care plans**, to whoever can open Hedgie Care with the `care.write` feature (admins and community managers; `requireActionPermission(...)` refuses an assistant, a member and a signed-out caller). An assistant otherwise has Hedgie Care (`care.read`, `care.write`) and only lacks `care.member_activity.read`, so the page hides its **Messages** and **Activity during this plan** buttons instead of offering them to be refused (`canSeeMemberActivity` in `CarePage.tsx`).
 
 - **The window of a plan** runs from its start (`opened_at`) to its end (`closed_at`, or now while it is open); the end is not included, so plans that follow each other never claim the same message. A message in no window is never read. Deleted messages and the notices Slack posts itself are left out (`SlackMessageRepository.dmMessagesBetween`, service role only; `src/lib/care-messages.ts` is its only caller).
 - **Per member, not per owner.** The panel shows all of that member's plans, newest first, each with its messages (who and when, oldest first inside a plan), a page of 50 at a time ("Older messages"). A new caregiver (once they accept a hand-over), or the owner of a later plan, sees the earlier plans' messages.

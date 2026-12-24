@@ -148,7 +148,7 @@ describe("digestMessage", () => {
 
 describe("sendChangelogDigest", () => {
   it("sends each member the entries they have not had, as one message, and claims them", async () => {
-    expect(await sendChangelogDigest(repos, NOW, { entries: [first, second] })).toEqual({ sent: 2, dryRun: 0 });
+    expect(await sendChangelogDigest(repos, NOW, { entries: [first, second] })).toEqual({ sent: 2 });
     expect(sendSlackDM).toHaveBeenCalledTimes(2);
     expect(sendSlackDM.mock.calls[0][0].text).toContain("Second & <more>");
     expect(dataset.notificationLog.map((r) => [r.recipient, r.kind, r.dedupKey]).sort()).toEqual([
@@ -162,14 +162,14 @@ describe("sendChangelogDigest", () => {
   it("sends nothing the second time, and only what is new the third", async () => {
     await sendChangelogDigest(repos, NOW, { entries: [first] });
     sendSlackDM.mockClear();
-    expect(await sendChangelogDigest(repos, NOW, { entries: [first] })).toEqual({ sent: 0, dryRun: 0 });
+    expect(await sendChangelogDigest(repos, NOW, { entries: [first] })).toEqual({ sent: 0 });
     expect(sendSlackDM).not.toHaveBeenCalled();
-    expect(await sendChangelogDigest(repos, NOW, { entries: [first, second] })).toEqual({ sent: 2, dryRun: 0 });
+    expect(await sendChangelogDigest(repos, NOW, { entries: [first, second] })).toEqual({ sent: 2 });
     expect(sendSlackDM.mock.calls[0][0].text).toBe("The second one.");
   });
 
   it("does nothing when no entry is recent enough", async () => {
-    expect(await sendChangelogDigest(repos, new Date("2027-03-01T14:00:00Z"), { entries: [first, second] })).toEqual({ sent: 0, dryRun: 0 });
+    expect(await sendChangelogDigest(repos, new Date("2027-03-01T14:00:00Z"), { entries: [first, second] })).toEqual({ sent: 0 });
     expect(dataset.notificationLog).toEqual([]);
   });
 
@@ -181,7 +181,7 @@ describe("sendChangelogDigest", () => {
         { memberId: "m1", kind: "changelog_digest", channel: "in_app", enabled: false },
       ],
     });
-    expect(await sendChangelogDigest(repos, NOW, { entries: [first] })).toEqual({ sent: 0, dryRun: 0 });
+    expect(await sendChangelogDigest(repos, NOW, { entries: [first] })).toEqual({ sent: 0 });
     expect(dataset.notificationLog).toEqual([]);
   });
 
@@ -189,34 +189,25 @@ describe("sendChangelogDigest", () => {
     sendSlackDM.mockRejectedValueOnce(new Error("slack down"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     setup({ members: [member("m1")], notificationPreferences: [{ memberId: "m1", kind: "changelog_digest", channel: "in_app", enabled: false }] });
-    expect(await sendChangelogDigest(repos, NOW, { entries: [first] })).toEqual({ sent: 0, dryRun: 0 });
+    expect(await sendChangelogDigest(repos, NOW, { entries: [first] })).toEqual({ sent: 0 });
     expect(dataset.notificationLog).toEqual([]);
-    expect(await sendChangelogDigest(repos, NOW, { entries: [first] })).toEqual({ sent: 1, dryRun: 0 });
-  });
-
-  it("only logs for members it is not live for, recording and sending nothing", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const result = await sendChangelogDigest(repos, NOW, { entries: [first], liveFor: async () => new Set(["m2"]) });
-    expect(result).toEqual({ sent: 1, dryRun: 1 });
-    expect(sendSlackDM.mock.calls.map((c) => c[0].slackUserId)).toEqual(["U-m2"]);
-    expect(dataset.notificationLog.map((r) => r.recipient)).toEqual(["m2"]);
-    expect(log.mock.calls.some((c) => String(c[0]).includes("DRY RUN") && String(c[1]).includes('"memberId":"m1"'))).toBe(true);
+    expect(await sendChangelogDigest(repos, NOW, { entries: [first] })).toEqual({ sent: 1 });
   });
 
   it("sends nothing for a week of only fixes, and claims nothing, so they ride along with the next real entry", async () => {
     const fix = entry({ slug: "just-a-fix", category: "fixed", date: "2026-11-09" });
-    expect(await sendChangelogDigest(repos, NOW, { entries: [fix] })).toEqual({ sent: 0, dryRun: 0 });
+    expect(await sendChangelogDigest(repos, NOW, { entries: [fix] })).toEqual({ sent: 0 });
     expect(sendSlackDM).not.toHaveBeenCalled();
     expect(dataset.notificationLog).toEqual([]);
     // The next week brings something new: the fix goes with it.
     const next = entry({ slug: "a-real-one", category: "new", date: "2026-11-10" });
-    expect(await sendChangelogDigest(repos, NOW, { entries: [fix, next] })).toEqual({ sent: 2, dryRun: 0 });
+    expect(await sendChangelogDigest(repos, NOW, { entries: [fix, next] })).toEqual({ sent: 2 });
     expect(dataset.notificationLog.map((r) => r.dedupKey).sort()).toEqual(["a-real-one", "a-real-one", "just-a-fix", "just-a-fix"]);
   });
 
   it("does nothing without members", async () => {
     setup({ members: [] });
-    expect(await sendChangelogDigest(repos, NOW, { entries: [first] })).toEqual({ sent: 0, dryRun: 0 });
+    expect(await sendChangelogDigest(repos, NOW, { entries: [first] })).toEqual({ sent: 0 });
   });
 });
 
@@ -224,54 +215,46 @@ describe("postChangelogToChannel", () => {
   const options = { entries: [first, second], channelId: "C-ANN" } as const;
 
   it("posts the entries not yet in the channel and claims them under the channel", async () => {
-    expect(await postChangelogToChannel(repos, NOW, { ...options, live: true })).toEqual({ posted: 2, dryRun: 0 });
+    expect(await postChangelogToChannel(repos, NOW, { ...options })).toEqual({ posted: 2 });
     expect(postToSlackChannel).toHaveBeenCalledTimes(1);
     expect(postToSlackChannel.mock.calls[0][0]).toMatchObject({ channel: "C-ANN", text: "What's new in the Hub" });
     expect(dataset.notificationLog.map((r) => [r.place, r.dedupKey]).sort()).toEqual([["slack:C-ANN", "first"], ["slack:C-ANN", "second"]]);
   });
 
   it("posts only what is new on the next run, and a single entry as itself", async () => {
-    await postChangelogToChannel(repos, NOW, { ...options, entries: [first], live: true });
+    await postChangelogToChannel(repos, NOW, { ...options, entries: [first] });
     postToSlackChannel.mockClear();
-    expect(await postChangelogToChannel(repos, NOW, { ...options, entries: [first], live: true })).toEqual({ posted: 0, dryRun: 0 });
-    expect(await postChangelogToChannel(repos, NOW, { ...options, live: true })).toEqual({ posted: 1, dryRun: 0 });
+    expect(await postChangelogToChannel(repos, NOW, { ...options, entries: [first] })).toEqual({ posted: 0 });
+    expect(await postChangelogToChannel(repos, NOW, { ...options })).toEqual({ posted: 1 });
     expect(postToSlackChannel.mock.calls[0][0].text).toBe("What's new in the Hub: Second & <more>");
     expect(channelPost([first]).text).toBe("What's new in the Hub: First");
-  });
-
-  it("only logs when it is not live", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    expect(await postChangelogToChannel(repos, NOW, { ...options, live: false })).toEqual({ posted: 0, dryRun: 2 });
-    expect(postToSlackChannel).not.toHaveBeenCalled();
-    expect(dataset.notificationLog).toEqual([]);
-    expect(log.mock.calls.some((c) => String(c[0]).includes("DRY RUN channel post"))).toBe(true);
   });
 
   it("gives the claims back when Slack refuses or nothing was posted (test mode), so the next run tries again", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     postToSlackChannel.mockRejectedValueOnce(new Error("channel_not_found"));
-    expect(await postChangelogToChannel(repos, NOW, { ...options, live: true })).toEqual({ posted: 0, dryRun: 0 });
+    expect(await postChangelogToChannel(repos, NOW, { ...options })).toEqual({ posted: 0 });
     expect(dataset.notificationLog).toEqual([]);
     postToSlackChannel.mockResolvedValueOnce(false);
-    expect(await postChangelogToChannel(repos, NOW, { ...options, live: true })).toEqual({ posted: 0, dryRun: 0 });
+    expect(await postChangelogToChannel(repos, NOW, { ...options })).toEqual({ posted: 0 });
     expect(dataset.notificationLog).toEqual([]);
   });
 
   it("posts nowhere without a channel", async () => {
-    expect(await postChangelogToChannel(repos, NOW, { ...options, channelId: "", live: true })).toEqual({ posted: 0, dryRun: 0 });
+    expect(await postChangelogToChannel(repos, NOW, { ...options, channelId: "" })).toEqual({ posted: 0 });
     expect(postToSlackChannel).not.toHaveBeenCalled();
   });
 
   it("posts nothing for fixes alone", async () => {
     const fix = entry({ slug: "just-a-fix", category: "fixed", date: "2026-11-09" });
-    expect(await postChangelogToChannel(repos, NOW, { entries: [fix], channelId: "C-ANN", live: true })).toEqual({ posted: 0, dryRun: 0 });
+    expect(await postChangelogToChannel(repos, NOW, { entries: [fix], channelId: "C-ANN" })).toEqual({ posted: 0 });
     expect(postToSlackChannel).not.toHaveBeenCalled();
   });
 
   it("does nothing when everything was posted", async () => {
-    await postChangelogToChannel(repos, NOW, { ...options, live: true });
+    await postChangelogToChannel(repos, NOW, { ...options });
     postToSlackChannel.mockClear();
-    expect(await postChangelogToChannel(repos, NOW, { ...options, live: true })).toEqual({ posted: 0, dryRun: 0 });
+    expect(await postChangelogToChannel(repos, NOW, { ...options })).toEqual({ posted: 0 });
     expect(postToSlackChannel).not.toHaveBeenCalled();
   });
 });

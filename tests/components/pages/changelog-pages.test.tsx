@@ -36,7 +36,7 @@ describe("changelog pages", () => {
 
   const entryLinks = () => screen.getAllByRole("link").map((a) => a.getAttribute("href") ?? "").filter((h) => h.startsWith("/changelog/") && !h.includes("?"));
 
-  it("filters by New, Improved or Fixed with links you can share, and marks the one that is on", async () => {
+  it("filters by New, Improved, Fixed or Major with links you can share, and marks the one that is on", async () => {
     signInAs(USER, null);
     await renderServerPage(ChangelogPage, { params: Promise.resolve({}), searchParams: Promise.resolve({ show: "fixed" }) });
     const nav = screen.getByRole("navigation", { name: "Show" });
@@ -45,11 +45,19 @@ describe("changelog pages", () => {
       ["New", "/changelog?show=new"],
       ["Improved", "/changelog?show=improved"],
       ["Fixed", "/changelog?show=fixed"],
+      ["Major", "/changelog?show=major"],
     ]);
     expect(within(nav).getByRole("link", { name: "Fixed" })).toHaveAttribute("aria-current", "true");
     expect(within(nav).getByRole("link", { name: "All" })).not.toHaveAttribute("aria-current");
     const fixed = listProductChangelog().filter((e) => e.category === "fixed").map((e) => `/changelog/${e.slug}`);
     expect(entryLinks().sort()).toEqual(fixed.sort());
+  });
+
+  it("keeps only the major entries with ?show=major", async () => {
+    signInAs(USER, null);
+    await renderServerPage(ChangelogPage, { params: Promise.resolve({}), searchParams: Promise.resolve({ show: "major" }) });
+    const majors = listProductChangelog().filter((e) => e.major).map((e) => `/changelog/${e.slug}`);
+    expect(entryLinks().sort()).toEqual(majors.sort());
   });
 
   it("searches the updates, keeps the words when you change the filter, and says when nothing matches", async () => {
@@ -80,7 +88,8 @@ describe("changelog pages", () => {
     await renderServerPage(ChangelogPage, { params: Promise.resolve({}), searchParams: Promise.resolve({}) });
     const majors = listProductChangelog().filter((e) => e.major);
     expect(majors.length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Major")).toHaveLength(majors.length);
+    // The "Major" filter chip is in the nav; the badges are the ones outside it.
+    expect(screen.getAllByText("Major").filter((el) => !el.closest("nav"))).toHaveLength(majors.length);
   });
 
   it("badges a major entry's own page, and not a minor one's", async () => {

@@ -1,12 +1,18 @@
 import type { ReactNode } from "react";
+import { backgroundVideoSrc } from "@/lib/landing/background-video";
 import { parseEmbed, safeHref } from "@/lib/landing/data";
 import { ITEM_LIMITS } from "./item-limits";
 import Countdown, { type CountdownProps } from "./Countdown";
+import ExitPopup from "./ExitPopup";
+import ExitPopupEditing from "./ExitPopupEditing";
 import OptInForm, { type OptInFormProps } from "./OptInForm";
+import SectionVideo from "./SectionVideo";
+import { describeExitPopup, normalizeExitPopup, normalizeFormIds } from "@/lib/landing/exit-popup";
+import { headingPieces, type HeadingPiece } from "@/lib/landing/heading-emphasis";
 import { sectionPadding } from "@/lib/landing/layout";
 import { SocialMark } from "./social-marks";
 import { SOCIAL_NETWORKS, socialLookOf, socialNetworkOf, type SocialLook } from "./social-networks";
-import { background, BACKGROUNDS, BAND_SPACE, hideClass, pageImage, pick, PADDING, SECTION_SPACE, sectionVars, WIDTHS } from "./theme";
+import { background, BACKGROUNDS, BAND_SPACE, hideClass, pageImage, pick, PADDING, popupBoxClasses, SECTION_SPACE, sectionVars, WIDTHS } from "./theme";
 
 /**
  * The page builder's blocks as plain components: the same ones render in the editor's canvas and on the public page
@@ -51,6 +57,8 @@ const noImage = null;
  * outline around its own box, so without this the first heading touches the outline.
  */
 const SLOT_CLASS = "flow-root";
+/** A column slot whose cell is stretched to the row's height (Columns `verticalAlign: "stretch"`): what is in it can fill that height. */
+const SLOT_CLASS_TALL = "h-full flow-root";
 
 const PROSE =
   "prose max-w-none text-inherit prose-headings:font-display prose-headings:text-inherit prose-p:text-inherit prose-li:text-inherit prose-strong:text-inherit prose-a:text-inherit prose-blockquote:text-inherit prose-ol:text-inherit prose-ul:text-inherit";
@@ -73,12 +81,25 @@ const LIGHT_OVERLAYS: readonly string[] = ["light", "cream"];
 
 /** Where the content sits in the band when it is narrower than the page: on the left, in the middle (the default) or on the right. */
 const PLACE = { left: "mr-auto", center: "mx-auto", right: "ml-auto" } as const;
+/** With Fill the page, where the content sits in the grown section: at the top, in the middle (the default) or at the bottom. */
+const VERTICAL = { top: "justify-start", center: "justify-center", bottom: "justify-end" } as const;
+/** Where the Section's picture is anchored. */
+const BG_POSITION = { top: "top", center: "center", bottom: "bottom" } as const;
 /** A card in one of the theme's colours, solid or softened (80%) so the picture shows faintly through. Full class strings, so Tailwind finds them. */
 const CARD_SOFT = { white: "bg-white/80", cream: "bg-cream/80", blush: "bg-blush/80", mist: "bg-mist-200/80", plum: "bg-plum-700/80", brownMid: "bg-brown/80", brown: "bg-brown-deep/80", charcoal: "bg-cup/80" } as const;
 
 export type SectionProps = {
   background: string;
   backgroundImageAssetId?: string;
+  /**
+   * A looping background clip: the PUBLIC playback id of a Mux asset that has its MP4 file (src/lib/landing/background-video.ts). It plays muted behind the
+   * content, over the picture above, which stays its poster (and is all there is under reduced motion or Data Saver, and in the editor's canvas).
+   */
+  backgroundVideoPlaybackId?: string;
+  /** Which part of the picture stays in view when the band is not the picture's shape: the top (heads stay in), the middle (the default) or the bottom. */
+  backgroundPosition?: "top" | "center" | "bottom";
+  /** Keep the picture still while the page scrolls, so it is sized to the screen and not to a tall band. Desktop only: on a phone it scrolls with the band, as fixed pictures are unreliable there. */
+  backgroundFixed?: boolean;
   overlay: "none" | "dark" | "light" | "cream";
   width: string;
   /** Inner space in px, per size (src/lib/landing/layout.ts); a missing or invalid side takes the default. */
@@ -92,6 +113,8 @@ export type SectionProps = {
   cardColor?: string;
   /** Let the picture show faintly through the card (80% solid). */
   cardSoft?: boolean;
+  /** A thin line around the card, in the card's text colour (dark on a light card). Off unless it is exactly `true`. */
+  cardBorder?: boolean;
   /** Where the content sits when it is narrower than the page. Unset means the middle. */
   place?: "left" | "center" | "right";
   /** `plum` sets the text in the brand's plum; `auto` leaves it to the background. */
@@ -99,6 +122,10 @@ export type SectionProps = {
   fadeIn: boolean;
   /** Grow to take the free height between the site header and footer on a short page; the content stays in the middle. Off unless it is exactly `true`. */
   fill?: boolean;
+  /** Grow to the height of its column, so cards side by side in Columns are one height; a Button last in the card sits at the bottom. Needs the Columns above it to line up "Same height". Only on the public page: the editor's canvas wraps blocks in boxes of its own. */
+  stretch?: boolean;
+  /** With Fill the page: where the content sits in the grown section. Unset means the middle (what it always did). */
+  verticalAlign?: "top" | "center" | "bottom";
   content: Slot;
   /** Set by the editor's canvas only: a hidden section is dimmed there instead of hidden. */
   editing?: boolean;
@@ -108,25 +135,31 @@ export type SectionProps = {
 const SECTION_GRID = "grid grid-cols-12 gap-x-4 @split:gap-x-6";
 
 /** A full-width band with a background colour or picture, and a 12-column grid of other blocks inside it. */
-export function Section({ background: bg, backgroundImageAssetId, overlay, width, paddingDesktop, paddingMobile, hideOnDesktop, hideOnMobile, align, card, cardColor, cardSoft, place, textTone, fadeIn, fill, content: Content, editing }: SectionProps) {
+export function Section({ background: bg, backgroundImageAssetId, backgroundVideoPlaybackId, backgroundPosition, backgroundFixed, overlay, width, paddingDesktop, paddingMobile, hideOnDesktop, hideOnMobile, align, card, cardColor, cardSoft, cardBorder, place, textTone, fadeIn, fill, stretch, verticalAlign, content: Content, editing }: SectionProps) {
   const theme = background(bg);
   const image = pageImage(backgroundImageAssetId, "event_hero");
-  // Over a picture, readable text follows the overlay (the editor warns when there is none); without one, the colour's own.
+  const video = backgroundVideoSrc(backgroundVideoPlaybackId);
+  // Over a picture or a clip, readable text follows the overlay (the editor warns when there is none); without either, the colour's own.
+  const behind = Boolean(image || video);
   const light = LIGHT_OVERLAYS.includes(overlay);
-  const text = image && overlay === "dark" ? "text-white" : image && light ? "text-ink" : theme.text;
-  const scope = image ? (light ? "landing-light" : "") : theme.scope;
+  const text = behind && overlay === "dark" ? "text-white" : behind && light ? "text-ink" : theme.text;
+  const scope = behind ? (light ? "landing-light" : "") : theme.scope;
   const tone = textTone === "plum" ? "text-accent-ink" : "";
   // A card in a theme colour carries its own readable text (and keeps light text light in dark mode); the standard card is the page's white.
   const cardTheme = cardColor && cardColor !== "default" && cardColor in BACKGROUNDS ? background(cardColor) : null;
-  const cardClass = cardTheme ? `${cardSoft ? CARD_SOFT[cardColor as keyof typeof CARD_SOFT] : cardTheme.bg} ${cardTheme.text} ${cardTheme.scope}` : `${cardSoft ? "bg-card/80" : "bg-card"} text-ink`;
+  // Plum text reaches into the card too: the card sets its own text colour, so the tone replaces it there.
+  const cardClass = cardTheme ? `${cardSoft ? CARD_SOFT[cardColor as keyof typeof CARD_SOFT] : cardTheme.bg} ${tone || cardTheme.text} ${cardTheme.scope}` : `${cardSoft ? "bg-card/80" : "bg-card"} ${tone || "text-ink"}`;
   // Content narrower than the page sits at `place`: the frame is the wide column and the content is its left, middle or right.
   const placed = place === "left" || place === "right";
+  const tall = stretch === true;
+  // A stretched section stacks its blocks (all full width) so the last one, a Button, can take the free height above it.
+  const slotClass = tall ? "flex flex-1 flex-col [&>:last-child:has(.lp-btn)]:mt-auto" : SECTION_GRID;
   const body = card ? (
-    <div className={`rounded-xl p-6 shadow-lg @pair:p-10 ${cardClass}`}>
-      <Content className={SECTION_GRID} collisionAxis="dynamic" />
+    <div className={`rounded-xl p-6 shadow-lg @pair:p-10 ${cardBorder === true ? "border-2 border-current" : ""} ${tall ? "flex flex-1 flex-col" : ""} ${cardClass}`}>
+      <Content className={slotClass} collisionAxis="dynamic" />
     </div>
   ) : (
-    <Content className={SECTION_GRID} collisionAxis="dynamic" />
+    <Content className={slotClass} collisionAxis="dynamic" />
   );
   const space = sectionPadding({ paddingDesktop, paddingMobile });
   // "Fill the page": the section is a column that centres its content, and `lp-fill` lets src/app/globals.css grow it (and the wrappers around it) into the free height. A section hidden on a size shows as `flex`, not `block`, when it comes back.
@@ -134,12 +167,14 @@ export function Section({ background: bg, backgroundImageAssetId, overlay, width
   const hide = hideClass(Boolean(hideOnDesktop), Boolean(hideOnMobile), Boolean(editing));
   return (
     <section
-      className={`relative ${fills ? "lp-fill flex flex-col justify-center" : ""} ${theme.bg} ${text} ${scope} ${SECTION_SPACE} ${fills ? hide.replace("@split:block", "@split:flex") : hide} ${fadeIn ? "landing-fade-in" : ""}`}
-      style={{ ...sectionVars(space.desktop, space.mobile), ...(image ? { backgroundImage: `url(${image})`, backgroundSize: "cover", backgroundPosition: "center" } : {}) }}
+      className={`relative ${fills ? `lp-fill flex flex-col ${pick(VERTICAL, verticalAlign, "center")}` : ""} ${tall ? "flex h-full flex-col" : ""} ${theme.bg} ${text} ${scope} ${SECTION_SPACE} ${image && backgroundFixed === true ? "@split:bg-fixed" : ""} ${fills ? hide.replace("@split:block", "@split:flex") : hide} ${fadeIn ? "landing-fade-in" : ""}`}
+      style={{ ...sectionVars(space.desktop, space.mobile), ...(image ? { backgroundImage: `url(${image})`, backgroundSize: "cover", backgroundPosition: pick(BG_POSITION, backgroundPosition, "center") } : {}) }}
     >
-      {image && overlay !== "none" && <div aria-hidden="true" className={`absolute inset-0 ${OVERLAY[overlay]}`} />}
-      <div className={`relative mx-auto ${fills ? "w-full" : ""} ${placed ? WIDTHS.wide.cls : pick(WIDTHS, width, "wide").cls} ${alignClass(align === "center" ? "center" : "left")} ${tone}`}>
-        {placed ? <div className={`${pick(WIDTHS, width, "wide").cls} ${pick(PLACE, place, "center")}`}>{body}</div> : body}
+      {/* The clip sits over the picture and under the shade. The editor's canvas shows the picture only: a looping video there would run under every edit. */}
+      {video && !editing && <SectionVideo src={video} poster={image} />}
+      {behind && overlay !== "none" && <div aria-hidden="true" className={`absolute inset-0 ${OVERLAY[overlay]}`} />}
+      <div className={`relative mx-auto ${fills || tall ? "w-full" : ""} ${tall ? "flex flex-1 flex-col" : ""} ${placed ? WIDTHS.wide.cls : pick(WIDTHS, width, "wide").cls} ${alignClass(align === "center" ? "center" : "left")} ${tone}`}>
+        {placed ? <div className={`${pick(WIDTHS, width, "wide").cls} ${pick(PLACE, place, "center")} ${tall ? "flex flex-1 flex-col" : ""}`}>{body}</div> : body}
       </div>
     </section>
   );
@@ -147,7 +182,7 @@ export function Section({ background: bg, backgroundImageAssetId, overlay, width
 
 // ---- Columns -------------------------------------------------------------------------------------------------
 
-export type ColumnsProps = { count: "2" | "3"; gap: "small" | "medium" | "large"; verticalAlign: "top" | "center"; col1: Slot; col2: Slot; col3: Slot };
+export type ColumnsProps = { count: "2" | "3"; gap: "small" | "medium" | "large"; verticalAlign: "top" | "center" | "stretch"; col1: Slot; col2: Slot; col3: Slot };
 const COLUMN_GAP = { small: "gap-4", medium: "gap-8", large: "gap-12" } as const;
 
 /**
@@ -157,17 +192,19 @@ const COLUMN_GAP = { small: "gap-4", medium: "gap-8", large: "gap-12" } as const
  */
 export function Columns({ count, gap, verticalAlign, col1: Col1, col2: Col2, col3: Col3 }: ColumnsProps) {
   const three = count === "3";
+  const tall = verticalAlign === "stretch";
+  const slot = tall ? SLOT_CLASS_TALL : SLOT_CLASS;
   return (
-    <div className={`grid ${pick(COLUMN_GAP, gap, "medium")} ${three ? "@split:grid-cols-3" : "@split:grid-cols-2"} ${verticalAlign === "center" ? "@split:items-center" : "@split:items-start"}`}>
+    <div className={`grid ${pick(COLUMN_GAP, gap, "medium")} ${three ? "@split:grid-cols-3" : "@split:grid-cols-2"} ${verticalAlign === "center" ? "@split:items-center" : tall ? "@split:items-stretch" : "@split:items-start"}`}>
       <div className="min-w-0">
-        <Col1 className={SLOT_CLASS} />
+        <Col1 className={slot} />
       </div>
       <div className="min-w-0">
-        <Col2 className={SLOT_CLASS} />
+        <Col2 className={slot} />
       </div>
       {three && (
         <div className="min-w-0">
-          <Col3 className={SLOT_CLASS} />
+          <Col3 className={slot} />
         </div>
       )}
     </div>
@@ -183,9 +220,11 @@ export function RichText({ html, align }: RichTextProps) {
 
 export type HeadingProps = { text: string; level: "h1" | "h2" | "h3"; align: "left" | "center" | "right" };
 const HEADING_SIZE = { h1: "text-4xl @pair:text-5xl", h2: "text-3xl @pair:text-4xl", h3: "text-2xl @pair:text-3xl" } as const;
+/** A heading's words with their emphasis (`*italic*`, `**bold**`, heading-emphasis.ts) as elements, never as HTML. */
+const emphasised = (pieces: HeadingPiece[]): ReactNode[] => pieces.map((piece, i) => (typeof piece === "string" ? piece : piece.tag === "em" ? <em key={i}>{emphasised(piece.children)}</em> : <strong key={i}>{emphasised(piece.children)}</strong>));
 export function Heading({ text, level, align }: HeadingProps) {
   const Tag = level === "h1" || level === "h3" ? level : "h2";
-  return text ? <Tag className={`my-3 font-display font-semibold leading-tight ${HEADING_SIZE[Tag]} ${alignClass(align)}`}>{text}</Tag> : null;
+  return text ? <Tag className={`my-3 font-display font-semibold leading-tight ${HEADING_SIZE[Tag]} ${alignClass(align)}`}>{emphasised(headingPieces(text))}</Tag> : null;
 }
 
 // ---- Button --------------------------------------------------------------------------------------------------
@@ -267,18 +306,20 @@ export function RowButton({ label, href, look, color, shape, dragRef, editing }:
 
 // ---- Image ---------------------------------------------------------------------------------------------------
 
-export type ImageProps = { imageAssetId?: string; alt: string; decorative: boolean; size: "small" | "medium" | "full"; rounded: boolean; align: "left" | "center" | "right"; fit?: "whole" | "crop" };
-const IMAGE_SIZE = { small: "max-w-xs", medium: "max-w-xl", full: "max-w-full" } as const;
+export type ImageProps = { imageAssetId?: string; alt: string; decorative: boolean; size: "tiny" | "small" | "medium" | "full"; rounded: boolean; align: "left" | "center" | "right"; fit?: "whole" | "crop" | "frame" };
+const IMAGE_SIZE = { tiny: "max-w-32", small: "max-w-xs", medium: "max-w-xl", full: "max-w-full" } as const;
 const IMAGE_ALIGN = { left: "mr-auto", center: "mx-auto", right: "ml-auto" } as const;
 
-/** The whole picture at its own shape by default (a logo or a wide banner must not lose its ends); `fit: "crop"` fills a 16:9 frame instead. */
+/** The whole picture at its own shape by default (a logo or a wide banner must not lose its ends); `fit: "crop"` fills a 16:9 frame instead, and `fit: "frame"` puts the whole picture, centred, in a frame of one shape (4:3), so pictures of different shapes side by side take the same space. */
 export function Image({ imageAssetId, alt, decorative, size, rounded, align, fit }: ImageProps) {
   const crop = fit === "crop";
+  const frame = fit === "frame";
   const src = pageImage(imageAssetId, crop ? "event_hero" : "page_image");
   if (!src) return noImage;
   return (
+    // Not lazy: a lazy picture has no height until it loads, so a page captured or printed before that, or a visitor scrolling down, sees blank space where the logo or a testimonial's photo belongs.
     // eslint-disable-next-line @next/next/no-img-element -- served by the media route, already sized by its preset
-    <img src={src} alt={decorative ? "" : alt} loading="lazy" className={`my-3 h-auto w-full ${crop ? "aspect-video object-cover" : ""} ${pick(IMAGE_SIZE, size, "medium")} ${pick(IMAGE_ALIGN, align, "center")} ${rounded ? "rounded-2xl" : ""}`} />
+    <img src={src} alt={decorative ? "" : alt} decoding="async" className={`my-3 h-auto w-full ${crop ? "aspect-video object-cover" : ""} ${frame ? "aspect-[4/3] object-contain" : ""} ${pick(IMAGE_SIZE, size, "medium")} ${pick(IMAGE_ALIGN, align, "center")} ${rounded ? "rounded-2xl" : ""}`} />
   );
 }
 
@@ -292,7 +333,7 @@ export function Split({ imageAssetId, alt, decorative, imageSide, html }: SplitP
     <div className="grid items-center gap-6 py-4 @split:grid-cols-2 @split:gap-10">
       {src && (
         // eslint-disable-next-line @next/next/no-img-element -- served by the media route, already sized by its preset
-        <img src={src} alt={decorative ? "" : alt} loading="lazy" className={`h-auto w-full rounded-2xl ${imageSide === "right" ? "@split:order-2" : ""}`} />
+        <img src={src} alt={decorative ? "" : alt} decoding="async" className={`h-auto w-full rounded-2xl ${imageSide === "right" ? "@split:order-2" : ""}`} />
       )}
       <RichHtml html={html} />
     </div>
@@ -658,6 +699,45 @@ export type OptInBlockProps = Omit<OptInFormProps, "buttonClass"> & { look: Butt
 export function OptInFormBlock({ look, color, shape, ...props }: OptInBlockProps) {
   if (!props.kajabiFormId?.trim()) return null;
   return <OptInForm {...props} buttonClass={buttonClasses(look, color, shape, true)} />;
+}
+
+// ---- Exit popup ----------------------------------------------------------------------------------------------
+
+export type ExitPopupBlockProps = Record<string, unknown> & { content: Slot; editing?: boolean };
+
+/**
+ * A popup over the page, with blocks inside it (a picture, words, a sign-up form), shown when a visitor is about to leave or after a
+ * while (src/components/landing/ExitPopup.tsx; the rules are in src/lib/landing/exit-popup.ts). It draws nothing in the page's flow:
+ * a visitor gets a hidden anchor, and only a popup that is switched on gets that. In the editor it is a bar, and its box while
+ * "Edit popup" is on (ExitPopupEditing.tsx).
+ */
+export function ExitPopupBlock({ content: Content, editing, ...props }: ExitPopupBlockProps) {
+  const settings = normalizeExitPopup(props);
+  const boxClass = popupBoxClasses(props.width, props.background);
+  if (editing) {
+    return (
+      <ExitPopupEditing enabled={settings.enabled} summary={describeExitPopup(settings)} boxClass={boxClass}>
+        <Content className={SLOT_CLASS} />
+      </ExitPopupEditing>
+    );
+  }
+  if (!settings.enabled) return null;
+  return (
+    <ExitPopup
+      trigger={settings.trigger}
+      delaySeconds={settings.delaySeconds}
+      rememberDays={settings.rememberDays}
+      popupName={settings.popupName}
+      formIds={normalizeFormIds(props.formIds)}
+      closeOnOverlay={settings.closeOnOverlay}
+      hideOnDesktop={settings.hideOnDesktop}
+      hideOnMobile={settings.hideOnMobile}
+      label={settings.label}
+      boxClass={boxClass}
+    >
+      <Content className={SLOT_CLASS} />
+    </ExitPopup>
+  );
 }
 
 // ---- Hero, steps, stats and call-to-action banner ------------------------------------------------------------

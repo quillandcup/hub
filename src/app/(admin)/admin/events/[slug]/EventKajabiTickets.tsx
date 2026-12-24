@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import DatePicker from "@/components/DatePicker";
+import { NOT_ATTENDING_LABELS, type NotAttendingReason } from "@/lib/event-not-attending";
+import { stripePaymentsText } from "@/lib/event-stripe-payments";
+import { showNoPaymentsLinkedNotice } from "@/lib/event-audience";
 import type { EventKajabiMatches } from "@/lib/kajabi-event-matching";
+import EventStripeProducts from "./EventStripeProducts";
+import EventZoomAttendees from "./EventZoomAttendees";
 
 interface OfferRow {
   kajabiOfferId: string;
@@ -26,17 +31,21 @@ function windowLabel(from: string | null | undefined, until: string | null | und
 }
 
 /** What Kajabi said about an attendee with no purchase; says "these offers" when the event has several linked. */
-function kajabiOfferNote(kind: "held" | "not_held" | "unknown" | "no_contact", linkedCount: number): string {
+function kajabiOfferNote(kind: "held" | "not_held" | "shared" | "unknown" | "no_contact" | "not_checked", linkedCount: number): string | null {
   const offers = linkedCount > 1 ? "any of the linked offers" : "this offer";
   switch (kind) {
     case "held":
       return `Kajabi holds ${linkedCount > 1 ? "one of the linked offers" : "this offer"} for them without a purchase: likely granted (comped or gifted).`;
     case "not_held":
       return `Kajabi shows no sign of ${offers} for them.`;
+    case "shared":
+      return "Kajabi holds one of these offers for them, but it has purchase dates or also serves another event, so it can't say which event it was for.";
     case "unknown":
       return "Couldn't check Kajabi.";
     case "no_contact":
       return "No Kajabi contact for this member.";
+    case "not_checked":
+      return null;
   }
 }
 
@@ -53,8 +62,49 @@ function DuplicateHint({ other }: { other: { member_id: string; member_name: str
   );
 }
 
-function money(cents: number | null): string {
-  return cents === null ? "" : `$${(cents / 100).toFixed(2)}`;
+/** "Not attending": pick why (a forfeited deposit, or something else with a note) and save. */
+function NotAttendingControl({ name, busy, onSave }: { name: string; busy: boolean; onSave: (reason: NotAttendingReason, note: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<NotAttendingReason>("forfeited");
+  const [note, setNote] = useState("");
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} disabled={busy} aria-label={`Mark ${name} as not attending`} className="shrink-0 px-2 py-1 border border-plum-600 text-plum-700 dark:text-plum-300 rounded hover:bg-plum-50 dark:hover:bg-slate-800 text-xs disabled:opacity-50">
+        Mark not attending
+      </button>
+    );
+  }
+  const needsNote = reason === "other";
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <select aria-label={`Why ${name} is not attending`} value={reason} onChange={(e) => setReason(e.target.value as NotAttendingReason)} className="px-2 py-1 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900">
+        <option value="forfeited">{NOT_ATTENDING_LABELS.forfeited}</option>
+        <option value="other">Other…</option>
+      </select>
+      <input
+        type="text"
+        aria-label={`Note for ${name}`}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        placeholder={needsNote ? "What happened?" : "Note"}
+        maxLength={500}
+        className="px-2 py-1 border border-gray-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-slate-900 w-56"
+      />
+      <button
+        type="button"
+        onClick={async () => {
+          if (await onSave(reason, note)) setOpen(false);
+        }}
+        disabled={busy || (needsNote && !note.trim())}
+        className="px-2 py-1 bg-plum-600 text-white rounded hover:bg-plum-700 text-xs disabled:opacity-50"
+      >
+        Save
+      </button>
+      <button type="button" onClick={() => setOpen(false)} className="text-xs text-gray-600 dark:text-slate-400 hover:underline">
+        Cancel
+      </button>
+    </span>
+  );
 }
 
 /**
@@ -62,8 +112,9 @@ function money(cents: number | null): string {
  * attendees yet, to add in one go as purchased tickets (the way a program cohort's matches are
  * enrolled), plus the gaps the other way round.
  */
-export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { eventId: string; onAttendeesChanged: () => Promise<void> | void }) {
+export default function EventKajabiTickets({ eventId, registration, onAttendeesChanged }: { eventId: string; registration?: string | null; onAttendeesChanged: () => Promise<void> | void }) {
   const [linked, setLinked] = useState<OfferRow[]>([]);
+  const [offersLoaded, setOffersLoaded] = useState(false);
   const [available, setAvailable] = useState<OfferRow[]>([]);
   const [filter, setFilter] = useState("");
   const [choice, setChoice] = useState("");
@@ -75,7 +126,10 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [matches, setMatches] = useState<EventKajabiMatches | null>(null);
+  const [loadingMatches, setLoadingMatches] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [stripeLinked, setStripeLinked] = useState<number | null>(null);
+  const stripeChanged = useCallback(() => setMatches(null), []);
 
   const loadOffers = useCallback(async () => {
     try {
@@ -84,14 +138,34 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
       if (!res.ok) throw new Error(body.error || "Failed to load the Kajabi offers");
       setLinked(body.linked ?? []);
       setAvailable(body.available ?? []);
+      setOffersLoaded(true);
     } catch (err: any) {
       setError(err.message);
     }
   }, [eventId]);
 
+  // On page open: the matches from our own data only. Kajabi is asked live (the grants check) only
+  // when "Find Kajabi matches" is clicked.
+  const loadMatches = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/admin/events/${eventId}/kajabi-matches`);
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || "Failed to load the Kajabi matches");
+      const found = body as EventKajabiMatches;
+      if (!found.offersLinked) return;
+      setMatches(found);
+      setSelected(new Set(found.buyers.filter((b) => !b.deactivated && !b.possible_duplicate).map((b) => b.member_id)));
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoadingMatches(false);
+    }
+  }, [eventId]);
+
   useEffect(() => {
     loadOffers();
-  }, [loadOffers]);
+    loadMatches();
+  }, [loadOffers, loadMatches]);
 
   const call = async (run: () => Promise<Response>, failure: string) => {
     setBusy(true);
@@ -147,7 +221,7 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/events/${eventId}/kajabi-matches`);
+      const res = await fetch(`/api/admin/events/${eventId}/kajabi-matches?grants=1`);
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "Failed to find Kajabi matches");
       const found = body as EventKajabiMatches;
@@ -160,6 +234,20 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
     } finally {
       setBusy(false);
     }
+  };
+
+  const markNotAttending = async (memberId: string, reason: NotAttendingReason, note: string) => {
+    const ok = await call(
+      () => fetch(`/api/admin/events/${eventId}/not-attending`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ memberId, reason, note }) }),
+      "Failed to mark the buyer as not attending"
+    );
+    if (ok) await findMatches();
+    return ok;
+  };
+
+  const undoNotAttending = async (memberId: string) => {
+    const ok = await call(() => fetch(`/api/admin/events/${eventId}/not-attending/${memberId}`, { method: "DELETE" }), "Failed to remove the mark");
+    if (ok) await findMatches();
   };
 
   const toggle = (memberId: string) =>
@@ -204,8 +292,8 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
     <section className="bg-white dark:bg-slate-900 rounded-lg shadow p-6 mb-6">
       <h2 className="text-lg font-semibold mb-1">Kajabi tickets</h2>
       <p className="text-sm text-gray-600 dark:text-slate-400 mb-4">
-        Link the Kajabi offers that sell this event, then find the buyers who are not attendees yet. Comped and gifted tickets have no
-        purchase: record them on the attendee.
+        Link the Kajabi offers that sell this event, and any Stripe products sold by hand for it, then find the buyers who are not attendees
+        yet. Comped and gifted tickets have no purchase: record them on the attendee.
       </p>
       {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
 
@@ -294,7 +382,7 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
         >
           Link offer
         </button>
-        {linked.length > 0 && (
+        {(linked.length > 0 || (stripeLinked ?? 0) > 0) && (
           <button
             type="button"
             onClick={findMatches}
@@ -306,6 +394,23 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
         )}
       </div>
 
+      {showNoPaymentsLinkedNotice(registration, offersLoaded ? linked.length : null, stripeLinked) && (
+        <p className="mb-3 text-sm text-gray-500 dark:text-slate-400">No offers or Stripe products are linked, so payments aren&apos;t shown.</p>
+      )}
+
+      <EventStripeProducts eventId={eventId} onLinkedCount={setStripeLinked} onChanged={stripeChanged} />
+
+      <EventZoomAttendees
+        eventId={eventId}
+        onAttendeesChanged={async () => {
+          await onAttendeesChanged();
+          // Buyers who were added drop out of "Bought a ticket, not an attendee".
+          await loadMatches();
+        }}
+      />
+
+      {loadingMatches && !matches && <p className="mt-4 text-sm text-gray-500 dark:text-slate-400 min-h-12">Loading tickets...</p>}
+
       {matches && (
         <div className="mt-4 space-y-4">
           {matches.buyers.length === 0 ? (
@@ -315,7 +420,7 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
               <h3 className="text-sm font-semibold mb-1">Bought a ticket, not an attendee ({matches.buyers.length})</h3>
               <ul className="divide-y divide-gray-200 dark:divide-slate-800">
                 {matches.buyers.map((buyer) => (
-                  <li key={buyer.member_id} className="flex items-start gap-2 py-1.5 text-sm">
+                  <li key={buyer.member_id} className="flex flex-wrap items-start gap-2 py-1.5 text-sm">
                     <input
                       type="checkbox"
                       aria-label={`Add ${buyer.member_name}`}
@@ -323,17 +428,18 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
                       onChange={() => toggle(buyer.member_id)}
                       className="mt-1"
                     />
-                    <span>
+                    <span className="min-w-0 flex-1">
                       <Link href={`/admin/members/${buyer.member_id}`} className="font-medium text-plum-600 dark:text-plum-400 hover:underline">
                         {buyer.member_name}
                       </Link>
                       {buyer.member_real_name && <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{buyer.member_real_name}</span>}
                       <span className="block text-xs text-slate-500 dark:text-slate-400">
-                        {[buyer.offer_names.join(", "), money(buyer.amount_in_cents), buyer.purchase_date?.slice(0, 10), buyer.member_status].filter(Boolean).join(" · ")}
+                        {[buyer.offer_names.join(", "), stripePaymentsText(buyer.stripe), buyer.purchase_date?.slice(0, 10), buyer.member_status].filter(Boolean).join(" · ")}
                         {buyer.deactivated && <span className="ml-1 text-amber-700 dark:text-amber-400">· purchase deactivated or refunded</span>}
                       </span>
                       {buyer.possible_duplicate && <DuplicateHint other={buyer.possible_duplicate} />}
                     </span>
+                    <NotAttendingControl name={buyer.member_name} busy={busy} onSave={(reason, note) => markNotAttending(buyer.member_id, reason, note)} />
                   </li>
                 ))}
               </ul>
@@ -348,40 +454,67 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
             </div>
           )}
 
-          {matches.unmatched.length > 0 && (
+          {matches.passedOn.length + matches.movedAway.length + matches.notAttending.length > 0 && (
             <div>
-              <h3 className="text-sm font-semibold mb-1">Bought a ticket, no member with that email ({matches.unmatched.length})</h3>
-              <ul className="text-sm space-y-0.5">
-                {matches.unmatched.map((buyer) => (
-                  <li key={buyer.email + buyer.purchase_date}>
-                    {buyer.email}
-                    <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
-                      {[buyer.offer_names.join(", "), buyer.purchase_date?.slice(0, 10)].filter(Boolean).join(" · ")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Add an email alias for the member, or add them as an attendee by hand.
-              </p>
-            </div>
-          )}
-
-          {matches.passedOn.length > 0 && (
-            <div>
-              <h3 className="text-sm font-semibold mb-1">Tickets passed on ({matches.passedOn.length})</h3>
+              <h3 className="text-sm font-semibold mb-1">Not attending ({matches.passedOn.length + matches.movedAway.length + matches.notAttending.length})</h3>
               <ul className="text-sm space-y-0.5">
                 {matches.passedOn.map((passed) => (
                   <li key={passed.giver_id}>
                     <Link href={`/admin/members/${passed.giver_id}`} className="font-medium text-plum-600 dark:text-plum-400 hover:underline">
                       {passed.giver_name}
                     </Link>
-                    {` -> ${passed.receivers.join(", ")}`}
+                    <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{`Gave their ticket to ${passed.receivers.join(", ")}`}</span>
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">To remove it, change the recipient&apos;s Gifted by.</span>
+                  </li>
+                ))}
+                {matches.movedAway.map((moved) => (
+                  <li key={moved.member_id}>
+                    <Link href={`/admin/members/${moved.member_id}`} className="font-medium text-plum-600 dark:text-plum-400 hover:underline">
+                      {moved.member_name}
+                    </Link>
+                    {moved.member_real_name && <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{moved.member_real_name}</span>}
+                    <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{`Ticket moved to ${moved.destinations.join(", ")}`}</span>
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">To remove it, change the Transferred source on that event.</span>
+                  </li>
+                ))}
+                {matches.notAttending.map((buyer) => (
+                  <li key={buyer.member_id}>
+                    <Link href={`/admin/members/${buyer.member_id}`} className="font-medium text-plum-600 dark:text-plum-400 hover:underline">
+                      {buyer.member_name}
+                    </Link>
+                    {buyer.member_real_name && <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{buyer.member_real_name}</span>}
+                    <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">{[NOT_ATTENDING_LABELS[buyer.reason], buyer.note].filter(Boolean).join(": ")}</span>
+                    <button
+                      type="button"
+                      onClick={() => undoNotAttending(buyer.member_id)}
+                      disabled={busy}
+                      aria-label={`Undo not attending for ${buyer.member_name}`}
+                      className="ml-3 text-xs text-plum-700 dark:text-plum-300 hover:underline disabled:opacity-50"
+                    >
+                      Undo
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {matches.unmatched.length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold mb-1">Bought a ticket, no member with that email ({matches.unmatched.length})</h3>
+              <ul className="text-sm space-y-0.5">
+                {matches.unmatched.map((buyer) => (
+                  <li key={(buyer.source ?? "kajabi") + buyer.email + buyer.purchase_date}>
+                    {buyer.email}
+                    <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
+                      {[buyer.offer_names.join(", "), buyer.source === "stripe" ? `in Stripe, no member has this Stripe customer · ${stripePaymentsText(buyer.stripe ?? null)}` : null, buyer.purchase_date?.slice(0, 10)].filter(Boolean).join(" · ")}
+                    </span>
                   </li>
                 ))}
               </ul>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                These buyers gave every ticket to a gifted attendee, so they are not listed as missing from the roster.
+                Add an email alias for the member, or add them as an attendee by hand.
+                {matches.unmatched.some((b) => b.source === "stripe") && " For a Stripe buyer, the email is the one on the Stripe customer, which is linked to no member."}
               </p>
             </div>
           )}
@@ -427,12 +560,12 @@ export default function EventKajabiTickets({ eventId, onAttendeesChanged }: { ev
                   <li key={attendee.member_id}>
                     {attendee.member_name}
                     {attendee.possible_duplicate && <DuplicateHint other={attendee.possible_duplicate} />}
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">{kajabiOfferNote(attendee.kajabi_offer, linked.length)}</span>
+                    {kajabiOfferNote(attendee.kajabi_offer, linked.length) && <span className="block text-xs text-slate-500 dark:text-slate-400">{kajabiOfferNote(attendee.kajabi_offer, linked.length)}</span>}
                   </li>
                 ))}
               </ul>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                No purchase of these offers. Set how they got in (comped or gifted) in the list below.
+                No purchase of these offers. Set how they got in (comped, gifted or transferred) in the list below.
               </p>
             </div>
           )}

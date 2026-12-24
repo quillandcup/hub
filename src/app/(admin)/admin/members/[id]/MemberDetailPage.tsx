@@ -21,6 +21,7 @@ import { ADMIN_NOTE_EDIT_MINUTES } from "@/lib/config";
 import { getUserTimezonePreference } from "@/lib/timezone";
 import { startSudo } from "@/app/actions/sudo";
 import { fetchMembershipHistory } from "@/lib/kajabi/membership-history";
+import { loadMemberCoverage } from "@/lib/membership-coverage-loader";
 import {
   computeMemberEngagementMetrics,
   type EngagementActivityRow,
@@ -29,12 +30,7 @@ import { getMemberBadges } from "@/lib/badges";
 import { MEMBER_TAB_LABELS, type MemberTabId } from "./tabs";
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { tabTitle } from "@/lib/tab-routes";
-import { loadPushDevices } from "@/lib/channels/web-push";
-import { describeDevice } from "@/lib/device-label";
 import { createServiceRoleClient } from "@/lib/supabase/service";
-import { NOTIFICATION_KINDS, NOTIFICATION_CHANNELS, effectiveChannels } from "@/lib/notifications/registry";
-import { isNewcomer } from "@/lib/newcomer";
-import type { NotificationKindRow } from "./MemberNotificationsPanel";
 import * as Sentry from "@sentry/nextjs";
 import { fetchActivityFeed, limitedFeedFilters, parseFeedFilters, MEMBER_DEFAULTS, type FeedPage, type ActivityFeedRow } from "@/lib/activity-feed";
 import { traced } from "@/lib/query-trace";
@@ -60,7 +56,7 @@ export function memberTabMetadata(tab: MemberTabId) {
  * /admin/members/<id>/<tab> route with that tab open. Every tab's data loads here, so switching
  * tabs is instant. Callers have already run requirePermission() for the tab.
  * A community manager sees the profile read-only: no sudo, merge, split, remove, notes, billing links or
- * override reasons, (each a staff feature, `can()` below).
+ * sponsored access, (each a permission, `can()` below).
  */
 export default async function MemberDetailPage({
   id,
@@ -88,34 +84,6 @@ export default async function MemberDetailPage({
 
   if (!memberRow) {
     notFound();
-  }
-
-  // The Notifications tab: devices (service role, since the table holds push credentials; only the
-  // labels leave this function) and the member's stored choices against the defaults.
-  let notificationsInfo: { devices: string[]; newcomer: boolean; kinds: NotificationKindRow[] } | null = null;
-  if (tab === "notifications" && can("member.push_devices")) {
-    const [devices, stored] = await Promise.all([
-      loadPushDevices(createServiceRoleClient(), id)
-        .then((rows) => rows.map((d) => describeDevice(d.userAgent)))
-        .catch(() => [] as string[]),
-      createRepos(supabase).notifications.preferencesOf(id).catch(() => []),
-    ]);
-    const newcomer = isNewcomer(memberRow.firstJoinedAt, new Date(clock.now()));
-    notificationsInfo = {
-      devices,
-      newcomer,
-      kinds: NOTIFICATION_KINDS.map((k) => {
-        const channels = effectiveChannels(k.id, stored, { newcomer });
-        const defaults = effectiveChannels(k.id, [], { newcomer });
-        return {
-          id: k.id,
-          category: k.category,
-          label: k.label,
-          channels,
-          changed: NOTIFICATION_CHANNELS.map((c) => c.id).filter((c) => channels.includes(c) !== defaults.includes(c)),
-        };
-      }),
-    };
   }
 
   // Fetch all attendance records for this member with prickle details
@@ -180,16 +148,14 @@ export default async function MemberDetailPage({
     reason: e.programName,
   }));
 
-  // Fetch status overrides (gift/direct_stripe/special — see
-  // reprocess_members_atomic Step 4) — these force status='active' but,
-  // unlike a real Kajabi stint, produce no membership-history row of their
-  // own, so without this the timeline shows a gap during an active gifted
-  // membership (e.g. a lifetime membership granted in exchange for an
-  // acquisition).
-  const statusOverrides = await createRepos(supabase).memberStatus.statusOverridesOf(id);
-
   // Fetch Kajabi membership history — query all customer IDs across primary + alias emails
   const allEmails = [member.email, ...(emailAliases || []).map((a: any) => a.alias_email)];
+
+  // Membership no Kajabi stint backs (sponsored access periods, memberships made directly in Stripe:
+  // src/lib/membership-coverage.ts). It makes a member active but has no membership-history row of its
+  // own, so without it the timeline shows a gap during a comped or gifted membership. Sponsored access
+  // is admin and assistant only, Stripe service role only: read after the permission check.
+  const otherCoverage = can("members.sponsored_access.read") ? await loadMemberCoverage(createRepos(createServiceRoleClient()), id, allEmails) : [];
   const kajabiCustomers = await createRepos(supabase).billing.kajabiCustomers({ emails: allEmails });
 
   const customerIds = kajabiCustomers.map((c) => c.kajabi_customer_id).filter(Boolean);
@@ -256,8 +222,9 @@ export default async function MemberDetailPage({
   // The address of each event a badge is linked to (admin event pages are at the slug).
   const eventIds = [...new Set(earnedBadges.flatMap((b) => (b.badgeType.event_id ? [b.badgeType.event_id] : [])))];
   const eventSlugs: Record<string, string> = {};
-  for (const event of await Promise.all(eventIds.map((eventId) => createRepos(supabase).events.byId(eventId).catch(() => null)))) {
-    if (event) eventSlugs[event.id] = event.slug;
+  // One read for all of them, not one per badge (Sentry HUB-2B, an N+1).
+  for (const event of eventIds.length > 0 ? await createRepos(supabase).events.byIds(eventIds).catch(() => []) : []) {
+    if (event.id && event.slug) eventSlugs[event.id] = event.slug;
   }
 
   const awards = rawAwards.map((a) => ({
@@ -395,15 +362,14 @@ export default async function MemberDetailPage({
           }}
           userTimezonePreference={userTimezone}
           membershipHistory={membershipHistory}
-          programOverrides={can("member.status_overrides") ? programOverrides : []}
-          statusOverrides={can("member.status_overrides") ? statusOverrides : []}
+          programOverrides={can("members.sponsored_access.read") ? programOverrides : []}
+          otherCoverage={otherCoverage}
           earnedBadges={earnedBadges}
           eventSlugs={eventSlugs}
           awardableBadgeTypes={awardableBadgeTypes}
           awards={awards}
           nameAliases={nameAliasRows ?? []}
           emailAliases={emailAliases ?? []}
-          notificationsInfo={notificationsInfo}
           features={features}
         />
       </main>

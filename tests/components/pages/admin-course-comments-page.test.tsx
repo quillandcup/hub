@@ -32,10 +32,12 @@ const unanswered = vi.fn();
 const openReports = vi.fn();
 const heldComments = vi.fn();
 const courseById = vi.fn();
+const instructorsOf = vi.fn();
 vi.mock("@/lib/courses/course-param", () => ({ resolveCourseParam: async (_repos: unknown, id: string) => id }));
 vi.mock("@/lib/data/repos", () => ({
   createRepos: () => ({
     courses: { courseById: (...a: unknown[]) => courseById(...a) },
+    courseInstructors: { forCourse: (...a: unknown[]) => instructorsOf(...a) },
     courseComments: {
       unansweredQuestions: (...a: unknown[]) => unanswered(...a),
       openReports: (...a: unknown[]) => openReports(...a),
@@ -82,6 +84,7 @@ beforeEach(() => {
   unanswered.mockReset().mockResolvedValue([]);
   openReports.mockReset().mockResolvedValue([]);
   heldComments.mockReset().mockResolvedValue([]);
+  instructorsOf.mockReset().mockResolvedValue(['mbr_AAAAAAAAAAA1']);
   courseById.mockReset().mockResolvedValue({ id: COURSE, slug: "the-ready-writer", title: "The Ready Writer" });
 });
 
@@ -106,6 +109,19 @@ describe("admin course comments page", () => {
     expect(screen.getByText(/Nothing waiting/)).toBeInTheDocument();
   });
 
+  it("says when the course has no instructors, so no reply counts as an answer yet, and links to where to add them", async () => {
+    instructorsOf.mockResolvedValue([]);
+    await renderServerPage(CourseCommentsPage, params());
+    expect(screen.getByRole("note")).toHaveTextContent("This course has no instructors, so no reply counts as an answer yet.");
+    expect(screen.getByRole("link", { name: "Add instructors in the course settings" })).toHaveAttribute("href", `/admin/courses/${COURSE}/details`);
+  });
+
+  it("shows no such note when the course has instructors", async () => {
+    await renderServerPage(CourseCommentsPage, params());
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(screen.getByText(/no reply from one of the course's instructors yet/)).toBeInTheDocument();
+  });
+
   it("lists the waiting questions with a link to each lesson's thread, oldest first by default, names as typed", async () => {
     unanswered.mockResolvedValue([
       question("cmnt_AAAAAAAAAAA1", "Voice", "Ada <Quill> & Co", "How do I start <b>this</b>?", "2027-01-01T12:00:00.000Z"),
@@ -117,7 +133,7 @@ describe("admin course comments page", () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText("Ada <Quill> & Co")).toBeInTheDocument();
     expect(within(rows[0]).getByText("How do I start <b>this</b>?")).toBeInTheDocument();
-    expect(within(rows[0]).getByRole("link", { name: "Voice" })).toHaveAttribute("href", "/courses/the-ready-writer/lessons/les_AAAAAAAAAAA1#cmnt_AAAAAAAAAAA1");
+    expect(within(rows[0]).getByRole("link", { name: "Voice" })).toHaveAttribute("href", "/courses/the-ready-writer/lessons/les_AAAAAAAAAAA1?comment=cmnt_AAAAAAAAAAA1");
     expect(within(rows[1]).getByText(/^x{140}…$/)).toBeInTheDocument();
   });
 
@@ -180,7 +196,7 @@ describe("admin course comments moderation page", () => {
     const rows = screen.getAllByRole("row").slice(1);
     expect(within(rows[0]).getByText("Ada <Quill> & Co")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Spam & ads")).toBeInTheDocument();
-    expect(within(rows[0]).getByRole("link", { name: "Voice" })).toHaveAttribute("href", "/courses/the-ready-writer/lessons/les_AAAAAAAAAAA1#cmnt_AAAAAAAAAAA1");
+    expect(within(rows[0]).getByRole("link", { name: "Voice" })).toHaveAttribute("href", "/courses/the-ready-writer/lessons/les_AAAAAAAAAAA1?comment=cmnt_AAAAAAAAAAA1");
     expect(within(rows[0]).queryByRole("button", { name: "Approve" })).toBeNull();
     // A held comment that was also reported can be approved from here.
     expect(within(rows[1]).getByRole("button", { name: "Approve" })).toBeInTheDocument();

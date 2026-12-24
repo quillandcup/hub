@@ -2,8 +2,8 @@
 
 > **Status:** living. **Last reviewed:** 2026-11-06. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-A check-in is a few taps before and after a prickle, answered on the site (the check-in /
-check-out modal, Log Progress, Find a Prickle) or in the Slack DMs. Code: `src/lib/prickle-checkins.ts`
+A check-in is a few taps before and after a prickle, answered on the site or in Slack DMs. The site asks in the check-in /
+check-out modal, Log Progress and Find a Prickle. Code: `src/lib/prickle-checkins.ts`
 (questions and keys), `src/lib/prickle-checkin-dms.ts` (Slack), `src/components/writing/CheckinFields.tsx`
 (inputs). Table: `prickle_checkins`, reshaped by migration `20261220000000`. When and where the
 offers and messages appear (timings, channels, who gets what): `CHECKIN_DELIVERY.md`.
@@ -13,6 +13,27 @@ like a skip, but keeps the answers, and collapses the message to "Checked in. Th
 DMs sent before Submit existed are collapsed by `pnpm checkin-dms:close` (dry run by default,
 `--apply` to write; `src/lib/prickle-checkin-dm-cleanup.ts`) for every check-in already answered on the
 site. The DM log keeps no message timestamps, so it reads each member's DM history.
+
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
+- [Start from the decisions](#start-from-the-decisions)
+- [The questions](#the-questions)
+- [Why these, and not the alternatives](#why-these-and-not-the-alternatives)
+- [The Feeling Wheel (Willcox, 1982)](#the-feeling-wheel-willcox-1982)
+  - [Reproducing it: attribute, don't ask](#reproducing-it-attribute-dont-ask)
+  - [Suggestions for words not on the wheel](#suggestions-for-words-not-on-the-wheel)
+  - [Carrying over the first design's check-ins](#carrying-over-the-first-designs-check-ins)
+- [Choosing the wheel](#choosing-the-wheel)
+  - [Comparing the options](#comparing-the-options)
+  - [Feelings Wheel 2.0 (Smith, 2023)](#feelings-wheel-20-smith-2023)
+  - [Considered: emotion categories (Shaver et al., 1987)](#considered-emotion-categories-shaver-et-al-1987)
+- [Analysis plan](#analysis-plan)
+- [Relationship NPS (not built yet)](#relationship-nps-not-built-yet)
+- [Open items](#open-items)
+- [References](#references)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
 ## Start from the decisions
 

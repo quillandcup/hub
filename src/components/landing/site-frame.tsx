@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { safeHref } from "@/lib/landing/data";
+import { resolvePlaceholders } from "@/lib/landing/placeholders";
 import { SIGN_IN_HREF, type SiteSocialLook, type HeaderItem, type ItemShow, type SiteFooter, type SiteHeader, type SiteSocialLink } from "@/lib/landing/site-template";
 import { buttonClasses, SOCIAL_LOOK, SOCIAL_SIZE, SocialLink } from "./blocks";
 import { pageImage } from "./theme";
@@ -75,10 +76,17 @@ function Item({ item, fold }: { item: HeaderItem; fold: boolean }): ReactNode {
     case "logo": {
       const src = pageImage(item.logoAssetId, "logo");
       if (!src) return null;
+      // A dark-mode version (light lettering for the dark header) swaps in with the theme's `.dark` class; without one the logo is shown as is.
+      const darkSrc = item.darkLogoAssetId ? pageImage(item.darkLogoAssetId, "logo") : null;
+      const IMG = "h-12 w-auto max-w-full object-contain";
       return (
         <a href={safeHref(item.href) || "/"} className="shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element -- served by the media route */}
-          <img src={src} alt={item.alt} height={48} decoding="async" className="h-12 w-auto max-w-full object-contain" />
+          <img src={src} alt={item.alt} height={48} decoding="async" className={darkSrc ? `${IMG} dark:hidden` : IMG} />
+          {darkSrc && (
+            // eslint-disable-next-line @next/next/no-img-element -- served by the media route
+            <img src={darkSrc} alt={item.alt} height={48} decoding="async" className={`${IMG} hidden dark:block`} />
+          )}
         </a>
       );
     }
@@ -161,7 +169,7 @@ export function SiteFooterView({ footer }: { footer: SiteFooter }) {
           <SocialLinks links={footer.social} label="Social links" look={footer.socialLook} center />
         </div>
       )}
-      {footer.text && <p>{footer.text}</p>}
+      {footer.text && <p>{resolvePlaceholders(footer.text)}</p>}
     </footer>
   );
 }

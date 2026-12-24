@@ -48,10 +48,3 @@ export function detectResubscriptions(purchases: PurchaseRecord[]): Resubscripti
 
   return events;
 }
-
-export function formatGapLabel(days: number): string {
-  const months = Math.round(days / 30);
-  if (months < 1) return `${days}d gap`;
-  if (months === 1) return "1 mo gap";
-  return `${months} mo gap`;
-}

@@ -36,10 +36,10 @@ export const publicSiteLive: boolean = false;
  */
 export function publicSiteConfig(live: boolean) {
   return live
-    ? { kajabiSiteUrl: "https://courses.quillandcup.com", siteUrl: "https://quillandcup.com" }
-    : { kajabiSiteUrl: "https://www.quillandcup.com", siteUrl: "https://www.quillandcup.com" };
+    ? { kajabiCoursesUrl: "https://courses.quillandcup.com", siteUrl: "https://quillandcup.com" }
+    : { kajabiCoursesUrl: "https://www.quillandcup.com", siteUrl: "https://www.quillandcup.com" };
 }
-const { kajabiSiteUrl, siteUrl } = publicSiteConfig(publicSiteLive);
+const { kajabiCoursesUrl, siteUrl } = publicSiteConfig(publicSiteLive);
 
 export const appConfig = {
   /** Whether the public site is served by this deployment (see `publicSiteLive` above). */
@@ -92,7 +92,14 @@ export const appConfig = {
    * set-up screen instead of the admin area. Set it a week or two ahead, after every admin has enrolled. A value that
    * doesn't parse counts as off (tests/lib/staff-mfa.test.ts fails on one).
    */
-  staffMfaRequiredFrom: null as string | null,
+  staffMfaRequiredFrom: "2026-12-23T00:00:00-05:00" as string | null,
+
+  /**
+   * Until when the "Your year, Penned is ready" bar shows across the member area (src/components/announcements/PennedBar.tsx,
+   * docs/product/PENNED.md, "Announcement bar"). An ISO 8601 instant with an offset; from then on the bar is gone for everyone.
+   * `null` = no bar. A value that doesn't parse counts as no bar.
+   */
+  pennedBarUntil: "2027-01-31T23:59:59-05:00" as string | null,
 
   /**
    * Hedgie Care (the community manager's reach-outs, src/lib/care.ts, docs/product/HEDGIE_CARE.md). These are starting points
@@ -127,6 +134,23 @@ export const appConfig = {
   email: { fromName: "Hedgie Hub", fromAddress: "no-reply@hub.quillandcup.com" },
 
   /**
+   * Marketing email broadcasts (docs/product/EMAIL_BROADCASTS.md). `dailySendCap` is the most emails the Hub sends in any
+   * 24 hours across all broadcasts: Resend's free plan allows 100 a day, so raise it only with the plan. `sendPauseMs` is the
+   * pause between two sends, under Resend's default of 2 requests a second.
+   */
+  broadcast: {
+    dailySendCap: 100,
+    sendPauseMs: 600,
+    /**
+     * The compatibility check (docs/product/EMAIL_BROADCASTS.md, "Compatibility check"). Gmail cuts an email off ("View entire
+     * message") once its HTML passes about 102 KB (102,400 bytes), hiding the footer and the unsubscribe link, so the limits
+     * stay well under it: a warning from `warnHtmlBytes`, an error (no real send) from `maxHtmlBytes`. Subject and preview text
+     * lengths are the point where phones start cutting them off.
+     */
+    compat: { maxHtmlBytes: 90_000, warnHtmlBytes: 70_000, subjectWarnChars: 60, subjectMaxChars: 100, preheaderWarnChars: 130 },
+  },
+
+  /**
    * The Slack workspace: its URL (for links that open a channel) and the channel new members
    * introduce themselves in. The Getting started tour and its reminders look for a member's
    * top-level message there.
@@ -134,6 +158,9 @@ export const appConfig = {
   slack: {
     workspaceUrl: "https://quillandcup.slack.com",
     introChannel: "start-here",
+    /** The bot's name and avatar colour as members see them in Slack; the Demo gallery draws them (config/slack-app-manifest.yml is where Slack gets them: a test keeps the two equal). */
+    botName: "Billie Bot (Hedgie Hub)",
+    botColor: "#4A154B",
     /** Production operations alerts for failed notification DMs and ambiguous member matches. */
     alertsChannelId: "C0CA91G8LGH", // #hub-alerts
     /** The same channel by name, for the Checkly Slack app (config/checkly/__checks__/alert-channels.ts), which takes names. */
@@ -157,6 +184,12 @@ export const appConfig = {
   changelogDigestStartsOn: "2026-11-04",
 
   /**
+   * How many days after a member first joined the welcome email (src/lib/welcome-notify.ts) can still go out. It is what keeps the
+   * first run from welcoming the whole existing community: only someone who joined this recently is welcomed.
+   */
+  welcomeWindowDays: 14,
+
+  /**
    * First day we have prickle attendance for (YYYY-MM-DD). A member who joined before it may have
    * attended plenty that we can't see, so reminders never call a prickle their "first".
    */
@@ -166,13 +199,19 @@ export const appConfig = {
    * The course the Courses page offers to a member who has none: its name, and the public waitlist
    * page where members sign up for it.
    */
-  featuredCourse: { title: "The Ready Writer", offerUrl: `${kajabiSiteUrl}/waitlist` },
+  featuredCourse: { title: "The Ready Writer", offerUrl: `${kajabiCoursesUrl}/waitlist` },
 
   /**
    * Sentry org/project slugs for the production build's source map upload, and the regional API host the org's
    * settings are read and written on (config/sentry.yml, scripts/sentry-config.ts). The org is in the EU region.
    */
   sentry: { org: "quillandcup", project: "hub", apiUrl: "https://de.sentry.io" },
+
+  /**
+   * The GitHub repository this code lives in. The OpenVEX document names the product by it (config/vex.openvex.json,
+   * scripts/vex.ts), as the purl `pkg:github/<owner>/<name>`.
+   */
+  repository: { owner: "quillandcup", name: "hub" },
 
   /**
    * The daily check that the nonce-based Content-Security-Policy is not breaking browsers
@@ -221,10 +260,10 @@ export const appConfig = {
    * (`/resource_redirect/...`) is resolved against it (src/lib/landing/kajabi-import.ts), and the root host sends every
    * path the Hub doesn't serve to the same path here (src/lib/root-routing.ts). Kajabi's custom domain must be this host.
    */
-  kajabiSiteUrl,
+  kajabiCoursesUrl,
 
   /** Where a member who still needs Kajabi signs in (a member on hiatus updates billing there). */
-  kajabiLoginUrl: `${kajabiSiteUrl}/login`,
+  kajabiLoginUrl: `${kajabiCoursesUrl}/login`,
 
   /**
    * The public site, no trailing slash: the root domain, the canonical address of public pages (the homepage today),
@@ -269,6 +308,18 @@ export const appConfig = {
   },
 
   /**
+   * What members answer in a course quiz with words or a file (src/lib/courses/quiz-files.ts, docs/product/COURSES.md, "Quizzes").
+   * `maxFileBytes`: the largest file one answer takes (the bucket enforces it too; the file goes straight from the browser to storage).
+   * `maxTextChars`: the longest short answer a member can write.
+   * `fileExtensions`: the kinds of file an answer accepts, by extension (documents and pictures; never a program or a script).
+   */
+  quizAnswers: {
+    maxFileBytes: 10 * 1024 * 1024,
+    maxTextChars: 10_000,
+    fileExtensions: ["pdf", "doc", "docx", "odt", "rtf", "txt", "md", "pages", "png", "jpg", "jpeg", "gif", "webp", "heic"],
+  },
+
+  /**
    * Photos on milestones (src/lib/milestone-photos.ts, docs/product/FINISHERS.md, "Photos"): the picture of the day a member wrote
    * THE END, of the day it was ready to publish, and of them holding their book. They live in a private bucket and are served only
    * to a viewer the milestone's level allows.
@@ -286,6 +337,14 @@ export const appConfig = {
     altMaxLength: 300,
     webCacheSeconds: 60,
   },
+
+  /**
+   * Billing reconciliation, the paused membership of a member in a program that includes it (src/lib/billing-pause-vs-program.ts,
+   * docs/architecture/BILLING_RECONCILIATION.md, "A pause inside a program"). Billing should resume on the day the program ends.
+   * `earlyToleranceDays`: how many days before the program ends a resume date can fall and still count as lined up.
+   * `lateToleranceDays`: how many days after it can fall and still count as lined up (the membership unbilled for that long).
+   */
+  pauseVsProgram: { earlyToleranceDays: 0, lateToleranceDays: 3 },
 
   writerProfiles: {
     handleMinLength: 3,
@@ -321,6 +380,19 @@ export const appConfig = {
    * description of a page goes in, a draft comes out. Nothing a member wrote is ever sent (docs/product/LANDING_PAGES.md).
    */
   anthropic: { apiUrl: "https://api.anthropic.com", apiVersion: "2023-06-01", landingPageModel: "claude-sonnet-5-5" },
+
+  /**
+   * Mux, for the video a landing page plays from Mux itself (a section's looping background; src/lib/landing/background-video.ts).
+   * `streamUrl` is where its streams and files are served; `backgroundRendition` is the MP4 file a background clip plays, which an
+   * asset has only when it was created with a "highest" static rendition and a public playback id. Members-only course video is separate and signed.
+   */
+  mux: { streamUrl: "https://stream.mux.com", backgroundRendition: "highest.mp4" },
+
+  /**
+   * Wistia, where Kajabi hosts the videos of its pages. The Kajabi page import (src/lib/landing/kajabi-videos.ts) reads a clip's public embed
+   * data from `embedHost` and hands one of its MP4 files to Mux; a file is only ever taken from one of `deliveryHosts`. Retire with Kajabi.
+   */
+  wistia: { embedHost: "fast.wistia.net", deliveryHosts: ["embed-ssl.wistia.com"] },
 
   csp: {
     imageHosts: [

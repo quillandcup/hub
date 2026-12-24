@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
  * GET /api/analyze/kajabi-grants
  * Active Kajabi membership purchases with no real transaction behind them —
  * the mirror image of /api/analyze/stripe-orphans (money with no Kajabi
- * record) and the reconciliation page's direct_stripe detection (Kajabi
+ * record) and the reconciliation page's direct Stripe membership detection (Kajabi
  * record with no money): here Kajabi says active, but nothing was ever
  * actually paid. Surfaces both purchases granted via the Kajabi API
  * (POST /v1/contacts/{id}/relationships/offers, which creates a purchase

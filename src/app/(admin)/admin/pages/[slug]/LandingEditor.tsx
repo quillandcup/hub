@@ -15,9 +15,11 @@ import LifecycleButton from "@/components/LifecycleButton";
 import LifecycleStatusChip from "@/components/LifecycleStatusChip";
 import MediaPicker from "@/components/media/MediaPicker";
 import { editorConfigFor } from "@/components/landing/editor-config";
+import { PopupNamesContext } from "@/components/landing/PopupNameField";
+import type { PopupNameUse } from "@/lib/landing/popup-names";
 import { EMPTY_SITE_TEMPLATE, type SiteTemplate } from "@/lib/landing/site-template";
 import { checkLandingPage, type A11yIssue } from "@/lib/landing/a11y";
-import type { LandingData } from "@/lib/landing/data";
+import { sameLandingPage, type LandingData } from "@/lib/landing/data";
 import { lifecycleIcon, lifecycleLabel } from "@/lib/lifecycle-actions";
 import { ITEM_BLOCKS } from "@/components/landing/config";
 import { aiPlugin } from "./AiPanel";
@@ -33,7 +35,7 @@ import SaveAsTemplate, { type TemplateOption } from "./SaveAsTemplate";
 import TemplateReplace, { type TemplateReplaceOption } from "./TemplateReplace";
 import { replaceLandingDraftWithTemplate } from "../template-actions";
 import { VERSION_NOTE_MAX } from "@/lib/landing/version-notes";
-import { isLandingPageId } from "@/lib/landing/slug";
+import { isLandingPageId, landingPagePath } from "@/lib/landing/slug";
 import { importLandingDraftJson, publishLandingPage, resetLandingDraftToPublished, restoreLandingPageVersion, saveLandingDraft, unpublishLandingPage, updateLandingPageDetails } from "../actions";
 import Tooltip from "@/components/Tooltip";
 import { useRegisterShortcuts } from "@/components/shortcuts/ShortcutsProvider";
@@ -48,6 +50,8 @@ export type EditorPage = {
   seoTitle: string;
   seoDescription: string;
   socialImageAssetId: string;
+  /** Who can see the page once it is published: everyone at /p/<address>, or signed-in members at /<address>. Never the draft's or a version's: it applies at once. */
+  audience: "public" | "members";
   /** The published document as JSON text, to tell whether the draft has changes that aren't live yet. */
   publishedJson: string | null;
   /** Path of the public page, for the "view" link once published. A template has none: it is never public. */
@@ -286,7 +290,7 @@ function EditorHeader({
 }
 
 /** `site` is the site template draft a website page shows at the top and bottom of its canvas (edited in Design, not here); null for a landing page. */
-export default function LandingEditor({ page: initial, data, versions, replaceChoices = [], templates = [], site = null }: { page: EditorPage; data: LandingData; versions: EditorVersion[]; replaceChoices?: TemplateReplaceOption[]; templates?: TemplateOption[]; site?: SiteTemplate | null }) {
+export default function LandingEditor({ page: initial, data, versions, replaceChoices = [], templates = [], popupNames = [], site = null }: { page: EditorPage; data: LandingData; versions: EditorVersion[]; replaceChoices?: TemplateReplaceOption[]; templates?: TemplateOption[]; popupNames?: PopupNameUse[]; site?: SiteTemplate | null }) {
   const router = useRouter();
   useMirrorHostTheme();
   const [page, setPage] = useState(initial);
@@ -301,7 +305,7 @@ export default function LandingEditor({ page: initial, data, versions, replaceCh
   const [save, setSave] = useState<SaveState>("saved");
   const publishedJson = useRef(initial.publishedJson);
   // Known from the start: a page opened with a draft that already differs from the live copy has changes to publish before anything is edited.
-  const [hasUnpublished, setHasUnpublished] = useState(initial.publishedJson !== null && initial.publishedJson !== JSON.stringify(data));
+  const [hasUnpublished, setHasUnpublished] = useState(initial.publishedJson !== null && !sameLandingPage(JSON.parse(initial.publishedJson), data));
   const [dialog, setDialog] = useState<"details" | "history" | "publish" | null>(null);
   const [issues, setIssues] = useState<A11yIssue[]>([]);
   const [message, setMessage] = useState<string | null>(null);
@@ -350,7 +354,8 @@ export default function LandingEditor({ page: initial, data, versions, replaceCh
   const onChange = useCallback(
     (next: Data) => {
       latest.current = JSON.stringify(next);
-      setHasUnpublished(publishedJson.current !== null && publishedJson.current !== latest.current);
+      // Compared as documents: Puck keeps keys in the order it built them, the stored copy comes back with the database's order.
+      setHasUnpublished(publishedJson.current !== null && !sameLandingPage(JSON.parse(publishedJson.current), next));
       if (latest.current === lastSaved.current) return;
       setSave("unsaved");
       window.clearTimeout(timer.current);
@@ -466,6 +471,7 @@ export default function LandingEditor({ page: initial, data, versions, replaceCh
   return (
     <div className="landing-editor h-[calc(100dvh-4rem)]">
       <FoldContext.Provider value={foldContext}>
+        <PopupNamesContext.Provider value={{ uses: popupNames, currentSlug: initial.slug }}>
         <Puck
           config={config}
           data={data as unknown as Data}
@@ -475,6 +481,7 @@ export default function LandingEditor({ page: initial, data, versions, replaceCh
           viewports={[{ ...DESKTOP, label: "Desktop" }, ...MODEL_SIZES.map((s) => ({ ...s, label: `${s.width}x${s.height}` }))]}
           ui={{ plugin: { current: "outline" }, rightSideBarVisible: false, viewports: { current: { width: 1280, height: "auto" }, controlsVisible: false, options: [] } }}
         />
+        </PopupNamesContext.Provider>
       </FoldContext.Provider>
 
       <Modal isOpen={dialog === "publish"} onClose={() => setDialog(null)} title={page.status === "published" ? "Publish changes" : page.kind === "template" ? "Publish this template" : "Publish this page"} maxWidth="lg">
@@ -487,7 +494,15 @@ export default function LandingEditor({ page: initial, data, versions, replaceCh
             </p>
           ) : (
             <p className="text-sm">
-              The page goes live at <span className="font-mono">{page.publicPath}</span> for anyone with the link. The pictures it uses become visible to visitors who aren&apos;t signed in.
+              {page.audience === "members" ? (
+                <>
+                  The page goes live at <span className="font-mono">{page.publicPath}</span>, for signed-in members only. Visitors who aren&apos;t signed in don&apos;t see it.
+                </>
+              ) : (
+                <>
+                  The page goes live at <span className="font-mono">{page.publicPath}</span> for anyone with the link. The pictures it uses become visible to visitors who aren&apos;t signed in.
+                </>
+              )}
             </p>
           )}
           {issues.length > 0 && <IssueList issues={issues} />}
@@ -583,6 +598,7 @@ function DetailsDialog({ open, page, onClose, onSaved }: { open: boolean; page: 
   const [seoTitle, setSeoTitle] = useState(page.seoTitle);
   const [seoDescription, setSeoDescription] = useState(page.seoDescription);
   const [social, setSocial] = useState(page.socialImageAssetId);
+  const [audience, setAudience] = useState(page.audience);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const input = "mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
@@ -594,9 +610,9 @@ function DetailsDialog({ open, page, onClose, onSaved }: { open: boolean; page: 
           e.preventDefault();
           setError(null);
           start(async () => {
-            const result = await updateLandingPageDetails(page.id, { title, slug, seoTitle, seoDescription, socialImageAssetId: social });
+            const result = await updateLandingPageDetails(page.id, { title, slug, seoTitle, seoDescription, socialImageAssetId: social, audience });
             if (result.error) return setError(result.error);
-            onSaved({ title, slug: result.slug ?? slug, seoTitle, seoDescription, socialImageAssetId: social, publicPath: page.kind === "template" ? "" : `/p/${result.slug ?? slug}` });
+            onSaved({ title, slug: result.slug ?? slug, seoTitle, seoDescription, socialImageAssetId: social, audience, publicPath: page.kind === "template" ? "" : landingPagePath(result.slug ?? slug, audience) });
           });
         }}
       >
@@ -612,12 +628,24 @@ function DetailsDialog({ open, page, onClose, onSaved }: { open: boolean; page: 
           </span>
         </p>
         <label className="block text-sm font-medium">
-          {page.kind === "template" ? "Address in the editor (/admin/pages/…)" : "Address (/p/…)"}
+          {page.kind === "template" ? "Address in the editor (/admin/pages/…)" : audience === "members" ? "Address (/…, inside the member area)" : "Address (/p/…)"}
           <input value={slug} onChange={(e) => setSlug(e.target.value)} pattern="[a-z0-9]+(-[a-z0-9]+)*" title="Lowercase letters, numbers and dashes" className={input} />
           {page.status === "published" && page.kind !== "template" && <span className="mt-1 block text-xs text-amber-800 dark:text-amber-300">The page is live: changing the address breaks links people already have.</span>}
         </label>
         {page.kind !== "template" && (
           <>
+            <label className="block text-sm font-medium">
+              Who can see it
+              <select value={audience} onChange={(e) => setAudience(e.target.value === "members" ? "members" : "public")} className={input}>
+                <option value="public">Everyone</option>
+                <option value="members">Signed-in members</option>
+              </select>
+              <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
+                {audience === "members"
+                  ? "Shown inside the member area, with the sidebar, and not to visitors who aren't signed in. Search engines are asked to skip it. This takes effect at once, for the live page too."
+                  : "Anyone with the link can read it once it is published."}
+              </span>
+            </label>
             <label className="block text-sm font-medium">
               Title in search results and shared links
               <input value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} placeholder={title} className={input} />

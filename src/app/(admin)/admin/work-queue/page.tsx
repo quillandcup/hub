@@ -37,7 +37,6 @@ export default async function WorkQueuePage() {
   if (!user) redirect("/login");
 
   const enabledFeatures = await getUserFeaturePreviews(user.id);
-  if (!enabledFeatures.includes("work_queue")) redirect("/admin");
 
   // Only current members (active or on_hiatus) — a fully cancelled member
   // isn't due a Hedgieversary celebration or a welcome-back action.

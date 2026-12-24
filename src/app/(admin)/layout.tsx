@@ -15,7 +15,6 @@ import AppHeader from "@/components/AppHeader";
 import ShortcutsProvider from "@/components/shortcuts/ShortcutsProvider";
 import ShortcutsLayout from "@/components/shortcuts/ShortcutsPanel";
 import WithInAppNotifications from "@/components/WithInAppNotifications";
-import PageViewTracker from "@/components/PageViewTracker";
 import { TimezoneProvider } from "@/components/Timezone";
 import { getViewerTimeZone } from "@/lib/timezone";
 import { isNavMode } from "@/lib/nav-mode";
@@ -84,7 +83,6 @@ export default async function AdminLayout({
           </ShortcutsProvider>
         </WithInAppNotifications>
       </div>
-      <PageViewTracker />
     </div>
   );
 }

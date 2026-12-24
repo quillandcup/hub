@@ -11,7 +11,7 @@ import type { IconName } from "@/components/Icon";
  * Not every thing has every action: only a landing page keeps a draft apart from what is published, so only it has
  * `reset`, `restore` and `history`; only a template has `replaceTemplate` (replace its draft with a page). A course's "draft" is whether members can see it, and its versions don't exist.
  */
-export type LifecycleAction = "publish" | "unpublish" | "duplicate" | "delete" | "reset" | "restore" | "history" | "preview" | "viewLive" | "saveAsTemplate" | "replaceTemplate";
+export type LifecycleAction = "publish" | "unpublish" | "duplicate" | "delete" | "reset" | "restore" | "history" | "preview" | "viewLive" | "saveAsTemplate" | "replaceTemplate" | "saveAsLayout";
 
 /** What the confirmation needs to say. `noun` is "page", "course", "lesson". */
 export type LifecycleContext = {
@@ -80,6 +80,8 @@ export const LIFECYCLE_ACTIONS: Record<LifecycleAction, Entry> = {
   viewLive: { icon: "external", label: () => "View live" },
   // Saving a page as a template (the page builder), and replacing an existing template's draft with it (the old draft is kept in its History).
   saveAsTemplate: { icon: "template", label: () => "Save as template" },
+  // Saving the email on screen as a layout (Admin -> Email) to start later emails from.
+  saveAsLayout: { icon: "layout", label: () => "Save as layout" },
   replaceTemplate: {
     icon: "save",
     label: () => "Replace template draft",

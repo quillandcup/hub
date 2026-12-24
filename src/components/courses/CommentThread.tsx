@@ -1,13 +1,20 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { deleteLessonComment, editLessonComment, postLessonComment, reportLessonComment, setLessonCommentFollow } from "@/app/(member)/courses/comment-actions";
+import { deleteLessonComment, editLessonComment, postLessonComment, reportLessonComment, setLessonCommentFollow, suggestCommentMentions } from "@/app/(member)/courses/comment-actions";
 import { track } from "@/lib/analytics/client";
-import { COMMENT_EDIT_WINDOW_MS, COMMENT_MAX_LENGTH, REPORT_REASON_MAX_LENGTH, commentCountBucket } from "@/lib/courses/comments";
-import { fullDate, linkifyText, relativeAgo } from "@/lib/courses/comment-text";
+import { COMMENT_EDIT_WINDOW_MS, COMMENT_MAX_LENGTH, REPORT_REASON_MAX_LENGTH, commentCountBucket, hasInstructorReply, involvesInstructor } from "@/lib/courses/comments";
+import { FORMER_MEMBER_NAME, fullDate, mentionIds, namesToTokens, richParts, relativeAgo, spokenTimestamp, tokensToNames, type PickedMention } from "@/lib/courses/comment-text";
+import type { MentionChoice } from "@/lib/courses/comment-mentions";
+import { useComboboxKeys } from "@/lib/hooks/useComboboxKeys";
+import { usePlayerSeek } from "@/components/courses/PlayerTime";
 import type { ThreadComment, ThreadEntry } from "@/lib/data/course-comments";
+import { MemberAvatarLink, MemberNameLink } from "@/components/member/MemberAvatarLink";
 import Tooltip from "@/components/Tooltip";
+import { scrollToElement } from "@/lib/scroll-to-element";
+import MemberHoverCard from "@/components/member/MemberHoverCard";
 
 /**
  * The comments under a lesson (docs/product/COURSES.md, "Lesson comments"): a composer, the questions newest first and each one's
@@ -27,10 +34,14 @@ interface Props {
   unread: number;
   /** The member the page is for: their own comments get edit and delete. */
   currentMemberId: string;
-  /** The viewer is staff acting as themselves, so what they post carries the Instructor badge. */
+  /** The viewer is staff acting as themselves: they may hide and delete. Their own posts carry the Instructor badge only when they teach the course. */
   isStaff: boolean;
   /** Sudo: the thread shows, but nothing can be posted. */
   readOnly: boolean;
+  /** The lesson has a video that is ready, so a typed timestamp (2:35) is a button that moves it. */
+  canSeek?: boolean;
+  /** Display names of the people mentioned in the thread's comments (id to name); a mention not in it reads "@someone". */
+  mentionNames?: Record<string, string>;
   /** The viewer's IANA time zone. */
   timeZone: string;
   /** When the page was made, in milliseconds: relative dates and the edit window are measured from it so server and browser agree. */
@@ -41,6 +52,10 @@ const buttonClass =
   "rounded-lg px-3 py-1.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-plum-500 disabled:cursor-not-allowed disabled:opacity-50";
 const primaryButton = `${buttonClass} bg-plum-600 text-white hover:bg-plum-700`;
 const highlightClass = "-m-2 rounded-lg bg-plum-50 p-2 ring-2 ring-plum-300 dark:bg-plum-950 dark:ring-plum-700";
+/** A comment by one of the course's instructors reads on a soft plum ground (slate text on plum-50 and on plum-950 both clear 4.5:1). */
+const staffTint = "rounded-lg bg-plum-50 px-3 py-2 dark:bg-plum-950/50";
+/** A question an instructor replied to carries a thin plum edge, so it stands out when skimming. */
+const repliedEdge = "border-l-2 border-plum-400 pl-3 dark:border-plum-500";
 const quietButton = `${buttonClass} text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800`;
 
 interface ComposerProps {
@@ -57,24 +72,92 @@ interface ComposerProps {
   textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
   /** Cleared by the parent after a successful post (it changes `resetKey`). */
   resetKey?: number;
+  /** Typing `@name` offers the people in this lesson's course; absent, `@` is just a character. */
+  lessonId?: string;
+  /** Names for the mentions already in `initial`. */
+  mentionNames?: Record<string, string>;
 }
 
-function Composer({ label, submitLabel, initial = "", disabled, disabledReason, busy, error, autoFocus, onSubmit, onCancel, textareaRef, resetKey }: ComposerProps) {
+const NO_NAMES: Record<string, string> = {};
+
+/** The `@name` being typed just before the caret: where it starts and what follows the `@`. */
+function mentionTrigger(value: string, caret: number): { start: number; query: string } | null {
+  const match = /(?:^|[\s(])@([^\s@[\]][^@[\]\n]{0,39})$/.exec(value.slice(0, caret));
+  return match ? { start: caret - match[1].length - 1, query: match[1] } : null;
+}
+
+function Composer({ label, submitLabel, initial = "", disabled, disabledReason, busy, error, autoFocus, onSubmit, onCancel, textareaRef, resetKey, lessonId, mentionNames }: ComposerProps) {
   const id = useId();
-  const [text, setText] = useState(initial);
-  const length = text.trim().length;
+  const seed = useMemo(() => tokensToNames(initial, mentionNames ?? NO_NAMES), [initial, mentionNames]);
+  const [text, setText] = useState(seed.text);
+  // The people picked from the list: `@Name` in the box stands for them, and becomes their token when the comment is sent.
+  const [picked, setPicked] = useState<PickedMention[]>(seed.picked);
+  const [trigger, setTrigger] = useState<{ start: number; query: string } | null>(null);
+  const [choices, setChoices] = useState<MentionChoice[]>([]);
+  const open = Boolean(trigger) && choices.length > 0;
+  const length = namesToTokens(text, picked).trim().length;
   const over = length > COMMENT_MAX_LENGTH;
   const near = length >= COMMENT_MAX_LENGTH - 200;
 
   useEffect(() => {
-    if (resetKey !== undefined) setText(initial);
-  }, [resetKey, initial]);
+    if (resetKey === undefined) return;
+    setText(seed.text);
+    setPicked(seed.picked);
+    // Only when the parent asks (after a post): a refresh that brings new names must not wipe what is being typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey]);
+
+  // What is typed after the `@` is looked up a moment after the last key, and only the latest answer is kept.
+  const query = trigger?.query;
+  useEffect(() => {
+    if (!lessonId || !query) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      suggestCommentMentions(lessonId, query)
+        .then((found) => current && setChoices(found))
+        .catch(() => current && setChoices([]));
+    }, 150);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [lessonId, query]);
+
+  function pick(index: number) {
+    const choice = choices[index];
+    if (!choice || !trigger) return;
+    const end = trigger.start + 1 + trigger.query.length;
+    const inserted = `@${choice.name} `;
+    setText(text.slice(0, trigger.start) + inserted + text.slice(end));
+    setPicked((previous) => [...previous, { memberId: choice.memberId, name: choice.name }]);
+    setTrigger(null);
+    setChoices([]);
+    const caret = trigger.start + inserted.length;
+    setTimeout(() => {
+      const box = document.getElementById(id) as HTMLTextAreaElement | null;
+      box?.focus();
+      box?.setSelectionRange(caret, caret);
+    }, 0);
+  }
+
+  const combo = useComboboxKeys({
+    count: open ? choices.length : 0,
+    options: choices,
+    onPick: pick,
+    onEscape: () => {
+      if (!trigger) return false;
+      setTrigger(null);
+      return true;
+    },
+    preselect: true,
+    pickOnTab: true,
+  });
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!disabled && !busy) onSubmit(text);
+        if (!disabled && !busy) onSubmit(namesToTokens(text, picked));
       }}
     >
       <label htmlFor={id} className="block text-sm font-medium">
@@ -84,7 +167,11 @@ function Composer({ label, submitLabel, initial = "", disabled, disabledReason, 
         id={id}
         ref={textareaRef}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setTrigger(lessonId && !disabled ? mentionTrigger(event.target.value, event.target.selectionStart) : null);
+        }}
+        {...(lessonId ? combo.inputProps(open) : {})}
         rows={3}
         disabled={disabled}
         autoFocus={autoFocus}
@@ -93,6 +180,24 @@ function Composer({ label, submitLabel, initial = "", disabled, disabledReason, 
         placeholder={disabled ? disabledReason : undefined}
         className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-plum-500 disabled:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:disabled:bg-slate-800"
       />
+      {open && (
+        <ul {...combo.listboxProps} aria-label="People you can mention" className="mt-1 max-h-48 overflow-auto rounded-lg border border-slate-300 bg-white p-1 text-sm shadow-sm dark:border-slate-700 dark:bg-slate-950">
+          {choices.map((choice, index) => (
+            <li
+              key={choice.memberId}
+              {...combo.optionProps(index)}
+              onClick={() => pick(index)}
+              className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 ${index === combo.activeIndex ? "bg-plum-100 dark:bg-plum-900" : ""}`}
+            >
+              <span>{choice.name}</span>
+              {choice.isInstructor && <span className="rounded-full bg-plum-100 px-2 py-0.5 text-xs font-medium text-plum-800 dark:bg-plum-900 dark:text-plum-100">Instructor</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="sr-only" aria-live="polite">
+        {open ? `${choices.length} ${choices.length === 1 ? "person" : "people"} to mention. Use the up and down arrow keys, then Enter.` : ""}
+      </p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <p id={`${id}-count`} aria-live="polite" className={`text-xs ${over ? "text-red-700 dark:text-red-400" : "text-slate-600 dark:text-slate-400"}`}>
           {/* Said only near the limit, so a screen reader isn't told the count at every keystroke. */}
@@ -116,18 +221,48 @@ function Composer({ label, submitLabel, initial = "", disabled, disabledReason, 
   );
 }
 
-function Body({ text }: { text: string }) {
+function Body({ text, onSeek, mentionNames }: { text: string; onSeek?: (seconds: number) => void; mentionNames?: Record<string, string> }) {
   return (
     <p className="mt-1 whitespace-pre-wrap break-words text-sm">
-      {linkifyText(text).map((part, index) =>
-        part.type === "link" ? (
-          <a key={index} href={part.value} rel="nofollow noopener noreferrer" target="_blank" className="text-plum-700 underline dark:text-plum-300">
-            {part.value}
-          </a>
-        ) : (
-          <span key={index}>{part.value}</span>
-        ),
-      )}
+      {richParts(text).map((part, index) => {
+        if (part.type === "link") {
+          return (
+            <a key={index} href={part.value} rel="nofollow noopener noreferrer" target="_blank" className="text-plum-700 underline dark:text-plum-300">
+              {part.value}
+            </a>
+          );
+        }
+        if (part.type === "mention") {
+          const mentionName = mentionNames?.[part.memberId];
+          // Only a person who can be named gets the card; "@someone" stays plain text.
+          return mentionName ? (
+            <MemberHoverCard key={index} memberId={part.memberId} surface="lesson_comments">
+              <Link href={`/members/${part.memberId}`} data-track="lesson-comment-mention" className="font-medium text-plum-700 dark:text-plum-300">
+                @{mentionName}
+              </Link>
+            </MemberHoverCard>
+          ) : (
+            <span key={index} className="font-medium text-plum-700 dark:text-plum-300">
+              @someone
+            </span>
+          );
+        }
+        if (part.type === "time" && onSeek) {
+          return (
+            <button
+              key={index}
+              type="button"
+              onClick={() => onSeek(part.seconds)}
+              aria-label={`Play the video from ${spokenTimestamp(part.seconds)}`}
+              data-track="lesson-comment-timestamp"
+              className="rounded px-0.5 font-medium text-plum-700 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-plum-500 dark:text-plum-300"
+            >
+              {part.value}
+            </button>
+          );
+        }
+        return <span key={index}>{part.value}</span>;
+      })}
     </p>
   );
 }
@@ -187,9 +322,13 @@ interface ItemProps {
   /** Opens a reply box under the question. */
   onReply: () => void;
   onChanged: (message: string) => void;
+  /** Moves the lesson's video; absent when there is none to move. */
+  onSeek?: (seconds: number) => void;
+  /** An instructor replied under this question: it gets the edge and the label. */
+  instructorReplied?: boolean;
 }
 
-function CommentItem({ comment, isReply, props, onReply, onChanged }: ItemProps) {
+function CommentItem({ comment, isReply, props, onReply, onChanged, onSeek, instructorReplied }: ItemProps) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -242,11 +381,18 @@ function CommentItem({ comment, isReply, props, onReply, onChanged }: ItemProps)
     });
   }
 
+  const staffComment = comment.isInstructorReply && !comment.hidden && !comment.held;
+  // An author who can't be named has no profile to open: no link and no card.
+  const authorId = comment.authorName === FORMER_MEMBER_NAME ? null : comment.memberId;
+  const profileHref = `/members/${comment.memberId}`;
   return (
-    <div>
+    <div data-staff={staffComment || undefined} data-instructor-replied={instructorReplied || undefined} className={[staffComment ? staffTint : "", instructorReplied ? repliedEdge : ""].filter(Boolean).join(" ") || undefined}>
       <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-        <span className="font-semibold">{comment.authorName}</span>
-        {comment.isStaffReply && (
+        <span className="self-center">
+          <MemberAvatarLink memberId={authorId} name={comment.authorName} photoUrl={comment.authorPhotoUrl ?? null} size={isReply ? 24 : 32} surface="lesson_comments" href={profileHref} trackName="lesson-comment-avatar" />
+        </span>
+        <MemberNameLink memberId={authorId} name={comment.authorName} surface="lesson_comments" href={profileHref} trackName="lesson-comment-author" />
+        {comment.isInstructorReply && (
           <span className="rounded-full bg-plum-100 px-2 py-0.5 text-xs font-medium text-plum-800 dark:bg-plum-900 dark:text-plum-100">Instructor</span>
         )}
         <Tooltip content={fullDate(comment.createdAt, props.timeZone)}>
@@ -255,6 +401,7 @@ function CommentItem({ comment, isReply, props, onReply, onChanged }: ItemProps)
           </time>
         </Tooltip>
         {comment.editedAt && <span className="text-xs text-slate-600 dark:text-slate-400">edited</span>}
+        {instructorReplied && <span className="sr-only">Instructor replied</span>}
         {comment.held && (
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">Held for review</span>
         )}
@@ -270,10 +417,10 @@ function CommentItem({ comment, isReply, props, onReply, onChanged }: ItemProps)
 
       {editing ? (
         <div className="mt-2">
-          <Composer label="Edit your comment" submitLabel="Save" initial={comment.body ?? ""} busy={pending} error={error} autoFocus onSubmit={save} onCancel={() => setEditing(false)} />
+          <Composer label="Edit your comment" submitLabel="Save" initial={comment.body ?? ""} lessonId={props.lessonId} mentionNames={props.mentionNames} busy={pending} error={error} autoFocus onSubmit={save} onCancel={() => setEditing(false)} />
         </div>
       ) : (
-        <Body text={comment.body ?? ""} />
+        <Body text={comment.body ?? ""} onSeek={onSeek} mentionNames={props.mentionNames} />
       )}
 
       {!editing && (
@@ -335,6 +482,16 @@ export default function CommentThread(props: Props) {
   const [pending, startTransition] = useTransition();
   const [following, setFollowing] = useState(props.following);
   const [followError, setFollowError] = useState<string | null>(null);
+  // "Instructor answers" keeps the questions an instructor is in; everyone's list is the default.
+  const [onlyInstructor, setOnlyInstructor] = useState(false);
+  const seekVideo = usePlayerSeek();
+  const hasInstructor = props.entries.some(involvesInstructor);
+  const shown = onlyInstructor ? props.entries.filter(involvesInstructor) : props.entries;
+
+  function seek(seconds: number) {
+    seekVideo(seconds);
+    setAnnouncement(`Playing the video from ${spokenTimestamp(seconds)}`);
+  }
   // A link from a notification names the comment (?comment=cmnt_...): scroll to it and mark it.
   const [highlightId, setHighlightId] = useState<string | null>(null);
 
@@ -345,7 +502,7 @@ export default function CommentThread(props: Props) {
     const target = id ? document.getElementById(id) : null;
     if (!id || !target) return;
     setHighlightId(id);
-    target.scrollIntoView({ block: "center" });
+    scrollToElement(target, { block: "center" });
   }, [props.lessonId, props.entries]);
 
   function toggleFollow() {
@@ -372,7 +529,7 @@ export default function CommentThread(props: Props) {
     startTransition(async () => {
       const result = await postLessonComment(props.lessonId, text, parentId);
       if (result.error) return setFailure(result.error);
-      track("lesson_comment_posted", { course_id: props.courseId, is_reply: parentId !== null, is_staff: props.isStaff });
+      track("lesson_comment_posted", { course_id: props.courseId, is_reply: parentId !== null, is_staff: props.isStaff, has_mention: mentionIds(text).length > 0 });
       setAnnouncement(result.held ? "Posted. It will show to others once staff have looked at it." : parentId ? "Reply posted" : "Comment posted");
       setResetKey((key) => key + 1);
       setReplyingTo(null);
@@ -393,6 +550,8 @@ export default function CommentThread(props: Props) {
         <Composer
           label="Your reply"
           submitLabel="Reply"
+          lessonId={props.lessonId}
+          mentionNames={props.mentionNames}
           busy={pending}
           error={replyError}
           autoFocus
@@ -433,6 +592,8 @@ export default function CommentThread(props: Props) {
         <Composer
           label="Ask a question or leave a comment"
           submitLabel="Post comment"
+          lessonId={props.lessonId}
+          mentionNames={props.mentionNames}
           disabled={props.readOnly}
           disabledReason="Read-only while previewing"
           busy={pending && replyingTo === null}
@@ -450,19 +611,30 @@ export default function CommentThread(props: Props) {
         {announcement}
       </div>
 
+      {hasInstructor && (
+        <div role="group" aria-label="Show" className="mt-6 flex flex-wrap gap-2">
+          <button type="button" aria-pressed={!onlyInstructor} onClick={() => setOnlyInstructor(false)} className={`${quietButton} ${!onlyInstructor ? "bg-slate-100 dark:bg-slate-800" : ""}`} data-track="lesson-comments-filter-all">
+            All comments
+          </button>
+          <button type="button" aria-pressed={onlyInstructor} onClick={() => setOnlyInstructor(true)} className={`${quietButton} ${onlyInstructor ? "bg-slate-100 dark:bg-slate-800" : ""}`} data-track="lesson-comments-filter-instructor">
+            Instructor answers
+          </button>
+        </div>
+      )}
+
       {props.entries.length === 0 ? (
         <p className="mt-6 text-sm text-slate-600 dark:text-slate-400">No questions yet. Stuck on something in this lesson? Ask here.</p>
       ) : (
         <ul className="mt-6 space-y-6">
-          {props.entries.map((entry) => (
+          {shown.map((entry) => (
             <li key={entry.comment.id} id={entry.comment.id} className={highlightId === entry.comment.id ? highlightClass : undefined}>
-              <CommentItem comment={entry.comment} isReply={false} props={props} onReply={() => setReplyingTo(entry.comment.id)} onChanged={changed} />
+              <CommentItem comment={entry.comment} isReply={false} props={props} onReply={() => setReplyingTo(entry.comment.id)} onChanged={changed} onSeek={props.canSeek ? seek : undefined} instructorReplied={hasInstructorReply(entry)} />
               {(entry.replies.length > 0 || replyingTo === entry.comment.id) && (
                 <div className="mt-3 border-l-2 border-slate-200 pl-4 dark:border-slate-700">
                   <ul className="space-y-4">
                     {entry.replies.map((reply) => (
                       <li key={reply.id} id={reply.id} className={highlightId === reply.id ? highlightClass : undefined}>
-                        <CommentItem comment={reply} isReply props={props} onReply={() => setReplyingTo(entry.comment.id)} onChanged={changed} />
+                        <CommentItem comment={reply} isReply props={props} onReply={() => setReplyingTo(entry.comment.id)} onChanged={changed} onSeek={props.canSeek ? seek : undefined} />
                       </li>
                     ))}
                   </ul>

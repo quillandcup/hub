@@ -13,6 +13,19 @@ export type StoreResult =
   | { ok: true; asset: MediaAsset; duplicate: boolean; convertedFrom: "heic" | null }
   | { ok: false; error: string };
 
+/** The longest key an import builds (`kajabi-import-service.ts`). */
+const SOURCE_KEY_MAX = 300;
+
+/** `<key>#<12 hex of the bytes' hash>`, shortening the key (never the hash) to stay within the cap. */
+export function versionedKey(key: string, sha256: string): string {
+  const suffix = `#${sha256.slice(0, 12)}`;
+  return `${key.slice(0, SOURCE_KEY_MAX - suffix.length)}${suffix}`;
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Error && /duplicate key value violates unique constraint/i.test(error.message);
+}
+
 /** A title from a file name: no extension, separators as spaces. */
 export function titleFromFileName(name: string | null | undefined): string {
   const base = (name ?? "").replace(/^.*[\\/]/, "").replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
@@ -60,7 +73,7 @@ export async function storeImage(
   const { error: uploadError } = await storage.from(MEDIA_BUCKET).upload(path, bytes, { contentType: inspected.mime, upsert: true });
   if (uploadError) throw new Error(`media upload failed: ${uploadError.message}`);
 
-  const asset = await media.add({
+  const fields = {
     storage_path: path,
     mime_type: inspected.mime,
     width: inspected.width,
@@ -73,8 +86,27 @@ export async function storeImage(
     created_by: input.createdBy ?? null,
     is_public: input.isPublic ?? false,
     source: input.source ?? "upload",
-    source_key: input.sourceKey ?? null,
-  });
+  };
+  const origin = input.sourceKey ? { source: fields.source, key: input.sourceKey } : null;
+  // A row that isn't an upload must have a key, and only one live asset can hold a key. When the key is already held by an asset with
+  // other bytes (the source serves a changed picture), this picture takes the key plus a short hash of its bytes: still the same
+  // for the same bytes, so a later re-import finds it again.
+  const held = origin ? await media.bySource(origin.source, origin.key) : null;
+  const key = origin ? (held && held.sha256 !== inspected.sha256 ? versionedKey(origin.key, inspected.sha256) : origin.key) : null;
+  let asset: MediaAsset;
+  try {
+    asset = await media.add({ ...fields, source_key: key });
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    // Another request stored these bytes, or this key, a moment ago: use what is there.
+    const same = (await media.bySha(inspected.sha256, owner)) ?? (key ? await media.bySource(fields.source, key) : null);
+    if (same && same.sha256 === inspected.sha256) return { ok: true, asset: same, duplicate: true, convertedFrom };
+    if (!origin) throw error;
+    // The key was taken meanwhile by other bytes: the hashed key is the one left.
+    const hashed = versionedKey(origin.key, inspected.sha256);
+    if (hashed === key) throw error;
+    asset = await media.add({ ...fields, source_key: hashed });
+  }
   return { ok: true, asset, duplicate: false, convertedFrom };
 }
 

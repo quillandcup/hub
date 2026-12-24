@@ -1,8 +1,8 @@
 # SECURITY DEFINER function review
 
-> **Status:** living. **Last reviewed:** 2026-11-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-Done 2026-11-21 for the second half of item 3 of "Threat model follow-ups" in `docs/TODO.md` ("is each `SECURITY DEFINER` function correct, and does any build SQL dynamically"), the A03 and A01 rows of `docs/trust/THREAT_MODEL.md`. It goes past the 2026-11-18 review and the guard in `supabase/tests/database/security_guards.test.sql` (PR #1467, described in `docs/trust/RLS_SECURITY.md`, "Security definer functions and the guard"), which prove each callable function has a recognizable caller check and a pinned `search_path`, but not that the check is right, and say nothing about dynamic SQL.
+Review of every SECURITY DEFINER function that signed-in users can call, checking each for a caller check and for dynamic SQL. Done 2026-11-21 for the second half of item 3 of "Threat model follow-ups" in `docs/TODO.md` ("is each `SECURITY DEFINER` function correct, and does any build SQL dynamically"), the A03 and A01 rows of `docs/trust/THREAT_MODEL.md`. It goes past the 2026-11-18 review and the guard in `supabase/tests/database/security_guards.test.sql` (PR #1467, described in `docs/trust/RLS_SECURITY.md`, "Security definer functions and the guard"), which prove each callable function has a recognizable caller check and a pinned `search_path`, but not that the check is right, and say nothing about dynamic SQL.
 
 ## What was checked, and how
 
@@ -39,7 +39,7 @@ Columns: **Dyn.** is dynamic SQL; **Path** is the pinned `search_path` (`public`
 | `chat_dm_counterparts(text)` | The other people in the caller's own DMs | no | public | own id or service | OK | Same gate; bronze tables are reached only through the caller's own channels |
 | `chat_dm_in_care_plan(text)` | Whether a DM the caller can see is tracked in a care plan (for the notice in the DM) | no | public | caller must see the channel, or service | OK | By design a DM participant learns that the conversation is tracked (the notice's purpose); cannot be used on a DM the caller cannot see |
 | `chat_edit_message(text, text)` | Edit the caller's own message | no | public | own (author) | OK | Author, deleted, system, archived, length checks |
-| `chat_find_or_create_dm(text)` | Find or create the Hub DM with another member | no | public | caller must be a member; target is an id | OK (tightened 2026-11-22) | See D1: the other person must be an active member, and a DM they left is not reopened; pins `public, pg_temp` |
+| `chat_find_or_create_dm(text)` | Find or create the Hub DM with another member (dropped 2026-12-23 when Hub-only DMs were removed; kept here as the review record) | no | public | caller must be a member; target is an id | OK (tightened 2026-11-22) | See D1: the other person must be an active member, and a DM they left is not reopened; pins `public, pg_temp` |
 | `chat_is_channel_member(text)` | RLS helper: is the caller in a channel | no | public | own | OK | Reads `current_member_id()`, left members excluded |
 | `chat_mark_read(text, timestamptz)` | Move the caller's own read marker | no | public | own | OK | The update is filtered to the caller's membership row; the time is capped at now |
 | `chat_mark_unread(text, text)` | Move the caller's own read marker back | no | public | own | OK | Reads a message time but writes and returns only the caller's own membership row (null for a non-member) |
@@ -85,7 +85,7 @@ Definer functions not callable by `anon` or `authenticated` (47; reachable only 
 
 ## Decisions
 
-- **D1. `chat_find_or_create_dm(p_other_member_id)`: tightened (2026-11-22).** It accepted any row in `members`, including people who are not active, and calling it again set `left_at = NULL` for both people, which put a conversation back in the other person's list after they left it. No message was created, so nothing was delivered and the caller could read nothing new, but the owner decided to close it. Now (`20271005000000_chat_find_or_create_dm_tighten.sql`, same signature and return type):
+- **D1. `chat_find_or_create_dm(p_other_member_id)`: tightened (2026-11-22), dropped 2026-12-23 with Hub-only DMs.** It accepted any row in `members`, including people who are not active, and calling it again set `left_at = NULL` for both people, which put a conversation back in the other person's list after they left it. No message was created, so nothing was delivered and the caller could read nothing new, but the owner decided to close it. Now (`20271005000000_chat_find_or_create_dm_tighten.sql`, same signature and return type):
   - an id that is not a member, or is the caller, still raises `chat_dm: bad_member`;
   - a member whose `status` is not `active` (on hiatus, cancelled or a lead) raises `chat_dm: not_active`. That is the rule the New message picker already applied (`searchDmCandidates`: active, with a Hub login), and on-hiatus and cancelled members cannot sign in, so there was nobody to read the message. It applies to an existing conversation too: the button on their profile now says so instead of opening it;
   - if the other person has left the conversation (`left_at` set on their membership), it is not reopened for them and the caller gets `chat_dm: other_left`. Members have no way to leave a Hub DM in the app ("A direct message is between the two of you", `membership-abilities.ts`), so this only applies to a leave made by staff or data repair; production has no Hub DM at all yet (0 rows with a `dm_key`, read 2026-11-22);

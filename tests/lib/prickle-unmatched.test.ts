@@ -4,7 +4,7 @@ import type { Member, MemberAlias } from '@/lib/member-matching'
 
 const members: Member[] = [
   { id: '1', name: 'Member 57', email: 'elle@example.com' },
-  { id: '2', name: 'Jade Tennant', email: 'jade@example.com' },
+  { id: '2', name: 'Jasper Thornfield', email: 'jasper@example.com' },
   { id: '3', name: 'Member 10', email: 'jude@example.com' },
 ]
 
@@ -16,7 +16,7 @@ describe('findUnmatchedZoomAttendees', () => {
   it('returns empty array when all attendees match', () => {
     const zoom = [
       { name: 'Member 57', email: 'elle@example.com' },
-      { name: 'Jade Tennant', email: null },
+      { name: 'Jasper Thornfield', email: null },
     ]
     expect(findUnmatchedZoomAttendees(zoom, members, aliases, [])).toEqual([])
   })
@@ -81,7 +81,7 @@ describe('findUnmatchedZoomAttendees', () => {
   it('returns all attendees when member list is empty', () => {
     const zoom = [
       { name: 'Member 57', email: 'elle@example.com' },
-      { name: 'Jade Tennant', email: null },
+      { name: 'Jasper Thornfield', email: null },
     ]
     const result = findUnmatchedZoomAttendees(zoom, [], [], [])
     expect(result).toHaveLength(2)

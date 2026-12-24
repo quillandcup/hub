@@ -23,7 +23,25 @@ const repos = createInMemoryRepos(
     eventOffers: [{ event_id: "evt_AAAAAAAAAAA1", kajabi_offer_id: "o1" }],
     eventAttendees: [
       { id: "a1", event_id: "evt_AAAAAAAAAAA1", member_id: "mbr_AAAAAAAAAAA1", created_at: "2097-01-01T00:00:00Z", ticket_source: null },
-      { id: "a2", event_id: "evt_AAAAAAAAAAA1", member_id: "mbr_AAAAAAAAAAA2", created_at: "2097-01-02T00:00:00Z", ticket_source: "comped" },
+      { id: "a2", event_id: "evt_AAAAAAAAAAA1", member_id: "mbr_AAAAAAAAAAA2", created_at: "2097-01-02T00:00:00Z", ticket_source: null },
+    ],
+    sponsoredAccess: [
+      {
+        id: "spon_AAAAAAAAAAA1",
+        member_id: "mbr_AAAAAAAAAAA2",
+        covers: "event",
+        starts_on: null,
+        ends_on: null,
+        kajabi_purchase_id: null,
+        event_id: "evt_AAAAAAAAAAA1",
+        kind: "comped",
+        giver_member_id: null,
+        in_exchange_for: null,
+        note: null,
+        created_by: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
     ],
   } as never),
 );
@@ -31,11 +49,12 @@ vi.mock("@/lib/data/repos", async () => ({
   ...(await vi.importActual<typeof import("@/lib/data/repos")>("@/lib/data/repos")),
   createRepos: () => repos,
 }));
+vi.mock("@/lib/data/server", () => ({ getServiceRepos: () => repos }));
 
 import { GET } from "@/app/api/admin/events/[id]/route";
 
 describe("GET /api/admin/events/[id] attendees", () => {
-  it("marks the attendees who hold a Kajabi purchase, and leaves the recorded source as it was", async () => {
+  it("marks the attendees who hold a Kajabi purchase, and reads a comped ticket from sponsored access", async () => {
     const res = await GET(new NextRequest("http://localhost/api/admin/events/evt_AAAAAAAAAAA1"), { params: Promise.resolve({ id: "evt_AAAAAAAAAAA1" }) });
     const body = await res.json();
 

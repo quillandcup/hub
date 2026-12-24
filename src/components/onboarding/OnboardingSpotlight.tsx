@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { OnboardingStepView } from "@/lib/onboarding";
+import { scrollToElement } from "@/lib/scroll-to-element";
 
 /** Space around the highlighted element, and between it and the callout. */
 const PADDING = 6;
@@ -71,7 +72,7 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 function scrollTargetTo(el: HTMLElement, margin: number) {
   const scroller = scrollParent(el);
   if (!scroller) {
-    el.scrollIntoView({ block: "start" });
+    scrollToElement(el, { block: "start" });
     return;
   }
   scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - margin;

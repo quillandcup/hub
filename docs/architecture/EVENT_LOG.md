@@ -2,9 +2,43 @@
 
 > **Status:** living. **Last reviewed:** 2026-11-16. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
+Design for one low-level event log that consolidates the Hub's scattered behavioral logs, with its retention and erasure rules.
+
 **Status (2026-10-31): accepted through phase 0, which is built (#668 and #671); phases 1-6 are conditional and decided one phase at a time, only where a decision needs the data.** Everything below phase 0 is still a proposal; nothing in it is built except what is marked "exists". It consolidates the Hub's scattered behavioral logs into one low-level event log. The other logs, dashboards and the activity feed become *views* over it.
 
 This is engineering's reading of the regulators' published guidance, not legal advice. Counsel should confirm the retention and consent choices before they are published to members (see [Sources](#sources-and-what-was-not-verified)).
+
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
+- [Decisions so far](#decisions-so-far)
+- [Why](#why)
+- [The model](#the-model)
+  - [Naming](#naming)
+  - [The registry and the catalog](#the-registry-and-the-catalog)
+- [Correlation](#correlation)
+- [Views](#views)
+  - [Writing business facts: database triggers where there is a row](#writing-business-facts-database-triggers-where-there-is-a-row)
+  - [`member_activities`: a projection, not a second copy](#member_activities-a-projection-not-a-second-copy)
+  - [What stays separate](#what-stays-separate)
+- [Retention and erasure](#retention-and-erasure)
+  - [What the guidance requires](#what-the-guidance-requires)
+  - [Lawful basis per event type](#lawful-basis-per-event-type)
+  - [Objection, withdrawal, erasure](#objection-withdrawal-erasure)
+  - [Retention schedule (decided)](#retention-schedule-decided)
+  - [What a scrub does](#what-a-scrub-does)
+  - [Mechanism](#mechanism)
+- [Device and viewport](#device-and-viewport)
+  - [Decisions the rollups must support](#decisions-the-rollups-must-support)
+  - [Statistical-purposes exceptions (UK, France)](#statistical-purposes-exceptions-uk-france)
+  - [Installed app](#installed-app)
+- [Access](#access)
+- [Migration plan](#migration-plan)
+- [Risks and open questions](#risks-and-open-questions)
+- [Out of scope](#out-of-scope)
+- [Sources and what was not verified](#sources-and-what-was-not-verified)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
 ## Decisions so far
 

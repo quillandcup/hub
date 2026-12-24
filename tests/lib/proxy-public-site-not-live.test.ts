@@ -75,7 +75,7 @@ describe("the root host while the public site is not live", () => {
     for (const host of [ROOT_HOST, ...publicSite(true).SITE_ALIAS_HOSTS]) {
       for (const p of ["/products/example", "/some-page", "/dashboard"]) {
         const res = await call(host, p);
-        expect(new URL(res.headers.get("location") ?? "http://x/").host, `${host}${p}`).not.toBe(new URL(publicSite(true).KAJABI_SITE_URL).host);
+        expect(new URL(res.headers.get("location") ?? "http://x/").host, `${host}${p}`).not.toBe(new URL(publicSite(true).KAJABI_COURSES_URL).host);
         expect(res.headers.get("x-middleware-rewrite"), `${host}${p}`).toBeNull();
       }
     }

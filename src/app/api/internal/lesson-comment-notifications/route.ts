@@ -14,9 +14,8 @@ export const maxDuration = 300;
  * (Replies are sent as they happen, from the comment actions.)
  *
  * Scheduled daily (14:30 UTC) via Vercel Cron (GET); an admin can run it by opening the URL. Idempotent: each member is claimed
- * once per Eastern day in `notification_log`. The `lesson_comment_notifications` feature flag says who gets it for real
- * (globally, a segment, or an admin's own preview); for everyone else it only logs and records nothing. Each half is tried on
- * its own, so a failure in one does not stop the other.
+ * once per Eastern day in `notification_log`. Each half is tried on its own, so a failure in one does not stop
+ * the other.
  */
 export async function GET(request: NextRequest) {
   const auth = await requireApiPermission(request, "system.internal.run");
@@ -27,8 +26,8 @@ export async function GET(request: NextRequest) {
   const repos = createRepos(createServiceRoleClient());
   const now = new Date(clock.now());
   const [digests, staff] = await Promise.allSettled([sendLessonCommentDigests(repos, now), sendModerationDigest(repos, now)]);
-  const summary = (outcome: PromiseSettledResult<{ sent: unknown[]; dryRun: unknown[] }>) =>
-    outcome.status === "fulfilled" ? { sent: outcome.value.sent.length, dryRun: outcome.value.dryRun.length } : { error: "failed" };
+  const summary = (outcome: PromiseSettledResult<{ sent: unknown[] }>) =>
+    outcome.status === "fulfilled" ? { sent: outcome.value.sent.length } : { error: "failed" };
   for (const outcome of [digests, staff]) {
     if (outcome.status === "rejected") console.error("[lesson-comment-notifications] failed:", outcome.reason instanceof Error ? outcome.reason.message : outcome.reason);
   }

@@ -38,15 +38,20 @@ export function listProductChangelog(entries: readonly ChangelogEntry[] = CHANGE
   return listChangelog(entries).filter((e) => e.audience === "product" && !isHeld(e));
 }
 
-/** The `?show=` filter on the What's new page: one category, or null (everything) for no value or one that is not a category. */
-export function parseCategoryFilter(value: string | string[] | undefined): ChangelogCategory | null {
+/** The `?show=` filter: one category, or "major" (the entries marked major, whatever their category). */
+export type ChangelogShow = ChangelogCategory | "major";
+
+/** The `?show=` filter on the changelog pages: a category or "major", or null (everything) for no value or one that is neither. */
+export function parseCategoryFilter(value: string | string[] | undefined): ChangelogShow | null {
   const one = Array.isArray(value) ? value[0] : value;
+  if (one === "major") return "major";
   return one !== undefined && Object.hasOwn(CHANGELOG_CATEGORIES, one) ? (one as ChangelogCategory) : null;
 }
 
-/** Entries of one category, or all of them for null. */
-export function filterByCategory(entries: readonly ChangelogEntry[], category: ChangelogCategory | null): ChangelogEntry[] {
-  return category ? entries.filter((e) => e.category === category) : [...entries];
+/** Entries of one category (or only the major ones), or all of them for null. */
+export function filterByCategory(entries: readonly ChangelogEntry[], show: ChangelogShow | null): ChangelogEntry[] {
+  if (show === "major") return entries.filter((e) => e.major === true);
+  return show ? entries.filter((e) => e.category === show) : [...entries];
 }
 
 /** The `?for=` filter on the admin changelog: one audience, or null for all of them. */

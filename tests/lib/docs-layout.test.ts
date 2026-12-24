@@ -3,17 +3,19 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseReview } from "../../scripts/docs-overdue";
+import { expectedReadmes } from "../../scripts/docs-index";
 
 // docs/ is sorted by whether a doc is living (kept up to date with the code) or a snapshot (a
 // decision or analysis as of a date). See docs/README.md.
 const ROOT = path.resolve(__dirname, "../..");
 const DOCS = path.join(ROOT, "docs");
-const LIVING_FOLDERS = ["runbooks", "checklists", "architecture", "infrastructure", "trust", "product"];
+const LIVING_FOLDERS = ["runbooks", "checklists", "architecture", "infrastructure", "trust", "product", "quality"];
 const SNAPSHOT_FOLDERS = ["decisions"];
 const ALL_FOLDERS = [...LIVING_FOLDERS, ...SNAPSHOT_FOLDERS];
 
+// A living folder's README.md is its generated index (scripts/docs-index.ts), not a doc: no status header.
 function docsIn(folder: string): string[] {
-  return readdirSync(path.join(DOCS, folder)).filter((f) => f.endsWith(".md"));
+  return readdirSync(path.join(DOCS, folder)).filter((f) => f.endsWith(".md") && !(LIVING_FOLDERS.includes(folder) && f === "README.md"));
 }
 
 // docs/decisions/ holds earlier snapshots (a status header with a date), new decisions as ADRs
@@ -30,6 +32,13 @@ function header(folder: string, file: string): string {
 }
 
 describe("docs layout", () => {
+  it("keeps each living folder's README index current and every doc described (run pnpm docs:index)", () => {
+    for (const r of expectedReadmes(DOCS, LIVING_FOLDERS)) {
+      expect(r.problems).toEqual([]);
+      expect(r.current, `${path.relative(ROOT, r.file)} is out of date: run pnpm docs:index`).toBe(r.expected);
+    }
+  });
+
   it("has only TODO.md and README.md as markdown directly under docs/", () => {
     const top = readdirSync(DOCS).filter((f) => f.endsWith(".md"));
     expect(top.sort()).toEqual(["README.md", "TODO.md"]);
@@ -122,12 +131,13 @@ describe("references to docs", () => {
   // KNOWN GAP: point them at a real doc or drop them.
   const KNOWN_DANGLING = new Set(["FEATURE_MANIFEST", "CONVERSATIONS"]);
 
+  // supabase/migrations/ is skipped too: an applied migration is never edited, so a comment in one may name a doc that was renamed later.
   // config/.gitleaksignore is skipped: its fingerprints name the path a finding had at a past commit, which may be a doc deleted since.
   it("every mention of a docs/NAME.md file resolves to a file that exists", () => {
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, maxBuffer: 1 << 28 })
       .toString()
       .split("\0")
-      .filter((f) => f && !f.endsWith("tests/lib/docs-layout.test.ts") && f !== "config/.gitleaksignore" && !/\.(png|jpe?g|webp|gif|ico|woff2?|mp4|mp3|wav|pdf|zip|csv)$/i.test(f));
+      .filter((f) => f && !f.endsWith("tests/lib/docs-layout.test.ts") && f !== "config/.gitleaksignore" && !f.startsWith("supabase/migrations/") && !/\.(png|jpe?g|webp|gif|ico|woff2?|mp4|mp3|wav|pdf|zip|csv)$/i.test(f));
     const mention = /(?<![A-Za-z0-9_])docs\/((?:[a-z]+\/)?[A-Z][A-Z0-9_]*)\.md/g;
     const dangling: string[] = [];
     for (const file of tracked) {

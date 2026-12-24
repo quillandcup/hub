@@ -20,6 +20,9 @@ export type NewLesson = Insert<"course_lessons">;
 export type NewLessonFile = Insert<"course_lesson_files">;
 export type NewVideo = Insert<"videos">;
 export type VideoPatch = Update<"videos">;
+/** A source media id that is the same recording as an existing video and shares its Mux asset (`video_aliases`). */
+export type VideoAliasRecord = Row<"video_aliases">;
+export type NewVideoAlias = Insert<"video_aliases">;
 export type TextTrackRecord = Row<"video_text_tracks">;
 export type NewTextTrack = Insert<"video_text_tracks">;
 
@@ -32,6 +35,9 @@ export type CourseImageKind = "course" | "hero" | "module" | "lesson";
 /** The outline's two kinds of item. */
 export type OutlineKind = "module" | "lesson";
 
+/** What members have on a course (see {@link CourseRepository.memberDataOf}). */
+export type MemberData = { access: number; grants: number; progress: number; comments: number; chatVideos: number };
+
 /** A refused write, with the database's error code (23505 unique, 23503 foreign key, 42501 policy) for callers that tell the person why. */
 export class CourseWriteError extends Error {
   constructor(
@@ -42,7 +48,8 @@ export class CourseWriteError extends Error {
     this.name = "CourseWriteError";
   }
 }
-const writeError = (error: { message: string; code?: string }) => new CourseWriteError(error.message, error.code);
+/** A failed request has an empty message; name that, so a log line says more than "CourseWriteError". */
+const writeError = (error: { message: string; code?: string }) => new CourseWriteError(error.message || "request failed with no message", error.code);
 
 const ID_CHUNK = 200;
 const WRITE_CHUNK = 500;
@@ -163,6 +170,12 @@ export interface CourseRepository {
   videosByIds(ids: string[]): Promise<VideoRecord[]>;
   /** The videos of one kind (`kajabi`, `upload`) with these source keys, in chunks. */
   videosBySourceKeys(kind: string, keys: string[]): Promise<VideoRecord[]>;
+  /** The videos of kind `kajabi` that have a Mux asset and have not errored: what a new upload could be a copy of. */
+  kajabiVideosInMux(): Promise<VideoRecord[]>;
+  /** The aliases (media ids without a video of their own) of one kind with these source keys, in chunks. */
+  videoAliasesBySourceKeys(kind: string, keys: string[]): Promise<VideoAliasRecord[]>;
+  /** Records that a media id shares a video; a media id that already has an alias keeps it, so a repeat changes nothing. */
+  createVideoAlias(alias: NewVideoAlias): Promise<void>;
   /** Adds a video and returns its id. */
   createVideo(video: NewVideo): Promise<string>;
   updateVideo(id: string, patch: VideoPatch): Promise<void>;
@@ -199,19 +212,25 @@ export interface CourseRepository {
    */
   duplicateCourse(courseId: string): Promise<string>;
   /**
-   * What members have on a course, counted for the delete check: `members` is the people with access or a grant (due access too),
-   * `activity` is what they left on it (lesson progress, lesson comments, chat messages linked to a lesson). Zero for an unknown course.
+   * What members have on a course, counted for the delete check: `access` and `grants` are the rows that give someone access (due access
+   * too), `progress`, `comments` and `chatVideos` what was left on its lessons (lesson progress, lesson comments, chat messages that share
+   * a lesson's video). Zero for an unknown course.
    */
-  memberDataOf(courseId: string): Promise<{ members: number; activity: number }>;
+  memberDataOf(courseId: string): Promise<MemberData>;
   /**
-   * Deletes a Hub-owned draft course that no member uses, with its modules, lessons and download rows (the stored files and the shared
-   * videos and images stay), completely or not at all. Throws a {@link CourseWriteError} (`not_found`, `not_deletable` for a course
-   * imported from Kajabi, `published`, `has_members` when anyone has or is due access, `has_activity` when members left progress or
-   * comments, `not_editable` for a caller who may not).
+   * Deletes a Hub-owned draft course that nobody has access to, with its modules, lessons and download rows (the stored files and the
+   * shared videos and images stay) and whatever was left on its lessons (progress, comments, the video link of a chat message, which
+   * itself stays), completely or not at all. Throws a {@link CourseWriteError} (`not_found`, `not_deletable` for a course imported from
+   * Kajabi, `published`, `has_members` when anyone has or is due access, `not_editable` for a caller who may not).
    */
   deleteCourse(courseId: string): Promise<void>;
   /** Copies the length of the video of this Mux asset onto the Hub-owned lessons that use it (whole seconds). */
   syncLessonDurations(assetId: string): Promise<void>;
+  /**
+   * The courses a member bought, oldest first: their access rows that come from a purchase (`origin = 'purchase'`), never one granted
+   * by staff or held through an offer, with the course title and when the access began. A member in a course twice has one row.
+   */
+  purchasedBy(memberId: string): Promise<{ courseId: string; title: string; startsAt: string }[]>;
 }
 
 const IMAGE_COLUMNS = {
@@ -506,6 +525,22 @@ export class SupabaseCourseRepository implements CourseRepository {
     return rows.sort((a, b) => compareText(a.id, b.id));
   }
 
+  async kajabiVideosInMux() {
+    return fetchAllRows<VideoRecord>((from, to) =>
+      this.db.from("videos").select("*").eq("source_kind", "kajabi").not("mux_asset_id", "is", null).neq("status", "errored").order("id").range(from, to)
+    );
+  }
+
+  async videoAliasesBySourceKeys(kind: string, keys: string[]) {
+    const rows = await inChunks(keys, ID_CHUNK, async (part) => must(await this.db.from("video_aliases").select("*").eq("source_kind", kind).in("source_key", part)) ?? []);
+    return rows.sort((a, b) => compareText(a.id, b.id));
+  }
+
+  async createVideoAlias(alias: NewVideoAlias) {
+    const { error } = await this.db.from("video_aliases").upsert(alias, { onConflict: "source_kind,source_key", ignoreDuplicates: true });
+    if (error) throw new Error(error.message);
+  }
+
   async createVideo(video: NewVideo) {
     const { data, error } = await this.db.from("videos").insert(video).select("id").single();
     if (error) throw new Error(error.message);
@@ -576,20 +611,22 @@ export class SupabaseCourseRepository implements CourseRepository {
   }
 
   async memberDataOf(courseId: string) {
-    const count = async (query: PromiseLike<{ count: number | null; error: { message: string; code?: string } | null }>) => {
-      const { count: n, error } = await query;
+    // A failed request (no database code: the HTTP call itself failed or came back empty) gets one immediate retry; a SQL error has a code and is thrown at once.
+    const count = async (run: () => PromiseLike<{ count: number | null; error: { message: string; code?: string } | null }>) => {
+      let { count: n, error } = await run();
+      if (error && !error.code) ({ count: n, error } = await run());
       if (error) throw writeError(error);
       return n ?? 0;
     };
     const head = { count: "exact", head: true } as const;
     const [access, grants, progress, comments, chatLinks] = await Promise.all([
-      count(this.db.from("course_access").select("member_id", head).eq("course_id", courseId)),
-      count(this.db.from("course_access_grants").select("member_id", head).eq("course_id", courseId)),
-      count(this.db.from("lesson_progress").select("lesson_id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
-      count(this.db.from("lesson_comments").select("id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
-      count(this.db.from("chat_message_videos").select("lesson_id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
+      count(() => this.db.from("course_access").select("member_id", head).eq("course_id", courseId)),
+      count(() => this.db.from("course_access_grants").select("member_id", head).eq("course_id", courseId)),
+      count(() => this.db.from("lesson_progress").select("lesson_id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
+      count(() => this.db.from("lesson_comments").select("id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
+      count(() => this.db.from("chat_message_videos").select("lesson_id, course_lessons!inner(course_id)", head).eq("course_lessons.course_id", courseId)),
     ]);
-    return { members: access + grants, activity: progress + comments + chatLinks };
+    return { access, grants, progress, comments, chatVideos: chatLinks };
   }
 
   async deleteCourse(courseId: string) {
@@ -602,6 +639,14 @@ export class SupabaseCourseRepository implements CourseRepository {
     if (!video || video.duration_seconds === null) return;
     const { error } = await this.db.from("course_lessons").update({ duration_seconds: Math.round(video.duration_seconds) }).eq("video_id", video.id).eq("source", "hub");
     if (error) throw writeError(error);
+  }
+
+  async purchasedBy(memberId: string) {
+    const rows = must(await this.db.from("course_access").select("course_id, starts_at, course:courses(title)").eq("member_id", memberId).eq("origin", "purchase").order("starts_at").order("course_id"));
+    return (rows ?? []).flatMap((r) => {
+      const course = Array.isArray(r.course) ? r.course[0] : r.course;
+      return course ? [{ courseId: r.course_id, title: course.title, startsAt: r.starts_at }] : [];
+    });
   }
 }
 
@@ -1101,6 +1146,26 @@ export class InMemoryCourseRepository implements CourseRepository {
       .sort((a, b) => compareText(a.id, b.id));
   }
 
+  async kajabiVideosInMux() {
+    return this.data.videos
+      .filter((v) => v.source_kind === "kajabi" && v.mux_asset_id !== null && v.status !== "errored")
+      .map(copy)
+      .sort((a, b) => compareText(a.id, b.id));
+  }
+
+  async videoAliasesBySourceKeys(kind: string, keys: string[]) {
+    const wanted = new Set(keys);
+    return this.data.videoAliases
+      .filter((a) => a.source_kind === kind && wanted.has(a.source_key))
+      .map(copy)
+      .sort((a, b) => compareText(a.id, b.id));
+  }
+
+  async createVideoAlias(alias: NewVideoAlias) {
+    if (this.data.videoAliases.some((a) => a.source_kind === alias.source_kind && a.source_key === alias.source_key)) return;
+    this.data.videoAliases.push({ id: newCourseId("vali"), created_at: now(), ...alias });
+  }
+
   async createVideo(video: NewVideo) {
     const stamp = now();
     const row = {
@@ -1275,11 +1340,11 @@ export class InMemoryCourseRepository implements CourseRepository {
   async memberDataOf(courseId: string) {
     const lessons = new Set(this.data.courseLessons.filter((l) => l.course_id === courseId).map((l) => l.id));
     return {
-      members: this.data.courseAccess.filter((a) => a.course_id === courseId).length + this.data.courseAccessGrants.filter((g) => g.course_id === courseId).length,
-      activity:
-        this.data.lessonProgress.filter((p) => lessons.has(p.lesson_id)).length +
-        this.data.lessonComments.filter((c) => lessons.has(c.lesson_id)).length +
-        this.data.chatMessageVideos.filter((v) => lessons.has(v.lesson_id)).length,
+      access: this.data.courseAccess.filter((a) => a.course_id === courseId).length,
+      grants: this.data.courseAccessGrants.filter((g) => g.course_id === courseId).length,
+      progress: this.data.lessonProgress.filter((p) => lessons.has(p.lesson_id)).length,
+      comments: this.data.lessonComments.filter((c) => lessons.has(c.lesson_id)).length,
+      chatVideos: this.data.chatMessageVideos.filter((v) => lessons.has(v.lesson_id)).length,
     };
   }
 
@@ -1288,9 +1353,12 @@ export class InMemoryCourseRepository implements CourseRepository {
     if (!course) throw new CourseWriteError("not_found");
     if (course.source !== "hub") throw new CourseWriteError("not_deletable");
     if (!course.is_draft) throw new CourseWriteError("published");
-    const { members, activity } = await this.memberDataOf(courseId);
-    if (members > 0) throw new CourseWriteError("has_members");
-    if (activity > 0) throw new CourseWriteError("has_activity");
+    const used = await this.memberDataOf(courseId);
+    if (used.access + used.grants > 0) throw new CourseWriteError("has_members");
+    const lessons = new Set(this.data.courseLessons.filter((l) => l.course_id === courseId).map((l) => l.id));
+    // What was left on the lessons goes with them; a chat message stays, only its video link goes (dropLessons removes progress).
+    this.data.lessonComments = this.data.lessonComments.filter((c) => !lessons.has(c.lesson_id));
+    this.data.chatMessageVideos = this.data.chatMessageVideos.filter((v) => !lessons.has(v.lesson_id));
     this.dropLessons(this.data.courseLessons.filter((l) => l.course_id === courseId).map((l) => l.id));
     this.data.courseModules = this.data.courseModules.filter((m) => m.course_id !== courseId);
     this.data.courseAddressRedirects = this.data.courseAddressRedirects.filter((r) => r.course_id !== courseId);
@@ -1301,5 +1369,15 @@ export class InMemoryCourseRepository implements CourseRepository {
     const video = this.data.videos.find((v) => v.mux_asset_id === assetId);
     if (!video || video.duration_seconds === null) return;
     for (const lesson of this.data.courseLessons.filter((l) => l.video_id === video.id && l.source === "hub")) lesson.duration_seconds = Math.round(video.duration_seconds);
+  }
+
+  async purchasedBy(memberId: string) {
+    return this.data.courseAccess
+      .filter((a) => a.member_id === memberId && a.origin === "purchase")
+      .flatMap((a) => {
+        const course = this.data.courses.find((c) => c.id === a.course_id);
+        return course ? [{ courseId: a.course_id, title: course.title, startsAt: a.starts_at }] : [];
+      })
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.courseId.localeCompare(b.courseId));
   }
 }

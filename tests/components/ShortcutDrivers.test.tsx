@@ -162,7 +162,7 @@ function Picker({ initial = [] as string[] }: { initial?: string[] }) {
 
 const pickerInput = () => screen.getByRole("combobox", { name: "find" });
 
-const landingPage: EditorPage = { id: "lpg_AAAAAAAAAAA1", slug: "spring", title: "Spring sprint", status: "draft", seoTitle: "", seoDescription: "", socialImageAssetId: "", publishedJson: null, publicPath: "/p/spring" };
+const landingPage: EditorPage = { id: "lpg_AAAAAAAAAAA1", slug: "spring", title: "Spring sprint", status: "draft", seoTitle: "", seoDescription: "", socialImageAssetId: "", publishedJson: null, publicPath: "/p/spring", audience: "public" };
 const landingData = { content: [{ type: "Heading", props: { id: "h", text: "Welcome", level: "h1", align: "center" } }], root: {} };
 const renderLandingEditor = () => render(<LandingEditor page={landingPage} data={landingData} versions={[]} />);
 
@@ -264,6 +264,19 @@ const DRIVERS: Record<string, Driver> = {
     await user.keyboard(down);
     await user.keyboard(keyString(chordFor(s, "enter")));
     expect(push).toHaveBeenLastCalledWith("/bookshelf");
+  },
+  "search-go-new-tab": async (s) => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const user = await openPaletteWithResults();
+    const down = keyString(chordFor(SHORTCUTS.find((x) => x.id === "search-move")!, "down"));
+    await user.keyboard(down);
+    await user.keyboard(down);
+    push.mockClear();
+    await user.keyboard(keyString(chordFor(s, "enter")));
+    expect(open).toHaveBeenCalledWith("/bookshelf", "_blank", "noopener");
+    expect(push).not.toHaveBeenCalled();
+    expect(paletteInput()).toBeInTheDocument();
+    open.mockRestore();
   },
   "search-close": async (s) => {
     const user = await openPaletteWithResults();

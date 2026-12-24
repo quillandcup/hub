@@ -9,6 +9,7 @@ import { milestoneLabel } from "@/lib/finishers";
 import { FEATURE_PREVIEWS } from "@/lib/features";
 import { withReferenceNames } from "@/lib/audit-references";
 import { careActivitySentence, careEventOfAudit, careSentence } from "@/lib/care-events";
+import { STRIPE_CUSTOMER_MAPPED, stripeCustomerDecisionSentence, stripeCustomerMappedSentence } from "@/lib/stripe-customer-mapping-events";
 import { ROLE_LABELS, isStaffRole } from "@/lib/permissions";
 import { periodNumber } from "@/lib/care";
 import { allTimeStart, describeRange, parseDayRange, rangeInstants, type DayRange } from "@/lib/activity-range";
@@ -430,6 +431,9 @@ const ENTITY_LABELS: Record<string, string> = {
   member_award: "award",
   member_badge: "badge",
   prickle_commitment: "prickle commitment",
+  quiz: "quiz",
+  course_instructor: "course instructor",
+  zoom_meeting_pin: "pinned Zoom link",
   calendar_feed: "calendar link",
   calendar_feed_item: "calendar item",
   wheel_of_wonder_match: "Wheel of Wonder match",
@@ -448,6 +452,12 @@ const ENTITY_LABELS: Record<string, string> = {
   prickle_host_vibe: "host vibe",
   mentorship: "Big Sister match",
   care_engagement: "care plan",
+  billing_acknowledgement: "billing acknowledgement",
+  billing_settlement: "billing invoice link",
+  email_broadcast: "email",
+  email_layout: "email layout",
+  sponsored_access: "sponsored access",
+  stripe_customer_decision: "Stripe customer decision",
   landing_page: "page",
   landing_page_template: "template",
   landing_site_template: "site design",
@@ -537,6 +547,8 @@ function pageBuilderPhrase(row: ActivityFeedRow, fields: Record<string, FieldCha
     if (fields.imported_at?.new) return `imported a Kajabi page into the draft of${quoted || " a page"}`;
     if (fields.title) return `renamed the ${noun}${text(fields.title)} to “${formatValue(fields.title.new)}”`;
     if (fields.slug) return `changed the address of the ${noun}${quoted}`;
+    // Who can see the page (docs/product/LANDING_PAGES.md, "Who can see a page"): the new audience in words, never the page.
+    if (fields.audience) return fields.audience.new === "members" ? `limited the page${quoted} to signed-in members` : `opened the page${quoted} to everyone`;
     if (fields.seo_title || fields.seo_description || fields.social_image_asset_id) return `changed the search and sharing details of the ${noun}${quoted}`;
     return null;
   }
@@ -644,6 +656,63 @@ function specialAuditPhrase(row: ActivityFeedRow): string | null {
     const event = row.description ? ` “${formatValue(row.description)}”` : "";
     return row.event_type === "insert" ? `added ${who} as an attendee of${event || " an event"}` : `removed ${who} as an attendee of${event || " an event"}`;
   }
+  // One entry per instructor added to or removed from a course (the row names the member; the course is its label).
+  if (row.entity_type === "course_instructor" && row.event_type !== "update") {
+    const who = row.member_name ?? "a member";
+    const course = row.description ? ` “${formatValue(row.description)}”` : "";
+    return row.event_type === "insert" ? `added ${who} as an instructor of${course || " a course"}` : `removed ${who} as an instructor of${course || " a course"}`;
+  }
+  // A Zoom meeting link pinned to a prickle, or taken back (the row's label is the prickle; the link itself stays in the record).
+  if (row.entity_type === "zoom_meeting_pin" && row.event_type !== "update") {
+    const prickle = row.description ? ` “${formatValue(row.description)}”` : "";
+    return row.event_type === "insert" ? `pinned a Zoom link to the prickle${prickle}` : `took the pinned Zoom link off the prickle${prickle}`;
+  }
+  // A billing reconciliation row dismissed, or the dismissal undone. The note staff typed is redacted and never shown.
+  if (row.entity_type === "billing_acknowledgement") {
+    const who = row.member_name ? `${row.member_name}'s` : "a member's";
+    if (row.event_type === "insert") {
+      return `dismissed ${who} billing row`;
+    }
+    if (row.event_type === "update" && fields.revoked_at) return `undid the dismissal of ${who} billing row`;
+  }
+  // A marketing email staff wrote and sent. What they wrote (subject, preview text, body) is redacted and never in the sentence.
+  if (row.entity_type === "email_broadcast") {
+    if (row.event_type === "insert") return "started writing a marketing email";
+    const sent = Number(fields.sent_count?.new ?? 0) - Number(fields.sent_count?.old ?? 0);
+    if (row.event_type === "update" && fields.sent_count && sent > 0) return `sent a marketing email to ${sent} ${sent === 1 ? "person" : "people"}`;
+    if (row.event_type === "update") return "edited a marketing email";
+  }
+  // An email layout staff saved to start emails from: named, never what is in it (the document and description are redacted).
+  if (row.entity_type === "email_layout") {
+    const name = recordName(row);
+    const quotedName = name ? ` “${name}”` : "";
+    if (row.event_type === "insert") return `saved an email as the layout${quotedName}`;
+    if (row.event_type === "delete") return `deleted the email layout${quotedName}`;
+    if (row.event_type === "update") return fields.name ? `renamed the email layout${quotedName}` : `changed the email layout${quotedName}`;
+  }
+  // A hand-made invoice confirmed as collecting an earlier invoice, or the link removed. One entry per collected invoice; no invoice id or amount in the sentence.
+  if (row.entity_type === "billing_settlement") {
+    const who = row.member_name ? `${row.member_name}'s` : "a member's";
+    if (row.event_type === "insert") return `confirmed that an invoice made by hand collected one of ${who} unpaid invoices`;
+    if (row.event_type === "update" && fields.revoked_at) return `removed the link between an invoice made by hand and one of ${who} unpaid invoices`;
+  }
+  // What staff decided about a Stripe customer no member matched: linked to a member, or not a member; and the undo. The note and the customer's id are never in the sentence.
+  if (row.entity_type === "stripe_customer_decision") return stripeCustomerDecisionSentence(row.event_type, fields, row.member_name);
+  // Who paid for a member's access (comped or gifted). What staff typed (the note, what it was in exchange for) is redacted and never shown.
+  if (row.entity_type === "sponsored_access") {
+    const who = row.member_name ? `${row.member_name}'s` : "a member's";
+    if (row.event_type === "insert") {
+      const covers = fields.covers?.new;
+      const paidBy = fields.kind?.new;
+      const what = typeof covers === "string" && covers !== "membership" ? `${covers} purchase` : "membership";
+      const kind = paidBy === "gifted" ? "gifted by another member" : paidBy === "scholarship" ? "a scholarship" : "comped";
+      return `recorded ${who} ${what} as ${kind}`;
+    }
+    if (row.event_type === "delete") return `removed sponsored access from ${who} record`;
+    const keys = Object.keys(fields);
+    if (keys.length === 1 && keys[0] === "ends_on") return `ended ${who} sponsored membership on ${formatValue(fields.ends_on?.new)}`;
+    return `changed ${who} sponsored access`;
+  }
   if (row.entity_type === "calendar_feed") {
     if (row.event_type === "insert") return "created their calendar link";
     if (fields.first_fetched_at && fields.first_fetched_at.new) return "added their calendar link to a calendar app";
@@ -694,6 +763,18 @@ function specialAuditPhrase(row: ActivityFeedRow): string | null {
     const modules = Number(fields.modules_deleted?.old);
     const holds = [Number.isFinite(modules) && `${modules} ${modules === 1 ? "module" : "modules"}`, Number.isFinite(lessons) && `${lessons} ${lessons === 1 ? "lesson" : "lessons"}`].filter(Boolean).join(", ");
     return `deleted a course${row.description ? ` “${formatValue(row.description)}”` : ""}${holds ? ` (${holds})` : ""}`;
+  }
+  // A quiz is named by its lesson. Editing its questions is one entry on the quiz (its revision moves), never the question text.
+  if (row.entity_type === "quiz") {
+    const lesson = row.description ? ` “${formatValue(row.description)}”` : "";
+    if (row.event_type === "insert") return `made the lesson${lesson || ""} a quiz`;
+    if (row.event_type === "delete") return `turned the quiz${lesson ? ` “${formatValue(row.description ?? "")}”` : ""} back into a plain lesson`;
+    const settings = Boolean(fields.passing_percent || fields.hide_answers);
+    const questions = Boolean(fields.revision);
+    const where = row.description ? ` in “${formatValue(row.description)}”` : "";
+    if (settings && questions) return `changed the settings and questions of the quiz${where}`;
+    if (settings) return `changed the settings of the quiz${where}`;
+    if (questions) return `edited the questions of the quiz${where}`;
   }
   if (row.entity_type === "restricted_slack_channel") {
     const channel = row.description ? `#${formatValue(row.description)}` : "a Slack channel";
@@ -793,6 +874,7 @@ export function describeRow(row: ActivityFeedRow): string {
     const care = careActivitySentence({ activity_type: row.event_type, data: row.data, description: row.description });
     if (care) return care;
   }
+  if (row.event_type === STRIPE_CUSTOMER_MAPPED) return stripeCustomerMappedSentence();
   const base = row.title ?? humanize(row.event_type);
   // Check-ins and check-outs say where they happened: "(via Slack)" vs "(via web)".
   const via = row.data?.via;

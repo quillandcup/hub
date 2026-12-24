@@ -11,7 +11,6 @@ import { loadCareScores } from "@/lib/care-scores";
 import { loadCareOwners } from "@/lib/care-owners";
 import { createRepos } from "@/lib/data/repos";
 import { getServiceRepos } from "@/lib/data/server";
-import { getUserFeaturePreviews } from "@/lib/features.server";
 import { orgYmd } from "@/lib/org-week";
 import { staffCan } from "@/lib/staff-access";
 import { createClient } from "@/lib/supabase/server";
@@ -35,6 +34,8 @@ export default async function CarePage({ tab, staff, memberId }: { tab: CareTabI
   const repos = createRepos(await createClient());
   const service = getServiceRepos();
   const canWrite = staffCan(staff, "care.write");
+  // The DM text and the activity during a plan: not the assistant's (the privacy page promises it), so the controls for them are not offered.
+  const canSeeMemberActivity = staffCan(staff, "care.member_activity.read");
   // Her DMs first (docs/product/HEDGIE_CARE.md): a DM is tracked because she holds a care plan with the member (a plan she holds whose
   // DM is not tracked yet is tracked now), and the tracked DMs fill in who spoke last on those plans. The list below reads the
   // result. Only her own plans and DMs are looked at; a failure is logged and the page still opens with what it has.
@@ -78,8 +79,8 @@ export default async function CarePage({ tab, staff, memberId }: { tab: CareTabI
   const trackedMembers = new Set(tracked.map((dm) => dm.memberId));
   const holdsUntracked = rows.some((row) => row.closed_at === null && careOwnerOf(row) === staff.id && !trackedMembers.has(row.member_id));
   const access: OwnDmAccess | undefined = holdsUntracked
-    ? await Promise.all([ownSlackIdentity(service, staff), getUserFeaturePreviews(staff.id)])
-        .then(([own, previews]) => ownDmAccess(own, previews.includes("slack_dm_bridge")))
+    ? await ownSlackIdentity(service, staff)
+        .then((own) => ownDmAccess(own))
         .catch((error) => {
           console.error("[care] reading her Slack connection failed:", error instanceof Error ? error.message : error);
           return undefined;
@@ -139,7 +140,7 @@ export default async function CarePage({ tab, staff, memberId }: { tab: CareTabI
               label: `${CARE_TAB_LABELS.active} (${active.length})`,
               title: CARE_TAB_LABELS.active,
               content: (
-                <div className="space-y-6">
+                <div className="space-y-3">
                   {needsSlack && (
                     <AnnouncementBar
                       tone="info"
@@ -151,9 +152,15 @@ export default async function CarePage({ tab, staff, memberId }: { tab: CareTabI
                   )}
                   <HandoverInbox cards={waiting} />
                   <TakeoverNotices cards={takenOver} />
-                  {canWrite && <StartEngagementForm today={orgYmd(now)} />}
                   <MemberOnly name={shownMember} base="/admin/care" show={!!memberId} />
-                  <ActiveList cards={only(active)} canWrite={canWrite} owners={owners} meId={staff.id} />
+                  <ActiveList
+                    cards={only(active)}
+                    canWrite={canWrite}
+                    canSeeMemberActivity={canSeeMemberActivity}
+                    owners={owners}
+                    meId={staff.id}
+                    action={canWrite ? <StartEngagementForm today={orgYmd(now)} /> : undefined}
+                  />
                 </div>
               ),
             },
@@ -166,7 +173,7 @@ export default async function CarePage({ tab, staff, memberId }: { tab: CareTabI
                   <HandoverInbox cards={waiting} />
                   <TakeoverNotices cards={takenOver} />
                   <MemberOnly name={shownMember} base="/admin/care/earlier" show={!!memberId} />
-                  <EarlierList cards={only(earlier)} canWrite={canWrite} owners={owners} meId={staff.id} />
+                  <EarlierList cards={only(earlier)} canWrite={canWrite} canSeeMemberActivity={canSeeMemberActivity} owners={owners} meId={staff.id} />
                 </>
               ),
             },

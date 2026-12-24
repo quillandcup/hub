@@ -245,6 +245,12 @@ describe("marking read", () => {
     expect((await repos.notifications.inAppCount(OTHER, { unreadOnly: true }))).toBe(1);
   });
 
+  it("marks only the chosen type read when one is given", async () => {
+    const repos = reposWith([row("n1", { kind: "prickle_checkin" }), row("n2", { kind: "prickle_checkout" })]);
+    expect(await markAllInAppNotificationsRead(repos, ME, "prickle_checkin")).toEqual({ error: null });
+    expect(await statuses(repos)).toEqual({ n1: true, n2: false });
+  });
+
   it("marks only the member's unread ones among those ids", async () => {
     const repos = reposWith([row("n1"), row("n2"), row("n3"), row("theirs", { memberId: OTHER })]);
     await markInAppNotificationsRead(repos, ME, ["n1", "n2", "theirs"]);

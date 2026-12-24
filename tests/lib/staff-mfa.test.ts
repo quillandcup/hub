@@ -11,10 +11,10 @@ const FROM = "2027-02-01T00:00:00-05:00";
 const TOTP = { factor_type: "totp", status: "verified" };
 
 describe("the requirement date (config/app.ts staffMfaRequiredFrom)", () => {
-  it("is off in code until the owner sets a date", () => {
+  it("is on in code: the date is set and has passed, so staff without a factor are sent to set one up", () => {
     expect(STAFF_MFA_REQUIRED_FROM).toBe(appConfig.staffMfaRequiredFrom);
-    expect(appConfig.staffMfaRequiredFrom).toBeNull();
-    expect(isStaffMfaEnforced(Date.now())).toBe(false);
+    expect(appConfig.staffMfaRequiredFrom).not.toBeNull();
+    expect(isStaffMfaEnforced(Date.now())).toBe(true);
   });
 
   it("is a date that parses whenever it is set (a typo would silently leave staff unprotected)", () => {
@@ -31,6 +31,18 @@ describe("the requirement date (config/app.ts staffMfaRequiredFrom)", () => {
   it("counts an empty or unparseable value as off", () => {
     expect(isStaffMfaEnforced(Date.now(), "")).toBe(false);
     expect(isStaffMfaEnforced(Date.now(), "next spring")).toBe(false);
+  });
+});
+
+describe("a session made by a Slack sign-in link (an ordinary aal1 session)", () => {
+  // The link signs an admin in without a code, so the two-step sign-in has to be asked afterwards
+  // (docs/trust/STAFF_MFA.md). With the requirement as configured today, now.
+  const enforced = isStaffMfaEnforced(Date.now());
+
+  it("sends an admin with an authenticator to the code challenge, and one without to set one up", () => {
+    expect(staffMfaState({ aal: "aal1", hasFactor: true, enforced })).toBe("challenge");
+    expect(staffMfaState({ aal: "aal1", hasFactor: false, enforced })).toBe("enrol");
+    expect(blocksStaff("challenge") && blocksStaff("enrol")).toBe(true);
   });
 });
 
@@ -87,10 +99,10 @@ describe("readMfaStatus and staffMfaStateFor", () => {
     await expect(readMfaStatus(client({ aal: "aal1", userError: true }) as never)).resolves.toEqual({ aal2: false, hasFactor: true });
   });
 
-  it("gives the state for each case, with the requirement off", async () => {
+  it("gives the state for each case, with the requirement on", async () => {
     await expect(staffMfaStateFor(client({ aal: "aal2" }) as never)).resolves.toBe("ok");
     await expect(staffMfaStateFor(client({ aal: "aal1", factors: [TOTP] }) as never)).resolves.toBe("challenge");
-    await expect(staffMfaStateFor(client({ aal: "aal1", factors: [] }) as never)).resolves.toBe("suggest");
+    await expect(staffMfaStateFor(client({ aal: "aal1", factors: [] }) as never)).resolves.toBe("enrol");
   });
 });
 

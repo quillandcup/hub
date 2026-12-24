@@ -1,8 +1,8 @@
 # Integration Links
 
-> **Status:** living. **Last reviewed:** 2026-11-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-24. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-Quick reference for managing all external service integrations. These dashboards are hard to find — bookmark this file.
+Dashboard links and quick facts for every external service the Hub integrates with, such as Zoom, Slack, Kajabi, Vercel and Supabase. These dashboards are hard to find — bookmark this file.
 
 Rotating a credential (or all of them, after an exposure)? See `docs/runbooks/SECRET_ROTATION.md` for
 the step-by-step per-service runbook — this file has the dashboard links, that one has the
@@ -14,6 +14,7 @@ the step-by-step per-service runbook — this file has the dashboard links, that
 - [Secrets at a glance](#secrets-at-a-glance)
 - [Alert routing](#alert-routing)
 - [Zoom](#zoom)
+  - [Second Zoom account](#second-zoom-account)
 - [Slack](#slack)
 - [Google Calendar / Google Cloud](#google-calendar--google-cloud)
 - [Kajabi](#kajabi)
@@ -42,6 +43,8 @@ Vercel values. `config/env-vars.ts` is the source of truth for which var goes wh
 | `SUPABASE_DB_PASSWORD` | https://supabase.com/dashboard/project/bxwtougjidectvjegdlr/settings/database -> Reset database password (`.env.prod` only) | `pnpm env:sync:github`, then re-link the local CLI (see Supabase below) |
 | `ZOOM_CLIENT_SECRET` | https://marketplace.zoom.us/develop/apps/gcFgx-76S8aaL4AiYqaHng/credentials | `pnpm env:sync` |
 | `ZOOM_WEBHOOK_SECRET_TOKEN` | https://marketplace.zoom.us/develop/apps/gcFgx-76S8aaL4AiYqaHng/event-subscriptions | `pnpm env:sync` |
+| `ZOOM_SECONDARY_CLIENT_SECRET` | https://marketplace.zoom.us/develop/apps/_wPfwewARviVrZZZfUryWg/credentials (signed in to the second Zoom account) | `pnpm env:sync` |
+| `ZOOM_SECONDARY_WEBHOOK_SECRET_TOKEN` | https://marketplace.zoom.us/develop/apps/_wPfwewARviVrZZZfUryWg/event-subscriptions (second Zoom account) | `pnpm env:sync` |
 | `KAJABI_CLIENT_SECRET` | https://app.kajabi.com/admin/settings/public_api | `pnpm env:sync` |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | https://console.cloud.google.com/iam-admin/serviceaccounts?project=quillandcup -> Keys | `pnpm env:sync` |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | https://console.cloud.google.com/apis/credentials?project=quillandcup | `pnpm env:sync` |
@@ -61,6 +64,7 @@ Vercel values. `config/env-vars.ts` is the source of truth for which var goes wh
 | `VERCEL_TOKEN` | https://vercel.com/account/tokens (team-scoped, not project-scoped) | `pnpm env:sync:github` |
 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | IDs, not credentials: https://vercel.com/quillandcup/hub/settings | `pnpm env:sync:github` |
 | `SUDO_SECRET`, `CRON_SECRET` | Self-generated: `openssl rand -hex 32` | `pnpm env:sync` |
+| `PENNED_SHARE_SECRET` | Self-generated: `openssl rand -hex 32`. Signs the year-in-review share links; a comma separated list of keys, append to rotate (`docs/architecture/SHARING.md`, "Rotating the key") | `pnpm env:sync --only=PENNED_SHARE_SECRET` |
 | `CRON_INTERNAL_SECRET` | Self-generated: `openssl rand -hex 32` | `pnpm env:sync` and `pnpm env:sync:vault` |
 | `GOOGLE_CALENDAR_WEBHOOK_TOKEN` | Self-generated; set when registering the watch channel (`WEBHOOK_SETUP.md`) | Vercel dashboard only (not in `config/env-vars.ts` yet) |
 
@@ -78,7 +82,7 @@ Alert destinations are configured per system and environment:
 |---|---|---|
 | Checkly (uptime, SSL, cron heartbeats) | Code: `config/checkly/__checks__/alert-channels.ts` (`ALERTS_EMAIL`, plus `slack.alertsChannelName` in `config/app.ts` through the Checkly Slack app) | Production address and the alerts channel (`slack.alertsChannelName` in `config/app.ts`) |
 | Hub app (failed Slack DMs, ambiguous member matches) | `src/lib/operations-alerts.ts` posts through Billie Bot; `ALERTS_EMAIL` is the fallback (see `docs/infrastructure/SLACK_OPERATIONS_ALERTS.md`) | the alerts channel (`slack.alertsChannelName` in `config/app.ts`) |
-| Weekly dependency audit (`.github/workflows/audit.yml`) | `SLACK_ALERTS_WEBHOOK_URL` GitHub secret: an incoming webhook on Billie Bot (`incoming-webhook` scope; `docs/infrastructure/SLACK_MANIFEST.md`, "The #hub-alerts webhook") | the alerts channel (`slack.alertsChannelName` in `config/app.ts`) |
+| Scheduled scans (`.github/workflows/osv-scan.yml` and the other scan workflows) | `SLACK_ALERTS_WEBHOOK_URL` GitHub secret: an incoming webhook on Billie Bot (`incoming-webhook` scope; `docs/infrastructure/SLACK_MANIFEST.md`, "The #hub-alerts webhook") | the alerts channel (`slack.alertsChannelName` in `config/app.ts`) |
 | Sentry (other error alerts) | Sentry UI; Slack integration requires Team plan | Not routed to Slack on the current plan |
 | Vercel (deploy failures) | Per-user notification settings; Vercel Alerts needs Observability Plus (not enabled) | Not routable per environment today |
 | GitHub Actions (failed runs) | Per-user notification settings | Not routable per environment today |
@@ -95,6 +99,19 @@ Alert destinations are configured per system and environment:
 
 Webhook URL: `https://hub.quillandcup.com/api/webhooks/zoom`
 Webhook secret env var: `ZOOM_WEBHOOK_SECRET_TOKEN`
+
+### Second Zoom account
+
+A staff member's personal Zoom account also hosts some Quill & Cup sessions (a virtual retreat ran there), so it has its own Server-to-Server OAuth app. You have to be signed in to **that** account to open these pages. Its meetings are imported but stay out of the Hub until an admin keeps them (`docs/architecture/ZOOM_ACCOUNTS.md`).
+
+**App:** https://marketplace.zoom.us/develop/apps/_wPfwewARviVrZZZfUryWg/credentials
+
+| Page | URL |
+|------|-----|
+| Credentials | https://marketplace.zoom.us/develop/apps/_wPfwewARviVrZZZfUryWg/credentials |
+| Event Subscriptions (same webhook URL, same events) | https://marketplace.zoom.us/develop/apps/_wPfwewARviVrZZZfUryWg/event-subscriptions |
+
+Env vars (`ZOOM_SECONDARY_*`, from the account's `credentials_prefix` in `zoom_accounts`): `ZOOM_SECONDARY_ACCOUNT_ID`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_USER_EMAIL` and `_WEBHOOK_SECRET_TOKEN`. The webhook handler tries each registered account's secret, so one URL serves both apps. Review and decide its meetings at `/admin/hygiene/zoom-meetings`.
 
 ---
 
@@ -205,10 +222,13 @@ OpenTelemetry setup conflicts with it; see Vercel's tracing docs on using both.
 | Environment | URL |
 |-------------|-----|
 | Production | https://supabase.com/dashboard/project/bxwtougjidectvjegdlr |
-| Development | https://supabase.com/dashboard/project/odgzkogzmzcnwgyfqvvt |
 
-The production database password (`SUPABASE_DB_PASSWORD`) lives in `.env.prod` only: preview
-uses the separate Development project. CI needs it for `supabase db push` (migrations connect
+There is one cloud project. Local development uses the local stack (`pnpm dev`, `.env.local`), and
+Vercel Preview has no backend of its own yet (its Supabase URL is the local address, so a preview
+cannot sign in or load data; see `docs/TODO.md`, "Multi-Environment Setup"). An empty
+development project that nothing used was deleted in December 2026.
+
+The production database password (`SUPABASE_DB_PASSWORD`) lives in `.env.prod` only. CI needs it for `supabase db push` (migrations connect
 straight to Postgres); everything else goes through the Management API with
 `SUPABASE_ACCESS_TOKEN`.
 

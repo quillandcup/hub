@@ -1,6 +1,7 @@
 import type { ComponentConfig, Config } from "@puckeditor/core";
 import type { ComponentType, ReactNode } from "react";
 import { safeHref } from "@/lib/landing/data";
+import { resolvePlaceholders } from "@/lib/landing/placeholders";
 import { installedPageBlocks, type InstalledBlockDefaults } from "@/modules";
 import { createPageBlockRegistry, type PageBlockDefinition, type PageBlockRegistry } from "./block-registry";
 import { CORE_DEFAULTS, coreBlocks } from "./core-blocks";
@@ -137,7 +138,7 @@ export function PageFrame({ children, frame, ...root }: RootProps & { children?:
               ))}
             </ul>
           )}
-          {root.footerText && <p>{root.footerText}</p>}
+          {root.footerText && <p>{resolvePlaceholders(root.footerText)}</p>}
         </footer>
       )}
       {tools}
@@ -192,8 +193,10 @@ function boxed(definition: PageBlockDefinition) {
   const Block = definition.render as unknown as ComponentType<Record<string, unknown>>;
   const holdsSlots = Boolean(definition.slots);
   return function BlockBox({ puck, span, spanMobile, ...props }: BoxProps) {
+    // A section that grows to the height of its column needs the box around it to do the same.
+    const tall = props.stretch === true;
     return (
-      <div ref={puck?.dragRef ?? undefined} className={`min-w-0 ${spanClasses(span, spanMobile)}`}>
+      <div ref={puck?.dragRef ?? undefined} className={`min-w-0 ${tall ? "h-full" : ""} ${spanClasses(span, spanMobile)}`}>
         <Block {...props} {...(holdsSlots ? { editing: Boolean(puck?.isEditing) } : {})} />
       </div>
     );

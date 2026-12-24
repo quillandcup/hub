@@ -4,7 +4,6 @@ import { requireChat } from "@/lib/chat/access";
 import { loadUnreadCounts } from "@/lib/chat/load";
 import { loadChatChannelsForRender } from "@/lib/chat/render-data";
 import { canStartDirectMessage } from "@/lib/chat/can-message";
-import { getUserFeaturePreviews } from "@/lib/features.server";
 import ChatSidebar from "@/components/chat/ChatSidebar";
 
 /**
@@ -19,7 +18,7 @@ export default async function ChatLayout({ children }: { children: React.ReactNo
   const supabase = await createClient();
   // Unread counts follow the signed-in member's read markers, which are not the viewed member's in
   // sudo (read-only), so sudo shows none.
-  const canStartDm = canStartDirectMessage(identity, await getUserFeaturePreviews(user.id));
+  const canStartDm = canStartDirectMessage(identity);
   const [channels, unread, drafts] = await Promise.all([
     loadChatChannelsForRender(identity.memberId, identity.isSudo),
     identity.isSudo ? Promise.resolve({}) : loadUnreadCounts(supabase),

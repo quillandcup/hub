@@ -2,6 +2,8 @@ import { test as base, expect, type Locator, type Page, type TestInfo } from "pl
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { sessionCookies } from "./auth";
+import { removeTwoStep } from "./db";
+import { persona } from "./personas";
 import { captureWholePage, compareToBaseline, consoleKey, isEnvironmentNoise, pageFindings, pageRoute, scrollThroughPage, tally, type Baseline, type Finding, type FindingsFile } from "./checks";
 
 /**
@@ -19,23 +21,31 @@ import { captureWholePage, compareToBaseline, consoleKey, isEnvironmentNoise, pa
  * rule, `report` only writes them (tests/demo/out/.../NN-name.findings.json), `off` skips them.
  */
 export const test = base.extend<{
-  signInAs: (personaKey: string) => Promise<void>;
+  signInAs: (personaKey: string, options?: { twoStep?: boolean }) => Promise<void>;
+  asVisitor: () => Promise<void>;
   consoleLog: void;
   autoPageChecks: boolean;
   pageChecked: void;
 }>({
   signInAs: async ({ page, context }, provide, testInfo) => {
-    await provide(async (personaKey) => {
-      await context.addCookies(await sessionCookies(personaKey));
-      const theme = testInfo.project.use.colorScheme === "dark" ? "dark" : "light";
-      await page.addInitScript((t) => window.localStorage.setItem("theme", t), theme);
-      // Next's dev-mode badge, the feedback bubble and the environment label aren't what a help article or a
-      // showcase is about; keep them out of screenshots.
-      await page.addInitScript(() => {
-        const hide = document.createElement("style");
-        hide.textContent = "nextjs-portal, [data-feedback-widget], [data-environment-indicator] { display: none !important; }";
-        document.addEventListener("DOMContentLoaded", () => document.head.appendChild(hide));
-      });
+    let enrolled: string | null = null;
+    await provide(async (personaKey, options = {}) => {
+      // Staff must pass the second sign-in step (docs/trust/STAFF_MFA.md); without it the admin pages send them to set it up.
+      // The factor is real and is removed when the test ends, so the demo admin is left as it was found. A scene that sets
+      // two-step up itself signs in with `{ twoStep: false }`.
+      const staff = options.twoStep ?? persona(personaKey).role === "admin";
+      await context.addCookies(await sessionCookies(personaKey, { twoStep: staff }));
+      if (staff) enrolled = personaKey;
+      await prepareBrowser(page, testInfo);
+    });
+    if (enrolled) await removeTwoStep(enrolled);
+  },
+
+  // A visitor who is not signed in: the same theme and the same hidden development furniture as `signInAs`, with no session.
+  asVisitor: async ({ page, context }, provide, testInfo) => {
+    await provide(async () => {
+      await context.clearCookies();
+      await prepareBrowser(page, testInfo);
     });
   },
 
@@ -85,7 +95,35 @@ export const test = base.extend<{
   ],
 });
 
+/** Pins the theme to the project's colour scheme and hides what is not the app's (see `signInAs`). */
+async function prepareBrowser(page: Page, testInfo: TestInfo) {
+  const theme = testInfo.project.use.colorScheme === "dark" ? "dark" : "light";
+  await page.addInitScript((t) => window.localStorage.setItem("theme", t), theme);
+  // Next's dev-mode badge, the feedback bubble and the environment label aren't what a help article or a
+  // showcase is about; keep them out of screenshots.
+  // A constructable stylesheet, not a <style> element: a production build's content security policy only allows nonced
+  // <style> tags, so an injected one is blocked (and logged as a console error on every page). The app's policy is untouched.
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const hide = new CSSStyleSheet();
+      hide.replaceSync("nextjs-portal, [data-feedback-widget], [data-environment-indicator] { display: none !important; }");
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, hide];
+    });
+  });
+}
+
 export { expect } from "playwright/test";
+
+/**
+ * Scroll an element into view, trying again when the page replaces it while this runs. `scrollIntoViewIfNeeded` fails
+ * at once with "Element is not attached to the DOM" if a list re-renders under it (a chat channel does while its
+ * messages load), which only showed on the slower CI runner. Use it instead of calling the method on a chat message.
+ */
+export async function scrollIntoView(locator: Locator) {
+  await expect(async () => {
+    await locator.scrollIntoViewIfNeeded({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+}
 
 interface ConsoleMessage {
   route: string;

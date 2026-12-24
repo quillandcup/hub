@@ -315,7 +315,7 @@ describe('member-readable data (RLS)', () => {
 
   describe('admin notes / history', () => {
     it.each([
-      'member_status_overrides', 'member_join_date_overrides', 'member_hiatus_history',
+      'member_join_date_overrides', 'member_hiatus_history',
       'admin_work_queue_completions', 'ambiguous_zoom_names',
     ])('a signed-in member reads nothing from %s', async (table) => {
       const { data, error } = await memberClient.from(table).select('*').limit(1)

@@ -9,9 +9,8 @@ import { createInMemoryRepos } from "@/lib/data/repos";
 vi.mock("next/navigation", () => import("@/tests/helpers/server-page").then((m) => m.nextNavigationModule));
 vi.mock("@/lib/auth", () => import("@/tests/helpers/server-page").then((m) => m.authModule));
 vi.mock("@/lib/supabase/server", () => import("@/tests/helpers/server-page").then((m) => m.supabaseServerModule));
-vi.mock("@/lib/admin-auth", () => ({ requirePermission: vi.fn(async () => undefined) }));
-const features = vi.fn(async (_userId: string): Promise<string[]> => ["hedgieversaries"]);
-vi.mock("@/lib/features.server", () => ({ getUserFeaturePreviews: (id: string) => features(id) }));
+const requirePermission = vi.hoisted(() => vi.fn(async (_permission: string): Promise<void> => undefined));
+vi.mock("@/lib/admin-auth", () => ({ requirePermission }));
 let repos = createInMemoryRepos();
 vi.mock("@/lib/data/repos", async () => ({
   ...(await vi.importActual<typeof import("@/lib/data/repos")>("@/lib/data/repos")),
@@ -39,7 +38,7 @@ const member = (n: number, extra: object = {}) => ({
 beforeEach(() => {
   resetServerPageMocks();
   signInAs(ADMIN_USER);
-  features.mockResolvedValue(["hedgieversaries"]);
+  requirePermission.mockResolvedValue(undefined);
 });
 
 describe("hedgieversaries page", () => {
@@ -64,11 +63,16 @@ describe("hedgieversaries page", () => {
     ]);
   });
 
-  it("sends an admin without the preview to /admin, and a signed-out visitor to /login", async () => {
-    features.mockResolvedValue([]);
-    await expectRedirect(HedgieversariesPage, {}, "/admin");
+  it("is open to anyone with the permission, with no feature preview needed", async () => {
+    repos = createInMemoryRepos(new InMemoryDataset({ members: [member(1)] as never }));
+    await renderServerPage(HedgieversariesPage, {});
+    expect(requirePermission).toHaveBeenCalledWith("community.manage");
+    expect(screen.getByTestId("rows")).toBeInTheDocument();
+  });
 
-    signInAs(null);
-    await expectRedirect(HedgieversariesPage, {}, "/login");
+  it("still sends someone without the permission away, before reading anything", async () => {
+    const { redirect } = await import("@/tests/helpers/server-page");
+    requirePermission.mockImplementationOnce(async () => redirect("/no-access"));
+    await expectRedirect(HedgieversariesPage, {}, "/no-access");
   });
 });

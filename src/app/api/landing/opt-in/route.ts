@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
   ]);
   if (!allowed) return reply({ error: "Too many tries. Please wait a little and try again." }, 429, { "Retry-After": String(PER_VISITOR.windowSeconds) });
 
-  const page = await repos.landingPages.published(slug).catch(() => null);
+  const page = await repos.landingPages.published(slug, "public").catch(() => null);
   const target = page ? findOptInTarget(page.data, formId) : null;
   if (!target) return reply({ error: "This form isn't available." }, 404);
 

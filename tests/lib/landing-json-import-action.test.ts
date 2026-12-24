@@ -47,7 +47,7 @@ async function livePage() {
   await saveLandingDraft(id, doc());
   await publishLandingPage(id, doc());
   await saveLandingDraft(id, doc(spacer));
-  await updateLandingPageDetails(id, { title: "My page", slug: "mine", seoTitle: "Search title", seoDescription: "Words", socialImageAssetId: "" });
+  await updateLandingPageDetails(id, { title: "My page", slug: "mine", seoTitle: "Search title", seoDescription: "Words", socialImageAssetId: "", audience: "public" });
   return id;
 }
 const file = (data: unknown, over: Record<string, unknown> = {}) => JSON.stringify({ format: "hedgie-landing-page", version: 1, slug: "elsewhere", title: "Elsewhere", kind: "draft", exportedAt: NOW.toISOString(), data, ...over });
@@ -97,7 +97,7 @@ describe("importLandingDraftJson", () => {
     expect(versions).toHaveLength(versionsBefore.length + 1);
     expect(versions[0]).toMatchObject({ kind: "before_replace", title: "My page", note: "Replaced by a JSON import" });
     expect(versions.slice(1).map((v) => v.id)).toEqual(versionsBefore.map((v) => v.id));
-    expect(await state.repos.landingPages.published("mine")).toMatchObject({ title: "My page" });
+    expect(await state.repos.landingPages.published("mine", "public")).toMatchObject({ title: "My page" });
     expect(revalidated).toContain("/admin/pages");
     // A file never makes a page.
     expect(state.dataset.landingPages).toHaveLength(1);

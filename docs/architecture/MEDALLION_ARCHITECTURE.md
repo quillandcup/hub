@@ -1,10 +1,30 @@
 # Medallion Architecture - Hedgie Hub
 
-> **Status:** living. **Last reviewed:** 2026-11-13. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-22. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
+- [Overview](#overview)
+- [Data Flow Diagram](#data-flow-diagram)
+- [Layer Responsibilities](#layer-responsibilities)
+  - [Bronze Layer (Raw Imports)](#bronze-layer-raw-imports)
+  - [Local Layer (Operational Data)](#local-layer-operational-data)
+  - [Silver Layer (Canonical State)](#silver-layer-canonical-state)
+  - ["Gold Layer" — planned, not actually implemented](#gold-layer--planned-not-actually-implemented)
+- [Processing Dependencies](#processing-dependencies)
+- [Reprocessability Guarantees](#reprocessability-guarantees)
+  - [Full Reprocessability](#full-reprocessability)
+  - [Why It Works](#why-it-works)
+  - [What Changes on Reprocessing](#what-changes-on-reprocessing)
+  - [What's Preserved](#whats-preserved)
+- [Testing Reprocessability](#testing-reprocessability)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
 ## Overview
 
-This system uses a **Medallion Architecture** with Bronze (raw imports), Local (operational), and Silver (canonical) layers. A "Gold" layer was originally planned as pre-aggregated tables but never got wired up — see the note at the end of this doc.
+Explains the **Medallion Architecture** layers (Bronze raw imports, Local operational data, Silver canonical state) and how data flows between them. A "Gold" layer was originally planned as pre-aggregated tables but never got wired up — see the note at the end of this doc.
 
 For full column-level detail see `ERD.md`. For how each integration actually gets data into Bronze (webhook vs. cron), see `SEQUENCE_DIAGRAMS.md`.
 
@@ -30,7 +50,7 @@ graph TB
 
     subgraph "Local Layer - Operational Data (CRUD), schema public"
         LocalAliases[(member_name_aliases<br/>member_email_aliases)]
-        LocalHiatus[(member_hiatus_history<br/>member_status_overrides)]
+        LocalHiatus[(member_hiatus_history<br/>sponsored_access)]
         LocalIgnored[(ignored_zoom_names<br/>ignored_slack_users)]
         LocalReview[(ambiguous_zoom_names<br/>unmatched_calendar_events)]
         LocalTypes[(prickle_types)]
@@ -136,10 +156,13 @@ graph TB
 
 - `member_name_aliases` - manual name mappings for Zoom/Slack matching (`source`: zoom | slack)
 - `member_email_aliases` - manual/auto-detected email mappings for Kajabi contact deduplication (distinct table from `member_name_aliases` — different key, different purpose)
-- `member_hiatus_history`, `member_status_overrides` - hiatus/gift/special-billing periods, managed via `/admin/hiatus` — not inferred from subscription data (that detection never worked; see the deprecation comment on `subscription_history`)
+- `member_hiatus_history` - hiatus periods, managed on the member page timeline — not inferred from subscription data (that detection never worked; see the deprecation comment on `subscription_history`)
+- `stripe_customer_decisions` - what staff decided about a Stripe customer no member matched: it belongs to this member (a customer with no email, so no alias can map it), or it is not a member (test, deleted with no activity, one-off buyer, other). One row per Stripe customer id; the shared matcher reads it first (`src/lib/stripe-customer-owners.ts`, `docs/architecture/REVENUE_INSIGHT.md`).
+- `sponsored_access` - membership periods (and purchases) someone else paid for, comped or gifted; they make a member active. A membership paid directly in Stripe is derived from Bronze instead (`src/lib/membership-coverage.ts`). It replaced `member_status_overrides`, dropped in 20271206100000.
 - `ignored_zoom_names`, `ignored_slack_users` - names/users to skip during matching
 - `ambiguous_zoom_names` - Zoom display names that matched more than one member, queued for admin resolution
 - `zoom_accounts`, `zoom_meeting_decisions` - the Zoom accounts the Hub imports from (default: keep or exclude their meetings) and an admin's keep/ignore decision per meeting or per link; read when Silver is processed, so a changed decision plus a reprocess adds or removes the prickle and attendance (`docs/architecture/ZOOM_ACCOUNTS.md`)
+- `zoom_meeting_pins` - staff pin a Zoom link (meeting id) to a prickle; the attendance run reads them all, so a pinned meeting attaches only to its prickles and a pinned prickle only to its meetings (`docs/architecture/ZOOM_ACCOUNTS.md`, "Pinning a Zoom link to a prickle")
 - `unmatched_calendar_events` - calendar events whose type/host couldn't be auto-matched, queued for admin resolution; once resolved, `/api/process/calendar` applies the same decision automatically on future reprocessing
 - `prickle_types` - event type definitions
 - `staff` - staff member records (always active regardless of subscription status)
@@ -162,6 +185,14 @@ UPSERT is done via the `reprocess_members_atomic(new_data jsonb)` Postgres funct
 one), falls back to UPSERT by `email` for new contacts and staff, and never deletes a
 member outright. Former members stay in the table with `status` updated to
 `inactive`, preserving `prickle_attendance` history via the `ON DELETE CASCADE` FK.
+
+**Marketing consent.** Kajabi is the only record of who unsubscribed from marketing email.
+The nightly Kajabi sync keeps each contact whole in `bronze.kajabi_contacts.data`, including
+`attributes.subscribed`, and every members processing run projects it onto
+`members.kajabi_subscribed` (`true`, `false`, or `null` = unknown: no Kajabi contact, or no flag). Freshness is the
+newest `bronze.kajabi_contacts.imported_at`, not a column on members. Only `true` is consent; a send must exclude
+everything else. Two Kajabi contacts merged into one member are `false` if either is (`src/lib/kajabi/consent.ts`).
+Read it with `members.marketingConsent()`. Kajabi gives no unsubscribe date on the contact, so none is stored.
 
 **Benefits:**
 - Member UUIDs never change

@@ -622,6 +622,25 @@ export function definePrickleContract(name: string, setup: () => PrickleContract
       expect(new Date(found[0].startTime)).toEqual(new Date(at(124)));
     });
 
+    it("lists calendar prickles that lost their calendar event and start in a window, both ends included", async () => {
+      const [before, atStart, inside, atEnd, after, linked, otherSource] = await ctx.seed([
+        { start: at(160) },
+        { start: at(161), title: "Orphan" },
+        { start: at(162) },
+        { start: at(163) },
+        { start: at(164) },
+        { start: at(162), calendarEvent: true }, // still has its calendar event
+        { start: at(162), source: "sheets" },
+      ]);
+      const ids = [before, atStart, inside, atEnd, after, linked, otherSource];
+
+      const found = (await ctx.repo().orphanedCalendarStartingBetween({ from: at(161), to: at(163) })).filter((p) => ids.includes(p.id));
+
+      expect(found.map((p) => p.id)).toEqual([atStart, inside, atEnd]);
+      expect(found[0]).toMatchObject({ title: "Orphan" });
+      expect(new Date(found[0].startTime)).toEqual(new Date(at(161)));
+    });
+
     it("lists the calendar prickles overlapping a window past a thousand", async () => {
       const ids = await ctx.seed(Array.from({ length: 1050 }, (_, i) => ({ start: at(140 + i / 100), end: at(141 + i / 100) })));
 

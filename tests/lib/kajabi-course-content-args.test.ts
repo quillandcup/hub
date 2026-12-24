@@ -11,11 +11,16 @@ describe("parseContentArgs", () => {
       skipDrafts: false,
       progress: false,
       comments: false,
+      responses: false,
+      grantDates: false,
+      all: false,
       hero: false,
       probe: null,
       concurrency: 2,
       headless: false,
       profileDir: null,
+      commentsFrom: "member",
+      siteId: null,
     });
   });
 
@@ -30,6 +35,40 @@ describe("parseContentArgs", () => {
       concurrency: 4,
       headless: true,
     });
+  });
+
+  it("--grant-dates needs a course, takes --all and --apply, and excludes the other modes", () => {
+    expect(parseContentArgs(["--course", "123", "--grant-dates"])).toMatchObject({ ok: true, grantDates: true, all: false, apply: false, scope: { courseId: "123" } });
+    expect(parseContentArgs(["--course", "123", "--grant-dates", "--all", "--apply", "--env", ".env.prod"])).toMatchObject({ ok: true, grantDates: true, all: true, apply: true, envFile: ".env.prod" });
+    expect(parseContentArgs(["--grant-dates"])).toMatchObject({ ok: false, error: expect.stringContaining("--grant-dates needs --course") });
+    expect(parseContentArgs(["--lesson", "5", "--grant-dates"])).toMatchObject({ ok: false });
+    expect(parseContentArgs(["--course", "1", "--all"])).toMatchObject({ ok: false, error: expect.stringContaining("--all is for --grant-dates") });
+    for (const other of ["--progress", "--comments", "--responses"]) {
+      expect(parseContentArgs(["--course", "1", "--grant-dates", other])).toMatchObject({ ok: false, error: expect.stringContaining("not several") });
+    }
+    expect(parseContentArgs(["--course", "1", "--grant-dates", "--hero"])).toMatchObject({ ok: false, error: expect.stringContaining("--grant-dates reads grant dates only") });
+    expect(parseContentArgs(["--course", "1", "--grant-dates", "--skip-drafts"])).toMatchObject({ ok: false });
+  });
+
+  it("--responses needs a course and excludes the other modes", () => {
+    expect(parseContentArgs(["--course", "123", "--responses", "--apply"])).toMatchObject({ ok: true, responses: true, comments: false, progress: false, apply: true, scope: { courseId: "123" } });
+    expect(parseContentArgs(["--responses"])).toMatchObject({ ok: false, error: expect.stringContaining("--responses needs --course") });
+    expect(parseContentArgs(["--lesson", "5", "--responses"])).toMatchObject({ ok: false });
+    expect(parseContentArgs(["--course", "1", "--responses", "--progress"])).toMatchObject({ ok: false, error: expect.stringContaining("not several") });
+    expect(parseContentArgs(["--course", "1", "--responses", "--comments"])).toMatchObject({ ok: false });
+    expect(parseContentArgs(["--course", "1", "--responses", "--hero"])).toMatchObject({ ok: false, error: expect.stringContaining("--responses captures quiz responses only") });
+    expect(parseContentArgs(["--course", "1", "--responses", "--skip-drafts"])).toMatchObject({ ok: false });
+  });
+
+  it("--comments-from picks the comments source (member by default) and --site-id belongs to the admin source", () => {
+    expect(parseContentArgs(["--course", "1", "--comments"])).toMatchObject({ ok: true, commentsFrom: "member", siteId: null });
+    expect(parseContentArgs(["--course", "1", "--comments", "--comments-from", "member"])).toMatchObject({ ok: true, commentsFrom: "member" });
+    expect(parseContentArgs(["--course", "1", "--comments", "--comments-from=admin", "--apply"])).toMatchObject({ ok: true, commentsFrom: "admin", comments: true, apply: true });
+    expect(parseContentArgs(["--course", "1", "--comments", "--comments-from", "admin", "--site-id", "123"])).toMatchObject({ ok: true, siteId: "123" });
+    expect(parseContentArgs(["--course", "1", "--comments", "--comments-from", "other"])).toMatchObject({ ok: false, error: expect.stringContaining("member or admin") });
+    expect(parseContentArgs(["--course", "1", "--comments-from", "admin"])).toMatchObject({ ok: false, error: expect.stringContaining("for --comments") });
+    expect(parseContentArgs(["--course", "1", "--comments", "--site-id", "123"])).toMatchObject({ ok: false, error: expect.stringContaining("--comments-from admin") });
+    expect(parseContentArgs(["--course", "1", "--comments", "--comments-from", "admin", "--site-id", "abc"])).toMatchObject({ ok: false, error: expect.stringContaining("digits") });
   });
 
   it("--comments needs a course and excludes the other modes", () => {

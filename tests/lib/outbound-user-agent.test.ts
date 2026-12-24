@@ -147,7 +147,8 @@ const ALLOWED_RAW_FETCH: Record<string, string> = {
   "src/lib/http/outbound.ts": "the wrapper itself",
   "src/lib/analytics/client.ts": "browser code calling our own tracking route",
   "src/app/api/health/route.ts": "calls our own Supabase project (the database check), not a third party",
-  "scripts/kajabi-course-content.ts": "runs inside a logged-in Kajabi browser page (page.evaluate), where the browser sets its own User-Agent",
+  "scripts/kajabi-email-broadcasts.ts": "runs inside a logged-in Kajabi browser page (page.evaluate), where the browser sets its own User-Agent",
+  "scripts/kajabi-course-content.ts":"runs inside a logged-in Kajabi browser page (page.evaluate), where the browser sets its own User-Agent",
 };
 
 describe("outbound requests are identified", () => {

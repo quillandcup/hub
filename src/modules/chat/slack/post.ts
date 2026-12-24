@@ -5,7 +5,6 @@ import type { SendOutcome } from "@/lib/chat/transport";
 import { createRepos } from "@/lib/data/repos";
 import type { Db } from "@/lib/data/db";
 import { isProduction } from "@/lib/config";
-import { membersWithFeature } from "@/lib/features.server";
 import { getSlackUserToken, isDeadTokenError } from "@/lib/slack-connect";
 import { parseChatFiles } from "@/lib/chat/files";
 import { escapeForSlack } from "@/modules/chat/slack/escape";
@@ -37,21 +36,6 @@ export function hubMessageMetadata(messageId: string) {
  */
 export function chatSlackWritesEnabled(): boolean {
   return isProduction;
-}
-
-/**
- * Whether Slack may build its own link previews for this member's message. A message a member wrote is conversation, so (unlike
- * everything the app sends on its own, which never unfurls: .claude/rules/member-notifications.md, "Notification Messages") Slack readers should see it as an ordinary
- * Slack message. Behind `chat_link_previews` for the sender, like the Hub's own previews, so a flag that is off changes nothing; a failed
- * lookup means no unfurling rather than a lost message.
- */
-export async function slackMayUnfurlFor(supabase: SupabaseClient, memberId: string): Promise<boolean> {
-  try {
-    return (await membersWithFeature(createRepos(supabase as unknown as Db), "chat_link_previews", [memberId])).has(memberId);
-  } catch (error) {
-    console.error("slackMayUnfurlFor: flag lookup failed for member %s:", memberId, error instanceof Error ? error.message : error);
-    return false;
-  }
 }
 
 async function blockedEverywhere(supabase: SupabaseClient, memberId: string, body: string): Promise<boolean> {
@@ -96,15 +80,16 @@ export async function postChatMessageToSlack(supabase: SupabaseClient, messageId
 
   // Everything the post needs, read at once: the thread root's ts and the member's Slack connection.
   const authorMemberId = row.authorMemberId;
-  const [root, connection, mayUnfurl] = await Promise.all([
+  const [root, connection] = await Promise.all([
     row.threadRootId ? chat.slackTarget(row.threadRootId) : Promise.resolve(null),
     getSlackUserToken(supabase, authorMemberId),
-    slackMayUnfurlFor(supabase, authorMemberId),
   ]);
 
-  // When the author blocked every link in the message, Slack has nothing to unfurl that they wanted. A message with some other link still
-  // unfurls as a whole (Slack has no per-link switch; docs/TODO.md, "Chat: Link Preview Blocks In Slack"). A failed lookup leaves the flag's answer.
-  const unfurl = mayUnfurl && !(await blockedEverywhere(supabase, authorMemberId, body));
+  // A message a member wrote is conversation, so Slack readers see it like any Slack message (unlike everything the app sends on its own,
+  // which never unfurls: .claude/rules/member-notifications.md, "Notification Messages"). When the author blocked every link in the message,
+  // Slack has nothing to unfurl that they wanted. A message with some other link still unfurls as a whole (Slack has no per-link switch;
+  // docs/TODO.md, "Chat: Link Preview Blocks In Slack").
+  const unfurl = !(await blockedEverywhere(supabase, authorMemberId, body));
 
   let threadTs: string | undefined;
   if (row.threadRootId) {

@@ -74,5 +74,18 @@ export function defineNotificationLogContract(name: string, setup: () => Notific
       expect((await repo.sentKeys("digest", [alice])).size).toBe(0);
       expect(await repo.claim(alice, "digest", "entry-a", NOW)).toBe(true);
     });
+
+    it("counts the sends of a kind claimed since a time, whatever their key, for a daily cap", async () => {
+      const repo = ctx.repo();
+      const since = "2026-11-04T13:00:00Z";
+      const before = await repo.countSince("digest", since);
+      await repo.claim(alice, "digest", "entry-a", NOW);
+      await repo.claim(bob, "digest", "entry-b", NOW);
+      await repo.claim(alice, "digest", "entry-old", new Date("2026-11-04T12:00:00Z"));
+      await repo.claim(alice, "other", "entry-a", NOW);
+      expect(await repo.countSince("digest", since)).toBe(before + 2);
+      await repo.release(alice, "digest", "entry-a");
+      expect(await repo.countSince("digest", since)).toBe(before + 1);
+    });
   });
 }

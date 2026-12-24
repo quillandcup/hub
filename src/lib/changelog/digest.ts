@@ -93,13 +93,9 @@ export function digestMessage(entries: readonly ChangelogEntry[]): OutboundMessa
 export interface DigestResult {
   /** Members the digest reached on at least one channel. */
   sent: number;
-  /** Members who would have got it had this been live for them (logged, nothing sent or recorded). */
-  dryRun: number;
 }
 
 export interface DigestOptions {
-  /** Which of these members get it for real; the rest are logged only. The route uses the `changelog_digest` flag. Default: everyone. */
-  liveFor?: (memberIds: string[]) => Promise<Set<string>>;
   entries?: readonly ChangelogEntry[];
 }
 
@@ -108,40 +104,29 @@ export interface DigestOptions {
  * one message on the channels they chose for `changelog_digest`. Each entry is claimed per member in `notification_log`
  * before the send (so a retry or an overlapping run sends nothing twice), and given back when the message reached no
  * channel. A member with nothing new, or reachable nowhere, is skipped without a claim, so turning a channel on later
- * still delivers what they missed. Members this isn't live for are logged, with the message, and nothing else.
+ * still delivers what they missed.
  */
 export async function sendChangelogDigest(
   repos: DigestRepos,
   now: Date = new Date(),
-  { liveFor = async (ids) => new Set(ids), entries = CHANGELOG_ENTRIES }: DigestOptions = {},
+  { entries = CHANGELOG_ENTRIES }: DigestOptions = {},
 ): Promise<DigestResult> {
   const candidates = digestCandidates(now, entries);
-  if (candidates.length === 0) return { sent: 0, dryRun: 0 };
+  if (candidates.length === 0) return { sent: 0 };
   const members = await repos.members.list({ status: "active" });
   const memberIds = members.map((m) => m.id);
-  if (memberIds.length === 0) return { sent: 0, dryRun: 0 };
+  if (memberIds.length === 0) return { sent: 0 };
 
-  const [live, notifier, alreadySent] = await Promise.all([
-    liveFor(memberIds),
+  const [notifier, alreadySent] = await Promise.all([
     createNotifier(repos, CHANGELOG_DIGEST_KIND, memberIds),
     repos.notificationLog.sentKeys(CHANGELOG_DIGEST_KIND, memberIds.map((memberId) => ({ memberId }))),
   ]);
 
-  const result: DigestResult = { sent: 0, dryRun: 0 };
+  const result: DigestResult = { sent: 0 };
   const sendTo = async (memberId: string) => {
     const unsent = candidates.filter((e) => !alreadySent.get(memberId)?.has(e.slug));
     // Nothing, or only fixes: no claim, so the fixes go out with the next entry that has something new.
     if (!worthSending(unsent)) return;
-    const message = digestMessage(unsent);
-    if (!live.has(memberId)) {
-      const channels = notifier.channelsFor(memberId);
-      if (channels.length > 0) result.dryRun++;
-      console.log(
-        "[changelog-digest] DRY RUN",
-        JSON.stringify({ memberId, wouldSend: channels.length > 0, channels, entries: unsent.map((e) => e.slug), text: message.text, url: message.url ?? null }),
-      );
-      return;
-    }
     // Opted out everywhere, or no address: no claim, so turning a channel on later still sends what they missed.
     if (!notifier.canReach(memberId)) return;
     const claimed: ChangelogEntry[] = [];
@@ -160,8 +145,6 @@ export async function sendChangelogDigest(
 export interface ChannelPostResult {
   /** Entries posted to the channel. */
   posted: number;
-  /** Entries that would have been posted had this been live (logged only). */
-  dryRun: number;
 }
 
 /** The roundup for the channel: the same entries as a member's message, with a link to the list. */
@@ -173,8 +156,6 @@ export function channelPost(entries: readonly ChangelogEntry[]): { text: string;
 }
 
 export interface ChannelPostOptions {
-  /** Whether to post for real. The route uses "the digest flag is on for everyone"; anything else only logs. */
-  live: boolean;
   entries?: readonly ChangelogEntry[];
   channelId?: string;
   post?: typeof postToSlackChannel;
@@ -188,30 +169,25 @@ export interface ChannelPostOptions {
 export async function postChangelogToChannel(
   repos: DigestRepos,
   now: Date = new Date(),
-  { live, entries = CHANGELOG_ENTRIES, channelId = SLACK_CHANGELOG_CHANNEL_ID, post = postToSlackChannel }: ChannelPostOptions,
+  { entries = CHANGELOG_ENTRIES, channelId = SLACK_CHANGELOG_CHANNEL_ID, post = postToSlackChannel }: ChannelPostOptions = {},
 ): Promise<ChannelPostResult> {
-  if (!channelId) return { posted: 0, dryRun: 0 };
+  if (!channelId) return { posted: 0 };
   const to = { place: `slack:${channelId}` };
   const sent = (await repos.notificationLog.sentKeys(CHANGELOG_DIGEST_KIND, [to])).get(to.place);
   const unsent = digestCandidates(now, entries).filter((e) => !sent?.has(e.slug));
-  if (!worthSending(unsent)) return { posted: 0, dryRun: 0 };
+  if (!worthSending(unsent)) return { posted: 0 };
 
   const { text, blocks } = channelPost(unsent);
-  if (!live) {
-    console.log("[changelog-digest] DRY RUN channel post", JSON.stringify({ channelId, entries: unsent.map((e) => e.slug), text }));
-    return { posted: 0, dryRun: unsent.length };
-  }
-
   const claimed: ChangelogEntry[] = [];
   for (const e of unsent) if (await repos.notificationLog.claim(to, CHANGELOG_DIGEST_KIND, e.slug, now)) claimed.push(e);
-  if (claimed.length === 0) return { posted: 0, dryRun: 0 };
+  if (claimed.length === 0) return { posted: 0 };
   const body = claimed.length === unsent.length ? { text, blocks } : channelPost(claimed);
   try {
     const posted = await post({ channel: channelId, ...body });
-    if (posted) return { posted: claimed.length, dryRun: 0 };
+    if (posted) return { posted: claimed.length };
   } catch (error) {
     console.error("[changelog-digest] posting to the channel failed", error);
   }
   for (const e of claimed) await repos.notificationLog.release(to, CHANGELOG_DIGEST_KIND, e.slug);
-  return { posted: 0, dryRun: 0 };
+  return { posted: 0 };
 }

@@ -26,6 +26,8 @@ export interface NotificationLogRepository {
   claim(to: LogRecipient, kind: string, dedupKey: string, now: Date): Promise<boolean>;
   /** Gives the claim back, so a send that reached nobody can be tried again. */
   release(to: LogRecipient, kind: string, dedupKey: string): Promise<void>;
+  /** How many sends of this kind were claimed at or after this time (ISO), whatever their key: for a daily cap. */
+  countSince(kind: string, sinceIso: string): Promise<number>;
 }
 
 export class SupabaseNotificationLogRepository implements NotificationLogRepository {
@@ -52,7 +54,7 @@ export class SupabaseNotificationLogRepository implements NotificationLogReposit
       .select("id");
     if (error) {
       // 23505: already claimed. Anything else is worth a log line; the caller treats both as "don't send".
-      if (error.code !== "23505") console.error(`Claiming ${kind} "${dedupKey}" for ${recipientOf(to)} failed:`, error.message);
+      if (error.code !== "23505") console.error("Claiming a notification_log row failed", { kind, dedupKey, recipient: recipientOf(to), message: error.message });
       return false;
     }
     return (data?.length ?? 0) > 0;
@@ -61,6 +63,12 @@ export class SupabaseNotificationLogRepository implements NotificationLogReposit
   async release(to: LogRecipient, kind: string, dedupKey: string): Promise<void> {
     const { error } = await this.db.from("notification_log").delete().eq("recipient", recipientOf(to)).eq("kind", kind).eq("dedup_key", dedupKey);
     if (error) throw new Error(`Releasing ${kind} claim failed: ${error.message}`);
+  }
+
+  async countSince(kind: string, sinceIso: string): Promise<number> {
+    const { count, error } = await this.db.from("notification_log").select("id", { count: "exact", head: true }).eq("kind", kind).gte("sent_at", sinceIso);
+    if (error) throw new Error(`Counting ${kind} sends failed: ${error.message}`);
+    return count ?? 0;
   }
 }
 
@@ -96,5 +104,9 @@ export class InMemoryNotificationLogRepository implements NotificationLogReposit
   async release(to: LogRecipient, kind: string, dedupKey: string) {
     const recipient = recipientOf(to);
     this.data.notificationLog = this.data.notificationLog.filter((r) => !(r.recipient === recipient && r.kind === kind && r.dedupKey === dedupKey));
+  }
+
+  async countSince(kind: string, sinceIso: string) {
+    return this.data.notificationLog.filter((r) => r.kind === kind && r.sentAt >= sinceIso).length;
   }
 }

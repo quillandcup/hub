@@ -1,9 +1,11 @@
 import { createRepos } from "@/lib/data/repos";
+import { syncAuthAccess } from "@/lib/auth-provisioning";
+import { sendWelcomes } from "@/lib/welcome-notify";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { isMembershipOffer } from "@/lib/membership";
 import { buildMembershipStints, fetchStripeTrialInfoByEmail, isRealMembershipStint } from "@/lib/kajabi/membership-history";
-import { computeMemberTenure, computeActiveDays, computeInactiveGaps, type HiatusWindow } from "@/lib/member-tenure";
+import { computeMemberTenure, computeActiveDays, computeTotalActiveMonths, computeInactiveGaps, type ActiveWindow, type HiatusWindow } from "@/lib/member-tenure";
 import { buildMembersRunAliasMap, partitionEmailConflicts, resolveEmail as resolveEmailShared } from "@/lib/email-aliases";
 import { toKajabiPhotoUrl } from "@/lib/member-avatar";
 import { slackPhotoUrl } from "@/lib/slack-avatar-url";
@@ -15,6 +17,11 @@ import { INSTAGRAM_CUSTOM_FIELD_HANDLE, resolveInstagramUrl, toSocialUrl } from 
 import { applyProfileOverride, type ProfileOverride } from "@/lib/member-profile-overrides";
 import { pickStripeCustomerByEmail } from "@/lib/stripe-customer-link";
 import { attendanceMatchInputsChanged } from "@/lib/processing/attendance";
+import { directStripeWindowsByCustomer, isLiveDirectStripeMembership, sponsoredMembershipWindows } from "@/lib/membership-coverage";
+import { grantedWindowsByEmail, isLiveGrant, membershipOfferIds } from "@/lib/granted-membership";
+import { coverageToday, membershipProductIds } from "@/lib/membership-coverage-loader";
+import { kajabiConsentOf, mergeKajabiConsent } from "@/lib/kajabi/consent";
+import { loginTeamByEmail, TEAM_ONLY_ROLE } from "@/lib/team-roles";
 
 // toSocialUrl, the "Instagram Handle" custom-field handle, and the Instagram
 // precedence (custom field first, socials.instagram as fallback) live in
@@ -72,6 +79,11 @@ export async function POST(request: NextRequest) {
       hiatusHistory,
       joinDateOverrides,
       profileOverrides,
+      enrollmentWindows,
+      sponsoredRows,
+      membershipStripeProductIds,
+      accountProfiles,
+      rolesByUser,
     ] = await Promise.all([
       createRepos(supabase).billing.kajabiContactRows() as Promise<any[]>,
       createRepos(supabase).billing.kajabiCustomerRows() as Promise<any[]>,
@@ -82,11 +94,22 @@ export async function POST(request: NextRequest) {
       createRepos(supabase).aliases.emailOwners(),
       createRepos(supabase).billing.stripeCustomers(),
       createRepos(supabase).billing.stripeSubscriptionRows(),
-      createRepos(supabase).members.list().then((rows) => rows.map((m) => ({ id: m.id, email: m.email, kajabi_id: m.kajabiId, name: m.name }))),
+      createRepos(supabase).members.list().then((rows) => rows.map((m) => ({ id: m.id, email: m.email, kajabi_id: m.kajabiId, name: m.name, userId: m.userId }))),
       createRepos(supabase).memberStatus.allHiatuses(),
       createRepos(supabase).memberStatus.joinDateOverrides(),
       createRepos(supabase).memberStatus.profileOverrides(),
+      createRepos(supabase).programs.membershipEnrollmentWindows(),
+      createRepos(supabase).sponsoredAccess.all(),
+      membershipProductIds(createRepos(supabase)),
+      // Accounts and their roles are read with the service role: a caller that may run the pipeline but not read roles must not make everyone look role-less (which would take team status away).
+      createRepos(createServiceRoleClient()).profiles.all(),
+      createRepos(createServiceRoleClient()).profiles.allRoles(),
     ]);
+
+    // Holders of the membership offers in Kajabi: membership staff granted leaves no purchase, so this is the only place
+    // it shows (src/lib/granted-membership.ts).
+    const grantMembershipOfferIds = membershipOfferIds(offers ?? []);
+    const grantHolders = grantMembershipOfferIds.size > 0 ? await createRepos(supabase).kajabiCourses.offerHolders([...grantMembershipOfferIds]) : [];
 
     // Email alias resolution. Aliases point at a member (member_id); each
     // resolves to the email that member will have after this run — their
@@ -127,6 +150,8 @@ export async function POST(request: NextRequest) {
       hiatus_history_count: hiatusHistory?.length || 0,
       join_date_overrides_count: joinDateOverrides?.length || 0,
       profile_overrides_count: profileOverrides?.length || 0,
+      enrollment_windows_count: enrollmentWindows.length,
+      sponsored_access_count: sponsoredRows.length,
     });
 
     // STEP 2: Build lookup maps
@@ -147,6 +172,42 @@ export async function POST(request: NextRequest) {
       const windows = hiatusWindowsByEmail.get(email) ?? [];
       windows.push({ startsAt: hiatus.start_date, endsAt: hiatus.end_date });
       hiatusWindowsByEmail.set(email, windows);
+    }
+
+    // Active coverage that no Kajabi stint backs, for the dated gaps (computeInactiveGaps) and tenure:
+    // program cohort windows, sponsored access membership periods and membership subscriptions made
+    // directly in Stripe (src/lib/membership-coverage.ts), the same notion of "active" as the admin
+    // membership timeline. Keyed by the member's email after this run, like hiatus windows.
+    const otherCoverageByEmail = new Map<string, ActiveWindow[]>();
+    const addCoverage = (memberId: string, window: ActiveWindow) => {
+      const email = emailByMemberId.get(memberId);
+      if (!email) return;
+      const windows = otherCoverageByEmail.get(email) ?? [];
+      windows.push(window);
+      otherCoverageByEmail.set(email, windows);
+    };
+    for (const enrollment of enrollmentWindows) {
+      addCoverage(enrollment.memberId, { start: enrollment.startsAt, end: enrollment.expiresAt });
+    }
+    for (const row of sponsoredRows) {
+      for (const window of sponsoredMembershipWindows([row])) addCoverage(row.memberId, window);
+    }
+    // A membership subscription made directly in Stripe (no Kajabi purchase behind it): its windows
+    // are coverage, and a live one that is not paused makes its member active below. Matched to the
+    // member by the Stripe customer's email (through the aliases), so another member's customer
+    // never counts.
+    const directWindowsByCustomer = directStripeWindowsByCustomer(stripeSubscriptions ?? [], membershipStripeProductIds, coverageToday());
+    const customerEmailById = new Map<string, string>();
+    for (const c of stripeCustomers ?? []) if (c.email) customerEmailById.set(c.stripe_customer_id, resolveEmail(c.email));
+    for (const [customerId, windows] of directWindowsByCustomer) {
+      const email = customerEmailById.get(customerId);
+      if (!email) continue;
+      otherCoverageByEmail.set(email, [...(otherCoverageByEmail.get(email) ?? []), ...windows]);
+    }
+    const liveDirectStripeEmails = new Set<string>();
+    for (const sub of stripeSubscriptions ?? []) {
+      const email = customerEmailById.get(sub.stripe_customer_id);
+      if (email && isLiveDirectStripeMembership(sub, membershipStripeProductIds)) liveDirectStripeEmails.add(email);
     }
 
     // Legacy join-date corrections (member_join_date_overrides — see that
@@ -235,6 +296,20 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Membership granted in the Kajabi admin: a holder of a membership offer with no purchase of it is a member from
+    // the grant day (a window like sponsored access); a live one makes its member active below, a revoked one only
+    // leaves the dated window behind. Matched to the member through the contact's address and the aliases.
+    const grantContactEmail = new Map<string, string>();
+    for (const c of contacts ?? []) if (c.email) grantContactEmail.set(c.kajabi_contact_id, resolveEmail(c.email));
+    const boughtOffersByEmail = new Map<string, Set<string>>();
+    for (const [email, list] of purchasesByEmail) boughtOffersByEmail.set(email, new Set(list.map((p) => p.kajabi_offer_id).filter(Boolean)));
+    const grantedByEmail = grantedWindowsByEmail(grantHolders, grantMembershipOfferIds, (id) => grantContactEmail.get(id) ?? null, boughtOffersByEmail);
+    const liveGrantedEmails = new Set<string>();
+    for (const [email, windows] of grantedByEmail) {
+      otherCoverageByEmail.set(email, [...(otherCoverageByEmail.get(email) ?? []), ...windows]);
+      if (windows.some(isLiveGrant)) liveGrantedEmails.add(email);
+    }
+
     // STEP 3: Process Kajabi contacts into members
     const kajabiMembers = [];
 
@@ -274,10 +349,13 @@ export async function POST(request: NextRequest) {
         // its trial window never converted, so it doesn't count toward
         // "cancelled" — that person is still a "lead".
         let status: "lead" | "active" | "on_hiatus" | "cancelled";
-        if (activePurchase) {
+        if (activePurchase || liveDirectStripeEmails.has(email) || liveGrantedEmails.has(email)) {
+          // A live membership paid directly in Stripe, or granted in the Kajabi admin, counts as much as Kajabi's
+          // (hiatus still wins, in the SQL).
           status = "active";
         } else {
-          const hadRealSubscription = contactPurchases.some(p =>
+          // A grant staff later revoked was a membership too: "cancelled", not "lead".
+          const hadRealSubscription = grantedByEmail.has(email) || contactPurchases.some(p =>
             isRealMembershipStint(p, offerMap.get(p.kajabi_offer_id), email, stripeTrialInfoByEmail)
           );
           status = hadRealSubscription ? "cancelled" : "lead";
@@ -300,7 +378,7 @@ export async function POST(request: NextRequest) {
 
         const now = new Date();
         const stints = buildMembershipStints(contactPurchases, offerMap, email, stripeTrialInfoByEmail);
-        const tenure = computeMemberTenure(stints, hiatusWindowsByEmail.get(email) ?? [], now);
+        const tenure = computeMemberTenure(stints, hiatusWindowsByEmail.get(email) ?? [], now, otherCoverageByEmail.get(email) ?? []);
 
         // A legacy join-date override always wins over the computed value —
         // it exists specifically because Kajabi has no record of the true
@@ -315,25 +393,17 @@ export async function POST(request: NextRequest) {
             ? joinDateOverride
             : tenure.mostRecentJoinedAt;
 
-        // total_active_months from `tenure` only counts time inside a real
-        // Kajabi/Stripe stint — it can't see activity before the earliest
-        // purchase record Kajabi has. A join-date override implies exactly
-        // that kind of activity (that's the whole reason it exists), so
-        // without this, an overridden join date reads as contradictory next
-        // to an unchanged, stint-only active-months count ("Hedgie since
-        // 2022, active 5 months"). Estimate active time since the override
-        // date instead (elapsed calendar time minus hiatus, same convention
-        // as computeMemberTenure), and never let it go backward from what
-        // the real stints already established — mirrors the GREATEST guard
-        // reprocess_members_atomic uses for program-cohort active months.
-        const totalActiveMonths = joinDateOverride
-          ? Math.max(
-              tenure.totalActiveMonths,
-              Math.floor(
-                computeActiveDays(joinDateOverride, now.toISOString(), hiatusWindowsByEmail.get(email) ?? [], now) / 30
-              )
-            )
-          : tenure.totalActiveMonths;
+        // total_active_months: the union of the Kajabi stints, membership-program, sponsored access and
+        // direct Stripe coverage and, with a join-date override, everything since the override, minus
+        // hiatus (computeTotalActiveMonths). Time two sources cover counts once. The SQL step in
+        // reprocess_members_atomic only keeps this from going below the longest membership-program window.
+        const totalActiveMonths = computeTotalActiveMonths(
+          stints,
+          otherCoverageByEmail.get(email) ?? [],
+          hiatusWindowsByEmail.get(email) ?? [],
+          joinDateOverride ?? null,
+          now
+        );
 
         kajabiMembers.push({
           email,
@@ -345,7 +415,7 @@ export async function POST(request: NextRequest) {
           total_active_months: totalActiveMonths,
           // Dated cancel/resubscribe gaps (hiatus windows are read live, not stored). Measured from
           // the effective first-joined date, so a join-date override leaves no gaps before it.
-          inactive_periods: computeInactiveGaps(stints, firstJoinedAt),
+          inactive_periods: computeInactiveGaps(stints, firstJoinedAt, otherCoverageByEmail.get(email) ?? []),
           status,
           plan,
           source: 'kajabi',
@@ -362,6 +432,7 @@ export async function POST(request: NextRequest) {
           facebook_url: toSocialUrl("https://facebook.com", attrs?.socials?.facebook),
           twitter_url: toSocialUrl("https://x.com", attrs?.socials?.twitter),
           kajabi_tags: Array.isArray(contact.data?.tags) ? contact.data.tags : [],
+          ...kajabiConsentOf(contact),
         });
       }
     }
@@ -373,6 +444,17 @@ export async function POST(request: NextRequest) {
         staffByEmail.set(resolveEmail(staff.email), staff);
       }
     }
+
+    // STEP 4b: The team through a staff login role (admin, assistant, community manager, conversion
+    // specialist). A login role is enough to be on the team; a staff row is not required. The staff row,
+    // when there is one, still supplies the name and hire date; the role is always derived from the login roles (src/lib/team-roles.ts).
+    const loginTeamByEmailMap = loginTeamByEmail({
+      members: existingMembers || [],
+      profiles: accountProfiles,
+      rolesByUser,
+      runEmailByMemberId,
+      resolveEmail,
+    });
 
     // STEP 5: Dedupe Kajabi contacts down to one canonical member per email.
     // Must happen BEFORE the staff merge below — a staff member who also has
@@ -387,6 +469,10 @@ export async function POST(request: NextRequest) {
     for (const member of kajabiMembers) {
       const existing = membersByEmail.get(member.email);
       if (existing) {
+        // A merged member is subscribed only if every contact behind them is: one unsubscribed contact means no marketing email.
+        const consent = mergeKajabiConsent(existing, member);
+        Object.assign(existing, consent);
+        Object.assign(member, consent);
         // Two Kajabi contacts resolved to the same canonical email (merged member).
         // Prefer the contact whose original email IS the canonical email — that's the
         // primary. The alias contact's data (name, kajabi_id, etc.) must not overwrite it.
@@ -405,9 +491,18 @@ export async function POST(request: NextRequest) {
     // Staff members are always active — they work for the company regardless of subscription status.
     for (const [email, member] of membersByEmail) {
       const staff = staffByEmail.get(email);
-      if (!staff) continue;
+      const loginTeam = loginTeamByEmailMap.get(email);
+      if (!staff && !loginTeam) continue;
+      loginTeamByEmailMap.delete(email);
+      if (!staff) {
+        // Team through a login role only: no hire date to merge.
+        member.staff_role = loginTeam!.role;
+        member.status = 'active';
+        member.inactive_periods = [];
+        continue;
+      }
 
-      member.staff_role = staff.role;
+      member.staff_role = loginTeam?.role ?? TEAM_ONLY_ROLE; // derived from the login roles; the staff row's own role column is not read
       member.status = 'active'; // Staff are always active
       member.inactive_periods = []; // ...so a lapsed Kajabi purchase is not a gap in their time (hiatus is still read live)
       // Use staff hire date if earlier than Kajabi joined_at
@@ -424,6 +519,8 @@ export async function POST(request: NextRequest) {
 
     // Add staff members who have NO Kajabi record — always active
     for (const [email, staff] of staffByEmail) {
+      const loginTeam = loginTeamByEmailMap.get(email);
+      loginTeamByEmailMap.delete(email);
       const staffJoinedAt = staff.hire_date || '2020-01-01';
       const staffHiatusWindows = hiatusWindowsByEmail.get(email) ?? [];
       const now = new Date();
@@ -440,7 +537,34 @@ export async function POST(request: NextRequest) {
         status: 'active' as const,
         plan: null,
         source: 'staff',
-        staff_role: staff.role,
+        staff_role: loginTeam?.role ?? TEAM_ONLY_ROLE,
+        kajabi_id: null,
+        stripe_customer_id: null,
+        photo_url: null,
+        bio: null,
+        instagram_url: null,
+        facebook_url: null,
+        twitter_url: null,
+        kajabi_tags: [],
+      });
+    }
+
+    // Team through a login role, with no Kajabi record and no staff row: still a member of the team, always active.
+    for (const [email, loginTeam] of loginTeamByEmailMap) {
+      if (membersByEmail.has(email)) continue;
+      const joinedAt = '2020-01-01';
+      membersByEmail.set(email, {
+        email,
+        name: loginTeam.name,
+        joined_at: joinedAt,
+        first_joined_at: joinedAt,
+        most_recent_joined_at: joinedAt,
+        total_active_months: Math.floor(computeActiveDays(joinedAt, new Date().toISOString(), hiatusWindowsByEmail.get(email) ?? [], new Date()) / 30),
+        inactive_periods: [],
+        status: 'active' as const,
+        plan: null,
+        source: 'staff',
+        staff_role: loginTeam.role,
         kajabi_id: null,
         stripe_customer_id: null,
         photo_url: null,
@@ -480,15 +604,15 @@ export async function POST(request: NextRequest) {
 
     // NOTE: We deliberately do NOT early-return when allMembers is empty
     // (e.g. Kajabi/staff Bronze sources are both empty). reprocess_members_atomic's
-    // override-application steps (gift/direct_stripe, hiatus, program-cohort —
+    // Local-data steps (sponsored access, hiatus, program-cohort —
     // Steps 4-4d) run directly against the existing `members` table and don't
     // depend on new_data containing anything; Steps 1-3 simply become no-ops
     // when new_data is []. An early return here used to skip the RPC call
-    // entirely, which silently skipped override application too — a hiatus or
-    // gift override could never take effect in a run where Bronze happened to
+    // entirely, which silently skipped those steps too — a hiatus or
+    // sponsored access period could never take effect in a run where Bronze happened to
     // be empty (this is exactly what the reprocessability tests for
-    // member_hiatus_history/member_status_overrides/program cohorts exercise:
-    // no Kajabi contact, so nothing but the override step should touch status).
+    // member_hiatus_history/sponsored_access/program cohorts exercise:
+    // no Kajabi contact, so nothing but those steps should touch status).
 
     const staffCount = allMembers.filter(m => m.staff_role !== null).length;
     const staffWithPurchases = allMembers.filter(m => m.staff_role !== null && m.status === 'active').length;
@@ -548,8 +672,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Counted from the members table after reprocess_members_atomic, so hiatus,
-    // gift overrides and program-cohort enrollments (applied inside the RPC)
-    // are reflected -- the in-memory allMembers list is pre-override.
+    // sponsored access and program-cohort enrollments (applied inside the RPC)
+    // are reflected -- the in-memory allMembers list is before those steps.
     const statuses = ["active", "on_hiatus", "cancelled", "lead"] as const;
     const statusCounts = await createRepos(supabase).members.countsByStatus();
     const statusBreakdown: Record<(typeof statuses)[number], number> = {
@@ -559,11 +683,30 @@ export async function POST(request: NextRequest) {
       lead: statusCounts.get("lead") ?? 0,
     };
 
+    // Keep each login in step with the new statuses (a member on hiatus is banned, an active one is open): the
+    // safety net behind recomputeMemberStatus. A failure here must not fail the reprocess.
+    let accessSync: Awaited<ReturnType<typeof syncAuthAccess>> | null = null;
+    try {
+      accessSync = await syncAuthAccess(createRepos(createServiceRoleClient()), { apply: true });
+    } catch (syncError) {
+      console.error("Could not sync sign-in access after the member reprocess:", syncError instanceof Error ? syncError.message : syncError);
+    }
+
+    // Welcome the members who just joined (dry run unless the welcome_email flag is on for them). Never fails the reprocess.
+    let welcome: Awaited<ReturnType<typeof sendWelcomes>> | null = null;
+    try {
+      welcome = await sendWelcomes(createRepos(createServiceRoleClient()));
+    } catch (welcomeError) {
+      console.error("Could not send the welcome emails after the member reprocess:", welcomeError instanceof Error ? welcomeError.message : welcomeError);
+    }
+
     return NextResponse.json({
       success: true,
       processed: allMembers.length,
       emailConflicts,
       statusBreakdown,
+      accessSync,
+      welcome,
     });
   } catch (error: any) {
     console.error("Error processing members:", error);

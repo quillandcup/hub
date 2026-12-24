@@ -1,11 +1,11 @@
 name: OpenSSF Scorecard
 
 # Grades the repository's own supply-chain habits (pinned actions, token permissions, branch protection, review,
-# dependency update tooling, security policy). Informational, like audit.yml: not a required check and it never
+# dependency update tooling, security policy). Informational, like osv-scan.yml: not a required check and it never
 # blocks a merge. Findings land in the Security tab (code scanning) and the score is published to the OpenSSF
 # API, which only works for a public repository. The `floor` job then fails, and posts to the alerts channel, when the
 # published score is under `scorecard.minScore` in config/app.ts (it is a separate job because Scorecard's publishing
-# check rejects `run` steps next to its action). The only secret is the alerts webhook, as in audit.yml.
+# check rejects `run` steps next to its action). The only secret is the alerts webhook, as in osv-scan.yml.
 on:
   schedule:
     - cron: "41 6 * * 2"
@@ -39,7 +39,7 @@ jobs:
           results_format: sarif
           publish_results: true
 
-      - uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: results.sarif
           category: scorecard
@@ -52,11 +52,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: "package.json"
 

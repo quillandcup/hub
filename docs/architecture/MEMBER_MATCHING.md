@@ -2,9 +2,31 @@
 
 > **Status:** living. **Last reviewed:** 2026-10-21. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
+- [Overview](#overview)
+- [Matching Rules (Priority Order)](#matching-rules-priority-order)
+- [Name Normalization](#name-normalization)
+- [Usage](#usage)
+  - [Basic Matching](#basic-matching)
+  - [Calendar Processing (Skip Email Matching)](#calendar-processing-skip-email-matching)
+  - [Batch Matching](#batch-matching)
+- [Adding Aliases](#adding-aliases)
+- [Testing](#testing)
+- [Common Issues](#common-issues)
+  - [Issue: Active member showing zero attendance](#issue-active-member-showing-zero-attendance)
+  - [Issue: Email match not working](#issue-email-match-not-working)
+  - [Issue: Multiple people with similar names](#issue-multiple-people-with-similar-names)
+- [Migration Guide](#migration-guide)
+- [Recent Improvements](#recent-improvements)
+- [Future Improvements](#future-improvements)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
+
 ## Overview
 
-All member name matching for Zoom attendance processing uses the centralized logic in `src/lib/member-matching.ts`. This ensures consistency across the codebase and makes it easy to test and maintain.
+Describes the priority rules that match Zoom attendees to members, all implemented in `src/lib/member-matching.ts`. This ensures consistency across the codebase and makes it easy to test and maintain.
 
 ## Matching Rules (Priority Order)
 
@@ -16,7 +38,7 @@ All member name matching for Zoom attendance processing uses the centralized log
 
 2. **Alias Match**
    - Case-insensitive match on configured alias
-   - Flexible: `member13-display`, `bestie`, `BESTIE` all match the same alias
+   - Flexible: `member13-display`, `booker`, `BOOKER` all match the same alias
    - Confidence: HIGH
    - Example: `member13-display` → Member 13
 
@@ -47,7 +69,7 @@ Names are normalized by:
 - Trimming leading/trailing whitespace
 
 Examples:
-- `"L. M. member13-display's Name!"` → `"l m besties name"`
+- `"L. M. member13-display's Name!"` → `"l m bookers name"`
 - `"  Feya  Rose  "` → `"feya rose"`
 
 ## Usage

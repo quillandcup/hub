@@ -159,3 +159,96 @@ export async function releaseAuthUsers(repos: ProvisioningRepos, options: { appl
   }
   return report;
 }
+
+export type AccessSyncReport = {
+  /** Members looked at (active or on hiatus). */
+  considered: number;
+  /** Hiatus members whose login is now banned for good. */
+  banned: number;
+  /** Active members whose ban was lifted. */
+  released: number;
+  /** Logins created (hiatus ones banned, returning ones open). */
+  created: number;
+  /** Staff and admins, never touched. */
+  staff: number;
+  /** Active members with no login, left alone (staff invite them). */
+  noAuthUser: number;
+  alreadyRight: number;
+  failed: number;
+  /** Ids only, never emails or names. */
+  failedMemberIds: string[];
+};
+
+/** A hiatus ban counts as in place while it still has more than half of `HIATUS_BAN` to run; the launch hold of a year does not. */
+const HIATUS_BAN_MIN_MS = (Number.parseInt(HIATUS_BAN, 10) / 2) * 3_600_000;
+
+/**
+ * Keeps each member's sign-in in step with their status, as one rule: a member on hiatus has a login that is banned for
+ * good, an active member's login is open. Creates the missing login of a hiatus member (banned), and of an active member only
+ * when `createForActive` is set (staff invite active members, so a sweep does not). Staff and admins are never touched.
+ * Idempotent; sends no email. Call it after a status changes (`recomputeMemberStatus`) with `memberId`, and with no id as the
+ * sweep that repairs everything (`/api/process/members`, `pnpm auth:precreate sync`).
+ */
+export async function syncAuthAccess(
+  repos: ProvisioningRepos,
+  options: { apply: boolean; memberId?: string; createForActive?: boolean; now?: Date }
+): Promise<AccessSyncReport> {
+  const now = (options.now ?? new Date()).getTime();
+  const report: AccessSyncReport = { considered: 0, banned: 0, released: 0, created: 0, staff: 0, noAuthUser: 0, alreadyRight: 0, failed: 0, failedMemberIds: [] };
+  const [active, hiatus, adminIds] = await Promise.all([
+    repos.members.list({ status: "active" }),
+    repos.members.list({ status: "on_hiatus" }),
+    repos.profiles.adminIds().then((ids) => new Set(ids)),
+  ]);
+  const members = [...active, ...hiatus].filter((m) => !options.memberId || m.id === options.memberId);
+  if (members.length === 0) return report;
+
+  // One page of accounts for a sweep; a single member is found by id, with the address as the fallback.
+  const single = options.memberId !== undefined;
+  const all = single && members[0].userId ? [] : await repos.authUsers.all();
+  const byEmail = new Map(all.filter((u) => norm(u.email)).map((u) => [norm(u.email), u]));
+  const find = async (m: (typeof members)[number]): Promise<AuthUser | undefined> => {
+    if (m.userId) return (await repos.authUsers.byId(m.userId)) ?? undefined;
+    return byEmail.get(norm(m.email));
+  };
+
+  for (const member of members) {
+    report.considered++;
+    if (member.staffRole !== null || (member.userId !== null && adminIds.has(member.userId))) {
+      report.staff++;
+      continue;
+    }
+    const hiatusNow = member.status === "on_hiatus";
+    try {
+      const user = await find(member);
+      if (!user) {
+        const email = norm(member.email);
+        if (!email || (!hiatusNow && !options.createForActive)) {
+          report.noAuthUser++;
+          continue;
+        }
+        if (options.apply) {
+          const created = await repos.authUsers.create({ email, ...(hiatusNow ? { banDuration: HIATUS_BAN } : {}) });
+          await repos.members.linkAuthUser(member.id, created.id, { onlyIfUnlinked: true });
+        }
+        report.created++;
+        continue;
+      }
+      const until = user.bannedUntil ? new Date(user.bannedUntil).getTime() : 0;
+      const right = hiatusNow ? until - now > HIATUS_BAN_MIN_MS : until <= now;
+      if (right) {
+        report.alreadyRight++;
+        if (!member.userId && options.apply) await repos.members.linkAuthUser(member.id, user.id, { onlyIfUnlinked: true });
+        continue;
+      }
+      if (options.apply) await repos.authUsers.setBan(user.id, hiatusNow ? HIATUS_BAN : "none");
+      if (hiatusNow) report.banned++;
+      else report.released++;
+      if (!member.userId && options.apply) await repos.members.linkAuthUser(member.id, user.id, { onlyIfUnlinked: true });
+    } catch {
+      report.failed++;
+      report.failedMemberIds.push(member.id);
+    }
+  }
+  return report;
+}

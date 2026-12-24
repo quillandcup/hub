@@ -53,6 +53,8 @@ const PRIMARY = `${BUTTON} bg-plum-600 text-white hover:bg-plum-700`;
 
 const STATUS_STYLE: Record<CareStatus, string> = {
   needs_reply: "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
+  member_left: "bg-rose-100 text-rose-900 dark:bg-rose-900/30 dark:text-rose-200",
+  on_hiatus: "bg-sky-100 text-sky-900 dark:bg-sky-900/30 dark:text-sky-200",
   review_due: "bg-blue-100 text-blue-900 dark:bg-blue-900/30 dark:text-blue-200",
   waiting: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
   gone_quiet: "bg-yellow-50 text-yellow-900 dark:bg-yellow-900/20 dark:text-yellow-200",
@@ -63,7 +65,7 @@ const STATUS_STYLE: Record<CareStatus, string> = {
 type Panel = "edit" | "close" | "renew" | "results" | "messages" | "activity" | "handover" | "start";
 
 /** One care plan: who, why, where it stands, and the few things she does with it (log a reply, renew, hand it over to someone who accepts it, set a follow-up, change its start, close, see results). */
-export default function EngagementCard({ card, canWrite, owners, meId }: { card: EngagementCardData; canWrite: boolean; owners: readonly CareOwner[]; meId: string }) {
+export default function EngagementCard({ card, canWrite, canSeeMemberActivity, owners, meId }: { card: EngagementCardData; canWrite: boolean; canSeeMemberActivity: boolean; owners: readonly CareOwner[]; meId: string }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<CareResults | null>(null);
@@ -73,7 +75,7 @@ export default function EngagementCard({ card, canWrite, owners, meId }: { card:
   const [notes, setNotes] = useState(card.notes ?? "");
   const [nextStep, setNextStep] = useState(card.nextStep ?? "");
   const [followUpOn, setFollowUpOn] = useState(card.followUpOn ?? "");
-  const [endedHow, setEndedHow] = useState("");
+  const [endedHow, setEndedHow] = useState(card.status === "member_left" ? "left_community" : "");
   const [renewWhy, setRenewWhy] = useState("");
   const [startedOn, setStartedOn] = useState(card.startedOn);
 
@@ -265,6 +267,10 @@ export default function EngagementCard({ card, canWrite, owners, meId }: { card:
       <CareFacts card={card} />
       {card.nextStep && !ended && <p className="mt-1 text-sm">Next: {card.nextStep}</p>}
       {card.notes && <p className="mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-400">{card.notes}</p>}
+      {card.status === "member_left" && (
+        <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">This member has cancelled. Close the care plan as “Left the community”.</p>
+      )}
+      {card.status === "on_hiatus" && <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">This member is on a break, so nothing is due. It comes back to the usual statuses when they return.</p>}
       {card.status === "review_due" && (
         <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">The care plan is over. Renew it to keep going, or close it.</p>
       )}
@@ -296,12 +302,16 @@ export default function EngagementCard({ card, canWrite, owners, meId }: { card:
           <button type="button" className={BUTTON} disabled={pending} onClick={() => open("results")}>
             Results
           </button>
-          <button type="button" data-track="care-plan-messages" className={BUTTON} aria-expanded={panel === "messages"} disabled={pending} onClick={() => open("messages")}>
-            Messages
-          </button>
-          <button type="button" className={BUTTON} aria-expanded={panel === "activity"} disabled={pending} onClick={() => open("activity")}>
-            Activity during this plan
-          </button>
+          {canSeeMemberActivity && (
+            <>
+              <button type="button" data-track="care-plan-messages" className={BUTTON} aria-expanded={panel === "messages"} disabled={pending} onClick={() => open("messages")}>
+                Messages
+              </button>
+              <button type="button" className={BUTTON} aria-expanded={panel === "activity"} disabled={pending} onClick={() => open("activity")}>
+                Activity during this plan
+              </button>
+            </>
+          )}
           {card.controls.canPropose && (
             <button type="button" data-track="care-handover-open" className={BUTTON} disabled={pending} onClick={() => open("handover")}>
               Hand over to…
@@ -349,9 +359,9 @@ export default function EngagementCard({ card, canWrite, owners, meId }: { card:
         </>
       )}
 
-      {canWrite && panel === "messages" && <CarePlanMessages memberId={card.memberId} />}
+      {canWrite && canSeeMemberActivity && panel === "messages" && <CarePlanMessages memberId={card.memberId} />}
 
-      {canWrite && panel === "activity" && <EngagementActivity planId={card.id} />}
+      {canWrite && canSeeMemberActivity && panel === "activity" && <EngagementActivity planId={card.id} />}
 
       {canWrite && panel === "start" && (
         <div className="mt-3 space-y-2">

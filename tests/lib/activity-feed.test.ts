@@ -168,6 +168,11 @@ describe("describeRow", () => {
     expect(describeRow(row({ kind: "note", event_type: "note", title: "Note", description: "Sent a DM" }))).toBe("added a note");
   });
 
+  it("reads a Stripe customer mapped on the data health page as one plain sentence, with no address", () => {
+    const entry = row({ kind: "activity", is_audit: false, event_type: "stripe_customer_mapped", title: "Stripe customer linked", source: "data_hygiene", description: null, data: null });
+    expect(describeRow(entry)).toBe("linked a Stripe customer's payments to this member, through the customer's email as an alias");
+  });
+
   it("names the changed fields of an update", () => {
     const r = row({ data: { status: { old: "lead", new: "active" }, name: { old: "A", new: "B" } } });
     expect(describeRow(r)).toBe("changed prickle type “B” — status, name");
@@ -195,6 +200,17 @@ describe("describeRow", () => {
     expect(describeRow(entry({ handled: { old: false, new: true } }))).toBe("marked a question as handled on “Lesson <1> & more”");
     expect(describeRow(entry({ reports_resolved: { old: 1, new: 0 } }))).toBe("dismissed the reports on a comment on “Lesson <1> & more”");
     expect(describeRow(row({ entity_type: "lesson_comment", description: null, data: { visibility: { old: "visible", new: "hidden" } } }))).toBe("hid a comment");
+  });
+
+  it("reads a quiz by its lesson, with what changed and never a question", () => {
+    const entry = (event_type: string, data: Record<string, unknown>, description: string | null = "Check <in> & go") => row({ entity_type: "quiz", event_type, description, data });
+    expect(describeRow(entry("insert", {}))).toBe("made the lesson “Check <in> & go” a quiz");
+    expect(describeRow(entry("delete", {}))).toBe("turned the quiz “Check <in> & go” back into a plain lesson");
+    expect(describeRow(entry("update", { revision: { old: 1, new: 2 } }))).toBe("edited the questions of the quiz in “Check <in> & go”");
+    expect(describeRow(entry("update", { passing_percent: { old: null, new: 80 } }))).toBe("changed the settings of the quiz in “Check <in> & go”");
+    expect(describeRow(entry("update", { hide_answers: { old: false, new: true }, revision: { old: 1, new: 2 } }))).toBe("changed the settings and questions of the quiz in “Check <in> & go”");
+    expect(describeRow(entry("update", { revision: { old: 1, new: 2 } }, null))).toBe("edited the questions of the quiz");
+    expect(describeRow(entry("insert", {}, null))).toBe("made the lesson a quiz");
   });
 
   it("reads a duplicated course as one sentence with what it holds", () => {
@@ -229,29 +245,43 @@ describe("describeRow", () => {
     expect(describeRow(row({ ...base, event_type: "delete" }))).toBe("removed Moss Bramble as an attendee of “Autumn Retreat”");
   });
 
+  it("says who was added to or removed from a course's instructors, with the course, and reads a name with & and < as typed", () => {
+    const base = { entity_type: "course_instructor", description: "Plot & <Plan>", member_name: "Moss <Bramble> & Co" };
+    expect(describeRow(row({ ...base, event_type: "insert" }))).toBe("added Moss <Bramble> & Co as an instructor of “Plot & <Plan>”");
+    expect(describeRow(row({ ...base, event_type: "delete" }))).toBe("removed Moss <Bramble> & Co as an instructor of “Plot & <Plan>”");
+    expect(describeRow(row({ entity_type: "course_instructor", event_type: "insert" }))).toBe("added a member as an instructor of a course");
+  });
+
+  it("says a Zoom link was pinned to or taken off a prickle, by the prickle's name (read as typed with & and <), and never the link", () => {
+    const base = { entity_type: "zoom_meeting_pin", description: "Noon <Write> & Co", data: { zoom_meeting_id: { old: null, new: "87101234567" } } };
+    expect(describeRow(row({ ...base, event_type: "insert" }))).toBe("pinned a Zoom link to the prickle “Noon <Write> & Co”");
+    expect(describeRow(row({ ...base, event_type: "delete" }))).toBe("took the pinned Zoom link off the prickle “Noon <Write> & Co”");
+    expect(describeRow(row({ entity_type: "zoom_meeting_pin", event_type: "insert" }))).toBe("pinned a Zoom link to the prickle");
+  });
+
   it("says a feature switch in plain words: on or off for everyone, and which segment or preview", () => {
-    const flag = { entity_type: "feature_flag", description: "chat_dms" };
-    expect(describeRow(row({ ...flag, event_type: "update", data: { enabled_globally: { old: false, new: true } } }))).toBe("turned “Chat direct messages” on for everyone");
-    expect(describeRow(row({ ...flag, event_type: "update", data: { enabled_globally: { old: true, new: false } } }))).toBe("turned “Chat direct messages” off for everyone");
+    const flag = { entity_type: "feature_flag", description: "writing_journey" };
+    expect(describeRow(row({ ...flag, event_type: "update", data: { enabled_globally: { old: false, new: true } } }))).toBe("turned “Journey” on for everyone");
+    expect(describeRow(row({ ...flag, event_type: "update", data: { enabled_globally: { old: true, new: false } } }))).toBe("turned “Journey” off for everyone");
     // A feature without a friendly name shows its key, spaced out.
     expect(describeRow(row({ entity_type: "feature_flag", description: "some_new_thing", event_type: "update", data: { enabled_globally: { old: false, new: true } } }))).toBe(
       "turned “some new thing” on for everyone",
     );
-    expect(describeRow(row({ ...flag, event_type: "insert", data: { enabled_globally: { old: null, new: false } } }))).toBe("added the “Chat direct messages” feature");
-    expect(describeRow(row({ ...flag, event_type: "insert", data: { enabled_globally: { old: null, new: true } } }))).toBe("added the “Chat direct messages” feature, on for everyone");
-    expect(describeRow(row({ ...flag, event_type: "delete" }))).toBe("removed the “Chat direct messages” feature");
+    expect(describeRow(row({ ...flag, event_type: "insert", data: { enabled_globally: { old: null, new: false } } }))).toBe("added the “Journey” feature");
+    expect(describeRow(row({ ...flag, event_type: "insert", data: { enabled_globally: { old: null, new: true } } }))).toBe("added the “Journey” feature, on for everyone");
+    expect(describeRow(row({ ...flag, event_type: "delete" }))).toBe("removed the “Journey” feature");
     // Some other column changed: the generic wording, which still says what.
-    expect(describeRow(row({ ...flag, event_type: "update", data: { updated_at: { old: "a", new: "b" } } }))).toBe("changed feature “chat_dms” — updated at");
+    expect(describeRow(row({ ...flag, event_type: "update", data: { updated_at: { old: "a", new: "b" } } }))).toBe("changed feature “writing_journey” — updated at");
 
-    const link = { entity_type: "feature_flag_segment", description: "chat_dms · Founding Hedgies" };
-    expect(describeRow(row({ ...link, event_type: "insert" }))).toBe("gave the “Founding Hedgies” segment the “Chat direct messages” feature");
-    expect(describeRow(row({ ...link, event_type: "delete" }))).toBe("took the “Chat direct messages” feature away from the “Founding Hedgies” segment");
-    expect(describeRow(row({ entity_type: "feature_flag_segment", description: "chat_dms", event_type: "insert" }))).toBe("gave a segment the “Chat direct messages” feature");
+    const link = { entity_type: "feature_flag_segment", description: "writing_journey · Founding Hedgies" };
+    expect(describeRow(row({ ...link, event_type: "insert" }))).toBe("gave the “Founding Hedgies” segment the “Journey” feature");
+    expect(describeRow(row({ ...link, event_type: "delete" }))).toBe("took the “Journey” feature away from the “Founding Hedgies” segment");
+    expect(describeRow(row({ entity_type: "feature_flag_segment", description: "writing_journey", event_type: "insert" }))).toBe("gave a segment the “Journey” feature");
     expect(describeRow(row({ ...link, event_type: "update", data: { x: { old: 1, new: 2 } } }))).toContain("changed feature flag segment");
 
-    const preview = { entity_type: "user_feature_preview", description: "chat_dms" };
-    expect(describeRow(row({ ...preview, event_type: "insert" }))).toBe("turned on the “Chat direct messages” preview");
-    expect(describeRow(row({ ...preview, event_type: "delete" }))).toBe("turned off the “Chat direct messages” preview");
+    const preview = { entity_type: "user_feature_preview", description: "writing_journey" };
+    expect(describeRow(row({ ...preview, event_type: "insert" }))).toBe("turned on the “Journey” preview");
+    expect(describeRow(row({ ...preview, event_type: "delete" }))).toBe("turned off the “Journey” preview");
   });
 
   it("summarizes sessions and activities", () => {
@@ -285,6 +315,91 @@ describe("describeRow for member actions", () => {
     expect(describeRow(row({ entity_type: "wheel_of_wonder_match", event_type: "insert", data: {} }))).toBe(
       "spun the Wheel of Wonder"
     );
+  });
+
+  it("reads a billing dismissal and its undo as sentences, never with the note", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const mark = (reason: string, member_name: string | null = "Ada Example") =>
+      describeRow(row({ entity_type: "billing_acknowledgement", event_type: "insert", member_name, data: { reason: change(null, reason), note: change(null, "[redacted]") } }));
+    expect(mark("dismissed")).toBe("dismissed Ada Example's billing row");
+    expect(mark("dismissed", null)).toBe("dismissed a member's billing row");
+    const undo = describeRow(row({ entity_type: "billing_acknowledgement", event_type: "update", member_name: "Ada & <Co>", data: { revoked_at: change(null, "2026-11-28T00:00:00Z"), revoked_by: change(null, "u") } }));
+    expect(undo).toBe("undid the dismissal of Ada & <Co>'s billing row");
+  });
+
+  it("reads a catch-up invoice link and its removal as sentences, with no invoice id or amount", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const data = { settling_invoice_id: change(null, "in_secret1"), settled_invoice_id: change(null, "in_secret2"), settled_amount_cents: change(null, 4700) };
+    const confirmed = describeRow(row({ entity_type: "billing_settlement", event_type: "insert", member_name: "Ada & <Co>", data }));
+    expect(confirmed).toBe("confirmed that an invoice made by hand collected one of Ada & <Co>'s unpaid invoices");
+    expect(describeRow(row({ entity_type: "billing_settlement", event_type: "insert", member_name: null, data }))).toBe("confirmed that an invoice made by hand collected one of a member's unpaid invoices");
+    const removed = describeRow(row({ entity_type: "billing_settlement", event_type: "update", member_name: "Ada Example", data: { revoked_at: change(null, "2026-12-12T00:00:00Z"), revoked_by: change(null, "u") } }));
+    expect(removed).toBe("removed the link between an invoice made by hand and one of Ada Example's unpaid invoices");
+    expect(`${confirmed}${removed}`).not.toMatch(/in_secret|4700|\$47/);
+  });
+
+  it("reads a marketing email as sentences: started, edited, and sent to how many, never what was written", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const redacted = { subject: change(null, "[redacted]"), html: change(null, "[redacted]"), text: change(null, "[redacted]") };
+    const started = describeRow(row({ entity_type: "email_broadcast", event_type: "insert", data: { ...redacted, sent_count: change(null, 0) } }));
+    const edited = describeRow(row({ entity_type: "email_broadcast", event_type: "update", data: { html: change("[redacted]", "[redacted]") } }));
+    const sent = (from: number, to: number) => describeRow(row({ entity_type: "email_broadcast", event_type: "update", data: { sent_count: change(from, to), last_sent_at: change(null, "2026-12-28T15:00:00Z") } }));
+    expect(started).toBe("started writing a marketing email");
+    expect(edited).toBe("edited a marketing email");
+    expect(sent(0, 83)).toBe("sent a marketing email to 83 people");
+    expect(sent(83, 84)).toBe("sent a marketing email to 1 person");
+    expect(`${started}${edited}${sent(0, 83)}`).not.toMatch(/redacted|subject|<p>/);
+  });
+
+  it("reads an email layout as sentences: saved, renamed, changed, deleted, by its name and never what is in it", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const redacted = { content: change(null, "[redacted]"), description: change(null, "[redacted]") };
+    const saved = describeRow(row({ entity_type: "email_layout", event_type: "insert", description: "Spring & summer <offer>", data: { name: change(null, "Spring & summer <offer>"), ...redacted } }));
+    const renamed = describeRow(row({ entity_type: "email_layout", event_type: "update", description: "Summer offer", data: { name: change("Spring offer", "Summer offer") } }));
+    const changed = describeRow(row({ entity_type: "email_layout", event_type: "update", description: "Summer offer", data: { description: change("[redacted]", "[redacted]") } }));
+    const deleted = describeRow(row({ entity_type: "email_layout", event_type: "delete", description: null, data: { name: change("Summer offer", null) } }));
+    expect(saved).toBe("saved an email as the layout “Spring & summer <offer>”");
+    expect(renamed).toBe("renamed the email layout “Summer offer”");
+    expect(changed).toBe("changed the email layout “Summer offer”");
+    expect(deleted).toBe("deleted the email layout “Summer offer”");
+    expect(describeRow(row({ entity_type: "email_layout", event_type: "insert", data: {} }))).toBe("saved an email as the layout");
+    expect(`${saved}${renamed}${changed}${deleted}`).not.toMatch(/redacted/);
+  });
+
+  it("reads sponsored access as sentences, saying who paid but never what staff typed", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const added = (covers: string, kind: string, member_name: string | null = "Ada Example") =>
+      describeRow(row({ entity_type: "sponsored_access", event_type: "insert", member_name, data: { covers: change(null, covers), kind: change(null, kind), note: change(null, "[redacted]"), in_exchange_for: change(null, "[redacted]") } }));
+    expect(added("membership", "comped")).toBe("recorded Ada Example's membership as comped");
+    expect(added("membership", "gifted")).toBe("recorded Ada Example's membership as gifted by another member");
+    expect(added("course", "comped", null)).toBe("recorded a member's course purchase as comped");
+    expect(added("event", "scholarship")).toBe("recorded Ada Example's event purchase as a scholarship");
+    const update = (data: Record<string, unknown>, event_type = "update") => describeRow(row({ entity_type: "sponsored_access", event_type, member_name: "Ada Example", data }));
+    expect(update({ ends_on: change(null, "2026-05-20") })).toBe("ended Ada Example's sponsored membership on 2026-05-20");
+    expect(update({ ends_on: change(null, "2026-05-20"), note: change("[redacted]", "[redacted]") })).toBe("changed Ada Example's sponsored access");
+    expect(update({ covers: change("membership", null) }, "delete")).toBe("removed sponsored access from Ada Example's record");
+    expect(added("membership", "member")).not.toMatch(/redacted/);
+  });
+
+  it("reads a Stripe customer decision, its undo and a merge as sentences, never with the note or the customer", () => {
+    const change = (o: unknown, n: unknown) => ({ old: o, new: n });
+    const sentence = (event_type: string, data: Record<string, unknown>, member_name: string | null = "Ada & <Co>") =>
+      describeRow(row({ entity_type: "stripe_customer_decision", event_type, member_name, data }));
+    const linked = { stripe_customer_id: change(null, "cus_TEST_gone"), kind: change(null, "member"), member_id: change(null, "mbr_AAAAAAAAAAA1"), note: change(null, "[redacted]") };
+    expect(sentence("insert", linked)).toBe("linked a Stripe customer's payments to Ada & <Co>");
+    expect(sentence("insert", linked, null)).toBe("linked a Stripe customer's payments to a member");
+    const notMember = (reason: string) => ({ stripe_customer_id: change(null, "cus_TEST_gone"), kind: change(null, "not_member"), reason: change(null, reason), note: change(null, "[redacted]") });
+    expect(sentence("insert", notMember("test"))).toBe("marked a Stripe customer as not a member (a test purchase)");
+    expect(sentence("insert", notMember("deleted_no_activity"))).toBe("marked a Stripe customer as not a member (deleted in Stripe with no activity)");
+    expect(sentence("insert", notMember("one_off_buyer"))).toBe("marked a Stripe customer as not a member (a one-off buyer)");
+    expect(sentence("insert", notMember("other"))).toBe("marked a Stripe customer as not a member (for another reason)");
+    expect(sentence("insert", notMember("nonsense"))).toBe("marked a Stripe customer as not a member");
+    expect(sentence("delete", { kind: change("not_member", null), reason: change("test", null) })).toBe("undid marking a Stripe customer as not a member");
+    expect(sentence("delete", { kind: change("member", null), member_id: change("mbr_AAAAAAAAAAA1", null) })).toBe("undid the link of a Stripe customer's payments to Ada & <Co>");
+    expect(sentence("update", { member_id: change("mbr_AAAAAAAAAAA2", "mbr_AAAAAAAAAAA1") })).toBe("moved a Stripe customer's link to Ada & <Co>");
+    for (const text of [sentence("insert", linked), sentence("insert", notMember("other")), sentence("delete", { kind: change("member", null) })]) {
+      expect(text).not.toMatch(/cus_|redacted|@/);
+    }
   });
 
   it("reads channel restriction changes as sentences", () => {
@@ -713,6 +828,8 @@ describe("the page builder in the Activity Log", () => {
     expect(describeRow(page("update", { restored_at: { old: null, new: "2026-10-05" } }))).toBe("brought back an earlier version of the page “Spring & <Summer> sale” into its draft");
     expect(describeRow(page("update", { title: { old: "Old & <name>", new: "New" } }))).toBe("renamed the page “Old & <name>” to “New”");
     expect(describeRow(page("update", { slug: { old: "a", new: "b" } }))).toBe("changed the address of the page “Spring & <Summer> sale”");
+    expect(describeRow(page("update", { audience: { old: "public", new: "members" } }))).toBe("limited the page “Spring & <Summer> sale” to signed-in members");
+    expect(describeRow(page("update", { audience: { old: "members", new: "public" } }))).toBe("opened the page “Spring & <Summer> sale” to everyone");
     expect(describeRow(page("update", { seo_title: { old: "[redacted]", new: "[redacted]" } }))).toBe("changed the search and sharing details of the page “Spring & <Summer> sale”");
     expect(describeRow(page("update", { deleted_at: { old: null, new: "2026-10-05" } }))).toBe("deleted the page “Spring & <Summer> sale”");
     expect(describeRow(page("update", { replaced_at: { old: null, new: "2026-10-05" } }))).toBe("replaced the draft of the page “Spring & <Summer> sale” with a template or an imported file");

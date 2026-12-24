@@ -44,11 +44,11 @@ function makeRequest(body: Record<string, unknown>) {
 }
 
 function makeSupabaseMock({
-  member = { id: "member-1", name: "Edy Hackett", kajabi_id: "kj-1" } as any,
+  member = { id: "member-1", name: "Ivy Larkspur", kajabi_id: "kj-1" } as any,
   updateError = undefined as string | undefined,
   takenAlias = undefined as string | undefined,
   aliases = [] as { id: string; alias: string; source: string; active: boolean }[],
-  updatedMember = { name: "Erica Haraldsen", display_name: null } as any,
+  updatedMember = { name: "Wren Bramblewood", display_name: null } as any,
 } = {}) {
   memberWrites.length = 0;
   aliasData = new InMemoryDataset({
@@ -103,13 +103,13 @@ describe("PATCH /api/admin/members/[id]", () => {
     vi.mocked(requireApiPermission).mockResolvedValue({ user: { id: "admin-1" } as any, forbidden: false, supabase: mock as any });
 
     const response = await PATCH(
-      makeRequest({ name: "Erica Haraldsen" }),
+      makeRequest({ name: "Wren Bramblewood" }),
       { params: Promise.resolve({ id: "member-1" }) }
     );
 
     expect(response.status).toBe(200);
-    expect(updateContactMock).toHaveBeenCalledWith("kj-1", { name: "Erica Haraldsen" });
-    expect(memberWrites).toEqual([expect.objectContaining({ name: "Erica Haraldsen" })]);
+    expect(updateContactMock).toHaveBeenCalledWith("kj-1", { name: "Wren Bramblewood" });
+    expect(memberWrites).toEqual([expect.objectContaining({ name: "Wren Bramblewood" })]);
   });
 
   it("returns 502 and leaves the DB untouched when the Kajabi push fails", async () => {
@@ -118,7 +118,7 @@ describe("PATCH /api/admin/members/[id]", () => {
     vi.mocked(requireApiPermission).mockResolvedValue({ user: { id: "admin-1" } as any, forbidden: false, supabase: mock as any });
 
     const response = await PATCH(
-      makeRequest({ name: "Erica Haraldsen" }),
+      makeRequest({ name: "Wren Bramblewood" }),
       { params: Promise.resolve({ id: "member-1" }) }
     );
 
@@ -132,12 +132,12 @@ describe("PATCH /api/admin/members/[id]", () => {
     vi.mocked(requireApiPermission).mockResolvedValue({ user: { id: "admin-1" } as any, forbidden: false, supabase: mock as any });
 
     await PATCH(
-      makeRequest({ name: "Erica Haraldsen", keepOldNameAsPenName: true }),
+      makeRequest({ name: "Wren Bramblewood", keepOldNameAsPenName: true }),
       { params: Promise.resolve({ id: "member-1" }) }
     );
 
-    expect(aliasData.nameAliases.map((a) => [a.member_id, a.alias, a.source])).toEqual([["member-1", "Edy Hackett", "admin"]]);
-    expect(memberWrites).toEqual([expect.objectContaining({ name: "Erica Haraldsen", displayName: "Edy Hackett" })]);
+    expect(aliasData.nameAliases.map((a) => [a.member_id, a.alias, a.source])).toEqual([["member-1", "Ivy Larkspur", "admin"]]);
+    expect(memberWrites).toEqual([expect.objectContaining({ name: "Wren Bramblewood", displayName: "Ivy Larkspur" })]);
   });
 
   it("rejects a displayName that isn't one of the member's aliases", async () => {

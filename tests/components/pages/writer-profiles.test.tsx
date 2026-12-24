@@ -291,7 +291,7 @@ describe("/w/[handle]", () => {
     expect(metadata.robots).toEqual({ index: true, follow: true });
     expect(metadata.alternates?.canonical).toBe(`${APP_URL}/w/ada-example`);
     expect(metadata.openGraph).toMatchObject({ title: "Ada Example", url: `${APP_URL}/w/ada-example`, type: "profile", images: [{ url: "https://photos.example.com/ada.png" }] });
-    expect(metadata.twitter).toMatchObject({ card: "summary_large_image", title: "Ada Example" });
+    expect(metadata.twitter).toMatchObject({ card: "summary", title: "Ada Example" });
 
     const { container } = await renderServerPage(WriterProfile, params("ada-example"));
     const json = JSON.parse(container.querySelector('script[type="application/ld+json"]')!.textContent!);
@@ -376,7 +376,7 @@ describe("the writer_profiles flag", () => {
     expect(await sitemap({ id: Promise.resolve("0") })).toEqual([]);
     const rules = await robots();
     expect(JSON.stringify(rules)).not.toContain("grace-example");
-    expect(rules.sitemap).toEqual([`${APP_URL}/w/sitemap/0.xml`]);
+    expect(rules.sitemap).toEqual([`${APP_URL}/sitemap.xml`, `${APP_URL}/w/sitemap/0.xml`]);
   });
 
   it("checks the owners of a whole sitemap file together, not one by one", async () => {
@@ -464,7 +464,7 @@ describe("sitemap and robots", () => {
 
     expect(await robots()).toEqual({
       rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/admin/"] },
-      sitemap: [`${APP_URL}/w/sitemap/0.xml`],
+      sitemap: [`${APP_URL}/sitemap.xml`, `${APP_URL}/w/sitemap/0.xml`],
     });
   });
 
@@ -475,6 +475,6 @@ describe("sitemap and robots", () => {
 
   it("still lists the first sitemap when the count cannot be read", async () => {
     vi.spyOn(state.repos.writerProfiles, "publicCount").mockRejectedValue(new Error("down"));
-    expect((await robots()).sitemap).toEqual([`${APP_URL}/w/sitemap/0.xml`]);
+    expect((await robots()).sitemap).toEqual([`${APP_URL}/sitemap.xml`, `${APP_URL}/w/sitemap/0.xml`]);
   });
 });

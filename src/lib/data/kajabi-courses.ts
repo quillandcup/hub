@@ -2,6 +2,7 @@ import { chunk, fetchAllRows } from "../supabase/paginate";
 import type { Database, Json } from "./database.types";
 import type { Db } from "./db";
 import type { InMemoryDataset } from "./in-memory";
+import { removalHash } from "./removal-hash";
 
 // Relative imports only: scripts/kajabi-course-content.ts uses the progress writes outside Next.
 
@@ -18,14 +19,24 @@ export type KajabiLessonFile = Bronze["kajabi_lesson_files"]["Row"];
 export type NewKajabiLessonFile = Bronze["kajabi_lesson_files"]["Insert"];
 export type KajabiCourseOffer = Bronze["kajabi_course_offers"]["Row"];
 export type NewKajabiCourseOffer = Bronze["kajabi_course_offers"]["Insert"];
+export type KajabiOfferHolder = Bronze["kajabi_offer_holders"]["Row"];
+export type NewKajabiOfferHolder = Bronze["kajabi_offer_holders"]["Insert"];
 export type NewProductProgress = Bronze["kajabi_product_progress"]["Insert"];
 export type NewLessonProgress = Bronze["kajabi_lesson_progress"]["Insert"];
 export type NewLessonComment = Bronze["kajabi_lesson_comments"]["Insert"];
+/** A Kajabi quiz as the quiz editor delivered it (`bronze.kajabi_quizzes`). */
+export type KajabiQuiz = Bronze["kajabi_quizzes"]["Row"];
+export type NewKajabiQuiz = Bronze["kajabi_quizzes"]["Insert"];
+export type KajabiQuizResponse = Bronze["kajabi_quiz_responses"]["Row"];
+export type NewKajabiQuizResponse = Bronze["kajabi_quiz_responses"]["Insert"];
 /** A lesson's comment as stored (soft-deleted ones included). */
 export type StoredLessonComment = Pick<
   Bronze["kajabi_lesson_comments"]["Row"],
-  "course_kajabi_id" | "comment_key" | "parent_comment_key" | "author_name" | "posted_at" | "body" | "deleted_at"
+  "course_kajabi_id" | "comment_key" | "parent_comment_key" | "author_name" | "author_contact_kajabi_id" | "captured_from" | "posted_at" | "body" | "deleted_at"
 >;
+
+/** A comment of a lesson as the Hub import reads it (soft-deleted ones included). */
+export type ImportableLessonComment = StoredLessonComment & { lesson_kajabi_id: string; captured_at: string };
 
 /** A lesson without its text and raw payload: what outlines, visibility and the video and file plans need. */
 export type KajabiLessonOutline = Pick<
@@ -155,6 +166,16 @@ export interface KajabiCourseRepository {
   /** Soft-deletes a course's offers by offer id. */
   softDeleteOffers(courseKajabiId: string, offerKajabiIds: string[], at: string): Promise<void>;
 
+  // --- offer holders (who holds an offer in Kajabi, bought or granted) ---
+  /** Every stored holder of these offers, soft-deleted ones included (reads past 1000). */
+  offerHolders(offerKajabiIds: string[]): Promise<KajabiOfferHolder[]>;
+  /** Adds holders or restores and updates the ones with the same (offer, contact). `first_seen_at` is never overwritten. */
+  upsertOfferHolders(rows: NewKajabiOfferHolder[]): Promise<void>;
+  /** Marks holders of one offer as no longer holding it. */
+  softDeleteOfferHolders(offerKajabiId: string, contactKajabiIds: string[], at: string): Promise<void>;
+  /** Sets `granted_on` of live holders (one date per (offer, contact)) and nothing else; soft-deleted rows are left alone. Grouped by offer and date, so it is a few writes, not one per holder. */
+  setOfferHolderGrantedOn(rows: { offer_kajabi_id: string; contact_kajabi_id: string; granted_on: string }[]): Promise<void>;
+
   // --- Product Progress report ---
   /** Every stored row of a course's report, soft-deleted ones included, by email. */
   productProgress(courseKajabiId: string): Promise<StoredProductProgress[]>;
@@ -171,16 +192,49 @@ export interface KajabiCourseRepository {
   upsertLessonProgress(rows: NewLessonProgress[]): Promise<void>;
   softDeleteLessonProgress(courseKajabiId: string, email: string, lessonKajabiIds: string[], at: string): Promise<void>;
 
+  // --- quizzes capture ---
+  /** A course's live quizzes, by Kajabi quiz id. */
+  liveQuizzes(courseKajabiId: string): Promise<KajabiQuiz[]>;
+  /** The content hash of a live quiz, or null when Bronze has none (or only a removed one): the capture writes nothing when it is unchanged. */
+  quizContentHash(kajabiId: string): Promise<string | null>;
+  /** Adds a quiz or updates the one with the same Kajabi id (and restores it if it was removed). */
+  saveQuiz(row: NewKajabiQuiz): Promise<void>;
+  /** Soft-deletes the live quizzes of a lesson that has become a plain lesson again; returns how many. */
+  softDeleteQuizzesOfLesson(lessonKajabiId: string, at: string): Promise<number>;
+
+  // --- quiz responses capture (members' past submissions) ---
+  /** One stored submission, soft-deleted included, or null. */
+  quizResponse(quizKajabiId: string, submissionKey: string): Promise<KajabiQuizResponse | null>;
+  /** Adds a submission or updates the one with the same key (and restores it if it was removed). */
+  saveQuizResponse(row: NewKajabiQuizResponse): Promise<void>;
+  /** Every live stored submission of a course, in a stable order (reads past 1000). */
+  quizResponsesOfCourse(courseKajabiId: string): Promise<KajabiQuizResponse[]>;
+  /** Which of these email addresses a member removal has fingerprinted (`removal_tombstones`): the capture must not store anything for them. Chunked. */
+  removedEmails(emails: string[]): Promise<Set<string>>;
+
   // --- lesson comments capture ---
   /** Every stored comment of one lesson, soft-deleted ones included, by key. */
   lessonComments(lessonKajabiId: string): Promise<StoredLessonComment[]>;
   upsertLessonComments(rows: NewLessonComment[]): Promise<void>;
   softDeleteLessonComments(lessonKajabiId: string, commentKeys: string[], at: string): Promise<void>;
+  /** Every stored comment of a course's lessons (soft-deleted ones included), for the import into the Hub. Reads past 1000. */
+  commentsOfCourse(courseKajabiId: string): Promise<ImportableLessonComment[]>;
 }
 
 
 const OUTLINE_COLUMNS =
   "kajabi_id, course_kajabi_id, module_kajabi_id, position, title, publishing_option, video_media_id, video_source, video_duration_seconds, content_fetched_at, fetched_at";
+
+/** Groups (offer, contact, date) rows into one write per offer and date: [offer, date, contacts]. */
+function groupGrantedOn(rows: { offer_kajabi_id: string; contact_kajabi_id: string; granted_on: string }[]): [string, string, string[]][] {
+  const groups = new Map<string, [string, string, string[]]>();
+  for (const r of rows) {
+    const key = `${r.offer_kajabi_id}|${r.granted_on}`;
+    if (!groups.has(key)) groups.set(key, [r.offer_kajabi_id, r.granted_on, []]);
+    groups.get(key)![2].push(r.contact_kajabi_id);
+  }
+  return [...groups.values()];
+}
 
 export class SupabaseKajabiCourseRepository implements KajabiCourseRepository {
   constructor(private readonly db: Db) {}
@@ -387,6 +441,46 @@ export class SupabaseKajabiCourseRepository implements KajabiCourseRepository {
     }
   }
 
+  async offerHolders(offerKajabiIds: string[]) {
+    const rows: KajabiOfferHolder[] = [];
+    for (const part of chunk([...new Set(offerKajabiIds)], ID_CHUNK)) {
+      rows.push(
+        ...(await fetchAllRows<KajabiOfferHolder>((a, b) =>
+          this.bronze.from("kajabi_offer_holders").select("*").in("offer_kajabi_id", part).order("offer_kajabi_id").order("contact_kajabi_id").range(a, b),
+        )),
+      );
+    }
+    return rows;
+  }
+
+  async upsertOfferHolders(rows: NewKajabiOfferHolder[]) {
+    for (const batch of chunk(rows, WRITE_CHUNK)) {
+      const { error } = await this.bronze.from("kajabi_offer_holders").upsert(batch, { onConflict: "offer_kajabi_id,contact_kajabi_id" });
+      if (error) throw new Error(`kajabi_offer_holders upsert failed: ${error.message}`);
+    }
+  }
+
+  async softDeleteOfferHolders(offerKajabiId: string, contactKajabiIds: string[], at: string) {
+    for (const batch of chunk(contactKajabiIds, ID_CHUNK)) {
+      const { error } = await this.bronze.from("kajabi_offer_holders").update({ deleted_at: at }).eq("offer_kajabi_id", offerKajabiId).in("contact_kajabi_id", batch);
+      if (error) throw new Error(`kajabi_offer_holders soft-delete failed: ${error.message}`);
+    }
+  }
+
+  async setOfferHolderGrantedOn(rows: { offer_kajabi_id: string; contact_kajabi_id: string; granted_on: string }[]) {
+    for (const [offerId, date, contacts] of groupGrantedOn(rows)) {
+      for (const batch of chunk(contacts, ID_CHUNK)) {
+        const { error } = await this.bronze
+          .from("kajabi_offer_holders")
+          .update({ granted_on: date })
+          .eq("offer_kajabi_id", offerId)
+          .in("contact_kajabi_id", batch)
+          .is("deleted_at", null);
+        if (error) throw new Error(`kajabi_offer_holders granted_on update failed: ${error.message}`);
+      }
+    }
+  }
+
   async productProgress(courseKajabiId: string) {
     return fetchAllRows<StoredProductProgress>(
       (a, b) =>
@@ -487,8 +581,21 @@ export class SupabaseKajabiCourseRepository implements KajabiCourseRepository {
       (a, b) =>
         this.bronze
           .from("kajabi_lesson_comments")
-          .select("course_kajabi_id, comment_key, parent_comment_key, author_name, posted_at, body, deleted_at")
+          .select("course_kajabi_id, comment_key, parent_comment_key, author_name, author_contact_kajabi_id, captured_from, posted_at, body, deleted_at")
           .eq("lesson_kajabi_id", lessonKajabiId)
+          .order("comment_key")
+          .range(a, b),
+    );
+  }
+
+  async commentsOfCourse(courseKajabiId: string) {
+    return fetchAllRows<ImportableLessonComment>(
+      (a, b) =>
+        this.bronze
+          .from("kajabi_lesson_comments")
+          .select("lesson_kajabi_id, course_kajabi_id, comment_key, parent_comment_key, author_name, author_contact_kajabi_id, captured_from, posted_at, body, captured_at, deleted_at")
+          .eq("course_kajabi_id", courseKajabiId)
+          .order("lesson_kajabi_id")
           .order("comment_key")
           .range(a, b),
     );
@@ -506,6 +613,55 @@ export class SupabaseKajabiCourseRepository implements KajabiCourseRepository {
       const { error } = await this.bronze.from("kajabi_lesson_comments").update({ deleted_at: at }).eq("lesson_kajabi_id", lessonKajabiId).in("comment_key", batch);
       if (error) throw new Error(`Could not remove lesson comments: ${error.message}`);
     }
+  }
+
+  async liveQuizzes(courseKajabiId: string) {
+    const { data, error } = await this.bronze.from("kajabi_quizzes").select("*").eq("course_kajabi_id", courseKajabiId).is("deleted_at", null).order("kajabi_id");
+    if (error) throw new Error(`Could not read quizzes: ${error.message}`);
+    return data ?? [];
+  }
+
+  async quizContentHash(kajabiId: string) {
+    const { data, error } = await this.bronze.from("kajabi_quizzes").select("content_hash").eq("kajabi_id", kajabiId).is("deleted_at", null).maybeSingle();
+    if (error) throw new Error(`Could not read a quiz: ${error.message}`);
+    return data?.content_hash ?? null;
+  }
+
+  async saveQuiz(row: NewKajabiQuiz) {
+    const { error } = await this.bronze.from("kajabi_quizzes").upsert({ ...row, deleted_at: null }, { onConflict: "kajabi_id" });
+    if (error) throw new Error(`Could not save a quiz: ${error.message}`);
+  }
+
+  async quizResponse(quizKajabiId: string, submissionKey: string) {
+    const { data, error } = await this.bronze.from("kajabi_quiz_responses").select("*").eq("quiz_kajabi_id", quizKajabiId).eq("submission_key", submissionKey).maybeSingle();
+    if (error) throw new Error(`Could not read a quiz response: ${error.message}`);
+    return data;
+  }
+
+  async saveQuizResponse(row: NewKajabiQuizResponse) {
+    const { error } = await this.bronze.from("kajabi_quiz_responses").upsert({ ...row, deleted_at: null }, { onConflict: "quiz_kajabi_id,submission_key" });
+    if (error) throw new Error(`Could not save a quiz response: ${error.message}`);
+  }
+
+  async removedEmails(emails: string[]) {
+    const byHash = new Map(emails.map((email) => [removalHash(email), email] as [string, string]));
+    const removed = new Set<string>();
+    for (const part of chunk([...byHash.keys()], ID_CHUNK)) {
+      const { data, error } = await this.db.from("removal_tombstones").select("key_hash").eq("kind", "email").in("key_hash", part);
+      if (error) throw new Error(`Could not read removed addresses: ${error.message}`);
+      for (const row of data ?? []) removed.add(byHash.get(row.key_hash)!);
+    }
+    return removed;
+  }
+
+  async quizResponsesOfCourse(courseKajabiId: string) {
+    return fetchAllRows<KajabiQuizResponse>((a, b) => this.bronze.from("kajabi_quiz_responses").select("*").eq("course_kajabi_id", courseKajabiId).is("deleted_at", null).order("quiz_kajabi_id").order("submission_key").range(a, b));
+  }
+
+  async softDeleteQuizzesOfLesson(lessonKajabiId: string, at: string) {
+    const { data, error } = await this.bronze.from("kajabi_quizzes").update({ deleted_at: at }).eq("lesson_kajabi_id", lessonKajabiId).is("deleted_at", null).select("kajabi_id");
+    if (error) throw new Error(`Could not remove a quiz: ${error.message}`);
+    return data?.length ?? 0;
   }
 }
 
@@ -714,6 +870,43 @@ export class InMemoryKajabiCourseRepository implements KajabiCourseRepository {
     for (const o of this.data.kajabiCourseOffers) if (o.course_kajabi_id === courseKajabiId && ids.has(o.offer_kajabi_id)) o.deleted_at = at;
   }
 
+  async offerHolders(offerKajabiIds: string[]) {
+    const offers = new Set(offerKajabiIds);
+    return this.data.kajabiOfferHolders
+      .filter((h) => offers.has(h.offer_kajabi_id))
+      .map((h) => ({ ...h }))
+      .sort((a, b) => cmp(a.offer_kajabi_id, b.offer_kajabi_id) || cmp(a.contact_kajabi_id, b.contact_kajabi_id));
+  }
+
+  async upsertOfferHolders(rows: NewKajabiOfferHolder[]) {
+    const removed = new Set(this.data.removalTombstones.filter((t) => t.kind === "email").map((t) => t.key_hash));
+    const contactEmail = new Map(this.data.kajabiContacts.map((c) => [c.kajabi_contact_id, c.email] as const));
+    for (const row of rows) {
+      // The database trigger skips a contact whose address was removed (read from the contact, a holder has none); so does the twin.
+      const email = contactEmail.get(row.contact_kajabi_id);
+      if (email && removed.has(removalHash(email))) continue;
+      const existing = this.data.kajabiOfferHolders.find((x) => x.offer_kajabi_id === row.offer_kajabi_id && x.contact_kajabi_id === row.contact_kajabi_id);
+      const { first_seen_at: _keep, ...changes } = row;
+      if (existing) Object.assign(existing, changes);
+      else {
+        const now = new Date().toISOString();
+        this.data.kajabiOfferHolders.push({ deleted_at: null, fetched_at: now, first_seen_at: now, granted_on: null, ...row });
+      }
+    }
+  }
+
+  async softDeleteOfferHolders(offerKajabiId: string, contactKajabiIds: string[], at: string) {
+    const wanted = new Set(contactKajabiIds);
+    for (const h of this.data.kajabiOfferHolders) if (h.offer_kajabi_id === offerKajabiId && wanted.has(h.contact_kajabi_id)) h.deleted_at = at;
+  }
+
+  async setOfferHolderGrantedOn(rows: { offer_kajabi_id: string; contact_kajabi_id: string; granted_on: string }[]) {
+    for (const r of rows) {
+      const h = this.data.kajabiOfferHolders.find((x) => x.offer_kajabi_id === r.offer_kajabi_id && x.contact_kajabi_id === r.contact_kajabi_id);
+      if (h && h.deleted_at === null) h.granted_on = r.granted_on;
+    }
+  }
+
   async productProgress(courseKajabiId: string) {
     return this.data.kajabiProductProgress
       .filter((p) => p.course_kajabi_id === courseKajabiId)
@@ -804,11 +997,13 @@ export class InMemoryKajabiCourseRepository implements KajabiCourseRepository {
   async lessonComments(lessonKajabiId: string) {
     return this.data.kajabiLessonComments
       .filter((c) => c.lesson_kajabi_id === lessonKajabiId)
-      .map(({ course_kajabi_id, comment_key, parent_comment_key, author_name, posted_at, body, deleted_at }) => ({
+      .map(({ course_kajabi_id, comment_key, parent_comment_key, author_name, author_contact_kajabi_id, captured_from, posted_at, body, deleted_at }) => ({
         course_kajabi_id,
         comment_key,
         parent_comment_key,
         author_name,
+        author_contact_kajabi_id: author_contact_kajabi_id ?? null,
+        captured_from: captured_from ?? null,
         posted_at,
         body,
         deleted_at,
@@ -816,11 +1011,30 @@ export class InMemoryKajabiCourseRepository implements KajabiCourseRepository {
       .sort((a, b) => cmp(a.comment_key, b.comment_key));
   }
 
+  async commentsOfCourse(courseKajabiId: string) {
+    return this.data.kajabiLessonComments
+      .filter((c) => c.course_kajabi_id === courseKajabiId)
+      .map(({ lesson_kajabi_id, course_kajabi_id, comment_key, parent_comment_key, author_name, author_contact_kajabi_id, captured_from, posted_at, body, captured_at, deleted_at }) => ({
+        lesson_kajabi_id,
+        course_kajabi_id,
+        comment_key,
+        parent_comment_key,
+        author_name,
+        author_contact_kajabi_id: author_contact_kajabi_id ?? null,
+        captured_from: captured_from ?? null,
+        posted_at,
+        body,
+        captured_at,
+        deleted_at,
+      }))
+      .sort((a, b) => cmp(a.lesson_kajabi_id, b.lesson_kajabi_id) || cmp(a.comment_key, b.comment_key));
+  }
+
   async upsertLessonComments(rows: NewLessonComment[]) {
     for (const row of rows) {
       const existing = this.data.kajabiLessonComments.find((x) => x.lesson_kajabi_id === row.lesson_kajabi_id && x.comment_key === row.comment_key);
       if (existing) Object.assign(existing, row);
-      else this.data.kajabiLessonComments.push({ captured_at: new Date().toISOString(), deleted_at: null, parent_comment_key: null, posted_at: null, ...row });
+      else this.data.kajabiLessonComments.push({ captured_at: new Date().toISOString(), deleted_at: null, parent_comment_key: null, posted_at: null, author_contact_kajabi_id: null, captured_from: null, ...row });
     }
   }
 
@@ -829,5 +1043,51 @@ export class InMemoryKajabiCourseRepository implements KajabiCourseRepository {
     for (const c of this.data.kajabiLessonComments) {
       if (c.lesson_kajabi_id === lessonKajabiId && wanted.has(c.comment_key)) c.deleted_at = at;
     }
+  }
+
+  async liveQuizzes(courseKajabiId: string) {
+    return live(this.data.kajabiQuizzes.filter((q) => q.course_kajabi_id === courseKajabiId))
+      .map((q) => ({ ...q }))
+      .sort((a, b) => cmp(a.kajabi_id, b.kajabi_id));
+  }
+
+  async quizContentHash(kajabiId: string) {
+    return live(this.data.kajabiQuizzes).find((q) => q.kajabi_id === kajabiId)?.content_hash ?? null;
+  }
+
+  async saveQuiz(row: NewKajabiQuiz) {
+    const existing = this.data.kajabiQuizzes.find((q) => q.kajabi_id === row.kajabi_id);
+    const stored = { captured_at: new Date().toISOString(), ...row, deleted_at: null };
+    if (existing) Object.assign(existing, stored);
+    else this.data.kajabiQuizzes.push(stored);
+  }
+
+  async quizResponse(quizKajabiId: string, submissionKey: string) {
+    const row = this.data.kajabiQuizResponses.find((r) => r.quiz_kajabi_id === quizKajabiId && r.submission_key === submissionKey);
+    return row ? { ...row } : null;
+  }
+
+  async saveQuizResponse(row: NewKajabiQuizResponse) {
+    const existing = this.data.kajabiQuizResponses.find((r) => r.quiz_kajabi_id === row.quiz_kajabi_id && r.submission_key === row.submission_key);
+    const stored = { submitted_at: null, captured_at: new Date().toISOString(), ...row, deleted_at: null };
+    if (existing) Object.assign(existing, stored);
+    else this.data.kajabiQuizResponses.push(stored);
+  }
+
+  async removedEmails(emails: string[]) {
+    const hashes = new Set(this.data.removalTombstones.filter((t) => t.kind === "email").map((t) => t.key_hash));
+    return new Set(emails.filter((email) => hashes.has(removalHash(email))));
+  }
+
+  async quizResponsesOfCourse(courseKajabiId: string) {
+    return live(this.data.kajabiQuizResponses.filter((r) => r.course_kajabi_id === courseKajabiId))
+      .map((r) => ({ ...r }))
+      .sort((a, b) => cmp(a.quiz_kajabi_id, b.quiz_kajabi_id) || cmp(a.submission_key, b.submission_key));
+  }
+
+  async softDeleteQuizzesOfLesson(lessonKajabiId: string, at: string) {
+    const gone = live(this.data.kajabiQuizzes).filter((q) => q.lesson_kajabi_id === lessonKajabiId);
+    for (const q of gone) q.deleted_at = at;
+    return gone.length;
   }
 }

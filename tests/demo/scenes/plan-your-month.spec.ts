@@ -13,8 +13,12 @@ test("a member commits to regular prickle times", async ({ page, signInAs }, tes
   await page.getByRole("button", { name: /Make a commitment/ }).click();
   await expect(page.getByText("Nothing picked yet.")).toBeVisible();
   const boxes = page.getByRole("checkbox");
-  await boxes.nth(1).check();
-  await boxes.nth(3).check();
+  // Focus first: a box near the bottom of a phone screen makes the browser scroll the list when it takes focus, between
+  // the press and the release of the click, so the release lands on the cell next to it and nothing is ticked.
+  for (const index of [1, 3]) {
+    await boxes.nth(index).focus();
+    await boxes.nth(index).check();
+  }
   await page.getByRole("combobox").filter({ hasText: /weeks?/ }).first().selectOption({ label: "4 weeks" });
   await expect(page.getByRole("button", { name: /Commit to these 2/ })).toBeVisible();
   await shot(page, testInfo, "pick-and-commit");

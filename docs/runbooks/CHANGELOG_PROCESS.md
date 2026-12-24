@@ -1,8 +1,8 @@
 # Changelog
 
-> **Status:** living. **Last reviewed:** 2026-11-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-What's new and fixed in the Hedgie Hub, for members. One source, three readers.
+How changelog entries are written and published: one typed list feeds the member pages, the admin Changelog, a weekly digest and a Slack post. What's new and fixed in the Hedgie Hub, for members. One source, three readers.
 
 - **Source:** `src/content/changelog.ts`, a typed list. Add an entry in the same PR as the change it describes, so it goes live with the deploy that ships the feature.
 - **In the app:** `/changelog` (list) and `/changelog/<slug>` (one entry, with its own link), reached from the **?** menu in the top bar.
@@ -63,7 +63,7 @@ Entries written one PR at a time read like a developer diary, so there is a draf
 
 Nothing is written to `src/content/changelog.ts`. It uses the Claude Code CLI, not an SDK: nothing is added to `package.json` or the app, and no member data is involved (it reads public PR text). Keep it that way, because the "no AI touches your writing" statement is checked against the dependencies and the code (`.claude/rules/changelog-writing.md`).
 
-**Flagged features are left out until the flag is on for everyone.** A PR whose title or body names a flag key from `src/lib/features.ts` quoted as code (`` `chat_videos` ``) is held back and listed in the output, unless the flag is in `LIVE_FLAGS` (`src/lib/changelog/live-flags.ts`) or passed as `--live-flags a,b`. CI never reads the production database, so that list is committed: add a flag's key in the same PR as the feature's entry, after reading the day it went on for everyone from the audit log, and delete it when the flag is removed (a test fails on a key that no longer exists). This is a heuristic on PR text: a stray mention holds a PR, and a PR that removes or switches on a flag is held too (it is the go-live PR), so read the "held" list. The entry for a feature that has been flagged for a while needs all of its PRs, back to the first; find them with `git log -S"<flag key>" --format=%s`, since they are outside the window.
+**Flagged features are left out until the flag is on for everyone.** A PR whose title or body names a flag key from `src/lib/features.ts` quoted as code (`` `lesson_comments` ``) is held back and listed in the output, unless the flag is in `LIVE_FLAGS` (`src/lib/changelog/live-flags.ts`) or passed as `--live-flags a,b`. CI never reads the production database, so that list is committed: add a flag's key in the same PR as the feature's entry, after reading the day it went on for everyone from the audit log, and delete it when the flag is removed (a test fails on a key that no longer exists). This is a heuristic on PR text: a stray mention holds a PR, and a PR that removes or switches on a flag is held too (it is the go-live PR), so read the "held" list. The entry for a feature that has been flagged for a while needs all of its PRs, back to the first; find them with `git log -S"<flag key>" --format=%s`, since they are outside the window.
 
 **Dates come from GitHub deployments.** An unflagged change is dated the Eastern day of the first production deployment after its merge (`gh api repos/{owner}/{repo}/deployments?environment=production`), not the merge day. That is when the code went live, not when a flag went on: a flagged feature is still dated from the audit log (see "Writing an entry").
 
@@ -75,6 +75,6 @@ A draft is a starting point. Before it goes in: check every claim against the PR
 - **Product entries only**, and none dated before `changelogDigestStartsOn` (see "Two audiences").
 - **One message**, not one per entry: a single new entry reads as that entry; several are a roundup of up to **three**, most valuable first (new, then improved, then fixed), with a link to the rest. A busy reader skims three and mutes five.
 - **A week of only fixes sends nothing.** No claim is taken, so those fixes ride along with the next entry that has something new (within the 30-day window).
-- **Dry run first** (`.claude/rules/member-notifications.md`, "A new automated sender starts in dry run"): the `changelog_digest` feature flag says who gets it for real (an admin's own preview, a segment, or everyone). For the others the job only logs the member id, channels, entries and text. The channel post goes out only when the flag is on for everyone. Read the logs of the first run or two (`node_modules/.bin/vercel logs ... --query "changelog-digest"`) before widening.
+- **Everyone gets it, for real.** The job has no dry run and no feature flag (the `changelog_digest` flag that gated the rollout was retired on 2026-12-23): every active member gets the entries they have not had, on the channels they chose, and the announcements channel gets the post. What a member did not want, they turn off in Settings → Notifications. To check what a run did, read its logs (`node_modules/.bin/vercel logs ... --query "changelog-digest"`) and the counts the route returns (`members.sent`, `channel.posted`).
 - **Run it by hand** by opening `/api/internal/changelog-digest` as an admin; it is idempotent.
 - **Why Vercel Cron, not pg_cron:** a weekly job belongs in `vercel.json` with the other daily and weekly jobs; pg_cron only runs the 5-minute check-ins and the hourly reminders.

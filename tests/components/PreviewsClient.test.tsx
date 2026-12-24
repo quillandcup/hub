@@ -53,12 +53,12 @@ describe('PreviewsClient per-person previews', () => {
   })
 
   it('turns a flag off for one person, keeping their other previews', async () => {
-    users[0].features = ['events', 'work_queue']
+    users[0].features = ['events', 'big_sisters']
     const u = userEvent.setup()
     render(<PreviewsClient allMembers={[]} />)
     await u.click(await screen.findByRole('button', { name: 'Turn Events off for Penny Quill' }))
 
-    await waitFor(() => expect(patches()).toEqual([['/api/admin/users/u1', { features: ['work_queue'] }]]))
+    await waitFor(() => expect(patches()).toEqual([['/api/admin/users/u1', { features: ['big_sisters'] }]]))
     await waitFor(() => expect(screen.queryByText('Penny Quill')).not.toBeInTheDocument())
   })
 

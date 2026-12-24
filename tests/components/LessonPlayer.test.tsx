@@ -27,6 +27,8 @@ const player = vi.hoisted(() => ({
 
 const track = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/analytics/client", () => ({ track }));
+const { scrollToElement } = vi.hoisted(() => ({ scrollToElement: vi.fn() }));
+vi.mock("@/lib/scroll-to-element", () => ({ scrollToElement }));
 vi.mock("@/app/(member)/courses/actions", () => ({ setLessonComplete: vi.fn(async () => ({})) }));
 vi.mock("@videojs/react", () => ({
   selectPlayback: "playback",
@@ -690,6 +692,55 @@ describe("LessonPlayer watch tracking", () => {
     act(() => void window.dispatchEvent(new Event("pagehide")));
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("LessonPlayer seek requests (a comment's timestamp)", () => {
+  const withRequest = (request: { seconds: number; nonce: number } | null) => <LessonPlayer title="T" playbackId="pb-1" tokens={tokens} seekRequest={request} />;
+  const playable = () => {
+    const play = vi.fn(async () => {});
+    const scrollIntoView = scrollToElement.mockClear();
+    const media = Object.assign(fakeMedia(), { play });
+    player.media = media as never;
+    return { media, play, scrollIntoView };
+  };
+
+  afterEach(() => {
+    player.media = undefined;
+  });
+
+  it("moves the video to the second, plays it and brings the player into view", () => {
+    const { media, play, scrollIntoView } = playable();
+    render(withRequest({ seconds: 155, nonce: 1 }));
+
+    expect(media.currentTime).toBe(155);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith(screen.getByRole("group", { name: "T" }), { block: "center", smooth: true });
+  });
+
+  it("moves again for each new request, even to the same second, and not for the same request twice", () => {
+    const { media, play, scrollIntoView } = playable();
+    const { rerender } = render(withRequest({ seconds: 30, nonce: 1 }));
+    media.currentTime = 90;
+    rerender(withRequest({ seconds: 30, nonce: 1 }));
+    expect(media.currentTime).toBe(90);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    rerender(withRequest({ seconds: 30, nonce: 2 }));
+    expect(media.currentTime).toBe(30);
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  });
+
+  it("does nothing without a request, or before the video exists", () => {
+    const { media, play } = playable();
+    render(withRequest(null));
+    expect(media.currentTime).toBe(0);
+    expect(play).not.toHaveBeenCalled();
+
+    cleanup();
+    player.media = undefined;
+    expect(() => render(withRequest({ seconds: 5, nonce: 1 }))).not.toThrow();
   });
 });
 

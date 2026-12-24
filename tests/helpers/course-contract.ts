@@ -801,14 +801,36 @@ export function defineCourseContract(name: string, setup: () => CourseContractCo
       const [m1, m2] = await ctx.members();
       const course = newCourse("used", { is_draft: true });
       await ctx.seed.courses([course]);
-      expect(await repo.memberDataOf(course.id)).toEqual({ members: 0, activity: 0 });
+      expect(await repo.memberDataOf(course.id)).toEqual({ access: 0, grants: 0, progress: 0, comments: 0, chatVideos: 0 });
       const lesson = lessonRow({ id: newCourseId("les"), course_id: course.id, title: "L", source: "hub" });
       await ctx.seed.lessons([lesson]);
       await ctx.seed.access([accessRow({ member_id: m1, course_id: course.id })]);
       await ctx.seed.grants([grantRow({ id: randomUUID(), member_id: m2, course_id: course.id })]);
       await ctx.seed.progress([progressRow({ member_id: m1, lesson_id: lesson.id })]);
-      expect(await repo.memberDataOf(course.id)).toEqual({ members: 2, activity: 1 });
-      expect(await repo.memberDataOf(newCourseId("crs"))).toEqual({ members: 0, activity: 0 });
+      expect(await repo.memberDataOf(course.id)).toEqual({ access: 1, grants: 1, progress: 1, comments: 0, chatVideos: 0 });
+      expect(await repo.memberDataOf(newCourseId("crs"))).toEqual({ access: 0, grants: 0, progress: 0, comments: 0, chatVideos: 0 });
+    });
+
+    it("lists the courses a member bought, oldest first, and not access that was held through an offer or granted", async () => {
+      const repo = ctx.courses();
+      const [m1, m2] = await ctx.members();
+      const first = newCourse("bought-first");
+      const second = newCourse("bought-second");
+      const held = newCourse("held");
+      const granted = newCourse("granted");
+      await ctx.seed.courses([first, second, held, granted]);
+      await ctx.seed.access([
+        accessRow({ member_id: m1, course_id: second.id, starts_at: "2090-06-01T00:00:00.000Z" }),
+        accessRow({ member_id: m1, course_id: first.id, starts_at: "2090-03-01T00:00:00.000Z" }),
+        accessRow({ member_id: m1, course_id: held.id, origin: "offer_holder", starts_at: "2090-04-01T00:00:00.000Z" }),
+        accessRow({ member_id: m1, course_id: granted.id, origin: "grant", starts_at: "2090-05-01T00:00:00.000Z" }),
+        accessRow({ member_id: m2, course_id: first.id, starts_at: "2090-03-02T00:00:00.000Z" }),
+      ]);
+
+      const bought = await repo.purchasedBy(m1);
+      expect(bought.map((b) => [b.courseId, b.title])).toEqual([[first.id, first.title], [second.id, second.title]]);
+      expect(bought.map((b) => new Date(b.startsAt).toISOString())).toEqual(["2090-03-01T00:00:00.000Z", "2090-06-01T00:00:00.000Z"]);
+      expect(await repo.purchasedBy(m2)).toHaveLength(1);
     });
 
     it("deletes an unused Hub draft course with its modules, lessons and downloads, and leaves other courses alone", async () => {
@@ -836,20 +858,16 @@ export function defineCourseContract(name: string, setup: () => CourseContractCo
       expect(await repo.courseById(other.id)).not.toBeNull();
     });
 
-    it("won't delete a course that isn't there, comes from Kajabi, is published, or that members use", async () => {
+    it("won't delete a course that isn't there, comes from Kajabi, is published, or that anyone has access to", async () => {
       const repo = ctx.courses();
       const [m1, m2] = await ctx.members();
       const kajabi = newCourse("del-kajabi", { source: "kajabi", source_key: ctx.unique("kj"), is_draft: true });
       const published = newCourse("del-published", { is_draft: false });
       const withAccess = newCourse("del-access", { is_draft: true });
       const withGrant = newCourse("del-grant", { is_draft: true });
-      const withProgress = newCourse("del-progress", { is_draft: true });
-      await ctx.seed.courses([kajabi, published, withAccess, withGrant, withProgress]);
-      const lesson = lessonRow({ id: newCourseId("les"), course_id: withProgress.id, title: "L", source: "hub" });
-      await ctx.seed.lessons([lesson]);
+      await ctx.seed.courses([kajabi, published, withAccess, withGrant]);
       await ctx.seed.access([accessRow({ member_id: m1, course_id: withAccess.id })]);
       await ctx.seed.grants([grantRow({ id: randomUUID(), member_id: m2, course_id: withGrant.id })]);
-      await ctx.seed.progress([progressRow({ member_id: m1, lesson_id: lesson.id })]);
       const refusal = (id: string) => repo.deleteCourse(id).then(() => "deleted", (e: Error) => e.message);
 
       expect(await refusal(newCourseId("crs"))).toBe("not_found");
@@ -857,8 +875,24 @@ export function defineCourseContract(name: string, setup: () => CourseContractCo
       expect(await refusal(published.id)).toBe("published");
       expect(await refusal(withAccess.id)).toBe("has_members");
       expect(await refusal(withGrant.id)).toBe("has_members");
-      expect(await refusal(withProgress.id)).toBe("has_activity");
-      for (const c of [kajabi, published, withAccess, withGrant, withProgress]) expect(await repo.courseById(c.id)).not.toBeNull();
+      for (const c of [kajabi, published, withAccess, withGrant]) expect(await repo.courseById(c.id)).not.toBeNull();
+    });
+
+    it("deletes an unused draft course that has lesson progress on it, taking the progress with it", async () => {
+      const repo = ctx.courses();
+      const [m1] = await ctx.members();
+      const course = newCourse("del-progress", { is_draft: true });
+      await ctx.seed.courses([course]);
+      const lesson = lessonRow({ id: newCourseId("les"), course_id: course.id, title: "L", source: "hub" });
+      await ctx.seed.lessons([lesson]);
+      await ctx.seed.progress([progressRow({ member_id: m1, lesson_id: lesson.id })]);
+      expect((await repo.memberDataOf(course.id)).progress).toBe(1);
+
+      await repo.deleteCourse(course.id);
+
+      expect(await repo.courseById(course.id)).toBeNull();
+      expect(await repo.lessonsOf([course.id], { includeHidden: true })).toEqual([]);
+      expect((await repo.memberDataOf(course.id)).progress).toBe(0);
     });
 
     it("records and clears the library image of a course, its banner, a module and a lesson", async () => {
@@ -938,6 +972,35 @@ export function defineCourseContract(name: string, setup: () => CourseContractCo
       expect(await repo.updateVideosByAsset(asset, { status: "ready", mux_playback_id: "pb", duration_seconds: 62 })).toBe(1);
       expect(await video(id1)).toMatchObject({ status: "ready", mux_playback_id: "pb" });
       expect((await repo.preparingVideos()).some((v) => v.id === id1)).toBe(false);
+    });
+
+    it("lists the Kajabi videos in Mux, and keeps one alias per media id that points at its video", async () => {
+      const repo = ctx.courses();
+      const inMux = ctx.unique("media");
+      const failed = ctx.unique("media");
+      const noAsset = ctx.unique("media");
+      const copy = ctx.unique("media");
+      const upload = ctx.unique("upload");
+      const ids = {
+        inMux: await repo.createVideo({ source_kind: "kajabi", source_key: inMux, mux_asset_id: ctx.unique("asset"), status: "ready" }),
+        failed: await repo.createVideo({ source_kind: "kajabi", source_key: failed, mux_asset_id: ctx.unique("asset"), status: "errored" }),
+        noAsset: await repo.createVideo({ source_kind: "kajabi", source_key: noAsset }),
+        upload: await repo.createVideo({ source_kind: "upload", source_key: upload, mux_asset_id: ctx.unique("asset"), status: "ready" }),
+      };
+      await ctx.seed.forget({ videos: Object.values(ids) });
+      const listed = (await repo.kajabiVideosInMux()).map((v) => v.id);
+      expect(listed).toContain(ids.inMux);
+      expect([ids.failed, ids.noAsset, ids.upload].filter((id) => listed.includes(id))).toEqual([]);
+
+      await repo.createVideoAlias({ source_kind: "kajabi", source_key: copy, video_id: ids.inMux, source_sha256: "sha-a" });
+      // A repeat, even with other values, keeps the first alias.
+      await repo.createVideoAlias({ source_kind: "kajabi", source_key: copy, video_id: ids.failed, source_sha256: "sha-b" });
+      const aliases = await repo.videoAliasesBySourceKeys("kajabi", [copy, inMux]);
+      expect(aliases).toHaveLength(1);
+      expect(aliases[0]).toMatchObject({ source_key: copy, video_id: ids.inMux, source_sha256: "sha-a" });
+      expect(aliases[0].id).toMatch(/^vali_/);
+      expect(await repo.videoAliasesBySourceKeys("upload", [copy])).toEqual([]);
+      expect(await repo.videoAliasesBySourceKeys("kajabi", [])).toEqual([]);
     });
 
     it("points a Hub-owned lesson at a video, copies the video's length onto it, and takes the video off again", async () => {

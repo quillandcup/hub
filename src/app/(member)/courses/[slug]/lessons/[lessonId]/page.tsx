@@ -5,13 +5,11 @@ import { requireCoursesPage } from "@/lib/courses/caller";
 import { loadLessonView } from "@/lib/courses/member";
 import { redirectOldCourseAddress } from "@/lib/courses/address-redirect";
 import { lessonContext, lessonSection, nextModuleLesson, type OutlineLesson } from "@/lib/courses/outline";
-import { createMuxClient, signPlaybackTokens } from "@/lib/mux";
-import { restrictionIdForViewer } from "@/lib/mux-restriction.server";
+import { createMuxClient, playbackRestrictionId, signPlaybackTokens } from "@/lib/mux";
 import { muxDataConsentFor } from "@/lib/mux-data.server";
 import { startSeconds } from "@/lib/courses/watch";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
-import { effectiveMemberHasFeature, getUserFeaturePreviews } from "@/lib/features.server";
 import { lessonPath } from "@/lib/chat/video-link";
 import { APP_URL } from "@/lib/config";
 import CopyLessonLink from "../../../CopyLessonLink";
@@ -30,11 +28,14 @@ import { createRepos } from "@/lib/data/repos";
 import CommentThread from "@/components/courses/CommentThread";
 import { resolveLessonCommentNotifications } from "@/lib/courses/comment-notifications";
 import { countUnread } from "@/lib/courses/comments";
+import { mentionNames } from "@/lib/courses/comment-mentions";
 import { getUserTimezonePreference } from "@/lib/timezone";
 import { isValidTimeZone } from "@/lib/time-zone";
 import { ORG_TIMEZONE } from "@/lib/config";
 import { clock } from "@/lib/clock";
 import { sanitizeLessonHtml } from "@/lib/courses/sanitize";
+import { loadMemberQuiz } from "@/lib/courses/quiz-member";
+import QuizTaker from "@/components/courses/QuizTaker";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string; lessonId: string }> }): Promise<Metadata> {
   const { slug, lessonId } = await params;
@@ -130,27 +131,28 @@ export default async function LessonPage({
   // Watching is recorded for members' open lessons, and nowhere else (sudo, a staff preview) unless staff turn it on for a preview.
   const watchRecorded = !caller.identity.isSudo && (!preview || (caller.scope.isAdminActing && trackPreview));
 
-  // "Copy link": the chat videos preview on, not in sudo (read-only), on a lesson whose video is ready. Pasted into a Hub Chat message, the address becomes the video card.
+  // "Copy link": not in sudo (read-only), on a lesson whose video is ready. Pasted into a Hub Chat message, the address becomes the video card.
   let shareButton: React.ReactNode = null;
   if (video?.status === "ready" && !caller.identity.isSudo) {
-    const own = await getUserFeaturePreviews(caller.userId);
-    if (await effectiveMemberHasFeature("chat_videos", caller.identity, own)) {
-      shareButton = <CopyLessonLink url={`${APP_URL}${lessonPath(view.course.slug, lesson.id)}`} />;
-    }
+    shareButton = <CopyLessonLink url={`${APP_URL}${lessonPath(view.course.slug, lesson.id)}`} />;
   }
 
-  // Comments (flag `lesson_comments`): only on a lesson members can open, never on a staff preview of one that is not.
+  // Comments: on a lesson members can open, and, read-only, on a staff preview of one that is not
+  // (a draft or unreleased course), so staff can check imported or early comments. `loadLessonView` only answers `preview`
+  // for staff acting as themselves; the check here is the second lock. The thread comes from the same repository call, so
+  // held and hidden comments follow the same rules.
+  const staffPreview = preview && caller.scope.isAdminActing;
   let comments: React.ReactNode = null;
-  if (!preview && (await effectiveMemberHasFeature("lesson_comments", caller.identity, await getUserFeaturePreviews(caller.userId)))) {
+  if (!preview || staffPreview) {
     const [thread, timezonePreference, following] = await Promise.all([
       repos.courseComments.threadFor(lesson.id, { memberId: caller.identity.memberId, isStaff: caller.scope.isAdminActing }),
       getUserTimezonePreference(),
-      repos.courseComments.isFollowing(caller.identity.memberId, lesson.id),
+      staffPreview ? false : repos.courseComments.isFollowing(caller.identity.memberId, lesson.id),
     ]);
-    // Opening the thread is reading it (never in sudo, which is read-only): "N new" counts what came since the last visit, and the
-    // thread's in-app notifications are marked read.
+    // Opening the thread is reading it (never in sudo or a staff preview, which are read-only): "N new" counts what came since
+    // the last visit, and the thread's in-app notifications are marked read.
     let unread = 0;
-    if (!caller.identity.isSudo) {
+    if (!caller.identity.isSudo && !staffPreview) {
       const previous = await repos.courseComments.markRead(caller.identity.memberId, lesson.id, new Date(clock.now()).toISOString());
       unread = countUnread(thread.entries, caller.identity.memberId, previous);
       await resolveLessonCommentNotifications(repos, caller.identity.memberId, lesson.id);
@@ -165,16 +167,22 @@ export default async function LessonPage({
         unread={unread}
         currentMemberId={caller.identity.memberId}
         isStaff={caller.scope.isAdminActing}
-        readOnly={caller.identity.isSudo}
+        readOnly={caller.identity.isSudo || staffPreview}
+        canSeek={video?.status === "ready" && Boolean(video.playbackId)}
+        mentionNames={await mentionNames(repos, view.course.id, thread.entries)}
         timeZone={isValidTimeZone(timezonePreference) ? timezonePreference : ORG_TIMEZONE}
         nowMs={clock.now()}
       />
     );
   }
 
+  // A quiz lesson: the questions come without their right answers (the server scores), and passing is what completes the lesson.
+  const quiz = await loadMemberQuiz(repos, lesson.id, caller.identity.memberId);
+  const quizTimeZone = quiz ? await getUserTimezonePreference() : null;
+
   let player: React.ReactNode = null;
   if (video) {
-    const restrictionId = video.status === "ready" && video.playbackId ? await restrictionIdForViewer(caller.userId, caller.identity) : null;
+    const restrictionId = video.status === "ready" && video.playbackId ? playbackRestrictionId() : null;
     const tokens = video.status === "ready" && video.playbackId ? await mintTokens(video.playbackId, restrictionId) : null;
     const muxData = tokens ? await muxDataConsentFor(caller.userId, caller.identity) : null;
     player =
@@ -224,6 +232,14 @@ export default async function LessonPage({
   const parent = context?.trail.at(-1);
   const backHref = parent ? `/courses/${view.course.slug}/modules/${parent.id}` : `/courses/${view.course.slug}`;
   const backTitle = parent?.title ?? view.course.title;
+
+  // The lesson's title and text: one heading per page, then the lesson's own words (sanitized with an allowlist when imported and again here, never rendered raw).
+  const titleAndText = (
+    <>
+      <h1 className="text-3xl font-bold leading-tight">{lesson.title}</h1>
+      {lesson.body_html && <div className="prose prose-slate prose-lg mt-6 max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: sanitizeLessonHtml(lesson.body_html) ?? "" }} />}
+    </>
+  );
 
   return (
     <>
@@ -303,14 +319,30 @@ export default async function LessonPage({
           {/* The main action, title and text sit together in one bounded card below the video and its controls, like the Downloads
               card beside it (and Kajabi's). Once the lesson is complete, a preview of the next lesson follows the button. */}
           <article className="mt-6 rounded-xl border border-slate-200 bg-white p-6 @pair:p-8 dark:border-slate-800 dark:bg-slate-900 @outline:col-start-1 @outline:row-start-3 @outline:mr-8">
-            <MarkCompleteButton />
-            <NextLessonPreview slug={view.course.slug} next={nextLesson} />
-
-            <h1 className="mt-8 text-3xl font-bold leading-tight">{lesson.title}</h1>
-
-            {lesson.body_html && (
-              // Sanitized with an allowlist when it was imported and again here (src/lib/courses/sanitize.ts); never rendered raw.
-              <div className="prose prose-slate prose-lg mt-6 max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: sanitizeLessonHtml(lesson.body_html) ?? "" }} />
+            {quiz ? (
+              <>
+                {/* A quiz lesson opens with its title and text, then the questions: the title is what the page is about, so it comes first (a video lesson keeps it under the player and its button). */}
+                {titleAndText}
+                <div className={lesson.body_html ? "mt-8" : "mt-6"}>
+                  <QuizTaker
+                    lessonId={lesson.id}
+                    questions={quiz.questions}
+                    passingPercent={quiz.passingPercent}
+                    hideAnswers={quiz.hideAnswers}
+                    attempts={quiz.attempts}
+                    passedBefore={quiz.passed}
+                    readOnlyReason={readOnlyReason}
+                    timeZone={isValidTimeZone(quizTimeZone) ? quizTimeZone : ORG_TIMEZONE}
+                  />
+                </div>
+                <NextLessonPreview slug={view.course.slug} next={nextLesson} />
+              </>
+            ) : (
+              <>
+                <MarkCompleteButton />
+                <NextLessonPreview slug={view.course.slug} next={nextLesson} />
+                <div className="mt-8">{titleAndText}</div>
+              </>
             )}
 
             <div className="mt-10 border-t border-slate-200 pt-6 dark:border-slate-800">
@@ -337,7 +369,8 @@ export default async function LessonPage({
             </div>
           )}
 
-          {comments && <div className="mt-6 @outline:col-start-1 @outline:mr-8">{comments}</div>}
+          {/* An explicit row (the card and downloads sit on row 3): without a video row 1 is free, and auto-placement would pull the comments above the lesson. */}
+          {comments && <div data-testid="lesson-comments" className="mt-6 @outline:col-start-1 @outline:row-start-4 @outline:mr-8">{comments}</div>}
         </div>
         </PlayerTimeProvider>
         </LessonCompletionProvider>

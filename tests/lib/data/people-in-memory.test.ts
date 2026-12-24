@@ -36,7 +36,6 @@ defineStaffContract("InMemoryStaffRepository", () => {
         id: crypto.randomUUID(),
         name: s.name,
         email: `staff-${i}@example.test`,
-        role: s.role,
         hire_date: s.hireDate ?? null,
         member_id: null,
         notes: null,

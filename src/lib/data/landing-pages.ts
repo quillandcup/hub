@@ -4,6 +4,7 @@ import type { Db, Row } from "./db";
 import type { InMemoryDataset } from "./in-memory";
 import { asJson } from "./json";
 import { must } from "./query";
+import { fetchAllRows } from "@/lib/supabase/paginate";
 
 export type LandingPage = Row<"landing_pages">;
 /** A page is public once published; a template is a page kept to start others from and is never public (docs/product/LANDING_PAGES.md, "Templates"). */
@@ -16,6 +17,13 @@ export type LandingPageKind = "page" | "template";
 export type LandingPageType = "website" | "landing";
 export const LANDING_PAGE_TYPES: readonly LandingPageType[] = ["website", "landing"];
 export const isLandingPageType = (value: unknown): value is LandingPageType => value === "website" || value === "landing";
+/**
+ * Who can see a published page (docs/product/LANDING_PAGES.md, "Who can see a page"): `public` is served to anyone at /p/<address>;
+ * `members` only to signed-in members, inside the member area at /<address>. A property of the page, not of a version: it changes at once.
+ */
+export type LandingAudience = "public" | "members";
+export const LANDING_AUDIENCES: readonly LandingAudience[] = ["public", "members"];
+export const isLandingAudience = (value: unknown): value is LandingAudience => value === "public" || value === "members";
 /** A page without its two JSON documents: what a list shows. */
 export type LandingPageSummary = Omit<LandingPage, "draft_data" | "published_data">;
 export type LandingPageVersion = Omit<Row<"landing_page_versions">, "data">;
@@ -24,6 +32,7 @@ export type LandingPageVersion = Omit<Row<"landing_page_versions">, "data">;
 export interface PublishedLandingPage {
   slug: string;
   pageType: LandingPageType;
+  audience: LandingAudience;
   title: string;
   seoTitle: string | null;
   seoDescription: string | null;
@@ -38,6 +47,7 @@ export interface LandingPageDetails {
   seoTitle: string | null;
   seoDescription: string | null;
   socialImageAssetId: string | null;
+  audience: LandingAudience;
 }
 
 /** Thrown by `create` and `updateDetails` when another live page already has the address. */
@@ -56,7 +66,7 @@ const importStamp = (importKey: string) => {
   return { import_key: importKey, imported_at: now, updated_at: now };
 };
 const SUMMARY_COLUMNS =
-  "id, slug, title, kind, page_type, status, seo_title, seo_description, social_image_asset_id, first_published_at, published_at, restored_from_version_id, restored_at, import_key, imported_at, replaced_at, created_by, updated_by, created_at, updated_at, deleted_at";
+  "id, slug, title, kind, page_type, audience, status, seo_title, seo_description, social_image_asset_id, first_published_at, published_at, restored_from_version_id, restored_at, import_key, imported_at, replaced_at, created_by, updated_by, created_at, updated_at, deleted_at";
 const VERSION_COLUMNS = "id, page_id, title, kind, note, published_by, created_at";
 
 /**
@@ -70,6 +80,8 @@ const VERSION_COLUMNS = "id, page_id, title, kind, note, published_by, created_a
 export interface LandingPageRepository {
   /** Live pages of a kind (pages unless asked otherwise; "all" for both), most recently changed first. */
   list(kind?: LandingPageKind | "all", pageType?: LandingPageType): Promise<LandingPageSummary[]>;
+  /** Every live page (not templates) with its draft and published documents, by address: the editor reads the names given to Exit popups from them (`collectPopupNames`). Paged, so more than 1000 pages is fine. */
+  popupSources(): Promise<{ slug: string; title: string; draft_data: unknown; published_data: unknown }[]>;
   /** The live page or template with this id, with its draft and published documents, or null. */
   byId(id: string): Promise<LandingPage | null>;
   /** Templates that can be used now: published and not deleted, by title. A template never published, or taken down, is not offered. */
@@ -78,8 +90,12 @@ export interface LandingPageRepository {
   usableTemplateData(id: string): Promise<{ title: string; data: LandingData } | null>;
   /** The live page or template with this address, with its draft and published documents, or null. For the editor; never for visitors. */
   bySlug(slug: string): Promise<LandingPage | null>;
-  /** What the public page renders: the published PAGE with this address, or null for a draft, a deleted page, a template or no page. */
-  published(slug: string): Promise<PublishedLandingPage | null>;
+  /**
+   * What a visitor's page renders: the published PAGE with this address AND this audience, or null for a draft, a deleted page, a template,
+   * no page, or a page meant for the other audience. `public` is the signed-out route (/p/<address>), `members` the member route (/<address>);
+   * naming the audience here is what keeps a members-only page out of the public route.
+   */
+  published(slug: string, audience: LandingAudience): Promise<PublishedLandingPage | null>;
   /** The live page made by an import with this key (docs/product/LANDING_PAGES.md, "Importing from Kajabi"), or null. */
   byImportKey(importKey: string): Promise<LandingPage | null>;
   /** Makes a draft page (an empty document unless `data` is given). An `importKey` marks it as imported (one live page per key) and stamps `imported_at`. `fromFile` marks a page made from a JSON file: it stamps `replaced_at`, so the one Activity Log entry for the insert says so. Throws `LandingPageSlugTakenError`. */
@@ -94,7 +110,7 @@ export interface LandingPageRepository {
   replaceDraft(id: string, data: LandingData, updatedBy: string | null): Promise<LandingPage | null>;
   /** Autosave: replaces the draft document. Not audited. Returns the save time, or null when the page is gone. */
   saveDraft(id: string, data: LandingData, updatedBy: string | null): Promise<string | null>;
-  /** Title, address and SEO. Audited. Null when the page is gone; throws `LandingPageSlugTakenError`. */
+  /** Title, address, SEO and who can see the page. Audited. Null when the page is gone; throws `LandingPageSlugTakenError`. */
   updateDetails(id: string, details: LandingPageDetails, updatedBy: string | null): Promise<LandingPage | null>;
   /** Makes the draft the published page and keeps a version (with the note, at most 200 characters, if one is given), in one step. Null when the page is gone. */
   publish(id: string, note?: string | null): Promise<LandingPage | null>;
@@ -124,11 +140,14 @@ const toUsable = (page: LandingPage): { title: string; data: LandingData } | nul
   page.kind === "template" && page.status === "published" && !page.deleted_at && page.published_data ? { title: page.title, data: normalizeLandingData(page.published_data) } : null;
 
 // Only a page of kind "page" is ever served to a visitor: a template's published copy is for starting pages, not for the public site.
-const toPublished = (page: LandingPage): PublishedLandingPage | null =>
-  page.kind === "page" && page.status === "published" && !page.deleted_at && page.published_data
+const audienceOf = (page: LandingPage): LandingAudience => (page.audience === "members" ? "members" : "public");
+
+const toPublished = (page: LandingPage, audience: LandingAudience): PublishedLandingPage | null =>
+  page.kind === "page" && page.status === "published" && !page.deleted_at && page.published_data && audienceOf(page) === audience
     ? {
         slug: page.slug,
         pageType: page.page_type === "website" ? "website" : "landing",
+        audience: audienceOf(page),
         title: page.title,
         seoTitle: page.seo_title,
         seoDescription: page.seo_description,
@@ -145,6 +164,10 @@ export class SupabaseLandingPageRepository implements LandingPageRepository {
     const query = this.db.from("landing_pages").select(SUMMARY_COLUMNS).is("deleted_at", null);
     const ofKind = kind === "all" ? query : query.eq("kind", kind);
     return must(await (pageType ? ofKind.eq("page_type", pageType) : ofKind).order("updated_at", { ascending: false }).order("id")) ?? [];
+  }
+
+  async popupSources(): Promise<{ slug: string; title: string; draft_data: unknown; published_data: unknown }[]> {
+    return fetchAllRows((from, to) => this.db.from("landing_pages").select("slug, title, draft_data, published_data").eq("kind", "page").is("deleted_at", null).order("slug").range(from, to));
   }
 
   async byId(id: string): Promise<LandingPage | null> {
@@ -166,9 +189,9 @@ export class SupabaseLandingPageRepository implements LandingPageRepository {
     return must(await this.db.from("landing_pages").select("*").eq("slug", slug).is("deleted_at", null).maybeSingle());
   }
 
-  async published(slug: string): Promise<PublishedLandingPage | null> {
+  async published(slug: string, audience: LandingAudience): Promise<PublishedLandingPage | null> {
     const page = await this.bySlug(slug);
-    return page ? toPublished(page) : null;
+    return page ? toPublished(page, audience) : null;
   }
 
   async byImportKey(importKey: string): Promise<LandingPage | null> {
@@ -239,6 +262,7 @@ export class SupabaseLandingPageRepository implements LandingPageRepository {
         seo_title: details.seoTitle,
         seo_description: details.seoDescription,
         social_image_asset_id: details.socialImageAssetId,
+        audience: details.audience,
         updated_by: updatedBy,
         updated_at: new Date().toISOString(),
       })
@@ -329,6 +353,13 @@ export class InMemoryLandingPageRepository implements LandingPageRepository {
       .map((p) => this.summary(p));
   }
 
+  async popupSources(): Promise<{ slug: string; title: string; draft_data: unknown; published_data: unknown }[]> {
+    return this.live()
+      .filter((p) => p.kind === "page")
+      .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
+      .map((p) => structuredClone({ slug: p.slug, title: p.title, draft_data: p.draft_data, published_data: p.published_data }));
+  }
+
   async bySlug(slug: string): Promise<LandingPage | null> {
     const found = this.live().find((p) => p.slug === slug);
     return found ? structuredClone(found) : null;
@@ -351,9 +382,9 @@ export class InMemoryLandingPageRepository implements LandingPageRepository {
     return found ? toUsable(structuredClone(found)) : null;
   }
 
-  async published(slug: string): Promise<PublishedLandingPage | null> {
+  async published(slug: string, audience: LandingAudience): Promise<PublishedLandingPage | null> {
     const page = await this.bySlug(slug);
-    return page ? toPublished(page) : null;
+    return page ? toPublished(page, audience) : null;
   }
 
   async byImportKey(importKey: string): Promise<LandingPage | null> {
@@ -406,6 +437,7 @@ export class InMemoryLandingPageRepository implements LandingPageRepository {
       title: input.title,
       kind: input.kind ?? "page",
       page_type: input.pageType ?? "landing",
+      audience: "public",
       status: "draft",
       draft_data: asJson(structuredClone(input.data ?? EMPTY_LANDING_DATA)),
       published_data: null,
@@ -452,6 +484,7 @@ export class InMemoryLandingPageRepository implements LandingPageRepository {
       seo_title: details.seoTitle,
       seo_description: details.seoDescription,
       social_image_asset_id: details.socialImageAssetId,
+      audience: details.audience,
       updated_by: updatedBy,
       updated_at: new Date().toISOString(),
     });

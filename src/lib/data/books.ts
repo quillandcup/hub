@@ -1,3 +1,4 @@
+import { isId } from "@/lib/ids";
 import { randomInt } from "@/lib/random-int";
 import { fetchAllRows, fetchRowWindow } from "@/lib/supabase/paginate";
 import type { Db, Insert, Row, Update } from "./db";
@@ -54,6 +55,9 @@ export type PublicBook = Pick<BookRow, "title" | "cover_url" | "published_date" 
   purchase_url: string | null;
 };
 
+/** What a shared card needs of a book at the globe: its id (so a caller can keep its own order), its title, and the library image of its cover to draw. No author, no member. */
+export type PublicCardBook = Pick<BookRow, "id" | "title" | "cover_asset_id">;
+
 export type PublicShelfQuery = {
   /** Only books with this genre tag (case-insensitive); null = every genre. */
   genre: string | null;
@@ -63,6 +67,12 @@ export type PublicShelfQuery = {
 
 /** A book whose cover is still a link, not a library image. */
 export type BookWithLegacyCover = Pick<BookRow, "id" | "member_id" | "title" | "cover_url">;
+
+/** What matching a book to the name listed for it on the old Bookshelf page needs: never a description, cover or link. */
+export type BookAuthorRow = Pick<BookRow, "id" | "member_id" | "title" | "pen_name">;
+
+/** A live book with its publication day and owner, for the year in review: the member's own page and the batched "has something" check. */
+export type PublishedBook = Pick<BookRow, "id" | "member_id" | "title" | "published_date" | "visibility" | "cover_url">;
 
 /** Thrown by {@link BookRepository.add} when the book's project already has a live book. */
 export class BookExistsError extends Error {
@@ -93,6 +103,12 @@ function publicBook(
     purchase_url: firstPurchaseUrl(editions),
   };
 }
+
+/** How many ids {@link BookRepository.publicCardBooks} looks at: a card has three, so more is never a card. */
+const PUBLIC_CARD_BOOKS_MAX_IDS = 10;
+
+/** The distinct, well-formed `book_` ids among those asked for, the first `PUBLIC_CARD_BOOKS_MAX_IDS`. */
+const askedBookIds = (ids: readonly string[]) => [...new Set(ids.slice(0, PUBLIC_CARD_BOOKS_MAX_IDS).filter((id) => isId(id, "book")))];
 
 /** A search word with the characters that mean something to LIKE or to a PostgREST filter neutralized. */
 const searchWord = (word: string) => word.replace(/[\\%_,()"]/g, " ").trim();
@@ -152,6 +168,12 @@ export interface BookRepository {
   liveDatesByMember(): Promise<Map<string, string[]>>;
   /** How many live books that others may see (not private) were published on or before `date` (a YYYY-MM-DD day): a count, never a title or an author. A book with a later date is not published yet. */
   countPublishedOnOrBefore(date: string): Promise<number>;
+  /**
+   * Live books published from `from` to `to` (both inclusive YYYY-MM-DD days, no time zone), oldest first, whatever their visibility:
+   * the year in review is the member's own page and never shows a title to anyone else. One member's, or everyone's with no `memberId`
+   * (the batched check of who has something in their year). Paginated.
+   */
+  publishedBetween(from: string, to: string, memberId?: string): Promise<PublishedBook[]>;
   /** Live books matching the words, by author and publish date, newest published first; a private book only for its own member (`viewerId`). */
   search(query: BookSearch): Promise<BookHit[]>;
   /**
@@ -159,14 +181,22 @@ export interface BookRepository {
    * past 1000 rows. The author is the book's pen name, else the member's display name, else null: never the legal name.
    */
   publicShelf(query: PublicShelfQuery): Promise<PublicBook[]>;
+  /**
+   * The titles of these books, only those that are live and at the globe right now (service role: its readers are not signed in; the
+   * year in review's shared card). An id that is not a book id, is private or community level, deleted or unknown is left out, silently.
+   * At most `PUBLIC_CARD_BOOKS_MAX_IDS` ids are looked at. Never an author or a member.
+   */
+  publicCardBooks(ids: readonly string[]): Promise<PublicCardBook[]>;
   /** Whether a live book at the globe uses this library image as its cover: only then may a visitor who is not signed in be given it. */
   isPublicCover(assetId: string): Promise<boolean>;
-  /** How many live books at the globe each member has (a member with none is left out). Paginated. For the one-time heads-up that books are public (service role). */
-  publicBookCountsByMember(): Promise<Map<string, number>>;
   /** Books (deleted ones included) whose cover is not a library image yet, by id. Paginated. */
   withoutCoverAsset(): Promise<BookWithLegacyCover[]>;
   /** Points a book at a library image, only if its cover is still `currentUrl` and no image yet. False when it changed meanwhile. */
   adoptCover(id: string, currentUrl: string, cover: { url: string; assetId: string }): Promise<boolean>;
+  /** Every live book with the member it belongs to and its pen name, by id. Paginated. For `pnpm books:authors` (service role). */
+  liveForAuthorMatch(): Promise<BookAuthorRow[]>;
+  /** Sets a live book's pen name only while it has none (null or empty), so a name a member chose is never replaced. False when there is no such live book or it already has one. */
+  setPenNameIfEmpty(id: string, penName: string): Promise<boolean>;
 }
 
 
@@ -264,6 +294,16 @@ export class SupabaseBookRepository implements BookRepository {
     return dates;
   }
 
+  async publishedBetween(from: string, to: string, memberId?: string) {
+    const rows = await fetchAllRows<Omit<PublishedBook, "visibility"> & { visibility: string }>((a, b) => {
+      let query = this.db.from("member_books").select("id, member_id, title, published_date, visibility, cover_url").is("deleted_at", null).gte("published_date", from).lte("published_date", to);
+      if (memberId) query = query.eq("member_id", memberId);
+      return query.order("published_date").order("id").range(a, b);
+    });
+    // The check constraint allows only the three levels; anything else is held back as private.
+    return rows.map((r): PublishedBook => ({ ...r, visibility: isVisibility(r.visibility) ? r.visibility : "private" }));
+  }
+
   async search(q: BookSearch) {
     if (q.authorIds && q.authorIds.length === 0) return [];
     let query = this.db.from("member_books").select("id, title, description, cover_url, published_date, pen_name, author:book_member(id, name)");
@@ -295,6 +335,14 @@ export class SupabaseBookRepository implements BookRepository {
     return rows.map((row) => publicBook(row, rowEditions(row.editions), one(row.author)?.display_name ?? null));
   }
 
+  async publicCardBooks(ids: readonly string[]) {
+    const wanted = askedBookIds(ids);
+    if (wanted.length === 0) return [];
+    const { data, error } = await this.db.from("member_books").select("id, title, cover_asset_id").in("id", wanted).eq("visibility", "public").is("deleted_at", null);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  }
+
   async isPublicCover(assetId: string) {
     const { count, error } = await this.db
       .from("member_books")
@@ -304,15 +352,6 @@ export class SupabaseBookRepository implements BookRepository {
       .is("deleted_at", null);
     if (error) throw new Error(error.message);
     return (count ?? 0) > 0;
-  }
-
-  async publicBookCountsByMember() {
-    const rows = await fetchAllRows<{ member_id: string }>((from, to) =>
-      this.db.from("member_books").select("member_id").eq("visibility", "public").is("deleted_at", null).order("id").range(from, to),
-    );
-    const counts = new Map<string, number>();
-    for (const row of rows) counts.set(row.member_id, (counts.get(row.member_id) ?? 0) + 1);
-    return counts;
   }
 
   async withoutCoverAsset() {
@@ -331,6 +370,24 @@ export class SupabaseBookRepository implements BookRepository {
       .select("id");
     if (error) throw new Error(error.message);
     return (data ?? []).length > 0;
+  }
+
+  async liveForAuthorMatch() {
+    return fetchAllRows<BookAuthorRow>((from, to) => this.db.from("member_books").select("id, member_id, title, pen_name").is("deleted_at", null).order("id").range(from, to));
+  }
+
+  async setPenNameIfEmpty(id: string, penName: string) {
+    // Two conditional updates, one per way of having no name (null, then empty text), each a single statement that checks as it writes.
+    for (const empty of [(q: ReturnType<typeof this.start>) => q.is("pen_name", null), (q: ReturnType<typeof this.start>) => q.eq("pen_name", "")]) {
+      const { data, error } = await empty(this.start(id, penName)).select("id");
+      if (error) throw new Error(error.message);
+      if ((data ?? []).length > 0) return true;
+    }
+    return false;
+  }
+
+  private start(id: string, penName: string) {
+    return this.db.from("member_books").update({ pen_name: penName }).eq("id", id).is("deleted_at", null);
   }
 }
 
@@ -485,6 +542,13 @@ export class InMemoryBookRepository implements BookRepository {
     return dates;
   }
 
+  async publishedBetween(from: string, to: string, memberId?: string) {
+    return this.live()
+      .filter((b) => b.published_date >= from && b.published_date <= to && (memberId === undefined || b.member_id === memberId))
+      .sort((a, b) => (a.published_date !== b.published_date ? (a.published_date < b.published_date ? -1 : 1) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(({ id, member_id, title, published_date, visibility, cover_url }) => ({ id, member_id, title, published_date, visibility, cover_url }));
+  }
+
   async search(q: BookSearch) {
     if (q.authorIds && q.authorIds.length === 0) return [];
     const words = q.words.map((w) => searchWord(w).toLowerCase());
@@ -513,14 +577,16 @@ export class InMemoryBookRepository implements BookRepository {
       .map((b) => publicBook(b, this.editionsOf(b), this.author(b.member_id)?.displayName ?? null));
   }
 
-  async isPublicCover(assetId: string) {
-    return this.live().some((b) => b.cover_asset_id === assetId && b.visibility === "public");
+  async publicCardBooks(ids: readonly string[]) {
+    const wanted = new Set(askedBookIds(ids));
+    return this.live()
+      .filter((b) => b.visibility === "public" && wanted.has(b.id))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(({ id, title, cover_asset_id }) => ({ id, title, cover_asset_id }));
   }
 
-  async publicBookCountsByMember() {
-    const counts = new Map<string, number>();
-    for (const b of this.live().filter((x) => x.visibility === "public")) counts.set(b.member_id, (counts.get(b.member_id) ?? 0) + 1);
-    return counts;
+  async isPublicCover(assetId: string) {
+    return this.live().some((b) => b.cover_asset_id === assetId && b.visibility === "public");
   }
 
   async withoutCoverAsset() {
@@ -535,6 +601,19 @@ export class InMemoryBookRepository implements BookRepository {
     const index = this.data.memberBooks.findIndex((b) => b.id === id && b.cover_asset_id === null && bookRow(b).cover_url === currentUrl);
     if (index < 0) return false;
     this.data.memberBooks[index] = { ...this.data.memberBooks[index], cover_url: cover.url, cover_asset_id: cover.assetId };
+    return true;
+  }
+
+  async liveForAuthorMatch() {
+    return this.live()
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(({ id, member_id, title, pen_name }) => ({ id, member_id, title, pen_name }));
+  }
+
+  async setPenNameIfEmpty(id: string, penName: string) {
+    const index = this.data.memberBooks.findIndex((b) => b.id === id && (b.deleted_at ?? null) === null && !bookRow(b).pen_name);
+    if (index < 0) return false;
+    this.data.memberBooks[index] = { ...this.data.memberBooks[index], pen_name: penName };
     return true;
   }
 }

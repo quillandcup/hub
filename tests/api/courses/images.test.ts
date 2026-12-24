@@ -126,6 +126,18 @@ describe('Course images step', () => {
     expect((await lesson('b')).thumbnail_asset_id).toBe(before.thumbnail_asset_id)
   })
 
+  it('stores an image a host serves without saying what it is (a generic binary type): the bytes decide', async () => {
+    sources['e'] = { type: 'application/octet-stream' }
+    await supabase.from('course_lessons').insert({ course_id: ids.course, title: 'E', position: 9, source_key: `${COURSE}-e`, thumbnail_url: url('e') })
+    const result = await copyCourseImages(supabase, COURSE, download)
+    expect(result.copied).toBe(1)
+    // The two sources from the test above still fail for their own reasons; the generic type is not one of them.
+    expect(result.failed.map((f) => f.error).sort()).toEqual(['not an image we can store (text/html)', 'source answered 404'])
+    const stored = await lesson('e')
+    expect(stored.thumbnail_asset_id).toMatch(/^media_/)
+    expect(await asset(stored.thumbnail_asset_id)).toMatchObject({ mime_type: 'image/png', width: 40, height: 30 }) // read from the bytes, not from the header
+  })
+
   it('clears an image Kajabi no longer has, removes its library image, and sweeps a leftover nothing shows', async () => {
     const b = await lesson('b')
     await supabase.from('course_lessons').update({ thumbnail_url: null }).eq('id', b.id)

@@ -26,7 +26,7 @@ const ADMIN_ONLY_INSERT: Array<[schema: 'public' | 'bronze', table: string]> = [
     'admin_work_queue_completions', 'ambiguous_zoom_names', 'dismissed_duplicate_groups',
     'feature_flag_segments', 'feature_flags', 'ignored_slack_users', 'ignored_zoom_names',
     'member_engagement', 'member_hiatus_history', 'member_join_date_overrides', 'member_metrics',
-    'member_program_enrollments', 'member_status_overrides', 'outreach_leads', 'outreach_touches',
+    'member_program_enrollments', 'outreach_leads', 'outreach_touches',
     'prickle_attendance', 'prickle_popularity', 'prickle_types', 'prickles', 'program_cohorts',
     'programs', 'segment_members', 'segments', 'staff', 'unmatched_calendar_events', 'members',
   ].map((t) => ['public', t] as ['public', string]),

@@ -29,9 +29,8 @@ const redirectOldCourseAddress = vi.fn();
 vi.mock("@/lib/courses/address-redirect", () => ({ redirectOldCourseAddress: (...a: unknown[]) => redirectOldCourseAddress(...a) }));
 
 const signPlaybackTokens = vi.fn();
-vi.mock("@/lib/mux", () => ({ createMuxClient: () => ({}), signPlaybackTokens: (...a: unknown[]) => signPlaybackTokens(...a) }));
-const restrictionIdForViewer = vi.fn();
-vi.mock("@/lib/mux-restriction.server", () => ({ restrictionIdForViewer: (...a: unknown[]) => restrictionIdForViewer(...a) }));
+const playbackRestrictionId = vi.fn();
+vi.mock("@/lib/mux", () => ({ createMuxClient: () => ({}), playbackRestrictionId: () => playbackRestrictionId(), signPlaybackTokens: (...a: unknown[]) => signPlaybackTokens(...a) }));
 const muxDataConsentFor = vi.fn();
 vi.mock("@/lib/mux-data.server", () => ({ muxDataConsentFor: (...a: unknown[]) => muxDataConsentFor(...a) }));
 vi.mock("@/components/courses/LessonPlayer", () => ({
@@ -41,13 +40,19 @@ vi.mock("@/components/courses/LessonPlayer", () => ({
     </div>
   ),
 }));
-const sharing = { on: false };
-// Lesson comments are off on these pages (tests/components/pages/lesson-comments-page.test.tsx covers them on).
-vi.mock("@/lib/features.server", () => ({
-  getUserFeaturePreviews: async () => [],
-  effectiveMemberHasFeature: async (key: string) => key !== "lesson_comments" && sharing.on,
-}));
+// Lesson comments are on for everyone; these pages stub the thread (tests/components/pages/lesson-comments-page.test.tsx covers them).
+vi.mock("@/lib/data/repos", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/data/repos")>();
+  const courseComments = { threadFor: async () => ({ entries: [], count: 0 }), isFollowing: async () => false, markRead: async () => null, outlineCounts: async () => new Map() };
+  return { ...actual, createRepos: (client: never) => ({ ...actual.createRepos(client), courseComments }) };
+});
+vi.mock("@/lib/courses/comment-notifications", () => ({ resolveLessonCommentNotifications: vi.fn(async () => {}) }));
+vi.mock("@/lib/timezone", () => ({ getUserTimezonePreference: async () => "browser" }));
+vi.mock("@/components/courses/CommentThread", () => ({ default: () => <div data-testid="comment-thread" /> }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
+// A quiz lesson's questions come from the quiz tables (tests/lib/quiz-member.test.ts); these pages are plain lessons unless a test says otherwise.
+const loadMemberQuiz = vi.fn();
+vi.mock("@/lib/courses/quiz-member", () => ({ loadMemberQuiz: (...a: unknown[]) => loadMemberQuiz(...a) }));
 vi.mock("@/app/(member)/courses/actions", () => ({ setLessonComplete: vi.fn(async () => ({})), clearMyLessonProgress: vi.fn(async () => ({})) }));
 
 import { TimedLessonPlayer } from "@/components/courses/PlayerTime";
@@ -74,19 +79,19 @@ const outline = buildOutline([mod], [lesson(LESSON_A, "Welcome", 1), lesson(LESS
 const course = { id: "c1", slug: "the-ready-writer", title: "The Ready Writer", description: "Write a book." };
 
 beforeEach(() => {
+  loadMemberQuiz.mockReset().mockResolvedValue(null);
   resetServerPageMocks();
   loadCourseList.mockReset();
   loadCourseView.mockReset();
   loadLessonView.mockReset();
   redirectOldCourseAddress.mockReset();
   signPlaybackTokens.mockReset();
-  restrictionIdForViewer.mockReset();
-  restrictionIdForViewer.mockResolvedValue(null);
+  playbackRestrictionId.mockReset();
+  playbackRestrictionId.mockReturnValue(null);
   muxDataConsentFor.mockReset();
   muxDataConsentFor.mockResolvedValue(null);
   caller.identity.isSudo = false;
   caller.scope.isAdminActing = false;
-  sharing.on = false;
 });
 
 describe("/courses", () => {
@@ -428,6 +433,62 @@ describe("/courses/[slug]/lessons/[lessonId]", () => {
     expect(screen.getByRole("link", { name: "View the full course outline" })).toHaveAttribute("href", "/courses/the-ready-writer");
   });
 
+  it("gives a quiz lesson its questions in place of Mark complete, and the completion shows after a pass", async () => {
+    loadLessonView.mockResolvedValue(ok({ lesson: lesson(LESSON_B, "Let's check in", 2) }));
+    loadMemberQuiz.mockResolvedValue({
+      passingPercent: 80,
+      hideAnswers: false,
+      passed: false,
+      attempts: [],
+      questions: [{ id: "qques_AAAAAAAAAAA1", prompt: "How do you feel?", kind: "choice", allowsMultiple: false, options: [{ id: "qopt_AAAAAAAAAAA1", label: "Fine" }, { id: "qopt_AAAAAAAAAAA2", label: "Tired" }] }],
+    });
+    await renderServerPage(LessonPage, params());
+
+    expect(loadMemberQuiz).toHaveBeenCalledWith(expect.anything(), LESSON_B, "m1");
+    expect(screen.getByRole("heading", { level: 1, name: "Let's check in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark as complete" })).not.toBeInTheDocument();
+    const form = screen.getByRole("form", { name: "Quiz questions" });
+    expect(within(form).getByRole("radio", { name: "Fine" })).toBeEnabled();
+    expect(within(form).getByRole("button", { name: "Submit answers" })).toBeEnabled();
+    expect(screen.getByText(/Score at least 80% to pass/)).toBeInTheDocument();
+  });
+
+  it("puts a quiz lesson's title and text above its questions, and keeps the quiz's own headings below the page's one heading", async () => {
+    loadLessonView.mockResolvedValue(ok({ lesson: { ...lesson(LESSON_B, "Let's check in", 2), body_html: "<p>Answer honestly.</p>" } }));
+    loadMemberQuiz.mockResolvedValue({
+      passingPercent: null,
+      hideAnswers: false,
+      passed: false,
+      attempts: [{ id: "qatt_AAAAAAAAAAA1", submittedAt: "2026-11-20T15:00:00Z", scorePercent: 100, correctCount: 1, questionCount: 1, passed: true, importedFrom: null, openAnswers: [] }],
+      questions: [{ id: "qques_AAAAAAAAAAA1", prompt: "How do you feel?", kind: "choice", allowsMultiple: false, options: [{ id: "qopt_AAAAAAAAAAA1", label: "Fine" }, { id: "qopt_AAAAAAAAAAA2", label: "Tired" }] }],
+    });
+    await renderServerPage(LessonPage, params());
+
+    const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const title = screen.getByRole("heading", { level: 1, name: "Let's check in" });
+    const text = screen.getByText("Answer honestly.");
+    const quiz = screen.getByRole("form", { name: "Quiz questions" });
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(follows(title, text)).toBe(true);
+    expect(follows(text, quiz)).toBe(true);
+    // The quiz's own heading (its earlier attempts) is a second-level one, after the page's heading.
+    const earlier = screen.getByRole("heading", { level: 2, name: "Your earlier attempts" });
+    expect(follows(title, earlier)).toBe(true);
+  });
+
+  it("turns the quiz off, with the reason, for a staff preview of a lesson members can't open yet", async () => {
+    loadLessonView.mockResolvedValue(ok({ preview: true, lesson: { ...lesson(LESSON_B, "Let's check in", 2), state: "coming_soon" } }));
+    loadMemberQuiz.mockResolvedValue({
+      passingPercent: null,
+      hideAnswers: false,
+      passed: false,
+      attempts: [],
+      questions: [{ id: "qques_AAAAAAAAAAA1", prompt: "How do you feel?", kind: "choice", allowsMultiple: false, options: [{ id: "qopt_AAAAAAAAAAA1", label: "Fine" }, { id: "qopt_AAAAAAAAAAA2", label: "Tired" }] }],
+    });
+    await renderServerPage(LessonPage, params());
+    expect(screen.getByRole("button", { name: "Submit answers" })).toBeDisabled();
+  });
+
   it("sanitizes the stored lesson text when it renders it", async () => {
     const stored = '<h2>Safe heading</h2><p onclick="steal()">Text</p><script>alert(1)</script><img src="x" onerror="steal()" alt="pic"><a href="javascript:steal()">bad link</a><a href="https://example.com/ok">good link</a>';
     loadLessonView.mockResolvedValue(ok({ lesson: { ...lesson(LESSON_B, "Voice", 2), body_html: stored } }));
@@ -709,13 +770,12 @@ describe("/courses/[slug]/lessons/[lessonId]", () => {
     expect(signPlaybackTokens).toHaveBeenCalledWith({}, "pb-1", undefined, null);
   });
 
-  it("passes the viewer's restriction id to the token signing, asking for the effective viewer", async () => {
-    restrictionIdForViewer.mockResolvedValue("res-1");
+  it("passes the environment's playback restriction id to the token signing", async () => {
+    playbackRestrictionId.mockReturnValue("res-1");
     signPlaybackTokens.mockResolvedValue({ playback: "p", poster: "t", storyboard: "s" });
     loadLessonView.mockResolvedValue(ok({ video: { status: "ready", playbackId: "pb-1" } }));
     await renderServerPage(LessonPage, params());
 
-    expect(restrictionIdForViewer).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ memberId: expect.any(String) }));
     expect(signPlaybackTokens).toHaveBeenCalledWith({}, "pb-1", undefined, "res-1");
   });
 
@@ -904,10 +964,9 @@ describe("/courses/[slug]/lessons/[lessonId]", () => {
     };
     const copyButton = () => screen.queryByRole("button", { name: "Copy link" });
 
-    it("copies this lesson's address when chat videos are on and the video is ready", async () => {
+    it("copies this lesson's address when the video is ready", async () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-      sharing.on = true;
       ready();
       await renderServerPage(LessonPage, params());
 
@@ -916,13 +975,8 @@ describe("/courses/[slug]/lessons/[lessonId]", () => {
       expect(writeText).toHaveBeenCalledWith(`${APP_URL}/courses/the-ready-writer/lessons/${LESSON_B}`);
     });
 
-    it("is not offered when the feature is off, in sudo, or before the video is ready", async () => {
+    it("is not offered in sudo, or before the video is ready", async () => {
       ready();
-      await renderServerPage(LessonPage, params());
-      expect(copyButton()).not.toBeInTheDocument();
-      cleanup();
-
-      sharing.on = true;
       caller.identity.isSudo = true;
       await renderServerPage(LessonPage, params());
       expect(copyButton()).not.toBeInTheDocument();

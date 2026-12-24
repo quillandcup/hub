@@ -24,7 +24,6 @@ defineChatContract("InMemoryChatRepository", () => {
         return {
           id: ids[c.key],
           slack_channel_id: c.slackChannelId ?? null,
-          ...(c.bridgeMode ? { bridge_mode: c.bridgeMode } : {}),
           ...(c.bridgeDisabled !== undefined ? { bridge_disabled: c.bridgeDisabled } : {}),
           ...(c.bridgeStatus ? { bridge_status: c.bridgeStatus } : {}),
           ...(c.name ? { name: c.name } : {}),

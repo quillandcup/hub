@@ -240,8 +240,11 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         ]);
       });
 
-      it("records how an attendee got in, changing only the fields given", async () => {
-        const ids = await ctx.seed([{ key: "e", title: "Comped guests", startsAt: "2097-03-01T09:00:00Z" }]);
+      it("records how an attendee got in (transferred, with its note), changing only the fields given", async () => {
+        const ids = await ctx.seed([
+          { key: "e", title: "Transferred guests", startsAt: "2097-03-01T09:00:00Z" },
+          { key: "from", title: "Origin", startsAt: "2097-02-01T09:00:00Z" },
+        ]);
         const ada = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
         const bo = await ctx.member({ name: "Bo Example", displayName: null, email: "bo@example.com" });
         await ctx.attend(ids.e, ada, "2097-01-01T00:00:00Z");
@@ -252,12 +255,11 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         };
 
         expect(await ticketOf(ada)).toEqual([null, null]);
-        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { source: "comped", note: "covered by staff" })).toBe("set");
-        expect(await ticketOf(ada)).toEqual(["comped", "covered by staff"]);
+        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { note: "covered by staff" })).toBe("set");
+        expect(await ticketOf(ada)).toEqual([null, "covered by staff"]);
+        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { source: "transferred", fromEventId: ids.from })).toBe("set");
+        expect(await ticketOf(ada)).toEqual(["transferred", "covered by staff"]);
         expect(await ticketOf(bo)).toEqual([null, null]);
-
-        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { source: "gifted" })).toBe("giver_required");
-        expect(await ticketOf(ada)).toEqual(["comped", "covered by staff"]);
 
         await ctx.repo().setAttendeeTicket(ids.e, ada, { source: null, note: null });
         expect(await ticketOf(ada)).toEqual([null, null]);
@@ -274,12 +276,12 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         await ctx.attend(ids.a, dup, "2097-01-01T00:00:00Z");
         await ctx.attend(ids.b, dup, "2097-01-01T00:00:00Z");
         await ctx.attend(ids.b, keep, "2097-01-02T00:00:00Z");
-        await ctx.repo().setAttendeeTicket(ids.a, dup, { source: "comped", note: "covered by staff" });
+        await ctx.repo().setAttendeeTicket(ids.a, dup, { source: "transferred", fromEventId: ids.c, note: "covered by staff" });
 
         expect(await ctx.repo().moveAttendances(dup, keep)).toBe(1);
 
         const ofKeep = async (eventId: string) => (await ctx.repo().attendeesOf(eventId)).filter((a) => a.member_id === keep).map((a) => [a.ticket_source, a.ticket_note]);
-        expect(await ofKeep(ids.a)).toEqual([["comped", "covered by staff"]]);
+        expect(await ofKeep(ids.a)).toEqual([["transferred", "covered by staff"]]);
         expect(await ofKeep(ids.b)).toEqual([[null, null]]);
         expect((await ctx.repo().attendeesOf(ids.a)).some((a) => a.member_id === dup)).toBe(false);
         // The one the target already attended stays with the source (it goes when the source is deleted).
@@ -287,61 +289,135 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         expect(await ctx.repo().moveAttendances(dup, keep)).toBe(0);
       });
 
-      it("records who gave a gifted ticket, clears it with the source, and refuses a self-gift or a giver without a gift", async () => {
-        const ids = await ctx.seed([{ key: "e", title: "Gifted guests", startsAt: "2097-03-01T09:00:00Z" }]);
-        const ada = await ctx.member({ name: "Ada Example", displayName: "Ada E", email: "ada@example.com" });
+      it("records the event a transferred ticket came from, refuses every misuse, clears it with the source, and keeps the attendee when the origin is deleted", async () => {
+        const ids = await ctx.seed([
+          { key: "to", title: "Autumn retreat", startsAt: "2097-09-01T09:00:00Z" },
+          { key: "from", title: "Spring retreat", startsAt: "2097-03-01T09:00:00Z" },
+        ]);
         const bo = await ctx.member({ name: "Bo Example", displayName: null, email: "bo@example.com" });
-        await ctx.attend(ids.e, bo, "2097-01-01T00:00:00Z");
-        const giverOf = async () => (await ctx.repo().attendeesOf(ids.e)).find((x) => x.member_id === bo)!.ticket_giver;
+        await ctx.attend(ids.to, bo, "2097-01-01T00:00:00Z");
+        const row = async () => (await ctx.repo().attendeesOf(ids.to)).find((x) => x.member_id === bo)!;
+        const set = (ticket: Parameters<EventRepository["setAttendeeTicket"]>[2]) => ctx.repo().setAttendeeTicket(ids.to, bo, ticket);
 
-        expect(await giverOf()).toBeNull();
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { giverId: ada })).toBe("not_gifted");
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", giverId: bo })).toBe("self_gift");
-        expect(await giverOf()).toBeNull();
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", giverId: NONE })).toBe("unknown_giver");
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", giverId: ada })).toBe("set");
-        expect(await giverOf()).toEqual({ id: ada, name: "Ada Example", display_name: "Ada E" });
+        // Misuse is refused and changes nothing.
+        expect(await set({ fromEventId: ids.from })).toBe("not_transferred");
+        expect(await set({ source: null, fromEventId: ids.from })).toBe("not_transferred");
+        expect(await set({ source: "transferred" })).toBe("origin_required");
+        expect(await set({ source: "transferred", fromEventId: ids.to })).toBe("same_event");
+        expect(await set({ source: "transferred", fromEventId: NONE })).toBe("unknown_origin");
+        expect((await row()).ticket_source).toBeNull();
 
-        // A note change leaves the giver alone; a source other than gifted clears it.
-        await ctx.repo().setAttendeeTicket(ids.e, bo, { note: "thank you" });
-        expect((await giverOf())?.id).toBe(ada);
-        // A gifted ticket always has a giver: clearing it while gifted, or going gifted without one, is refused.
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { giverId: null })).toBe("giver_required");
-        expect((await giverOf())?.id).toBe(ada);
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: null, giverId: null })).toBe("set");
-        expect(await giverOf()).toBeNull();
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted" })).toBe("giver_required");
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", giverId: ada })).toBe("set");
-        expect(await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", note: "again" })).toBe("set");
-        await ctx.repo().setAttendeeTicket(ids.e, bo, { giverId: ada });
-        await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "comped" });
-        expect(await giverOf()).toBeNull();
+        expect(await set({ source: "transferred", fromEventId: ids.from })).toBe("set");
+        expect((await row()).ticket_source).toBe("transferred");
+        expect((await row()).ticket_from_event).toEqual({ id: ids.from, title: "Spring retreat" });
+
+        // A note edit leaves the origin alone; clearing it while transferred is refused.
+        expect(await set({ note: "moved over" })).toBe("set");
+        expect((await row()).ticket_from_event?.id).toBe(ids.from);
+        expect(await set({ fromEventId: null })).toBe("origin_required");
+        expect((await row()).ticket_from_event?.id).toBe(ids.from);
+
+        // The origin side reads it back, for that member only.
+        expect(await ctx.repo().ticketsMovedAwayFrom(ids.from)).toEqual([{ member_id: bo, event_id: ids.to, event_title: "Autumn retreat" }]);
+        expect(await ctx.repo().ticketsMovedAwayFrom(ids.to)).toEqual([]);
+
+        // Going back to nothing clears the origin.
+        expect(await set({ source: null })).toBe("set");
+        expect((await row()).ticket_from_event).toBeNull();
+        expect(await ctx.repo().ticketsMovedAwayFrom(ids.from)).toEqual([]);
+
+        // Deleting the origin event keeps the attendee and clears the link.
+        expect(await set({ source: "transferred", fromEventId: ids.from })).toBe("set");
+        await ctx.repo().remove(ids.from);
+        expect((await row()).ticket_source).toBe("transferred");
+        expect((await row()).ticket_from_event).toBeNull();
+        // A note edit on the orphaned row still saves, and a source change or an origin is held to the rule again.
+        expect(await set({ note: "origin deleted" })).toBe("set");
+        expect(await set({ source: "transferred" })).toBe("origin_required");
       });
 
-      it("moves the gifted-by link from one member to another, never leaving a member their own giver", async () => {
-        const ids = await ctx.seed([{ key: "e", title: "Merge guests", startsAt: "2097-03-01T09:00:00Z" }]);
-        const dup = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
-        const keep = await ctx.member({ name: "Ada E", displayName: null, email: "ada.new@example.com" });
+      it("marks a buyer as not attending, replaces the mark, refuses an attendee and an 'other' without a note, and undoes it", async () => {
+        const ids = await ctx.seed([{ key: "e", title: "Deposit retreat", startsAt: "2097-03-01T09:00:00Z" }]);
+        const ada = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
         const bo = await ctx.member({ name: "Bo Example", displayName: null, email: "bo@example.com" });
         await ctx.attend(ids.e, bo, "2097-01-01T00:00:00Z");
-        await ctx.attend(ids.e, keep, "2097-01-02T00:00:00Z");
-        await ctx.repo().setAttendeeTicket(ids.e, bo, { source: "gifted", giverId: dup });
-        await ctx.repo().setAttendeeTicket(ids.e, keep, { source: "gifted", giverId: dup });
 
-        expect(await ctx.repo().moveTicketGiver(dup, keep)).toBe(2);
+        expect(await ctx.repo().notAttendingOf(ids.e)).toEqual([]);
+        expect(await ctx.repo().markNotAttending(ids.e, ada, "other", null, null)).toBe("invalid_note");
+        expect(await ctx.repo().markNotAttending(ids.e, ada, "other", "   ", null)).toBe("invalid_note");
+        expect(await ctx.repo().markNotAttending(ids.e, bo, "forfeited", null, null)).toBe("already_attendee");
+        expect(await ctx.repo().notAttendingOf(ids.e)).toEqual([]);
 
-        const attendees = await ctx.repo().attendeesOf(ids.e);
-        expect(attendees.find((a) => a.member_id === bo)!.ticket_giver?.id).toBe(keep);
-        expect(attendees.find((a) => a.member_id === keep)!.ticket_giver).toBeNull();
-        expect(await ctx.repo().moveTicketGiver(dup, keep)).toBe(0);
+        expect(await ctx.repo().markNotAttending(ids.e, ada, "forfeited", null, null)).toBe("set");
+        expect((await ctx.repo().notAttendingOf(ids.e)).map((m) => [m.member_id, m.reason, m.note])).toEqual([[ada, "forfeited", null]]);
+
+        // Marking again replaces the reason and note instead of adding a second row.
+        expect(await ctx.repo().markNotAttending(ids.e, ada, "other", "  moved to the autumn retreat ", null)).toBe("set");
+        expect((await ctx.repo().notAttendingOf(ids.e)).map((m) => [m.member_id, m.reason, m.note])).toEqual([[ada, "other", "moved to the autumn retreat"]]);
+
+        expect(await ctx.repo().unmarkNotAttending(ids.e, ada)).toBe(true);
+        expect(await ctx.repo().unmarkNotAttending(ids.e, ada)).toBe(false);
+        expect(await ctx.repo().notAttendingOf(ids.e)).toEqual([]);
+      });
+
+      it("reads how members got in and who was marked not attending, for every event or for some members", async () => {
+        const ids = await ctx.seed([
+          { key: "a", title: "Records retreat", startsAt: "2097-03-01T09:00:00Z" },
+          { key: "b", title: "Records autumn", startsAt: "2097-09-01T09:00:00Z" },
+        ]);
+        const ada = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
+        const bo = await ctx.member({ name: "Bo Example", displayName: null, email: "bo@example.com" });
+        const cy = await ctx.member({ name: "Cy Example", displayName: null, email: "cy@example.com" });
+        await ctx.attend(ids.a, ada, "2097-01-01T00:00:00Z");
+        await ctx.attend(ids.b, bo, "2097-01-02T00:00:00Z");
+        expect(await ctx.repo().setAttendeeTicket(ids.a, ada, { note: "a note" })).toBe("set");
+        expect(await ctx.repo().setAttendeeTicket(ids.b, bo, { source: "transferred", fromEventId: ids.a })).toBe("set");
+        await ctx.repo().markNotAttending(ids.a, cy, "forfeited", null, null);
+
+        const records = await ctx.repo().ticketRecords({ memberIds: [ada, bo, cy] });
+        expect(records.map((r) => [r.event_id, r.member_id, r.ticket_source, r.ticket_from_event_id]).sort()).toEqual(
+          [
+            [ids.a, ada, null, null],
+            [ids.b, bo, "transferred", ids.a],
+          ].sort()
+        );
+        expect((await ctx.repo().ticketRecords({ memberIds: [ada] })).map((r) => r.member_id)).toEqual([ada]);
+        expect(await ctx.repo().ticketRecords({ memberIds: [] })).toEqual([]);
+        expect((await ctx.repo().ticketRecords()).filter((r) => [ada, bo].includes(r.member_id))).toHaveLength(2);
+
+        expect((await ctx.repo().notAttendingMarks({ memberIds: [ada, cy] })).map((m) => [m.event_id, m.member_id, m.reason, m.note])).toEqual([[ids.a, cy, "forfeited", null]]);
+        expect(await ctx.repo().notAttendingMarks({ memberIds: [ada] })).toEqual([]);
+        expect((await ctx.repo().notAttendingMarks()).some((m) => m.member_id === cy)).toBe(true);
+      });
+
+      it("moves not-attending marks to another member, keeping the target's own mark and dropping one for an event the target attends", async () => {
+        const ids = await ctx.seed([
+          { key: "a", title: "Moved retreat", startsAt: "2097-03-01T09:00:00Z" },
+          { key: "b", title: "Both marked retreat", startsAt: "2097-04-01T09:00:00Z" },
+          { key: "c", title: "Attended retreat", startsAt: "2097-05-01T09:00:00Z" },
+        ]);
+        const dup = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
+        const keep = await ctx.member({ name: "Ada E", displayName: null, email: "ada.new@example.com" });
+        await ctx.repo().markNotAttending(ids.a, dup, "forfeited", null, null);
+        await ctx.repo().markNotAttending(ids.b, dup, "forfeited", null, null);
+        await ctx.repo().markNotAttending(ids.b, keep, "other", "ticket moved", null);
+        await ctx.repo().markNotAttending(ids.c, dup, "forfeited", null, null);
+        await ctx.attend(ids.c, keep, "2097-01-01T00:00:00Z");
+
+        expect(await ctx.repo().moveNotAttending(dup, keep)).toBe(1);
+
+        expect((await ctx.repo().notAttendingOf(ids.a)).map((m) => m.member_id)).toEqual([keep]);
+        expect((await ctx.repo().notAttendingOf(ids.b)).map((m) => [m.member_id, m.reason])).toEqual([[keep, "other"]]);
+        expect((await ctx.repo().notAttendingOf(ids.c)).map((m) => m.member_id)).toEqual([]);
+        expect(await ctx.repo().moveNotAttending(dup, keep)).toBe(0);
       });
 
       it("says so when the member is not an attendee of the event", async () => {
         const ids = await ctx.seed([{ key: "e", title: "No guests", startsAt: "2097-03-01T09:00:00Z" }]);
         const ada = await ctx.member({ name: "Ada Example", displayName: null, email: "ada@example.com" });
 
-        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { source: "comped" })).toBe("not_attendee");
-        expect(await ctx.repo().setAttendeeTicket(NONE, ada, { source: "comped" })).toBe("not_attendee");
+        expect(await ctx.repo().setAttendeeTicket(ids.e, ada, { note: "x" })).toBe("not_attendee");
+        expect(await ctx.repo().setAttendeeTicket(NONE, ada, { note: "x" })).toBe("not_attendee");
       });
 
       it("links Kajabi offers to an event, once each, and unlinks them", async () => {
@@ -367,6 +443,31 @@ export function defineEventContract(name: string, setup: () => EventContractCont
         expect(await ctx.repo().offerIdsOf(ids.a)).toEqual(["kaj-offer-2"]);
         // Free again for another event.
         expect(await ctx.repo().linkOffer(ids.b, "kaj-offer-1", null)).toEqual({ linked: true });
+      });
+
+      it("links Stripe products to an event, once each, on several events, and unlinks them", async () => {
+        const ids = await ctx.seed([
+          { key: "a", title: "Retreat A", startsAt: "2097-03-01T09:00:00Z" },
+          { key: "b", title: "Retreat B", startsAt: "2097-04-01T09:00:00Z" },
+        ]);
+        const repo = ctx.repo();
+
+        expect(await repo.stripeProductIdsOf(ids.a)).toEqual([]);
+        await repo.linkStripeProduct(ids.a, "prod-contract-1", null);
+        await repo.linkStripeProduct(ids.a, "prod-contract-2", null);
+        await repo.linkStripeProduct(ids.a, "prod-contract-1", null); // again: a no-op
+        await repo.linkStripeProduct(ids.b, "prod-contract-1", null); // a product may sell two events
+        expect((await repo.stripeProductIdsOf(ids.a)).sort()).toEqual(["prod-contract-1", "prod-contract-2"]);
+        expect(await repo.stripeProductIdsOf(ids.b)).toEqual(["prod-contract-1"]);
+        const linked = (await repo.linkedStripeProducts()).filter((l) => [ids.a, ids.b].includes(l.event_id));
+        expect(linked.map((l) => [l.stripe_product_id, l.event_id]).sort()).toEqual([["prod-contract-1", ids.a], ["prod-contract-1", ids.b], ["prod-contract-2", ids.a]].sort());
+
+        expect(await repo.unlinkStripeProduct(ids.b, "prod-contract-2")).toBe(false);
+        expect(await repo.unlinkStripeProduct(ids.a, "prod-contract-1")).toBe(true);
+        expect(await repo.stripeProductIdsOf(ids.a)).toEqual(["prod-contract-2"]);
+
+        await repo.remove(ids.b);
+        expect(await repo.stripeProductIdsOf(ids.b)).toEqual([]);
       });
 
       it("links an offer with a purchase window, edits it, and refuses overlapping links of one offer on two events", async () => {

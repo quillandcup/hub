@@ -17,6 +17,9 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   prickle_attendance: [],
   // Resend email events (ResendEventRepository): every query is in the repository.
   resend_events: [],
+  // Kajabi email broadcasts and their events (KajabiEmailRepository): every query is in the repository.
+  kajabi_email_broadcasts: [],
+  kajabi_email_events: [],
   prickles: [
   ],
   // Prickle types (PrickleRepository): every query is moved.
@@ -46,6 +49,17 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   event_attendees: [],
   // The Kajabi offers that sell an event (EventRepository).
   community_event_offers: [],
+  // The Stripe-only products that sell an event (EventRepository).
+  community_event_stripe_products: [],
+  // Buyers marked as not attending (EventRepository).
+  event_buyers_not_attending: [],
+  // Billing reconciliation acknowledgements (BillingAcknowledgementRepository): every query is in the repository.
+  billing_acknowledgements: [],
+  // Hand-made invoices staff confirmed collect earlier unpaid ones (BillingSettlementRepository).
+  billing_settlements: [],
+  // What staff decided about Stripe customers no member matched (StripeCustomerDecisionRepository).
+  stripe_customer_decisions: [],
+  sponsored_access: [],
   event_photos: [],
   // The event schedule view and the Hub-made events' schedules (EventRepository, HubSessionRepository).
   community_event_details: [],
@@ -84,6 +98,7 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   ignored_zoom_appearances: [],
   zoom_accounts: [],
   zoom_meeting_decisions: [],
+  zoom_meeting_pins: [],
   zoom_participant_events: [],
   // The in-meeting chat the webhook saw (ZoomRepository): every query is moved.
   zoom_chat_messages: [],
@@ -100,6 +115,12 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   access_events: [],
   // The lesson video a chat message shares (ChatVideoRepository, src/lib/data/chat-videos.ts): every query is moved.
   chat_message_videos: [],
+  // Course quizzes, their attempts and answers (QuizRepository, src/lib/data/quizzes.ts): every query is moved.
+  quizzes: [],
+  quiz_questions: [],
+  quiz_options: [],
+  quiz_attempts: [],
+  quiz_attempt_answers: [],
   // Hedgie Care's engagements (CareRepository, src/lib/data/care.ts): every query is moved.
   care_engagements: [],
   // The DMs staff track for Hedgie Care (CareTrackedDmRepository, src/lib/data/care-dms.ts): every query is moved.
@@ -142,8 +163,12 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   kajabi_lesson_files: [],
   kajabi_course_offers: [],
   kajabi_product_progress: [],
+  kajabi_offer_holders: [],
   kajabi_lesson_progress: [],
   kajabi_lesson_comments: [],
+  kajabi_quizzes: [],
+  // The fingerprints a member removal keeps so the Kajabi capture can't bring the data back (KajabiCourseRepository.removedEmails).
+  removal_tombstones: [],
   // Billing (BillingRepository, src/lib/data/billing.ts): the Bronze Kajabi and Stripe data, reads and the imports' writes. Every query is moved.
   kajabi_contacts: [],
   kajabi_customers: [],
@@ -156,9 +181,8 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   stripe_invoices: [],
   stripe_charges: [],
   subscription_history: [],
-  // Hiatus, status overrides, join-date corrections and the member-edited profile fields (MemberStatusRepository): every query is moved.
+  // Hiatus, join-date corrections and the member-edited profile fields (MemberStatusRepository): every query is moved.
   member_hiatus_history: [],
-  member_status_overrides: [],
   member_join_date_overrides: [],
   member_profile_overrides: [],
   // Members' bookshelves (BookRepository, src/lib/data/books.ts): every query is moved (src/lib/data/media.ts reads it for the library's usage list, inside src/lib/data/).
@@ -188,6 +212,8 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   lesson_comment_reports: [],
   lesson_comment_follows: [],
   lesson_comment_reads: [],
+  // Who teaches a course (CourseInstructorRepository).
+  course_instructors: [],
   course_access: [],
   course_access_grants: [],
   video_watch_segments: [],
@@ -222,6 +248,8 @@ const REPOSITORY_TABLES: Record<string, string[]> = {
   calendar_watch_channels: [],
   // Landing pages (templates are pages of kind template) from the page builder (LandingPageRepository): every query is in the repository.
   landing_pages: [],
+  // The Mux asset made for each Wistia media by the Kajabi page import (LandingVideoImportRepository): every query is in the repository.
+  landing_video_imports: [],
   landing_page_versions: [],
   // The site template shared by website pages (LandingSiteTemplateRepository): every query is in the repository.
   landing_site_template: [],

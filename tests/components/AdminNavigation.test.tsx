@@ -96,6 +96,9 @@ describe("AdminNavigation sidebar mode", () => {
     expect(folds().every((d) => !d.open)).toBe(true);
     // The name is hidden but the arrow isn't: it hints that the section is there.
     expect(folds()[0].querySelector("summary")).toHaveClass("pointer-events-none");
+    // Hidden from assistive technology, so it must not be a stop in the tab order either (axe: aria-hidden-focus).
+    expect(folds()[0].querySelector("summary")).toHaveAttribute("aria-hidden", "true");
+    expect(folds()[0].querySelector("summary")).toHaveAttribute("tabindex", "-1");
     expect(within(folds()[0].querySelector("summary") as HTMLElement).getByText("▸")).toBeVisible();
     expect(folds()[0].querySelector("summary > span:last-child")).toHaveClass("opacity-0");
 
@@ -103,6 +106,13 @@ describe("AdminNavigation sidebar mode", () => {
     expect(rows()).toBe(atRest);
     expect(folds().every((d) => !d.open)).toBe(true);
     expect(folds()[0].querySelector("summary > span:last-child")).toHaveClass("opacity-100");
+  });
+
+  it("lets the folded sections' headings take focus again when the sidebar is pinned open", () => {
+    render(<AdminNavigation roles={["admin"]} enabledFeatures={[]} />);
+    const summary = sidebar().querySelector("details summary");
+    expect(summary).not.toHaveAttribute("aria-hidden");
+    expect(summary).not.toHaveAttribute("tabindex");
   });
 
   it("shows a community manager only the pages they may open, and an admin all of them", () => {
@@ -126,7 +136,7 @@ describe("AdminNavigation sidebar mode", () => {
 
 describe("AdminNavigation by role (the sidebar shows what the role's permissions open)", () => {
   const hrefsFor = (role: string) => {
-    const { unmount } = render(<AdminNavigation roles={[role]} enabledFeatures={["work_queue", "big_sisters", "hedgieversaries", "program_cohorts", "member_overrides"]} />);
+    const { unmount } = render(<AdminNavigation roles={[role]} enabledFeatures={["big_sisters"]} />);
     const hrefs = within(screen.getByRole("complementary", { name: "Sidebar navigation" }))
       .getAllByRole("link")
       .map((a) => a.getAttribute("href"));
@@ -137,7 +147,7 @@ describe("AdminNavigation by role (the sidebar shows what the role's permissions
   it("shows a conversion specialist the landing pages and outreach, and nothing of the members area, the changelog or the data tools", () => {
     const hrefs = hrefsFor("conversion_specialist");
     expect(hrefs).toEqual(expect.arrayContaining(["/dashboard", "/admin/pages", "/admin/outreach"]));
-    for (const hidden of ["/admin", "/admin/members", "/admin/members/network", "/admin/changelog", "/admin/users", "/admin/at-risk", "/admin/care", "/admin/stats", "/admin/media", "/admin/data/import", "/admin/hygiene", "/admin/activity", "/admin/member-overrides", "/admin/insights/resubscriptions"]) {
+    for (const hidden of ["/admin", "/admin/members", "/admin/members/network", "/admin/changelog", "/admin/users", "/admin/at-risk", "/admin/care", "/admin/stats", "/admin/media", "/admin/data/import", "/admin/hygiene", "/admin/activity", "/admin/insights/breaks"]) {
       expect(hrefs, hidden).not.toContain(hidden);
     }
   });

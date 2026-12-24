@@ -1,4 +1,5 @@
 import { ORG_TIMEZONE } from "@/lib/config";
+import { minutesByDay, type MinutesByDay } from "@/lib/prickle-minutes";
 
 const TZ = ORG_TIMEZONE;
 
@@ -31,7 +32,7 @@ export type PrickleRow = {
   id: string
   start_time: string
   members: { name: string } | null
-  prickle_types: { name: string; normalized_name: string } | null
+  prickle_types: { name: string; normalized_name: string; /** What the type is for (`writing`, `work`, `social`, `mixed`). */ purpose?: string } | null
 }
 
 export type AttRow = {
@@ -174,4 +175,19 @@ export function computeHeroStats(
       : 0
 
   return { totalHours: Math.round(totalHoursRaw), uniqueAttendees, weekdayCoverage }
+}
+
+
+export type { MinutesByDay }
+
+/**
+ * Minutes members spent in prickles, per Eastern day of when they joined (see `minutesByDay`): `writing`
+ * counts only prickles whose type is for writing, and a prickle with no type counts toward `all` only.
+ */
+export function computeMinutesByDay(prickles: PrickleRow[], attendance: AttRow[]): MinutesByDay[] {
+  const writingIds = new Set(prickles.filter((p) => p.prickle_types?.purpose === "writing").map((p) => p.id))
+  return minutesByDay(
+    attendance.map((a) => ({ joinTime: a.join_time, leaveTime: a.leave_time, writing: writingIds.has(a.prickle_id) })),
+    ORG_TIMEZONE
+  )
 }

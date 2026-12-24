@@ -1,7 +1,7 @@
 -- pgTAP tests for 20270610000000_slack_group_dm_bridge.sql: a group DM only a member's token reads (bronze.slack_channels.token_only)
 -- is in the chat of the members who have pulled their own DMs and no one else, in the per-group projection, the full projection
 -- and its closing step; a group the bot reads keeps its members from the bot's Bronze membership with no gating, whichever of
--- the bot and a member's pull recorded it first; 1:1 DMs, Hub-only DMs and normal channels are untouched.
+-- the bot and a member's pull recorded it first; 1:1 DMs, DMs with no Slack channel and normal channels are untouched.
 -- Rolled back; run with `pnpm test:pgtap`.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -96,15 +96,15 @@ INSERT INTO public.chat_channel_members (channel_id, member_id, source) SELECT i
 SELECT public.project_slack_chat_channels('{"PGTAPGD_UFERN": "mbr_AAAAAAAAgdA1", "PGTAPGD_UGALE": "mbr_AAAAAAAAgdA2", "PGTAPGD_UHALE": "mbr_AAAAAAAAgdA3"}'::jsonb);
 SELECT is((SELECT string_agg(m.member_id, ',' ORDER BY m.member_id) FROM public.chat_channel_members m JOIN public.chat_channels c ON c.id = m.channel_id WHERE c.slack_channel_id = 'PGTAPGD_GTOK2' AND m.left_at IS NULL), 'mbr_AAAAAAAAgdA1', 'the full projection closes a token-only group for a member who has not pulled');
 
--- A 1:1 DM keeps the rule it had, and a Hub-only DM is untouched.
+-- A 1:1 DM keeps the rule it had, and a DM with no Slack channel is untouched.
 INSERT INTO bronze.slack_channels (channel_id, name, is_private, is_mpim, is_im, im_user_id, is_archived, member_count, raw_payload) VALUES
   ('PGTAPGD_D1', '', true, false, true, 'PGTAPGD_UGALE', false, 2, '{}');
 INSERT INTO bronze.slack_channel_members (channel_id, user_id) VALUES ('PGTAPGD_D1', 'PGTAPGD_UFERN'), ('PGTAPGD_D1', 'PGTAPGD_UGALE'), ('PGTAPGD_D1', 'PGTAPGD_UHALE');
-INSERT INTO public.chat_channels (id, kind, visibility, restricted, bridge_mode, dm_key) VALUES ('chn_AAAAAAAAgdc1', 'dm', 'private', true, 'app_only', 'pgtap:gd');
+INSERT INTO public.chat_channels (id, kind, visibility, restricted) VALUES ('chn_AAAAAAAAgdc1', 'dm', 'private', true);
 INSERT INTO public.chat_channel_members (channel_id, member_id, source) VALUES ('chn_AAAAAAAAgdc1', 'mbr_AAAAAAAAgdA3', 'app'), ('chn_AAAAAAAAgdc1', 'mbr_AAAAAAAAgdA2', 'app');
 SELECT public.project_slack_chat_channels('{"PGTAPGD_UFERN": "mbr_AAAAAAAAgdA1", "PGTAPGD_UGALE": "mbr_AAAAAAAAgdA2", "PGTAPGD_UHALE": "mbr_AAAAAAAAgdA3"}'::jsonb);
 SELECT is((SELECT string_agg(m.member_id, ',' ORDER BY m.member_id) FROM public.chat_channel_members m JOIN public.chat_channels c ON c.id = m.channel_id WHERE c.slack_channel_id = 'PGTAPGD_D1' AND m.left_at IS NULL), 'mbr_AAAAAAAAgdA1,mbr_AAAAAAAAgdA2', 'a 1:1 DM is still in the chat of the members who pulled only');
-SELECT is((SELECT count(*) FROM public.chat_channel_members WHERE channel_id = 'chn_AAAAAAAAgdc1' AND left_at IS NULL), 2::bigint, 'a Hub-only DM keeps its members');
+SELECT is((SELECT count(*) FROM public.chat_channel_members WHERE channel_id = 'chn_AAAAAAAAgdc1' AND left_at IS NULL), 2::bigint, 'a DM with no Slack channel keeps its members');
 
 SELECT * FROM finish(true);
 ROLLBACK;

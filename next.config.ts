@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import path from "path";
 import { withSentryConfig } from "@sentry/nextjs/config";
 import appConfig from "./config/app";
+import { SERVER_ACTION_BODY_LIMIT_BYTES } from "./src/lib/server-action-limits";
 import { buildCsp, CSP_HEADER, SECURITY_HEADERS } from "./src/lib/csp";
 import { helpImagesVersion } from "./scripts/help-images-version";
 import { readSkewMaxAgeSeconds } from "./scripts/skew-protection-config";
@@ -54,6 +55,8 @@ const nextConfig: NextConfig = {
     SKEW_PROTECTION_MAX_AGE_SECONDS: String(readSkewMaxAgeSeconds()),
   },
   outputFileTracingRoot: path.join(__dirname),
+  // The Demo gallery's frame reads the Supabase Auth email templates at run time (src/lib/gallery/auth-email-view.ts); nothing imports them, so the build would not ship them.
+  outputFileTracingIncludes: { "/admin/gallery/frame/\\[entry\\]": ["./supabase/templates/*.html"] },
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   typescript: {
     ignoreBuildErrors: isPreview,
@@ -61,10 +64,13 @@ const nextConfig: NextConfig = {
   // Revisiting a page within 30s reuses what the client already has (default 0: every click renders on
   // the server). Makes flipping between chat conversations instant; a server action that calls
   // revalidatePath still clears it, and the live conversation reconciles over Realtime.
-  experimental: { staleTimes: { dynamic: 30 } },
+  // A Server Action body is capped at 1 MB by default; the landing builder's pages go up to 2 MB (src/lib/server-action-limits.ts).
+  experimental: { staleTimes: { dynamic: 30 }, serverActions: { bodySizeLimit: SERVER_ACTION_BODY_LIMIT_BYTES } },
   // The member page's Identity tab is now Account; old links keep landing on it (the page there checks the admin).
   async redirects() {
-    return [{ source: "/admin/members/:id/identity", destination: "/admin/members/:id/account", permanent: true }];
+    return [
+      { source: "/admin/members/:id/identity", destination: "/admin/members/:id/account", permanent: true },
+    ];
   },
   // The browser protections on every response (src/lib/csp.ts). The Content-Security-Policy is sent by src/proxy.ts on the paths it matches
   // (a policy header from here reaches Next's request on Vercel and hides the script nonce); here it stays only for the paths the

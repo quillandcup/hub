@@ -156,7 +156,8 @@ async function removeStoredFiles(paths: string[]) {
 async function duplicateItemImpl(auth: Auth, courseId: string, kind: ItemKind, id: string): Promise<OutlineResult> {
   if (!isId(courseId, "crs") || !(kind in PREFIX) || !isId(id, PREFIX[kind])) return { error: "Not found." };
   try {
-    const copyId = await createRepos(auth.supabase).courses.duplicateItem(kind, id);
+    const repos = createRepos(auth.supabase);
+    const copyId = await repos.courses.duplicateItem(kind, id);
     revalidate(courseId);
     return { id: copyId };
   } catch (error) {

@@ -38,7 +38,8 @@ interface InAppState extends BellState {
   markRead: (ids: string[]) => Promise<boolean>;
   /** Puts these back to unread, same shape as markRead. */
   markUnread: (ids: string[]) => Promise<boolean>;
-  markAllRead: () => Promise<boolean>;
+  /** Marks every notification read, or only those of one type when `kind` is given. */
+  markAllRead: (kind?: string | null) => Promise<boolean>;
 }
 
 const InAppContext = createContext<InAppState | null>(null);
@@ -123,10 +124,16 @@ export function InAppNotificationsProvider({ initial, children }: { initial: Bel
   );
 
   const markAllRead = useCallback(
-    () =>
+    (kind?: string | null) =>
       apply(
-        (b) => ({ latest: b.latest.map((n) => ({ ...n, read: true, banner: false })), unreadCount: 0 }),
-        () => markAllInAppNotificationsReadAction()
+        (b) => {
+          const mine = (n: { kind: string }) => !kind || n.kind === kind;
+          return {
+            latest: b.latest.map((n) => (mine(n) ? { ...n, read: true, banner: false } : n)),
+            unreadCount: kind ? Math.max(0, b.unreadCount - b.latest.filter((n) => mine(n) && !n.read).length) : 0,
+          };
+        },
+        () => markAllInAppNotificationsReadAction(kind)
       ),
     [apply]
   );
@@ -157,7 +164,12 @@ export function InAppNotificationBanner() {
 
 function BannerStrips() {
   const { latest, error, markRead } = useInAppNotifications();
-  const unread = latest.filter((n) => n.banner);
+  return <BannerList notifications={latest} error={error} markRead={markRead} />;
+}
+
+/** The strips themselves, from what they are given: the provider's state in the app, a fixed list in the Demo gallery. */
+export function BannerList({ notifications, error, markRead }: { notifications: InAppNotification[]; error: string | null; markRead: (ids: string[]) => unknown }) {
+  const unread = notifications.filter((n) => n.banner);
   const banners = unread.slice(0, MAX_BANNERS);
   // A "+N more" pill links to the inbox for the banners not shown: on sm and up in the last
   // banner (those past the cap), below sm in the first, the only one shown.
@@ -219,9 +231,12 @@ function BannerStrips() {
 export function NotificationRow({
   notification: n,
   onOpen,
+  now,
 }: {
   notification: InAppNotification;
   onOpen: (n: InAppNotification) => void;
+  /** The moment "5m ago" is counted to; the real clock unless the Demo gallery pins it. */
+  now?: Date;
 }) {
   const timeZone = useTimeZone();
   const body = (
@@ -235,7 +250,7 @@ export function NotificationRow({
           {n.text}
           {!n.read && <span className="sr-only"> (unread)</span>}
         </span>
-        <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{formatRelativeTime(n.createdAt, timeZone)}</span>
+        <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{formatRelativeTime(n.createdAt, timeZone, now)}</span>
       </span>
     </span>
   );
@@ -310,40 +325,71 @@ function BellMenu() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 z-dropdown mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
-          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2 dark:border-slate-700">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Notifications</h2>
-            <button
-              type="button"
-              onClick={() => markAllRead()}
-              data-track="notifications-mark-all-read"
-              disabled={unreadCount === 0}
-              className="text-xs text-plum-600 hover:underline disabled:cursor-default disabled:text-slate-400 disabled:no-underline dark:text-plum-400"
-            >
-              Mark all as read
-            </button>
-          </div>
-          {latest.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-600 dark:text-slate-400">Nothing yet.</p>
-          ) : (
-            <ul className="max-h-96 overflow-y-auto text-sm">
-              {latest.map((n) => (
-                <li key={n.id} className="border-b border-slate-100 last:border-b-0 dark:border-slate-800">
-                  <NotificationRow notification={n} onOpen={open} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <Link
-            href={INBOX_PATH}
-            data-track="notifications-see-all"
-            onClick={() => setIsOpen(false)}
-            className="block border-t border-slate-200 px-4 py-2 text-center text-sm text-plum-600 hover:bg-slate-50 dark:border-slate-700 dark:text-plum-400 dark:hover:bg-slate-800"
-          >
-            See all notifications →
-          </Link>
-        </div>
+        <BellPanel
+          className="absolute right-0 z-dropdown mt-2"
+          notifications={latest}
+          unreadCount={unreadCount}
+          onOpen={open}
+          onMarkAllRead={() => markAllRead()}
+          onSeeAll={() => setIsOpen(false)}
+        />
       )}
+    </div>
+  );
+}
+
+/** The open bell: the latest few, mark all read, and the way to the inbox. From what it is given, so the Demo gallery can draw it open with a fixed list. */
+export function BellPanel({
+  notifications,
+  unreadCount,
+  onOpen,
+  onMarkAllRead,
+  onSeeAll,
+  now,
+  className = "",
+}: {
+  notifications: InAppNotification[];
+  unreadCount: number;
+  onOpen: (n: InAppNotification) => void;
+  onMarkAllRead: () => void;
+  onSeeAll: () => void;
+  now?: Date;
+  /** Where it sits (the app positions it under the bell). */
+  className?: string;
+}) {
+  return (
+    <div className={`${className} w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900`}>
+      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2 dark:border-slate-700">
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Notifications</h2>
+        <button
+          type="button"
+          onClick={onMarkAllRead}
+          data-track="notifications-mark-all-read"
+          disabled={unreadCount === 0}
+          className="text-xs text-plum-600 hover:underline disabled:cursor-default disabled:text-slate-400 disabled:no-underline dark:text-plum-400"
+        >
+          Mark all as read
+        </button>
+      </div>
+      {notifications.length === 0 ? (
+        <p className="px-4 py-6 text-center text-sm text-slate-600 dark:text-slate-400">Nothing yet.</p>
+      ) : (
+        <ul className="max-h-96 overflow-y-auto text-sm">
+          {notifications.map((n) => (
+            <li key={n.id} className="border-b border-slate-100 last:border-b-0 dark:border-slate-800">
+              <NotificationRow notification={n} onOpen={onOpen} now={now} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link
+        href={INBOX_PATH}
+        data-track="notifications-see-all"
+        onClick={onSeeAll}
+        className="block border-t border-slate-200 px-4 py-2 text-center text-sm text-plum-600 hover:bg-slate-50 dark:border-slate-700 dark:text-plum-400 dark:hover:bg-slate-800"
+      >
+        See all notifications →
+      </Link>
     </div>
   );
 }

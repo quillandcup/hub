@@ -41,7 +41,7 @@ beforeEach(() => {
 
 describe("admin Big Sisters page", () => {
   it("sends an admin without the big_sisters preview back to /admin", async () => {
-    features = ["work_queue"];
+    features = [];
     await expectRedirect(MentorshipPage, { tab: "matches" as const }, "/admin");
   });
 

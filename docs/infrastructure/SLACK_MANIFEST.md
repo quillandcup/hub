@@ -2,7 +2,7 @@
 
 > **Status:** living. **Last reviewed:** 2026-11-20. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
-`config/slack-app-manifest.yml` is the source of truth for the Slack app (Billie Bot): its name and description, bot scopes, the `/hub` slash command, event subscriptions and request URLs.
+The Slack app's configuration is kept as code in `config/slack-app-manifest.yml` and pushed by CI. That file is the source of truth for the Slack app (Billie Bot): its name and description, bot scopes, the `/hub` slash command, event subscriptions and request URLs.
 
 On a run on main where `config/slack-app-manifest.yml` or `scripts/slack-manifest.ts` differs from the last commit pushed (the `slack-manifest-pushed` tag, moved after each successful push; a busy main cancels the run for the merge that changed the manifest, so a later run picks the change up), after the production deploy, CI's `push-slack-manifest` job runs `scripts/slack-manifest.ts push`, which prints the difference between the manifest and the live app and then replaces the live configuration (it skips the update when there is no difference). Runs where neither file differs from the last push skip the job's steps, so they don't spend the refresh token (see [If the job fails on the token](#if-the-job-fails-on-the-token)). A manual run (`gh workflow run ci.yml --ref main`) always pushes.
 
@@ -39,7 +39,7 @@ The job fails until all three exist.
 
 ## The #hub-alerts webhook
 
-Billie Bot also holds the incoming webhook the weekly dependency audit (`.github/workflows/audit.yml`) uses to post one line to #hub-alerts. It is the `incoming-webhook` bot scope in `config/slack-app-manifest.yml`; the workflow does a plain `curl` POST to the URL in the `SLACK_ALERTS_WEBHOOK_URL` GitHub secret, with no bot token involved. A webhook URL can only post to the one channel picked when it was added. (It used to be a second Slack app; the free plan allows only 10 installed apps, so it moved here.)
+Billie Bot also holds the incoming webhook the scheduled scan workflows (for example `.github/workflows/osv-scan.yml`) use to post one line to #hub-alerts. It is the `incoming-webhook` bot scope in `config/slack-app-manifest.yml`; the workflow does a plain `curl` POST to the URL in the `SLACK_ALERTS_WEBHOOK_URL` GitHub secret, with no bot token involved. A webhook URL can only post to the one channel picked when it was added. (It used to be a second Slack app; the free plan allows only 10 installed apps, so it moved here.)
 
 The webhook is created in the Slack dashboard, not by the manifest, so a manifest push never creates one. After the first push with the `incoming-webhook` scope (a scope change):
 
@@ -52,7 +52,7 @@ The webhook is created in the Slack dashboard, not by the manifest, so a manifes
    ```
 
    Paste the URL at the prompt. It is not in `config/env-vars.ts` and not in any env file.
-4. **Check it**: `gh workflow run audit.yml` posts only if the audit finds something, so test the webhook with a one-off `curl` of your own, or wait for the next finding.
+4. **Check it**: `gh workflow run osv-scan.yml` posts only if the scan finds something, so test the webhook with a one-off `curl` of your own, or wait for the next finding.
 
 Check after the first manifest push that the webhook still exists (Incoming Webhooks page lists it) and is not wiped by a later push; manifest pushes are meant to leave it alone, but verify once. To rotate it, revoke it on the Incoming Webhooks page, add a new one for #hub-alerts and repeat step 3.
 

@@ -7,6 +7,8 @@ import { syncKajabiCourses } from "@/lib/courses/sync";
 import { NextRequest, NextResponse } from "next/server";
 import { asJson } from "@/lib/data/json";
 
+export const maxDuration = 300;
+
 /**
  * Sync data from Kajabi API
  *
@@ -15,8 +17,9 @@ import { asJson } from "@/lib/data/json";
  * 2. Fetches subscriptions from Kajabi API
  * 3. Imports to Bronze layer (kajabi_members, subscription_history)
  * 4. Auto-triggers Silver layer processing
- * 5. Syncs course structure and refreshes the published courses and their access (after the
- *    members, so access sees the fresh purchases); a courses problem is reported in `courses`,
+ * 5. Syncs course structure, stores who holds each course offer (a granted offer is not in the
+ *    purchases list), and refreshes the published courses and their access (after the members, so
+ *    access sees the fresh purchases and contacts); a courses problem is reported in `courses`,
  *    never failing the member sync (src/lib/courses/sync.ts)
  */
 export async function POST(request: NextRequest) {

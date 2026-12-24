@@ -47,7 +47,8 @@ describe("GET /api/admin/members/external-status", () => {
 
   it("reports each member's Kajabi, Stripe and Slack standing", async () => {
     dataset.kajabiCustomers = [{ kajabi_customer_id: "kc-1", email: ADA.email }];
-    dataset.kajabiPurchases = [{ kajabi_purchase_id: "p-1", kajabi_customer_id: "kc-1", status: "active" }];
+    dataset.kajabiOffers = [{ kajabi_offer_id: "o-member", name: "Quill & Cup Membership", data: { attributes: { subscription: true } } }] as never;
+    dataset.kajabiPurchases = [{ kajabi_purchase_id: "p-1", kajabi_customer_id: "kc-1", kajabi_offer_id: "o-member", status: "active", deactivated_at: null }];
     dataset.stripeSubscriptions = [{ stripe_subscription_id: "sub_ada", stripe_customer_id: "cus_ada", status: "active" }];
     dataset.slackUsers = [{ user_id: "U_FERN", email: "fern@example.test", is_bot: false }];
 
@@ -61,6 +62,36 @@ describe("GET /api/admin/members/external-status", () => {
       slack_user_id: null,
     });
     expect(members[FERN.id]).toMatchObject({ kajabi_id: null, kajabi_active_purchases: 0, stripe_customer_id: null, stripe_active_subscriptions: 0, slack_user_id: "U_FERN" });
+  });
+});
+
+describe("GET /api/admin/members/external-status: Kajabi standing", () => {
+  const kajabiActive = async () => {
+    const res = await externalStatus(new NextRequest(`http://localhost/api/admin/members/external-status?ids=${ADA.id}`));
+    return (await res.json()).members[ADA.id].kajabi_active_purchases;
+  };
+  const seed = (purchase: Record<string, unknown>) => {
+    dataset.kajabiCustomers = [{ kajabi_customer_id: "kc-1", email: ADA.email }];
+    dataset.kajabiOffers = [
+      { kajabi_offer_id: "o-member", name: "Quill & Cup Membership", data: { attributes: { subscription: true } } },
+      { kajabi_offer_id: "o-training", name: "Mindset Training", data: { attributes: { subscription: false } } },
+    ] as never;
+    dataset.kajabiPurchases = [{ kajabi_purchase_id: "p-1", kajabi_customer_id: "kc-1", status: "active", deactivated_at: null, ...purchase }] as never;
+  };
+
+  it("does not count an active one-time purchase as a subscription", async () => {
+    seed({ kajabi_offer_id: "o-training" });
+    expect(await kajabiActive()).toBe(0);
+  });
+
+  it("does not count a canceled membership", async () => {
+    seed({ kajabi_offer_id: "o-member", status: "canceled", deactivated_at: "2025-05-27T16:51:58Z" });
+    expect(await kajabiActive()).toBe(0);
+  });
+
+  it("counts an active membership subscription", async () => {
+    seed({ kajabi_offer_id: "o-member" });
+    expect(await kajabiActive()).toBe(1);
   });
 });
 

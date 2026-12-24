@@ -12,7 +12,7 @@ SELECT plan(23);
 SELECT ok(NOT has_function_privilege('authenticated', 'project_slack_dm(text, jsonb)', 'EXECUTE') AND NOT has_function_privilege('anon', 'project_slack_dm(text, jsonb)', 'EXECUTE'), 'members cannot project a DM');
 SELECT ok(has_function_privilege('service_role', 'project_slack_dm(text, jsonb)', 'EXECUTE'), 'the service role can');
 SELECT ok(NOT has_function_privilege('authenticated', 'chat_claim_slack_dm_pull(text, integer)', 'EXECUTE') AND has_function_privilege('service_role', 'chat_claim_slack_dm_pull(text, integer)', 'EXECUTE'), 'only the service role claims a DM pull');
-SELECT is((SELECT enabled_globally FROM public.feature_flags WHERE feature_key = 'slack_dm_bridge'), false, 'the bridge starts off for everyone');
+SELECT is((SELECT count(*) FROM public.feature_flags WHERE feature_key = 'slack_dm_bridge'), 0::bigint, 'the retired slack_dm_bridge flag has no row (the bridge is on for everyone, with no switch)');
 
 INSERT INTO auth.users (id, instance_id, aud, role, email) VALUES
   ('00000000-0000-4000-a000-00000000fdb1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'sd-fern@example.test'),

@@ -12,7 +12,7 @@ let userId = "";
 // Everything the contract stores hangs off the run's three members, so clearing is by member.
 const clear = async () => {
   const ids = members.map((m) => m.id);
-  for (const table of ["member_hiatus_history", "member_status_overrides", "member_join_date_overrides", "member_profile_overrides"] as const) {
+  for (const table of ["member_hiatus_history", "member_join_date_overrides", "member_profile_overrides"] as const) {
     const { error } = await db.from(table).delete().in("member_id", ids);
     if (error) throw new Error(error.message);
   }

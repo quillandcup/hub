@@ -37,7 +37,7 @@ INSERT INTO public.members (id, name, email, joined_at, status, user_id) VALUES
   ('mbr_CPAAAAAAAAC1', 'Cp Cleo', 'cp-cleo@example.test', now(), 'active', '00000000-0000-4000-a000-00000000e5d5'),
   ('mbr_CPAAAAAAAAO1', 'Cp Orla', 'cp-orla@example.test', now(), 'active', '00000000-0000-4000-a000-00000000e5d6'),
   ('mbr_CPAAAAAAAAI1', 'Cp Ines', 'cp-ines@example.test', now(), 'active', '00000000-0000-4000-a000-00000000e5d7');
-INSERT INTO public.staff (name, email, role, member_id) VALUES ('Cp Stella', 'cp-stella@example.test', 'staff', 'mbr_CPAAAAAAAAS1');
+INSERT INTO public.staff (name, email, member_id) VALUES ('Cp Stella', 'cp-stella@example.test', 'mbr_CPAAAAAAAAS1');
 
 -- Slack DMs and a group DM in the chat. D1: Fern and Cleo (tracked by Cleo, who owns a plan of Fern). D2: Gale and Cleo, tracked by Cleo
 -- but the only plan of Gale is owned by Ada. D3: Fern, tracked then untracked. D4: Gale, tracked by Ada, who opened Gale's plan

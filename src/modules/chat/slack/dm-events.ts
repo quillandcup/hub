@@ -1,15 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createRepos } from "@/lib/data/repos";
-import { membersWithFeatureForOutreach } from "@/lib/features.server";
 import { getSlackConnectionStatus } from "@/lib/slack-connect";
 import { isSlackDmChannelId } from "@/lib/slack-messages";
 
 /**
  * Live delivery of Slack DMs (docs/product/SLACK_BRIDGED_CHAT.md, "Slack 1:1 DMs through members' own tokens"). The app
  * subscribes to `message.im` on behalf of users (`user_events`), so Slack sends one event for every DM message
- * of every member who authorized it, whatever the `slack_dm_bridge` feature says. This decides what the
- * webhook does with such an event, so the feature stays the only switch: a DM is kept only when a member it
- * covers, with the DM permissions, can see it.
+ * of every member who authorized it. This decides what the
+ * webhook does with such an event: a DM is kept only when a member with the DM permissions can see it.
  */
 
 export interface SlackAuthorization {
@@ -67,9 +65,8 @@ export async function decideDmEvent(
   if (mayBeGroup && event.channel_type !== "mpim" && !known?.is_mpim) return elsewhere();
   const slackUserIds = authorizations.map((a) => a.user_id).filter((id): id is string => typeof id === "string" && id !== "");
   const memberIds = [...(await repos.chat.memberIdsBySlackUser(slackUserIds)).values()];
-  const covered = [...(await membersWithFeatureForOutreach(repos, "slack_dm_bridge", memberIds))];
   const allowed: string[] = [];
-  for (const memberId of covered) {
+  for (const memberId of new Set(memberIds)) {
     if ((await getSlackConnectionStatus(service, memberId)).hasDmScopes) allowed.push(memberId);
   }
   if (allowed.length === 0) return { kind: "drop" };

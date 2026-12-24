@@ -288,23 +288,10 @@ describe('Slack sign-in', () => {
         expect(await resolveHubUserForSlackUser(supabase, slack.other)).toEqual({ status: 'no_account' })
       })
     })
-
-    it('refuses admins and does not bind them', async () => {
-      slackUsersInfo.mockResolvedValue(slackProfile(adminEmail))
-      expect(await resolveHubUserForSlackUser(supabase, slack.admin)).toEqual({ status: 'admin' })
-      const { data } = await supabase.from('slack_identities').select('slack_user_id').eq('slack_user_id', slack.admin)
-      expect(data).toHaveLength(0)
-    })
   })
 
-  describe('admins who opted in (slack_admin_sign_in preview)', () => {
-    const optIn = () => supabase.from('user_feature_previews').upsert({ user_id: adminUserId, feature_key: 'slack_admin_sign_in' })
-    const optOut = () => supabase.from('user_feature_previews').delete().eq('user_id', adminUserId).eq('feature_key', 'slack_admin_sign_in')
-
-    beforeEach(optIn)
-    afterEach(optOut)
-
-    it('resolves and binds them, marked as admin', async () => {
+  describe('admins', () => {
+    it('resolves and binds them without any opt-in, marked as admin', async () => {
       slackUsersInfo.mockResolvedValue(slackProfile(adminEmail))
       expect(await resolveHubUserForSlackUser(supabase, slack.admin)).toEqual({
         status: 'ok',
@@ -314,17 +301,6 @@ describe('Slack sign-in', () => {
       })
       const { data } = await supabase.from('slack_identities').select('user_id').eq('slack_user_id', slack.admin).single()
       expect(data?.user_id).toBe(adminUserId)
-    })
-
-    it('ignores the global switch: only their own opt-in counts', async () => {
-      await optOut()
-      await supabase.from('feature_flags').upsert({ feature_key: 'slack_admin_sign_in', enabled_globally: true })
-      try {
-        slackUsersInfo.mockResolvedValue(slackProfile(adminEmail))
-        expect(await resolveHubUserForSlackUser(supabase, slack.admin)).toEqual({ status: 'admin' })
-      } finally {
-        await supabase.from('feature_flags').delete().eq('feature_key', 'slack_admin_sign_in')
-      }
     })
 
     it(`gives them ${SLACK_ADMIN_SIGN_IN_TTL_MINUTES}-minute links that sign them in`, async () => {
@@ -349,14 +325,23 @@ describe('Slack sign-in', () => {
       expect(await signedInUserId()).toBe(adminUserId)
     })
 
-    it('revokes their outstanding links when they opt out', async () => {
+    it('revokes their outstanding links when the binding is removed', async () => {
       slackUsersInfo.mockResolvedValue(slackProfile(adminEmail))
       await resolveHubUserForSlackUser(supabase, slack.admin)
       const issued = await issueSlackSignIn(supabase, { slackUserId: slack.admin, origin: ORIGIN, ttlMinutes: SLACK_ADMIN_SIGN_IN_TTL_MINUTES })
-      await optOut()
+      // Unbound: an admin whose binding is removed cannot spend a link already issued.
+      await supabase.from('slack_identities').delete().eq('slack_user_id', slack.admin)
 
       const res = await buttonGET(buttonRequest(tokenOf(issued.url), true))
       expect(res.headers.get('location')).toBe(`${ORIGIN}/auth/slack/continue?error=unavailable`)
+    })
+
+    it('spends an admin link once only', async () => {
+      slackUsersInfo.mockResolvedValue(slackProfile(adminEmail))
+      await resolveHubUserForSlackUser(supabase, slack.admin)
+      const issued = await issueSlackSignIn(supabase, { slackUserId: slack.admin, origin: ORIGIN, ttlMinutes: SLACK_ADMIN_SIGN_IN_TTL_MINUTES })
+      expect(await consumeSlackSignIn(supabase, { token: tokenOf(issued.url) })).toBe(slack.admin)
+      expect(await consumeSlackSignIn(supabase, { token: tokenOf(issued.url) })).toBeNull()
     })
   })
 
@@ -555,12 +540,16 @@ describe('Slack sign-in', () => {
       expect(slackViewsPublish).not.toHaveBeenCalled()
     })
 
-    it('tells admins to use email sign-in instead', async () => {
+    it('gives admins the same sign-in button, with a short-lived link', async () => {
       slackUsersInfo.mockResolvedValue(slackProfile(adminEmail))
+      await supabase.from('slack_sign_in_tokens').delete().eq('slack_user_id', slack.admin)
       await homeOpened(slack.admin)
       const { view } = slackViewsPublish.mock.calls[0][0]
-      expect(view.blocks.some((b: { type: string }) => b.type === 'actions')).toBe(false)
-      expect(JSON.stringify(view.blocks)).toContain('/login')
+      const [open] = view.blocks.find((b: { type: string }) => b.type === 'actions').elements
+      expect(open.url).toMatch(new RegExp(`^${ORIGIN}/auth/slack\\?token=`))
+      const { data: row } = await supabase.from('slack_sign_in_tokens').select('expires_at').eq('slack_user_id', slack.admin).is('used_at', null).single()
+      const minutesLeft = (new Date(row!.expires_at).getTime() - Date.now()) / 60_000
+      expect(minutesLeft).toBeLessThanOrEqual(SLACK_ADMIN_SIGN_IN_TTL_MINUTES)
     })
 
     function clickButton(actionId: string, user: string) {

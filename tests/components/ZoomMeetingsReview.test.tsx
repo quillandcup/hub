@@ -27,6 +27,7 @@ const row = (n: number, extra: Partial<ReviewRow> = {}): ReviewRow => ({
   topic: `Meeting ${n}`,
   startTime: `2026-10-0${n}T15:00:00Z`,
   participantCount: n,
+  prickles: [],
   state: "undecided",
   ...extra,
 });
@@ -65,6 +66,33 @@ describe("ZoomMeetingsReview", () => {
     expect(shown()).toEqual([expect.stringContaining("Meeting 4"), expect.stringContaining("Dentist")]);
     await user.type(screen.getByLabelText("To"), "2026-10-03");
     expect(shown()).toEqual([expect.stringContaining("Dentist")]);
+  });
+
+  it("links a kept meeting to each prickle it became or is attached to, and says why there is no link otherwise", async () => {
+    const user = userEvent.setup();
+    const linked = [
+      row(1, { state: "kept", prickles: [{ id: "prkl_PopUp0000001", label: "Pop-Up Prickle", startTime: "2026-10-01T15:00:00Z" }] }),
+      row(2, {
+        state: "kept",
+        prickles: [
+          { id: "prkl_Calendar00001", label: "Retreat sprint", startTime: "2026-10-02T15:00:00Z" },
+          { id: "prkl_Calendar00002", label: "Retreat check-in", startTime: "2026-10-02T17:00:00Z" },
+        ],
+      }),
+      row(3, { state: "kept" }),
+      row(4, { state: "ignored" }),
+      row(5),
+    ];
+    render(<ZoomMeetingsReview rows={linked} accounts={accounts} timeZone="America/New_York" initialState="all" />);
+
+    expect(screen.getByRole("link", { name: "Pop-Up Prickle" })).toHaveAttribute("href", "/admin/prickles/prkl_PopUp0000001");
+    expect(screen.getByRole("link", { name: "Retreat sprint" })).toHaveAttribute("href", "/admin/prickles/prkl_Calendar00001");
+    expect(screen.getByRole("link", { name: "Retreat check-in" })).toHaveAttribute("href", "/admin/prickles/prkl_Calendar00002");
+    expect(screen.getAllByText("No prickle yet")).toHaveLength(1);
+    expect(screen.getAllByText("Not kept")).toHaveLength(2);
+    expect(screen.getAllByRole("link")).toHaveLength(3);
+    await user.selectOptions(screen.getByLabelText("State"), "kept");
+    expect(shown()).toHaveLength(3);
   });
 
   it("searches the topic and the Zoom meeting id", async () => {

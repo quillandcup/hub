@@ -33,12 +33,16 @@ vi.mock("@/app/(admin)/admin/courses/[id]/CourseSettingsForm", () => ({
   ),
 }));
 
+vi.mock("@/app/(admin)/admin/courses/[id]/CourseInstructorsPanel", () => ({
+  default: (props: { courseId: string; instructorIds: string[] }) => <div data-testid="instructors" data-course={props.courseId} data-count={props.instructorIds.length} />,
+}));
+
 const loadTakeOverPreview = vi.fn();
 vi.mock("@/lib/courses/take-over", () => ({ loadTakeOverPreview: (...a: unknown[]) => loadTakeOverPreview(...a) }));
 vi.mock("@/app/(admin)/admin/courses/take-over-actions", () => ({ takeOverCourse: vi.fn() }));
 
 const loadDeletePreview = vi.fn();
-vi.mock("@/lib/courses/delete", () => ({ loadDeletePreview: (...a: unknown[]) => loadDeletePreview(...a) }));
+vi.mock("@/lib/courses/delete", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/courses/delete")>()), loadDeletePreview: (...a: unknown[]) => loadDeletePreview(...a) }));
 vi.mock("@/app/(admin)/admin/courses/delete-actions", () => ({ deleteCourse: vi.fn() }));
 const loadDuplicatePreview = vi.fn();
 vi.mock("@/lib/courses/duplicate", () => ({ loadDuplicatePreview: (...a: unknown[]) => loadDuplicatePreview(...a) }));
@@ -76,7 +80,7 @@ beforeEach(() => {
   loadTakeOverPreview.mockReset();
   loadTakeOverPreview.mockResolvedValue(null);
   loadDeletePreview.mockReset();
-  loadDeletePreview.mockResolvedValue({ modules: 2, lessons: 7, source: "kajabi", isDraft: false, members: 3, activity: 0 });
+  loadDeletePreview.mockResolvedValue({ modules: 2, lessons: 7, source: "kajabi", isDraft: false, access: 3, grants: 0, progress: 0, comments: 0, chatVideos: 0 });
   loadDuplicatePreview.mockReset();
   loadDuplicatePreview.mockResolvedValue({ modules: 2, lessons: 7, withVideo: 5, downloads: 1, tooDeep: false });
 });
@@ -217,6 +221,13 @@ describe("/admin/courses/[id]", () => {
     loadAdminCourse.mockResolvedValue(detail(undefined, { lastImportedAt: null }));
     await renderServerRoute(AdminCoursePage, params);
     expect(screen.getByText(/Not imported from Kajabi yet/)).toBeInTheDocument();
+  });
+
+  it("shows who teaches the course under its settings, for a course that is in the Hub", async () => {
+    loadAdminCourse.mockResolvedValue(detail());
+    await renderServerRoute(AdminCourseDetailsPage, params);
+
+    expect(screen.getByTestId("instructors")).toHaveAttribute("data-course", "crs_AAAAAAAAAAA1");
   });
 
   it("shows the details as imported, disabled, and the settings form with the launch day in the organisation's timezone", async () => {

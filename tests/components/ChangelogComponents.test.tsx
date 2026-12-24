@@ -39,3 +39,14 @@ describe("ChangelogMarkdown", () => {
     expect(screen.queryByRole("link", { name: "bad" })?.getAttribute("href") ?? "").toBe("");
   });
 });
+
+describe("ChangelogFilters", () => {
+  it("offers Major beside the categories, linking to ?show=major, and marks it when chosen", async () => {
+    const { default: ChangelogFilters } = await import("@/components/changelog/ChangelogFilters");
+    render(<ChangelogFilters basePath="/changelog" state={{ q: "", show: "major", audience: null }} />);
+    const major = screen.getByRole("link", { name: "Major" });
+    expect(major.getAttribute("href")).toBe("/changelog?show=major");
+    expect(major.getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("link", { name: "Fixed" }).getAttribute("aria-current")).toBeNull();
+  });
+});

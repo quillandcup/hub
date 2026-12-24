@@ -7,6 +7,8 @@ import { InMemoryAliasRepository, SupabaseAliasRepository, type AliasRepository 
 import { InMemoryPushSubscriptionRepository, SupabasePushSubscriptionRepository, type PushSubscriptionRepository } from "./push-subscriptions";
 import { InMemoryNotificationLogRepository, SupabaseNotificationLogRepository, type NotificationLogRepository } from "./notification-log";
 import { InMemoryReminderLogRepository, SupabaseReminderLogRepository, type ReminderLogRepository } from "./reminder-log";
+import { InMemoryBroadcastRepository, SupabaseBroadcastRepository, type BroadcastRepository } from "./broadcasts";
+import { InMemoryEmailLayoutRepository, SupabaseEmailLayoutRepository, type EmailLayoutRepository } from "./email-layouts";
 import { InMemoryNotificationRepository, SupabaseNotificationRepository, type NotificationRepository } from "./notifications";
 import { InMemoryPrickleRepository, SupabasePrickleRepository, type PrickleRepository } from "./prickles";
 import { InMemoryMemberDirectoryRepository, SupabaseMemberDirectoryRepository, type MemberDirectoryRepository } from "./member-directory";
@@ -24,12 +26,17 @@ import { InMemoryEventRepository, SupabaseEventRepository, type EventRepository 
 import { InMemoryWritingRepository, SupabaseWritingRepository, type WritingRepository } from "./writing";
 import { InMemoryPrickleScheduleRepository, SupabasePrickleScheduleRepository, type PrickleScheduleRepository } from "./prickle-schedules";
 import { InMemoryProgramRepository, SupabaseProgramRepository, type ProgramRepository } from "./programs";
+import { InMemoryKajabiEmailRepository, SupabaseKajabiEmailRepository, type KajabiEmailRepository } from "./kajabi-emails";
 import { InMemoryResendEventRepository, SupabaseResendEventRepository, type ResendEventRepository } from "./resend";
 import { InMemoryZoomRepository, SupabaseZoomRepository, type ZoomRepository } from "./zoom";
 import { InMemoryHubSessionRepository, SupabaseHubSessionRepository, type HubSessionRepository } from "./hub-sessions";
 import { InMemoryMediaRepository, SupabaseMediaRepository, type MediaRepository } from "./media";
 import { InMemoryKajabiCourseRepository, SupabaseKajabiCourseRepository, type KajabiCourseRepository } from "./kajabi-courses";
 import { InMemoryBillingRepository, SupabaseBillingRepository, type BillingRepository } from "./billing";
+import { InMemoryBillingSettlementRepository, SupabaseBillingSettlementRepository, type BillingSettlementRepository } from "./billing-settlements";
+import { InMemoryBillingAcknowledgementRepository, SupabaseBillingAcknowledgementRepository, type BillingAcknowledgementRepository } from "./billing-acknowledgements";
+import { InMemoryStripeCustomerDecisionRepository, SupabaseStripeCustomerDecisionRepository, type StripeCustomerDecisionRepository } from "./stripe-customer-decisions";
+import { InMemorySponsoredAccessRepository, SupabaseSponsoredAccessRepository, type SponsoredAccessRepository } from "./sponsored-access";
 import { InMemoryMemberStatusRepository, SupabaseMemberStatusRepository, type MemberStatusRepository } from "./member-status-overrides";
 import { InMemoryProspectRepository, SupabaseProspectRepository, type ProspectRepository } from "./prospects";
 import { InMemoryBookRepository, SupabaseBookRepository, type BookRepository } from "./books";
@@ -38,6 +45,8 @@ import { InMemoryCalendarFeedRepository, SupabaseCalendarFeedRepository, type Ca
 import { InMemoryCalendarSyncStateRepository, SupabaseCalendarSyncStateRepository, type CalendarSyncStateRepository } from "./calendar-sync-state";
 import { InMemoryCourseRepository, SupabaseCourseRepository, type CourseRepository } from "./courses";
 import { InMemoryCourseCommentRepository, SupabaseCourseCommentRepository, type CourseCommentRepository } from "./course-comments";
+import { InMemoryCourseInstructorRepository, SupabaseCourseInstructorRepository, type CourseInstructorRepository } from "./course-instructors";
+import { InMemoryQuizRepository, SupabaseQuizRepository, type QuizRepository } from "./quizzes";
 import { InMemoryCourseProgressRepository, SupabaseCourseProgressRepository, type CourseProgressRepository } from "./course-progress";
 import { InMemoryStaffRepository, SupabaseStaffRepository, type StaffRepository } from "./staff";
 import { InMemoryMentorshipRepository, SupabaseMentorshipRepository, type MentorshipRepository } from "./mentorship";
@@ -58,6 +67,7 @@ import { InMemorySlackSignInRepository, SupabaseSlackSignInRepository, type Slac
 import { InMemoryAnalyticsEventRepository, SupabaseAnalyticsEventRepository, type AnalyticsEventRepository } from "./analytics-events";
 import { InMemoryAuthUserRepository, SupabaseAuthUserRepository, type AuthUserRepository } from "./auth-users";
 import { InMemoryLandingPageRepository, SupabaseLandingPageRepository, type LandingPageRepository } from "./landing-pages";
+import { InMemoryLandingVideoImportRepository, SupabaseLandingVideoImportRepository, type LandingVideoImportRepository } from "./landing-video-imports";
 import { InMemoryLandingSiteTemplateRepository, SupabaseLandingSiteTemplateRepository, type LandingSiteTemplateRepository } from "./landing-site-template";
 import { InMemoryMilestoneRepository, SupabaseMilestoneRepository, type MilestoneRepository } from "./milestones";
 import { InMemoryWriterProfileRepository, SupabaseWriterProfileRepository, type WriterProfileRepository } from "./writer-profiles";
@@ -77,6 +87,10 @@ export interface Repos {
   pushSubscriptions: PushSubscriptionRepository;
   reminderLog: ReminderLogRepository;
   notificationLog: NotificationLogRepository;
+  /** Marketing emails staff write and send, and the former members they start from. */
+  broadcasts: BroadcastRepository;
+  /** The email layouts staff saved to start marketing emails from. */
+  emailLayouts: EmailLayoutRepository;
   aliases: AliasRepository;
   writing: WritingRepository;
   events: EventRepository;
@@ -93,10 +107,12 @@ export interface Repos {
   media: MediaRepository;
   zoom: ZoomRepository;
   resendEvents: ResendEventRepository;
+  kajabiEmails: KajabiEmailRepository;
   programs: ProgramRepository;
   chat: ChatRepository;
   chatDrafts: ChatDraftRepository;
   chatVideos: ChatVideoRepository;
+  quizzes: QuizRepository;
   care: CareRepository;
   careDms: CareTrackedDmRepository;
   memberInteractions: MemberInteractionRepository;
@@ -104,6 +120,10 @@ export interface Repos {
   adminNotes: AdminNoteRepository;
   kajabiCourses: KajabiCourseRepository;
   billing: BillingRepository;
+  billingAcknowledgements: BillingAcknowledgementRepository;
+  billingSettlements: BillingSettlementRepository;
+  stripeCustomerDecisions: StripeCustomerDecisionRepository;
+  sponsoredAccess: SponsoredAccessRepository;
   memberStatus: MemberStatusRepository;
   books: BookRepository;
   prickleActivity: PrickleActivityRepository;
@@ -113,6 +133,7 @@ export interface Repos {
   courses: CourseRepository;
   courseProgress: CourseProgressRepository;
   courseComments: CourseCommentRepository;
+  courseInstructors: CourseInstructorRepository;
   staff: StaffRepository;
   mentorship: MentorshipRepository;
   memberProfile: MemberProfileRepository;
@@ -127,6 +148,7 @@ export interface Repos {
   analyticsEvents: AnalyticsEventRepository;
   rateLimit: RateLimitRepository;
   landingPages: LandingPageRepository;
+  landingVideoImports: LandingVideoImportRepository;
   landingSiteTemplate: LandingSiteTemplateRepository;
   writerProfiles: WriterProfileRepository;
   milestones: MilestoneRepository;
@@ -145,6 +167,8 @@ export function createRepos(db: Db): Repos {
     pushSubscriptions: new SupabasePushSubscriptionRepository(db),
     reminderLog: new SupabaseReminderLogRepository(db),
     notificationLog: new SupabaseNotificationLogRepository(db),
+    broadcasts: new SupabaseBroadcastRepository(db),
+    emailLayouts: new SupabaseEmailLayoutRepository(db),
     aliases: new SupabaseAliasRepository(db),
     writing: new SupabaseWritingRepository(db),
     events: new SupabaseEventRepository(db),
@@ -161,10 +185,12 @@ export function createRepos(db: Db): Repos {
     media: new SupabaseMediaRepository(db),
     zoom: new SupabaseZoomRepository(db),
     resendEvents: new SupabaseResendEventRepository(db),
+    kajabiEmails: new SupabaseKajabiEmailRepository(db),
     programs: new SupabaseProgramRepository(db),
     chat: new SupabaseChatRepository(db),
     chatDrafts: new SupabaseChatDraftRepository(db),
     chatVideos: new SupabaseChatVideoRepository(db),
+    quizzes: new SupabaseQuizRepository(db),
     care: new SupabaseCareRepository(db),
     careDms: new SupabaseCareTrackedDmRepository(db),
     memberInteractions: new SupabaseMemberInteractionRepository(db),
@@ -172,6 +198,10 @@ export function createRepos(db: Db): Repos {
     adminNotes: new SupabaseAdminNoteRepository(db),
     kajabiCourses: new SupabaseKajabiCourseRepository(db),
     billing: new SupabaseBillingRepository(db),
+    billingAcknowledgements: new SupabaseBillingAcknowledgementRepository(db),
+    billingSettlements: new SupabaseBillingSettlementRepository(db),
+    stripeCustomerDecisions: new SupabaseStripeCustomerDecisionRepository(db),
+    sponsoredAccess: new SupabaseSponsoredAccessRepository(db),
     memberStatus: new SupabaseMemberStatusRepository(db),
     books: new SupabaseBookRepository(db),
     prickleActivity: new SupabasePrickleActivityRepository(db),
@@ -181,6 +211,7 @@ export function createRepos(db: Db): Repos {
     courses: new SupabaseCourseRepository(db),
     courseProgress: new SupabaseCourseProgressRepository(db),
     courseComments: new SupabaseCourseCommentRepository(db),
+    courseInstructors: new SupabaseCourseInstructorRepository(db),
     staff: new SupabaseStaffRepository(db),
     mentorship: new SupabaseMentorshipRepository(db),
     memberProfile: new SupabaseMemberProfileRepository(db),
@@ -195,6 +226,7 @@ export function createRepos(db: Db): Repos {
     analyticsEvents: new SupabaseAnalyticsEventRepository(db),
     rateLimit: new SupabaseRateLimitRepository(db),
     landingPages: new SupabaseLandingPageRepository(db),
+    landingVideoImports: new SupabaseLandingVideoImportRepository(db),
     landingSiteTemplate: new SupabaseLandingSiteTemplateRepository(db),
     writerProfiles: new SupabaseWriterProfileRepository(db),
     milestones: new SupabaseMilestoneRepository(db),
@@ -216,6 +248,8 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     pushSubscriptions: new InMemoryPushSubscriptionRepository(dataset),
     reminderLog: new InMemoryReminderLogRepository(dataset),
     notificationLog: new InMemoryNotificationLogRepository(dataset),
+    broadcasts: new InMemoryBroadcastRepository(dataset),
+    emailLayouts: new InMemoryEmailLayoutRepository(dataset),
     aliases: new InMemoryAliasRepository(dataset),
     writing: new InMemoryWritingRepository(dataset),
     events: new InMemoryEventRepository(dataset),
@@ -232,10 +266,12 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     media: new InMemoryMediaRepository(dataset),
     zoom: new InMemoryZoomRepository(dataset),
     resendEvents: new InMemoryResendEventRepository(dataset),
+    kajabiEmails: new InMemoryKajabiEmailRepository(dataset),
     programs: new InMemoryProgramRepository(dataset),
     chat: new InMemoryChatRepository(dataset),
     chatDrafts: new InMemoryChatDraftRepository(dataset),
     chatVideos: new InMemoryChatVideoRepository(dataset),
+    quizzes: new InMemoryQuizRepository(dataset),
     care: new InMemoryCareRepository(dataset, options.signedInAs ?? null),
     careDms: new InMemoryCareTrackedDmRepository(dataset),
     memberInteractions: new InMemoryMemberInteractionRepository(dataset),
@@ -243,6 +279,10 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     adminNotes: new InMemoryAdminNoteRepository(dataset),
     kajabiCourses: new InMemoryKajabiCourseRepository(dataset),
     billing: new InMemoryBillingRepository(dataset),
+    billingAcknowledgements: new InMemoryBillingAcknowledgementRepository(dataset),
+    billingSettlements: new InMemoryBillingSettlementRepository(dataset),
+    stripeCustomerDecisions: new InMemoryStripeCustomerDecisionRepository(dataset),
+    sponsoredAccess: new InMemorySponsoredAccessRepository(dataset),
     memberStatus: new InMemoryMemberStatusRepository(dataset),
     books: new InMemoryBookRepository(dataset),
     prickleActivity: new InMemoryPrickleActivityRepository(dataset),
@@ -252,6 +292,7 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     courses: new InMemoryCourseRepository(dataset),
     courseProgress: new InMemoryCourseProgressRepository(dataset),
     courseComments: new InMemoryCourseCommentRepository(dataset),
+    courseInstructors: new InMemoryCourseInstructorRepository(dataset),
     staff: new InMemoryStaffRepository(dataset),
     mentorship: new InMemoryMentorshipRepository(dataset),
     memberProfile: new InMemoryMemberProfileRepository(dataset),
@@ -266,6 +307,7 @@ export function createInMemoryRepos(dataset: InMemoryDataset = new InMemoryDatas
     analyticsEvents: new InMemoryAnalyticsEventRepository(dataset),
     rateLimit: new InMemoryRateLimitRepository(dataset),
     landingPages: new InMemoryLandingPageRepository(dataset),
+    landingVideoImports: new InMemoryLandingVideoImportRepository(dataset),
     landingSiteTemplate: new InMemoryLandingSiteTemplateRepository(dataset),
     writerProfiles: new InMemoryWriterProfileRepository(dataset),
     milestones: new InMemoryMilestoneRepository(dataset),

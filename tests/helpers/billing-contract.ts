@@ -76,6 +76,10 @@ export function defineBillingContract(name: string, setup: () => BillingContract
       expect(rows.map((r) => r.kajabi_contact_id)).toEqual([...ids].sort());
       expect(rows.find((r) => r.kajabi_contact_id === a.kajabi_contact_id)?.data).toEqual(a.data);
       expect(await ctx.repo().kajabiContactData(a.kajabi_contact_id)).toEqual(a.data);
+      expect(await ctx.repo().kajabiContactsByIds([b.kajabi_contact_id, ctx.unique("nobody"), a.kajabi_contact_id])).toEqual(
+        [a, b].sort((x, y) => (x.kajabi_contact_id < y.kajabi_contact_id ? -1 : 1)).map((c) => ({ kajabi_contact_id: c.kajabi_contact_id, email: c.email, name: c.name ?? null }))
+      );
+      expect(await ctx.repo().kajabiContactsByIds([])).toEqual([]);
       expect(await ctx.repo().kajabiContactData(ctx.unique("nobody"))).toBeNull();
     });
 
@@ -226,6 +230,10 @@ export function defineBillingContract(name: string, setup: () => BillingContract
       ].sort((x, y) => (x.stripe_customer_id < y.stripe_customer_id ? -1 : 1)));
       expect(await ctx.repo().stripeCustomers({ emails: [a.email!, "nobody@example.test"] })).toEqual([{ stripe_customer_id: a.stripe_customer_id, email: a.email, name: "Ada Example", created_at_stripe: "2024-01-01T00:00:00+00:00" }]);
       expect(await ctx.repo().stripeCustomers({ emails: [] })).toEqual([]);
+      // By Stripe customer id, a customer without an email included; with both filters, either one matches, each customer once.
+      expect(await ctx.repo().stripeCustomers({ ids: [b.stripe_customer_id, ctx.unique("cus-none")] })).toEqual([{ stripe_customer_id: b.stripe_customer_id, email: null, name: null, created_at_stripe: null }]);
+      expect((await ctx.repo().stripeCustomers({ ids: [a.stripe_customer_id, b.stripe_customer_id], emails: [a.email!] })).map((r) => r.stripe_customer_id)).toEqual([...ids].sort());
+      expect(await ctx.repo().stripeCustomers({ ids: [] })).toEqual([]);
       const withData = mine(await ctx.repo().stripeCustomersWithData(), (r) => r.stripe_customer_id, ids);
       expect(withData.find((r) => r.stripe_customer_id === a.stripe_customer_id)).toEqual({ stripe_customer_id: a.stripe_customer_id, email: a.email, data: { name: "Ada Example" } });
     });
@@ -238,6 +246,16 @@ export function defineBillingContract(name: string, setup: () => BillingContract
       expect(await ctx.repo().stripeProductsByName([a.name, "No such product"])).toEqual([{ stripe_product_id: a.stripe_product_id, name: a.name }]);
       expect((await ctx.repo().stripeProductsByName([a.name, b.name])).map((p) => p.stripe_product_id)).toEqual([a.stripe_product_id, b.stripe_product_id].sort());
       expect(await ctx.repo().stripeProductsByName([])).toEqual([]);
+      expect(await ctx.repo().stripeProductsByIds([b.stripe_product_id, "no-such-product"])).toEqual([{ stripe_product_id: b.stripe_product_id, name: b.name }]);
+      expect(await ctx.repo().stripeProductsByIds([])).toEqual([]);
+    });
+
+    it("reads every Stripe product with its record", async () => {
+      const a: StripeProductSeed = { stripe_product_id: ctx.unique("prod-a"), name: ctx.unique("Retreat Balance"), active: false, data: { default_price: "price_1" } };
+      await ctx.seed({ stripeProducts: [a] });
+
+      const found = (await ctx.repo().stripeProductRows()).find((p) => p.stripe_product_id === a.stripe_product_id);
+      expect(found).toEqual({ stripe_product_id: a.stripe_product_id, name: a.name, active: false, data: { default_price: "price_1" } });
     });
 
     it("reads Stripe subscriptions by status and by customer", async () => {
@@ -304,6 +322,18 @@ export function defineBillingContract(name: string, setup: () => BillingContract
         expect(grouped.get(cus1)!.map((r) => r.stripe_invoice_id)).toEqual([a.stripe_invoice_id, b.stripe_invoice_id]);
       });
 
+      it("reads the invoices of some products, whoever the customer is, oldest first", async () => {
+        const [prodA, prodB] = [ctx.unique("prod"), ctx.unique("prod")];
+        const a = inv("i-pa", ctx.unique("cus"), "2026-01-01T00:00:00+00:00", { stripe_product_id: prodA });
+        const b = inv("i-pb", ctx.unique("cus"), "2026-02-01T00:00:00+00:00", { stripe_product_id: prodB, status: "open", amount_remaining: 15400 });
+        const c = inv("i-pc", ctx.unique("cus"), "2026-03-01T00:00:00+00:00", { stripe_product_id: ctx.unique("prod") });
+        await ctx.seed({ stripeInvoices: [c, b, a] });
+
+        expect((await ctx.repo().stripeInvoicesForProducts([prodB, prodA])).map((r) => r.stripe_invoice_id)).toEqual([a.stripe_invoice_id, b.stripe_invoice_id]);
+        expect((await ctx.repo().stripeInvoicesForProducts([prodB]))[0]).toMatchObject({ status: "open", amount_remaining: 15400 });
+        expect(await ctx.repo().stripeInvoicesForProducts([])).toEqual([]);
+      });
+
       it("pages past 1000 invoices", async () => {
         const cus = ctx.unique("cus-many");
         const rows = Array.from({ length: 1050 }, (_, i) => inv(`i-many-${i}`, cus, new Date(Date.UTC(2025, 0, 1) + i * 3600_000).toISOString()));
@@ -314,13 +344,48 @@ export function defineBillingContract(name: string, setup: () => BillingContract
         expect(read[1049].stripe_invoice_id).toBe(rows[1049].stripe_invoice_id);
       });
 
+      it("reads the succeeded payments without their raw record, with the metadata, oldest first", async () => {
+        const cus = ctx.unique("cus-pay");
+        const invoice = inv("i-pay", cus, "2092-02-01T00:00:00+00:00", { stripe_subscription_id: ctx.unique("sub-pay") });
+        const ok: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-ok"), stripe_customer_id: cus, stripe_invoice_id: invoice.stripe_invoice_id, created_at_stripe: "2092-02-01T00:00:00+00:00", status: "succeeded", amount: 4700, amount_refunded: 700, data: { metadata: { kjb_offer_id: "offer-1" }, other: "x" } };
+        const bare: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-bare"), stripe_customer_id: cus, created_at_stripe: "2092-01-01T00:00:00+00:00", status: "succeeded", amount: 2500, amount_refunded: 0, data: {} };
+        const failed: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-failed"), stripe_customer_id: cus, created_at_stripe: "2092-03-01T00:00:00+00:00", status: "failed", amount: 4700 };
+        await ctx.seed({ stripeInvoices: [invoice], stripeCharges: [ok, failed, bare] });
+
+        const mine = (await ctx.repo().succeededStripePayments()).filter((p) => p.stripe_customer_id === cus);
+        expect(mine.map((p) => p.stripe_charge_id)).toEqual([bare.stripe_charge_id, ok.stripe_charge_id]);
+        expect(mine[1]).toEqual({ stripe_charge_id: ok.stripe_charge_id, stripe_customer_id: cus, stripe_invoice_id: invoice.stripe_invoice_id, amount: 4700, amount_refunded: 700, created_at_stripe: expect.any(String), metadata: { kjb_offer_id: "offer-1" } });
+        expect(mine[0].metadata).toBeNull();
+        expect(mine[0].stripe_invoice_id).toBeNull();
+      });
+
+      it("says which subscription each invoice billed, leaving out invoices of no subscription", async () => {
+        const cus = ctx.unique("cus-isub");
+        const sub = ctx.unique("sub-isub");
+        const billed = inv("i-billed", cus, "2092-04-01T00:00:00+00:00", { stripe_subscription_id: sub });
+        const oneOff = inv("i-oneoff", cus, "2092-04-02T00:00:00+00:00", { stripe_subscription_id: null });
+        await ctx.seed({ stripeInvoices: [billed, oneOff] });
+
+        const read = await ctx.repo().stripeInvoiceSubscriptions();
+        expect(read).toContainEqual({ stripe_invoice_id: billed.stripe_invoice_id, stripe_subscription_id: sub });
+        expect(read.some((r) => r.stripe_invoice_id === oneOff.stripe_invoice_id)).toBe(false);
+      });
+
       it("reads charges, and says when the newest invoice and charge were created", async () => {
         const cus = ctx.unique("cus-chg");
         const x: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-x"), stripe_customer_id: cus, created_at_stripe: "2091-05-01T00:00:00+00:00", status: "failed", paid: false, failure_code: "card_declined" };
         const y: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-y"), stripe_customer_id: cus, created_at_stripe: "2091-04-01T00:00:00+00:00", amount: 2500, refunded: true, amount_refunded: 2500 };
         const z: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-z"), stripe_customer_id: null, created_at_stripe: "2091-03-01T00:00:00+00:00" };
         const i = inv("i-new", cus, "2091-06-01T00:00:00+00:00");
-        await ctx.seed({ stripeCharges: [x, y, z], stripeInvoices: [i] });
+        // Charges Kajabi made for an offer carry its id in the metadata, whoever the customer is.
+        const offer = ctx.unique("offer");
+        const k1: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-k1"), stripe_customer_id: ctx.unique("cus-k"), created_at_stripe: "2091-02-01T00:00:00+00:00", data: { metadata: { kjb_offer_id: offer } } };
+        const k2: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-k2"), stripe_customer_id: null, created_at_stripe: "2091-01-01T00:00:00+00:00", data: { metadata: { kjb_offer_id: offer } } };
+        const k3: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-k3"), stripe_customer_id: ctx.unique("cus-k"), created_at_stripe: "2091-01-15T00:00:00+00:00", data: { metadata: { kjb_offer_id: "another-offer" } } };
+        // Kajabi's newer shape (from July 2026): the offer id is `platform_product_ID`, and `platform_order_ID` is not an offer.
+        const k4: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-k4"), stripe_customer_id: ctx.unique("cus-k"), created_at_stripe: "2091-01-20T00:00:00+00:00", data: { metadata: { platform_product_ID: offer, platform_order_ID: offer } } };
+        const k5: StripeChargeSeed = { stripe_charge_id: ctx.unique("c-k5"), stripe_customer_id: ctx.unique("cus-k"), created_at_stripe: "2091-01-25T00:00:00+00:00", data: { metadata: { platform_product_ID: "another-offer", platform_order_ID: offer } } };
+        await ctx.seed({ stripeCharges: [x, y, z, k1, k2, k3, k4, k5], stripeInvoices: [i] });
 
         expect((await ctx.repo().stripeCharges({ customerIds: [cus] })).map((r) => r.stripe_charge_id)).toEqual([y.stripe_charge_id, x.stripe_charge_id]);
         expect(await ctx.repo().stripeCharges({ customerIds: [] })).toEqual([]);
@@ -328,6 +393,11 @@ export function defineBillingContract(name: string, setup: () => BillingContract
         expect((await ctx.repo().stripeCharges({ createdTo: "2091-04-01T00:00:00+00:00" })).map((r) => r.stripe_charge_id)).toContain(z.stripe_charge_id);
         expect((await ctx.repo().stripeCharges({ customerIds: [cus] }))[1]).toMatchObject({ failure_code: "card_declined", paid: false, status: "failed" });
         expect((await ctx.repo().stripeCharges({ customerIds: [cus] }))[0]).toMatchObject({ refunded: true, amount_refunded: 2500, amount: 2500 });
+
+        expect((await ctx.repo().stripeChargesForKajabiOffers([offer])).map((r) => r.stripe_charge_id)).toEqual([k2.stripe_charge_id, k4.stripe_charge_id, k1.stripe_charge_id]);
+        // An id with a quote or comma in it neither breaks the filter nor matches anything.
+        expect(await ctx.repo().stripeChargesForKajabiOffers(['we"ird,(id)'])).toEqual([]);
+        expect(await ctx.repo().stripeChargesForKajabiOffers([])).toEqual([]);
 
         expect(await ctx.repo().stripeInvoiceIdsWithStatus(["open", "draft"])).toEqual([]);
         expect((await ctx.repo().stripeInvoiceIdsWithStatus(["paid"])).includes(i.stripe_invoice_id)).toBe(true);

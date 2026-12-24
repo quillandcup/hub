@@ -1,6 +1,7 @@
 import { overlapMessage, parseWindow } from "@/lib/event-offer-window";
 import { createRepos } from "@/lib/data/repos";
 import { offerDetailOf } from "@/lib/offer-coverage";
+import { stripeProductClashingWithOffer } from "@/lib/event-stripe-products";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -74,6 +75,10 @@ export async function POST(
     if (!(await repos.events.byId(id))) return NextResponse.json({ error: "Event not found" }, { status: 404 });
     if ((await repos.billing.kajabiOffersByIds([offerId])).length === 0) {
       return NextResponse.json({ error: "No such Kajabi offer" }, { status: 404 });
+    }
+    const clash = await stripeProductClashingWithOffer(repos, id, offerId);
+    if (clash) {
+      return NextResponse.json({ error: `This offer's payments are already counted through the Stripe product "${clash.name}" linked to this event. Unlink that product first.` }, { status: 409 });
     }
     const createdBy = auth.user.id !== "service-role" && auth.user.id !== "cron" ? auth.user.id : null;
     const result = await repos.events.linkOffer(id, offerId, createdBy, parsed.window);

@@ -16,6 +16,16 @@ export interface ContentArgs {
   progress: boolean;
   /** Comments mode: capture every lesson's comments from its member page into Bronze instead of lesson content. */
   comments: boolean;
+  /** With --comments: where comments are read from: each lesson's member page (default), or the admin comments list (reads locked lessons, carries contact ids). */
+  commentsFrom: "member" | "admin";
+  /** With --comments-from admin: the Kajabi site id, only when it cannot be found from the admin pages. */
+  siteId: string | null;
+  /** Responses mode: capture every member's past submission of the course's quizzes (and their uploaded files) into Bronze instead of lesson content. */
+  responses: boolean;
+  /** Grant-dates mode: read the real day each grant-only holder of the course was given the offer from their Kajabi contact page, and send it to the Hub. */
+  grantDates: boolean;
+  /** With --grant-dates: also do a lifetime course (by default only timed courses, where the start date matters). */
+  all: boolean;
   /** Also look for the course's hero banner on its admin product page. Off by default: it isn't there (docs/TODO.md, "Course Hero Image"). */
   hero: boolean;
   concurrency: number;
@@ -34,6 +44,11 @@ export const CONTENT_USAGE = [
   "  --env           env file with the Supabase URL and service role key (default .env.local); the .env.shared beside it is read too, and the file wins",
   "  --progress      with --course: capture every student's per-lesson progress (roster and one report per student) into Bronze instead of lesson content",
   "  --comments      with --course: capture every lesson's comments and replies (read from its member page, pressing Show More) into Bronze instead of lesson content",
+  "  --comments-from with --comments: member (default; each lesson's member page) or admin (the admin comments list: reads locked lessons and carries the authors' contact ids; not yet verified live)",
+  "  --site-id       with --comments-from admin: the Kajabi site id, only if it cannot be found from the admin pages",
+  "  --responses     with --course: capture every past quiz submission (the Results tab and each submission's answers, files copied into storage) into Bronze instead of lesson content",
+  "  --grant-dates   with --course: for the holders who were granted the offer (no purchase), read the day it was granted from their Kajabi contact page (Products tab) and send it to the Hub; a timed course only unless --all",
+  "  --all           with --grant-dates: also a lifetime course (whose start date does not change anything)",
   "  --skip-drafts   leave draft lessons out (they are captured by default; staff preview them)",
   "  --hero          also look for the course's hero banner (experimental; the admin product page doesn't carry it)",
   "  --probe         instead of capturing, open this Kajabi admin page and print the paths and field names of the JSON it loads while you click around (no values; --seconds sets how long, default 90)",
@@ -42,9 +57,9 @@ export const CONTENT_USAGE = [
   "  --profile       browser profile directory (default ~/.hub-kajabi-profile)",
 ].join("\n");
 
-const VALUE_FLAGS = ["course", "lesson", "env", "concurrency", "profile", "probe", "seconds"] as const;
+const VALUE_FLAGS = ["course", "lesson", "env", "concurrency", "profile", "probe", "seconds", "comments-from", "site-id"] as const;
 // include-drafts is the old opt-in, now the default; still accepted so existing commands keep working.
-const BOOLEAN_FLAGS = ["apply", "skip-drafts", "include-drafts", "headless", "hero", "progress", "comments"] as const;
+const BOOLEAN_FLAGS = ["apply", "skip-drafts", "include-drafts", "headless", "hero", "progress", "comments", "responses", "grant-dates", "all"] as const;
 
 export function parseContentArgs(argv: readonly string[]): ParsedContentArgs {
   const values: Partial<Record<(typeof VALUE_FLAGS)[number], string>> = {};
@@ -84,6 +99,31 @@ export function parseContentArgs(argv: readonly string[]): ParsedContentArgs {
       return { ok: false, error: "--comments captures comments only; --hero and the draft options are for lesson content" };
     }
   }
+  if (values["comments-from"] !== undefined && !["member", "admin"].includes(values["comments-from"])) {
+    return { ok: false, error: "--comments-from must be member or admin" };
+  }
+  if ((values["comments-from"] !== undefined || values["site-id"] !== undefined) && !flags.has("comments")) {
+    return { ok: false, error: "--comments-from and --site-id are for --comments" };
+  }
+  if (values["site-id"] !== undefined && (values["comments-from"] ?? "member") !== "admin") return { ok: false, error: "--site-id is for --comments-from admin" };
+  if (values["site-id"] !== undefined && !/^\d+$/.test(values["site-id"])) return { ok: false, error: "--site-id must be the Kajabi site id (digits only)" };
+  if (flags.has("responses")) {
+    if (!values.course) return { ok: false, error: "--responses needs --course <kajabi-course-id>" };
+    if (flags.has("progress") || flags.has("comments")) return { ok: false, error: "Give one of --progress, --comments or --responses, not several" };
+    if (flags.has("hero") || flags.has("skip-drafts") || flags.has("include-drafts")) {
+      return { ok: false, error: "--responses captures quiz responses only; --hero and the draft options are for lesson content" };
+    }
+  }
+  if (flags.has("all") && !flags.has("grant-dates")) return { ok: false, error: "--all is for --grant-dates" };
+  if (flags.has("grant-dates")) {
+    if (!values.course) return { ok: false, error: "--grant-dates needs --course <kajabi-course-id>" };
+    if (flags.has("progress") || flags.has("comments") || flags.has("responses")) {
+      return { ok: false, error: "Give one of --progress, --comments, --responses or --grant-dates, not several" };
+    }
+    if (flags.has("hero") || flags.has("skip-drafts") || flags.has("include-drafts")) {
+      return { ok: false, error: "--grant-dates reads grant dates only; --hero and the draft options are for lesson content" };
+    }
+  }
   if (values.probe && (values.course || values.lesson)) return { ok: false, error: "--probe takes a page, not --course or --lesson" };
   if (!values.probe && !values.course && !values.lesson) return { ok: false, error: "Give --course, --lesson or --probe" };
   if (values.seconds !== undefined && !values.probe) return { ok: false, error: "--seconds is for --probe" };
@@ -119,6 +159,11 @@ export function parseContentArgs(argv: readonly string[]): ParsedContentArgs {
     skipDrafts: flags.has("skip-drafts"),
     progress: flags.has("progress"),
     comments: flags.has("comments"),
+    commentsFrom: values["comments-from"] === "admin" ? "admin" : "member",
+    siteId: values["site-id"] ?? null,
+    responses: flags.has("responses"),
+    grantDates: flags.has("grant-dates"),
+    all: flags.has("all"),
     hero: flags.has("hero"),
     concurrency,
     headless: flags.has("headless"),

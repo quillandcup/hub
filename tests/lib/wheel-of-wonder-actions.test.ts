@@ -92,9 +92,9 @@ describe("Wheel of Wonder actions", () => {
     });
 
     it("names the match by display name", async () => {
-      tables.data = { members: [{ id: "mbr_winner", name: "Laura May Best", display_name: "Bestie", photo_url: null }] };
+      tables.data = { members: [{ id: "mbr_winner", name: "Rosa May Fenwick", display_name: "Booker", photo_url: null }] };
 
-      expect(await spinWheel()).toMatchObject({ winner: { memberId: "mbr_winner", memberName: "Bestie" } });
+      expect(await spinWheel()).toMatchObject({ winner: { memberId: "mbr_winner", memberName: "Booker" } });
     });
 
     it("shows a match's photo only when they have not made it private", async () => {

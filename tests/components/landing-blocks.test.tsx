@@ -78,6 +78,21 @@ describe("text blocks", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("draws *word* as italics and **word** as bold in a heading, as elements and never as markup", () => {
+    const { container } = render(<Heading text="The program is ***perfect* for you** if *you* like <b>tags</b> & 5* hotels" level="h2" align="left" />);
+    const h = screen.getByRole("heading", { level: 2 });
+    expect(h.querySelector("strong em")).toHaveTextContent("perfect");
+    expect(h.querySelector("em:not(strong em)")).toHaveTextContent("you");
+    expect(h.textContent).toBe("The program is perfect for you if you like <b>tags</b> & 5* hotels");
+    expect(container.querySelector("b")).toBeNull();
+  });
+
+  it("leaves a plain heading as one piece of text", () => {
+    render(<Heading text="Just words" level="h2" align="left" />);
+    const h = screen.getByRole("heading", { name: "Just words" });
+    expect(h.children).toHaveLength(0);
+  });
+
   it("renders rich text", () => {
     render(<RichText html="<p>Hello <strong>world</strong></p>" align="left" />);
     expect(screen.getByText("world").tagName).toBe("STRONG");
@@ -123,6 +138,13 @@ describe("images", () => {
     const deco = render(<Image imageAssetId="media_AAAAAAAAAAA1" alt="ignored" decorative size="small" rounded={false} align="left" />);
     expect(deco.container.querySelector("img")).toHaveAttribute("alt", "");
     expect(container).toBeDefined();
+  });
+
+  it("has a tiny size for a logo that is only a little wide, smaller than small", () => {
+    const tiny = render(<Image imageAssetId="media_AAAAAAAAAAA1" alt="A logo" decorative={false} size="tiny" rounded={false} align="center" />);
+    expect(tiny.container.querySelector("img")!.className).toContain("max-w-32");
+    const small = render(<Image imageAssetId="media_AAAAAAAAAAA1" alt="A logo" decorative={false} size="small" rounded={false} align="center" />);
+    expect(small.container.querySelector("img")!.className).toContain("max-w-xs");
   });
 
   it("shows the whole picture by default (a block saved before there was a choice too), and a 16:9 crop only when asked", () => {
@@ -497,6 +519,12 @@ describe("checks for the ready-made blocks", () => {
     // A banner heading is h2 and a heading set to h3 straight after a hero skips nothing, but h4 would.
     const skipped = checkLandingPage(page(hero(), { type: "Heading", props: { text: "Deep", level: "h3", align: "left" } }));
     expect(skipped.map((i) => i.message).join()).toContain("skips a level");
+  });
+
+  it("names a heading by its words in the checks, without the emphasis marks", () => {
+    const messages = checkLandingPage(page(hero(), { type: "Heading", props: { text: "A *deep* **one**", level: "h3", align: "left" } })).map((i) => i.message).join();
+    expect(messages).toContain('"A deep one" skips a level');
+    expect(messages).not.toContain("*");
   });
 
   it("does not choke on a stored block with props missing", () => {

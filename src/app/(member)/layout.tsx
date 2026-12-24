@@ -20,13 +20,16 @@ import WithInAppNotifications from '@/components/WithInAppNotifications'
 import SudoBanner from '@/components/SudoBanner'
 import AnnouncementStack, { ANNOUNCEMENT_PRIORITY } from '@/components/announcements/AnnouncementStack'
 import AppUpdatedBar from '@/components/announcements/AppUpdatedBar'
+import PennedBar from '@/components/announcements/PennedBar'
+import { pennedBarYear } from '@/lib/penned'
+import { PENNED_BAR_UNTIL } from '@/lib/config'
+import { clock } from '@/lib/clock'
 import { InstallAppPrompt } from '@/components/InstallAppPrompt'
 import { TimezoneInitializer } from '@/components/TimezoneInitializer'
 import { SecondaryTimezoneProvider } from '@/components/SecondaryTimezone'
 import { TimezoneProvider } from '@/components/Timezone'
 import { resolveTimeZone } from '@/lib/timezone'
 import { isValidTimeZone } from '@/lib/time-zone'
-import PageViewTracker from '@/components/PageViewTracker'
 import OnboardingGuide from '@/components/onboarding/OnboardingGuide'
 import { getOnboardingState } from '@/lib/onboarding.server'
 import { Suspense, use } from 'react'
@@ -67,6 +70,12 @@ export default async function MemberLayout({
   // Not awaited: the page renders alongside these (an await here would hold it back), and the pieces
   // that need them suspend on their own, with nothing showing until they arrive.
   const extras = loadExtras(effectiveIdentity, enabledFeatures)
+  // Penned's bar needs nothing looked up for it, and never shows in sudo.
+  const pennedYear = pennedBarYear({
+    now: new Date(clock.now()),
+    until: PENNED_BAR_UNTIL,
+    isSudo: effectiveIdentity.isSudo,
+  })
 
   const main = (
     // The Getting started card floats over the bottom right corner (fixed, up to about 20rem tall open):
@@ -86,7 +95,7 @@ export default async function MemberLayout({
       <div className="flex flex-col flex-1 min-w-0">
         {/* Bars above the header, stacked by priority (src/components/announcements/AnnouncementStack.tsx). */}
         <Suspense fallback={null}>
-          <Bars extras={extras} identity={effectiveIdentity} />
+          <Bars extras={extras} identity={effectiveIdentity} pennedYear={pennedYear} />
         </Suspense>
 
         <TimezoneProvider zone={resolveTimeZone(storedTimezone)}>
@@ -110,7 +119,6 @@ export default async function MemberLayout({
         </TimezoneProvider>
         <TimezoneInitializer storedTimezone={storedTimezone} isSudo={effectiveIdentity.isSudo} />
       </div>
-      <PageViewTracker />
       {showOnboarding && (
         <Suspense fallback={null}>
           <Tour extras={extras} />
@@ -147,7 +155,7 @@ function PushGuard({ extras, identity }: { extras: Extras; identity: EffectiveId
 }
 
 /** Bars above the header, stacked by priority (src/components/announcements/AnnouncementStack.tsx). */
-function Bars({ extras, identity }: { extras: Extras; identity: EffectiveIdentity }) {
+function Bars({ extras, identity, pennedYear }: { extras: Extras; identity: EffectiveIdentity; pennedYear: number | null }) {
   const { showInstallPrompt, onboardingState, slackNeed } = use(extras)
   return (
     <AnnouncementStack
@@ -160,6 +168,7 @@ function Bars({ extras, identity }: { extras: Extras; identity: EffectiveIdentit
           ),
         },
         { id: 'app-updated', priority: ANNOUNCEMENT_PRIORITY.appUpdated, element: <AppUpdatedBar /> },
+        { id: 'penned', priority: ANNOUNCEMENT_PRIORITY.penned, element: pennedYear !== null && <PennedBar year={pennedYear} /> },
         { id: 'install-app', priority: ANNOUNCEMENT_PRIORITY.installApp, element: showInstallPrompt && <InstallAppPrompt /> },
         {
           id: 'slack-connect',

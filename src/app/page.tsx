@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import RootHomepage from "@/components/site/RootHomepage";
 import { SITE_URL } from "@/lib/config";
-import { HOME_SLUG, publicLandingElement, landingPageMetadata, loadPublishedLandingPage } from "@/lib/landing/public-page";
+import { HOME_SLUG, publicLandingElement, publicLandingMetadata, loadPublishedLandingPage } from "@/lib/landing/public-page";
 import { isRootHost } from "@/lib/root-routing";
 
 /** The published landing page with slug `home`, when this is the root host and there is one (never a draft); otherwise null. */
@@ -17,7 +17,7 @@ async function homePage() {
 export async function generateMetadata(): Promise<Metadata> {
   if (!isRootHost((await headers()).get("host"))) return {};
   const page = await homePage();
-  if (page) return landingPageMetadata(page, `${SITE_URL}/`, SITE_URL);
+  if (page) return publicLandingMetadata(page, `${SITE_URL}/`, SITE_URL);
   return { title: { absolute: "Quill & Cup" }, description: "A community of writers who show up, write together and finish their books." };
 }
 

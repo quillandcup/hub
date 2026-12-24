@@ -1,5 +1,8 @@
 import { getMemberDisplayName } from "@/lib/member-display-name";
 import { createRepos } from "@/lib/data/repos";
+import { getServiceRepos } from "@/lib/data/server";
+import { eventPaymentStatuses, statusForTicket, type EventPaymentStatus } from "@/lib/event-payment-status";
+import { attendeesWithSponsoredTickets } from "@/lib/event-ticket-sponsorship";
 import { purchasersOfEvent } from "@/lib/kajabi-event-matching";
 import { requireApiPermission } from "@/lib/supabase/api-auth";
 import { NextRequest, NextResponse } from "next/server";
@@ -46,29 +49,47 @@ export async function GET(
   }
   if (!event) return NextResponse.json({ error: "Event not found" }, { status: 404 });
 
-  let photos, badgeType, attendees;
+  let photos, badgeType, attendees, choices;
   try {
-    [photos, badgeType, attendees] = await Promise.all([repos.events.allPhotosOf(id), repos.badges.typeForEvent(id), repos.events.attendeesOf(id)]);
+    [photos, badgeType, attendees, choices] = await Promise.all([repos.events.allPhotosOf(id), repos.badges.typeForEvent(id), attendeesWithSponsoredTickets(repos, id), repos.events.choices()]);
   } catch (error) {
     console.error("Error fetching event details:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to load event" }, { status: 500 });
   }
 
   // Who bought a ticket in Kajabi (derived, not stored); the page shows "Purchased" for them. A failure
-  // here only leaves the page showing what was recorded by hand.
+  // here only leaves the page showing what was recorded by hand. Service role after the permission check: a
+  // Stripe product's buyers come from its invoices, which are service role only (a signed-in admin's read is
+  // refused, and the page then showed every attendee as "Not recorded").
   let purchasers = new Set<string>();
   try {
-    purchasers = await purchasersOfEvent(repos, id);
+    purchasers = await purchasersOfEvent(getServiceRepos(), id);
   } catch (error) {
     console.error("Error reading the event's Kajabi purchasers:", error);
+  }
+
+  // Where each attendee stands on what Stripe billed them for the linked products (a failure leaves the badge out).
+  let payments = new Map<string, EventPaymentStatus>();
+  try {
+    const service = getServiceRepos();
+    const members = attendees.length > 0 ? await service.members.byIds(attendees.map((a) => a.member_id)) : [];
+    const [offers, stripeProductIds] = await Promise.all([service.events.offersOf(id), service.events.stripeProductIdsOf(id)]);
+    const offerRows = offers.length > 0 ? await service.billing.kajabiOffersByIds(Array.from(new Set(offers.map((o) => o.kajabi_offer_id)))) : [];
+    const offerNames = new Map(offerRows.flatMap((o) => (o.name ? [[o.kajabi_offer_id, o.name] as [string, string]] : [])));
+    payments = await eventPaymentStatuses(service, { offers, offerNames, stripeProductIds }, new Map(members.map((m) => [m.id, m.stripeCustomerId])), purchasers);
+  } catch (error) {
+    console.error("Error reading the event's payment statuses:", error);
   }
 
   const attendeeRows = attendees.map((a) => ({
     id: a.id,
     memberId: a.member_id,
     purchasedInKajabi: purchasers.has(a.member_id),
+    payment: statusForTicket(payments.get(a.member_id) ?? null, a.ticket_source),
     ticketSource: a.ticket_source,
     ticketNote: a.ticket_note,
+    ticketFromEvent: a.ticket_from_event,
+    ticketInExchangeFor: a.ticket_in_exchange_for ?? null,
     ticketGiver: a.ticket_giver ? { id: a.ticket_giver.id, name: getMemberDisplayName(a.ticket_giver) } : null,
     memberName: a.member ? getMemberDisplayName(a.member) : "Unknown",
     memberRealName: a.member && getMemberDisplayName(a.member) !== a.member.name ? a.member.name : undefined,
@@ -80,7 +101,7 @@ export async function GET(
   const prickle = await repos.prickles.byId(event.prickle_id);
   const overridden = await overridesOf(supabase, prickle?.calendarEventId);
 
-  return NextResponse.json({ event, prickleId: event.prickle_id, hubSession: !!prickle?.hubSessionId, overridden, photos, badgeType: badgeType ?? null, attendees: attendeeRows });
+  return NextResponse.json({ event, prickleId: event.prickle_id, hubSession: !!prickle?.hubSessionId, overridden, photos, badgeType: badgeType ?? null, attendees: attendeeRows, otherEvents: choices.filter((c) => c.id !== id).map((c) => ({ id: c.id, title: c.title })) });
 }
 
 export async function PATCH(
