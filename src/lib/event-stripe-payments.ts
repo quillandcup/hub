@@ -1,5 +1,5 @@
 import type { Repos } from "@/lib/data/repos";
-import type { StripeChargeRow, StripeInvoiceRow } from "@/lib/data/billing";
+import type { StripeChargeRow, StripeInvoiceRow, StripeSubscriptionTrial } from "@/lib/data/billing";
 import { kajabiOfferIdOf } from "@/lib/kajabi-charge-metadata";
 import { purchaseInWindow, type EventOfferLink } from "@/lib/event-offer-window";
 
@@ -54,11 +54,57 @@ export async function stripePaymentsForEvent(
   /** Stripe customer id by member id; members without one are left out by the caller or null. */
   stripeCustomerByMember: Map<string, string | null>,
   /** The Stripe-only products linked to the event. */
-  stripeProductIds: string[] = []
+  stripeProductIds: readonly string[] = []
 ): Promise<Map<string, StripePayments>> {
+  const matches = await eventStripeMatches(repos, links, offerNames, stripeCustomerByMember, stripeProductIds);
   const result = new Map<string, StripePayments>();
+  const memberOfCustomer = new Map<string, string[]>();
+  for (const [memberId, customerId] of stripeCustomerByMember) if (customerId) memberOfCustomer.set(customerId, [...(memberOfCustomer.get(customerId) ?? []), memberId]);
+  const totalOf = (memberId: string) => {
+    const total = result.get(memberId) ?? { charged_cents: 0, refunded_cents: 0, owed_cents: 0 };
+    result.set(memberId, total);
+    return total;
+  };
+  for (const payment of matches.payments) {
+    for (const memberId of memberOfCustomer.get(payment.customer) ?? []) {
+      const total = totalOf(memberId);
+      total.charged_cents += payment.charged;
+      total.refunded_cents += payment.refunded;
+    }
+  }
+  for (const invoice of matches.owed) for (const memberId of memberOfCustomer.get(invoice.customer) ?? []) totalOf(memberId).owed_cents += invoice.owed;
+  return result;
+}
+
+/** What the matching rule found in the Bronze Stripe data of an event's buyers, by Stripe customer. */
+export interface EventStripeMatches {
+  /** Every payment counted for the event, once each. */
+  payments: { customer: string; charged: number; refunded: number }[];
+  /** The unpaid part of the open invoices of the linked Stripe products. */
+  owed: { customer: string; owed: number }[];
+  /**
+   * What each customer paid, net of refunds, in one-off charges named after a linked offer (not an invoice of a plan or
+   * of a linked product, so a payment is never in both this and an invoice).
+   */
+  oneOffNetCents: Map<string, number>;
+  /** The subscriptions bought on a linked Kajabi offer inside its window: the offer's payment plans. */
+  offerPlans: StripeSubscriptionTrial[];
+  /** Every invoice and subscription of those customers, for the callers that read a plan's standing. */
+  invoices: StripeInvoiceRow[];
+  subscriptions: StripeSubscriptionTrial[];
+}
+
+/** The matching itself (the rule is on `stripePaymentsForEvent`); the attendee payment status reads it too. */
+export async function eventStripeMatches(
+  repos: Pick<Repos, "billing">,
+  links: EventOfferLink[],
+  offerNames: Map<string, string>,
+  stripeCustomerByMember: ReadonlyMap<string, string | null>,
+  stripeProductIds: readonly string[] = []
+): Promise<EventStripeMatches> {
+  const none: EventStripeMatches = { payments: [], owed: [], oneOffNetCents: new Map(), offerPlans: [], invoices: [], subscriptions: [] };
   const customerIds = Array.from(new Set([...stripeCustomerByMember.values()].filter((id): id is string => !!id)));
-  if (customerIds.length === 0 || (links.length === 0 && stripeProductIds.length === 0)) return result;
+  if (customerIds.length === 0 || (links.length === 0 && stripeProductIds.length === 0)) return none;
 
   const [charges, invoices, subscriptions] = await Promise.all([
     repos.billing.stripeCharges({ customerIds }),
@@ -96,14 +142,19 @@ export async function stripePaymentsForEvent(
     if (!c.paid || !c.stripe_customer_id || counted.has(key)) return;
     counted.set(key, { customer: c.stripe_customer_id, charged: c.amount, refunded: Math.min(c.amount_refunded, c.amount) });
   };
+  const oneOffKeys = new Set<string>();
   for (const c of charges) {
     const candidates = c.description ? linksByNameKey.get(offerNameKey(c.description)) : undefined;
-    if (candidates && inAnyWindow(candidates, c.created_at_stripe)) addCharge(c);
+    if (candidates && inAnyWindow(candidates, c.created_at_stripe)) {
+      addCharge(c);
+      oneOffKeys.add(paymentKeys(null, [c.stripe_charge_id])[0]);
+    }
   }
   const chargeOfInvoice = (i: StripeInvoiceRow) => (i.stripe_charge_id ? chargeById.get(i.stripe_charge_id) : undefined) ?? charges.find((c) => c.stripe_invoice_id === i.stripe_invoice_id);
   const products = new Set(stripeProductIds);
   // What is still owed, by invoice id so an invoice reached twice is owed once.
   const owed = new Map<string, { customer: string; owed: number }>();
+  const invoiceKeys = new Set<string>();
   for (const i of invoices) {
     if (!i.stripe_customer_id) continue;
     const forPlan = !!i.stripe_subscription_id && planSubscriptions.has(i.stripe_subscription_id);
@@ -111,26 +162,24 @@ export async function stripePaymentsForEvent(
     if (!forPlan && !forProduct) continue;
     if (forProduct && i.status === "open" && i.amount_remaining > 0) owed.set(i.stripe_invoice_id, { customer: i.stripe_customer_id, owed: i.amount_remaining });
     const charge = chargeOfInvoice(i);
+    for (const key of paymentKeys(i.stripe_invoice_id, charge ? [charge.stripe_charge_id] : [])) invoiceKeys.add(key);
     if (charge) addCharge(charge);
     else if (i.amount_paid > 0 && !counted.has(paymentKeys(i.stripe_invoice_id, [])[0])) counted.set(paymentKeys(i.stripe_invoice_id, [])[0], { customer: i.stripe_customer_id, charged: i.amount_paid, refunded: 0 });
   }
 
-  const memberOfCustomer = new Map<string, string[]>();
-  for (const [memberId, customerId] of stripeCustomerByMember) if (customerId) memberOfCustomer.set(customerId, [...(memberOfCustomer.get(customerId) ?? []), memberId]);
-  const totalOf = (memberId: string) => {
-    const total = result.get(memberId) ?? { charged_cents: 0, refunded_cents: 0, owed_cents: 0 };
-    result.set(memberId, total);
-    return total;
-  };
-  for (const payment of counted.values()) {
-    for (const memberId of memberOfCustomer.get(payment.customer) ?? []) {
-      const total = totalOf(memberId);
-      total.charged_cents += payment.charged;
-      total.refunded_cents += payment.refunded;
-    }
+  const oneOffNetCents = new Map<string, number>();
+  for (const key of oneOffKeys) {
+    const payment = counted.get(key);
+    if (payment && !invoiceKeys.has(key)) oneOffNetCents.set(payment.customer, (oneOffNetCents.get(payment.customer) ?? 0) + payment.charged - payment.refunded);
   }
-  for (const invoice of owed.values()) for (const memberId of memberOfCustomer.get(invoice.customer) ?? []) totalOf(memberId).owed_cents += invoice.owed;
-  return result;
+  return {
+    payments: Array.from(counted.values()),
+    owed: Array.from(owed.values()),
+    oneOffNetCents,
+    offerPlans: subscriptions.filter((s) => planSubscriptions.has(s.stripe_subscription_id)),
+    invoices,
+    subscriptions,
+  };
 }
 
 const dollars = (cents: number) => `$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`;

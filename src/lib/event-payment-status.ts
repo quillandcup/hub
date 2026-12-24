@@ -3,20 +3,26 @@ import type { StripeInvoiceRow, StripeSubscriptionTrial } from "@/lib/data/billi
 import { isOverdue } from "@/lib/billing-other-products";
 import { easternDay } from "@/lib/billing-reconciliation";
 import { clock } from "@/lib/clock";
+import { eventStripeMatches } from "@/lib/event-stripe-payments";
+import type { EventOfferLink } from "@/lib/event-offer-window";
 import { formatCents } from "@/lib/member-transactions";
 import { owes, planStanding, standingLabel, toPlanInvoice, type PlanInvoice, type PlanStanding } from "@/lib/payment-plan-standing";
 import { intervalMonthsOf, isCollectionPaused, monthlyAmountCents, planInstalments, productIdsOf } from "@/lib/revenue-metrics";
 
 /**
  * Where one attendee stands on what Stripe billed them for an event's linked Stripe products (a balance, or a payment
- * plan made in the Stripe Dashboard), in a word. Derived on every read, never stored, and from Stripe's own data only:
+ * plan made in the Stripe Dashboard) and what they paid for its linked Kajabi offers (a one-off charge, or a payment
+ * plan's subscription, matched by `eventStripeMatches`), in a word. Derived on every read, never stored, and from Stripe's own data only:
  * a plan's total is its instalments (counted from the billing anchor to Stripe's `cancel_at`, `planInstalments`) at the
  * plan's price, and where it stands is `planStanding`, the same calculation as the Payment plans tab. A one-off balance
  * invoice has no schedule, so it is what Stripe issued: paid, waiting for its due day, or overdue.
  *
  * It cannot know a retreat's full price, so "paid" means everything Stripe billed is paid, not that nothing more was
  * owed: an invoice for too little, or a balance never sent, is invisible (`docs/TODO.md`, "Retreat price per room").
- * The one case it does catch is a deposit with nothing invoiced after it.
+ * The one case it does catch is a deposit with nothing invoiced after it, and only where a balance is expected: a
+ * linked Stripe product. An event that sells its tickets only through Kajabi offers has no balance to expect, so a
+ * one-off charge found for the offer is "Paid", and a buyer with no charge found gets no status (null) rather than a
+ * guess.
  */
 export type EventPaymentStatusKind = "behind" | "on_track" | "paid" | "deposit_only";
 
@@ -70,20 +76,29 @@ export function eventPaymentStatus(input: {
   invoices: readonly StripeInvoiceRow[];
   subscriptions: readonly StripeSubscriptionTrial[];
   hasPurchase: boolean;
+  /** Whether a balance is expected after the ticket: the event has a linked Stripe product (a balance or plan made in Stripe). */
+  expectsBalance: boolean;
+  /** What the member paid, net of refunds, in one-off charges named after a linked offer (0 when none was found). */
+  oneOffPaidCents?: number;
   /** The Eastern day (YYYY-MM-DD). */
   today: string;
   nowMs: number;
 }): EventPaymentStatus | null {
   const issued = input.invoices.filter((i) => ISSUED(i.status)).map(toPlanInvoice);
   const planIds = new Set(input.subscriptions.filter((s) => s.status !== "incomplete_expired").map((s) => s.stripe_subscription_id));
+  const oneOffPaid = input.oneOffPaidCents ?? 0;
   if (issued.length === 0 && planIds.size === 0) {
-    return input.hasPurchase ? { kind: "deposit_only", owedCents: 0, headline: "Deposit only", details: ["Bought the ticket; nothing has been invoiced in Stripe yet."] } : null;
+    if (input.expectsBalance && (input.hasPurchase || oneOffPaid > 0)) {
+      return { kind: "deposit_only", owedCents: 0, headline: "Deposit only", details: ["Bought the ticket; nothing has been invoiced in Stripe yet."] };
+    }
+    return oneOffPaid > 0 ? { kind: "paid", owedCents: 0, headline: "Paid", details: [`Offer ${money(oneOffPaid)}: paid`] } : null;
   }
 
   let owedCents = 0;
   let behind = false;
   let running = false;
   const details: string[] = [];
+  if (oneOffPaid > 0) details.push(`Offer ${money(oneOffPaid)}: paid`);
 
   for (const sub of input.subscriptions) {
     if (!planIds.has(sub.stripe_subscription_id)) continue;
@@ -113,32 +128,39 @@ export function eventPaymentStatus(input: {
 }
 
 /**
- * The status of each attendee (by member id) for an event's linked Stripe products. Needs the service repositories:
- * Stripe invoices are service role only. `customerByMember` is each member's Stripe customer, `purchasers` the members
- * who bought a ticket (`purchasersOfEvent`).
+ * The status of each attendee (by member id) for what the event sells through its linked Kajabi offers and Stripe
+ * products. Needs the service repositories: Stripe data is service role only. `customerByMember` is each member's Stripe
+ * customer, `purchasers` the members who bought a ticket (`purchasersOfEvent`). A member with nothing to say is left out.
  */
 export async function eventPaymentStatuses(
   repos: Pick<Repos, "billing">,
-  stripeProductIds: readonly string[],
+  linked: {
+    /** The event's linked Kajabi offers, with their purchase windows. */
+    offers: EventOfferLink[];
+    /** The offers' names by Kajabi offer id (a one-off's Stripe charge is named after it). */
+    offerNames: Map<string, string>;
+    stripeProductIds: readonly string[];
+  },
   customerByMember: ReadonlyMap<string, string | null>,
   purchasers: ReadonlySet<string>
 ): Promise<Map<string, EventPaymentStatus>> {
   const result = new Map<string, EventPaymentStatus>();
-  const customerIds = Array.from(new Set([...customerByMember.values()].filter((id): id is string => !!id)));
   const nowMs = clock.now();
   const today = easternDay(new Date(nowMs).toISOString());
-  const products = new Set(stripeProductIds);
-  const [allInvoices, allSubscriptions] =
-    products.size > 0 && customerIds.length > 0 ? await Promise.all([repos.billing.stripeInvoices({ customerIds }), repos.billing.stripeSubscriptionsByCustomers(customerIds)]) : [[], []];
-  const subscriptions = allSubscriptions.filter((s) => productIdsOf(s.data).some((id) => products.has(id)));
+  const products = new Set(linked.stripeProductIds);
+  const matches = await eventStripeMatches(repos, linked.offers, linked.offerNames, customerByMember, linked.stripeProductIds);
+  const offerPlanIds = new Set(matches.offerPlans.map((s) => s.stripe_subscription_id));
+  const subscriptions = matches.subscriptions.filter((s) => offerPlanIds.has(s.stripe_subscription_id) || productIdsOf(s.data).some((id) => products.has(id)));
   const subscriptionIds = new Set(subscriptions.map((s) => s.stripe_subscription_id));
-  const invoices = allInvoices.filter((i) => (!!i.stripe_product_id && products.has(i.stripe_product_id)) || (!!i.stripe_subscription_id && subscriptionIds.has(i.stripe_subscription_id)));
+  const invoices = matches.invoices.filter((i) => (!!i.stripe_product_id && products.has(i.stripe_product_id)) || (!!i.stripe_subscription_id && subscriptionIds.has(i.stripe_subscription_id)));
 
   for (const [memberId, customerId] of customerByMember) {
     const status = eventPaymentStatus({
       invoices: customerId ? invoices.filter((i) => i.stripe_customer_id === customerId) : [],
       subscriptions: customerId ? subscriptions.filter((s) => s.stripe_customer_id === customerId) : [],
       hasPurchase: purchasers.has(memberId),
+      expectsBalance: products.size > 0,
+      oneOffPaidCents: customerId ? (matches.oneOffNetCents.get(customerId) ?? 0) : 0,
       today,
       nowMs,
     });

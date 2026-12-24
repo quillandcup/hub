@@ -73,7 +73,10 @@ export async function GET(
   try {
     const service = getServiceRepos();
     const members = attendees.length > 0 ? await service.members.byIds(attendees.map((a) => a.member_id)) : [];
-    payments = await eventPaymentStatuses(service, await service.events.stripeProductIdsOf(id), new Map(members.map((m) => [m.id, m.stripeCustomerId])), purchasers);
+    const [offers, stripeProductIds] = await Promise.all([service.events.offersOf(id), service.events.stripeProductIdsOf(id)]);
+    const offerRows = offers.length > 0 ? await service.billing.kajabiOffersByIds(Array.from(new Set(offers.map((o) => o.kajabi_offer_id)))) : [];
+    const offerNames = new Map(offerRows.flatMap((o) => (o.name ? [[o.kajabi_offer_id, o.name] as [string, string]] : [])));
+    payments = await eventPaymentStatuses(service, { offers, offerNames, stripeProductIds }, new Map(members.map((m) => [m.id, m.stripeCustomerId])), purchasers);
   } catch (error) {
     console.error("Error reading the event's payment statuses:", error);
   }
