@@ -18,7 +18,7 @@ A member is welcomed when all of these hold:
 
 1. The member's login is made ready with `syncAuthAccess(..., { createForActive: true })` (`src/lib/auth-provisioning.ts`): an open login, created if missing, with no Supabase email. Signups are disabled, so without it the sign-in below would not work. If this fails, nothing is claimed or sent and the next run tries again.
 2. The claim is taken in `notification_log`, then the message is sent. A message that reached no channel gives the claim back; one that reached at least one channel stays claimed.
-3. The message tells them to enter their email address on the sign-in page (`/login`) and use the code or the link emailed to them.
+3. The message tells them to enter their email address on the sign-in page (`/login`) and use the magic link emailed to them (there is no password).
 
 It runs at the end of the nightly member reprocess (`/api/process/members`, started by `/api/reconcile/members`, which pings the `reconcile-members` cron heartbeat), after the access sync, and never fails that reprocess. Running it twice is safe. The route's response carries a `welcome` count block (no names or addresses).
 
