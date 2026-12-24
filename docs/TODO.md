@@ -1284,6 +1284,14 @@ The browser page checks (`tests/demo/`, `docs/product/DEMO_AND_HELP.md`, "Page c
 
 `pnpm env:sync` (Vercel), `pnpm env:sync:github` and `pnpm env:sync:vault` only add and update the variables `config/env-vars.ts` declares; none of them removes a variable that has been dropped from it. So a renamed secret leaves its old name behind in Vercel, GitHub and Vault until someone deletes it by hand (the share secret rename in the Penned work left `WRAPPED_SHARE_SECRET` in Vercel, and a leftover secret is also a leftover risk). **What it should do:** compare each destination with the declared list and show a plan first (to add, to change, to delete), delete only after confirmation (`--prune`, never by default, and never a variable the file does not own: keep an allowlist of platform variables such as Vercel's own `VERCEL_*`), and report drift without changing anything (a read-only `--check`, runnable in CI against a token with list permission only, so the Check can say "this variable is in Vercel but not declared"). Same idea for the other config-as-code syncs (GitHub settings, Sentry, Slack manifest): say what exists remotely that the code does not declare. **Why deferred:** deleting production secrets from a script needs a careful plan/confirm design and a safe boundary, and the manual `vercel env rm` is rare. **Where to start:** `scripts/sync-to-vercel.ts`, `scripts/sync-to-github.ts`, `scripts/sync-vault-secrets.ts`, `scripts/sync-args.ts`, `docs/infrastructure/ENV_MANAGEMENT.md`, `.claude/rules/new-env-var.md`, and `docs/runbooks/SECRET_ROTATION.md` (add the delete step to a rename).
 
+### Rehearse a database restore, and find out whether uploaded files are backed up _(Needs Scheduling)_
+
+Production has point-in-time recovery on (`docs/infrastructure/DEPLOYMENT.md`, "Restoring the database"), but no restore has ever been rehearsed, so we do not know the steps work, how long a restore takes, or what has to be checked afterwards. The Security page records both gaps as open (`src/content/security.ts`, the "backups" item; `docs/checklists/SUPABASE_PRODUCTION_CHECKLIST.md`, "Backups and recovery point"). Deferred because nothing has gone wrong yet; it becomes urgent before PITR is dropped (a decision under way, December 2026: the add-on is most of the Supabase bill), since daily backups are a coarser safety net and an untested one is worth little.
+
+- **Rehearse.** Restore the production database into a *new* project (Supabase "restore to a new project", which leaves production untouched), write the steps and the elapsed time into `DEPLOYMENT.md`, then run `supabase migration list` against it and compare with `main`. Delete the scratch project afterwards (it bills compute while it exists). Do it for whichever backup kind is in use when it is rehearsed; redo it if the kind changes.
+- **Uploaded files.** Supabase's documentation says database backups hold only the metadata of objects in Storage, not the files, and that restoring an old backup does not bring back files deleted since. Confirm what that means for our buckets (lesson files, media library, avatars), then decide: nothing, a periodic copy of the buckets somewhere outside Supabase, or a rule that deletes are soft. Update the Security page item (its "open" list) with the answer.
+- **Where to start:** `docs/infrastructure/DEPLOYMENT.md`, `src/content/security.ts` (item `backups`), `supabase backups list --remote=<ref>` (read-only).
+
 ## Security & Access Control
 
 ### Two notions of "who is on the team": the staff roster and the account role _(Needs Scheduling)_
@@ -1439,6 +1447,14 @@ Members should hear about the Hedgie Care program when it launches: a `product` 
 ### Stale private-channel memberships in the chat mirror: what is left
 
 **Still open (small):** the projection's close step runs with the nightly or manual chat processing, so a leave the webhook missed (outage) waits for that; and `member_interactions` reads membership too, so it only catches up on its own next run.
+
+### A database restore brings removed members back: re-apply removals after any restore _(Needs Scheduling)_
+
+Restoring the production database (point-in-time recovery or a daily backup) replaces it with its state at an earlier moment. Anyone whose data was removed on request *after* that moment comes back, with their data, and so does anything else we deleted for privacy after it (an expired scrub, a purged Bronze copy). `/privacy` says removed data stays in backups only "for a limited time before they expire"; a restore would put it straight back into the live database, which that sentence does not cover. Deferred because no restore is planned, but it must be settled before the first real one, and the restore rehearsal ("Rehearse a database restore", Infrastructure & Deployment) is the natural place to test it.
+
+- **A record of removal requests that survives a restore.** It has to live outside the database being restored (a file or log kept by staff, or an external store) and say *that* a removal ran and when, never who (no names, emails or ids: the repo and its docs are public, and the log must not become a second copy of the person). Check what we already keep before adding anything: the admin "Remove on request" action and `remove_member_data` (`docs/product/COURSES.md`, "Privacy and retention").
+- **A restore step that replays it.** After a restore, find every removal made since the restore point and run `remove_member_data` and `purge_removed_member_bronze()` again for each, before the Hub reopens to members. Add it to `docs/infrastructure/DEPLOYMENT.md`, "Restoring the database", with the check that nobody removed since the restore point is back.
+- **Also decide:** whether a restore is ever done in place (production stays down until the replay finishes) or into a new project (the replay runs there before traffic moves).
 
 ### Removal on request for records with a required member id _(what is left)_
 
