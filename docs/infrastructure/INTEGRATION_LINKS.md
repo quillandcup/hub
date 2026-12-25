@@ -1,6 +1,6 @@
 # Integration Links
 
-> **Status:** living. **Last reviewed:** 2026-12-24. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-25. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Dashboard links and quick facts for every external service the Hub integrates with, such as Zoom, Slack, Kajabi, Vercel and Supabase. These dashboards are hard to find — bookmark this file.
 
@@ -24,6 +24,7 @@ the step-by-step per-service runbook — this file has the dashboard links, that
 - [Supabase](#supabase)
 - [Sentry](#sentry)
 - [Checkly](#checkly)
+  - [What the checks watch](#what-the-checks-watch)
   - [Adding a scheduled job (heartbeat monitor)](#adding-a-scheduled-job-heartbeat-monitor)
 - [GitHub Actions](#github-actions)
 - [Google Analytics](#google-analytics)
@@ -81,7 +82,7 @@ Alert destinations are configured per system and environment:
 
 | System | Where it's configured | Status |
 |---|---|---|
-| Checkly (uptime, SSL, cron heartbeats) | Code: `config/checkly/__checks__/alert-channels.ts` (`ALERTS_EMAIL`, plus `slack.alertsChannelName` in `config/app.ts` through the Checkly Slack app) | Production address and the alerts channel (`slack.alertsChannelName` in `config/app.ts`) |
+| Checkly (uptime, public site, SSL, cron heartbeats) | Code: `config/checkly/__checks__/alert-channels.ts` (`ALERTS_EMAIL`, plus `slack.alertsChannelName` in `config/app.ts` through the Checkly Slack app) | Production address and the alerts channel (`slack.alertsChannelName` in `config/app.ts`) |
 | Hub app (failed Slack DMs, ambiguous member matches) | `src/lib/operations-alerts.ts` posts through Billie Bot; `ALERTS_EMAIL` is the fallback (see `docs/infrastructure/SLACK_OPERATIONS_ALERTS.md`) | the alerts channel (`slack.alertsChannelName` in `config/app.ts`) |
 | Scheduled scans (`.github/workflows/osv-scan.yml` and the other scan workflows) | `SLACK_ALERTS_WEBHOOK_URL` GitHub secret: an incoming webhook on Billie Bot (`incoming-webhook` scope; `docs/infrastructure/SLACK_MANIFEST.md`, "The #hub-alerts webhook") | the alerts channel (`slack.alertsChannelName` in `config/app.ts`) |
 | Sentry (other error alerts) | Sentry UI; Slack integration requires Team plan | Not routed to Slack on the current plan |
@@ -307,13 +308,22 @@ select).
 
 | Page | URL |
 |------|-----|
-| Checks (uptime, SSL, cron heartbeats) | https://app.checklyhq.com/accounts/6d3ea8e9-8978-4a8b-9721-ef77984bd1f7/checks |
+| Checks (uptime, public site, SSL, cron heartbeats) | https://app.checklyhq.com/accounts/6d3ea8e9-8978-4a8b-9721-ef77984bd1f7/checks |
 | Alert Channels | https://app.checklyhq.com/accounts/6d3ea8e9-8978-4a8b-9721-ef77984bd1f7/alerts/settings |
 | Billing / Plan | https://app.checklyhq.com/accounts/6d3ea8e9-8978-4a8b-9721-ef77984bd1f7/billing |
 
 Checks are defined as code in `config/checkly/__checks__/` and `config/checkly/checkly.config.ts`, deployed via
 `.github/workflows/checkly.yml` -- edit the code, not the dashboard, for anything
 that should persist (dashboard edits get overwritten on the next `checkly deploy`).
+
+### What the checks watch
+
+- **Hub uptime** (`hub-uptime.check.ts`): `/api/health` on the app host, which also confirms Supabase.
+- **Public site** (`public-site.check.ts`, addresses from `siteUrl`, `siteAliasHosts` and `kajabiCoursesUrl` in `config/app.ts`, so they follow `publicSiteLive`): the homepage answers 200 and carries its canonical link; each alias host (`www`) answers 307 to the site URL without following it (none declared if `siteAliasHosts` is empty); the Kajabi courses site answers with anything below 500. Kajabi's bot protection can give scripted clients a 403, so a 200 is not asserted there. Every 30 minutes from two locations.
+- **Certificates**: the alert channels warn 30 days before a certificate expires, for the host of every API check, so the three public hosts are covered without separate monitors.
+- **Cron heartbeats** and the nightly Mux checks, as described below and in `docs/infrastructure/MUX_CONFIG.md`.
+
+The public site checks are API checks, not URL monitors, because the plan's 10 uptime monitors are used up (`docs/TODO.md`, "Checkly Monitor Limit").
 
 ### Adding a scheduled job (heartbeat monitor)
 
