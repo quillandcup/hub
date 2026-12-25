@@ -56,7 +56,12 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingRoot: path.join(__dirname),
   // The Demo gallery's frame reads the Supabase Auth email templates at run time (src/lib/gallery/auth-email-view.ts); nothing imports them, so the build would not ship them.
-  outputFileTracingIncludes: { "/admin/gallery/frame/\\[entry\\]": ["./supabase/templates/*.html"] },
+  outputFileTracingIncludes: {
+    "/admin/gallery/frame/\\[entry\\]": ["./supabase/templates/*.html"],
+    // The help pages read their articles at run time (src/lib/help.ts, which keeps the build from tracing the whole project), so ship them explicitly.
+    "/help": ["./src/content/help/*.md"],
+    "/help/\\[slug\\]": ["./src/content/help/*.md"],
+  },
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   typescript: {
     ignoreBuildErrors: isPreview,
