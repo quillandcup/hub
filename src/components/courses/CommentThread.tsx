@@ -76,6 +76,8 @@ interface ComposerProps {
   lessonId?: string;
   /** Names for the mentions already in `initial`. */
   mentionNames?: Record<string, string>;
+  /** Someone to start the box with, as if picked from the list: `@Name ` is already in it (a reply to a reply names who it answers). */
+  startWith?: PickedMention;
 }
 
 const NO_NAMES: Record<string, string> = {};
@@ -86,9 +88,12 @@ function mentionTrigger(value: string, caret: number): { start: number; query: s
   return match ? { start: caret - match[1].length - 1, query: match[1] } : null;
 }
 
-function Composer({ label, submitLabel, initial = "", disabled, disabledReason, busy, error, autoFocus, onSubmit, onCancel, textareaRef, resetKey, lessonId, mentionNames }: ComposerProps) {
+function Composer({ label, submitLabel, initial = "", disabled, disabledReason, busy, error, autoFocus, onSubmit, onCancel, textareaRef, resetKey, lessonId, mentionNames, startWith }: ComposerProps) {
   const id = useId();
-  const seed = useMemo(() => tokensToNames(initial, mentionNames ?? NO_NAMES), [initial, mentionNames]);
+  const seed = useMemo(() => {
+    const seeded = tokensToNames(initial, mentionNames ?? NO_NAMES);
+    return startWith ? { text: `@${startWith.name} ${seeded.text}`, picked: [startWith, ...seeded.picked] } : seeded;
+  }, [initial, mentionNames, startWith]);
   const [text, setText] = useState(seed.text);
   // The people picked from the list: `@Name` in the box stands for them, and becomes their token when the comment is sent.
   const [picked, setPicked] = useState<PickedMention[]>(seed.picked);
@@ -475,6 +480,8 @@ export default function CommentThread(props: Props) {
   const headingId = useId();
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  // Who a reply to a reply answers, put in the box as a mention; null for a reply to a question, a former member or yourself.
+  const [replyMention, setReplyMention] = useState<PickedMention | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [replyError, setReplyError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -539,6 +546,13 @@ export default function CommentThread(props: Props) {
     });
   }
 
+  /** Opens the reply box under a question; from a reply it starts with a mention of that reply's author. */
+  function openReply(parent: ThreadComment, answering?: ThreadComment) {
+    const canName = answering && !answering.removed && answering.authorName !== FORMER_MEMBER_NAME && answering.memberId !== props.currentMemberId;
+    setReplyMention(canName ? { memberId: answering.memberId, name: answering.authorName } : null);
+    setReplyingTo(parent.id);
+  }
+
   function changed(message: string) {
     setAnnouncement(message);
     router.refresh();
@@ -548,6 +562,8 @@ export default function CommentThread(props: Props) {
     replyingTo === parentId && (
       <div className="mt-3">
         <Composer
+          key={replyMention?.memberId ?? "none"}
+          startWith={replyMention ?? undefined}
           label="Your reply"
           submitLabel="Reply"
           lessonId={props.lessonId}
@@ -628,13 +644,13 @@ export default function CommentThread(props: Props) {
         <ul className="mt-6 space-y-6">
           {shown.map((entry) => (
             <li key={entry.comment.id} id={entry.comment.id} className={highlightId === entry.comment.id ? highlightClass : undefined}>
-              <CommentItem comment={entry.comment} isReply={false} props={props} onReply={() => setReplyingTo(entry.comment.id)} onChanged={changed} onSeek={props.canSeek ? seek : undefined} instructorReplied={hasInstructorReply(entry)} />
+              <CommentItem comment={entry.comment} isReply={false} props={props} onReply={() => openReply(entry.comment)} onChanged={changed} onSeek={props.canSeek ? seek : undefined} instructorReplied={hasInstructorReply(entry)} />
               {(entry.replies.length > 0 || replyingTo === entry.comment.id) && (
                 <div className="mt-3 border-l-2 border-slate-200 pl-4 dark:border-slate-700">
                   <ul className="space-y-4">
                     {entry.replies.map((reply) => (
                       <li key={reply.id} id={reply.id} className={highlightId === reply.id ? highlightClass : undefined}>
-                        <CommentItem comment={reply} isReply props={props} onReply={() => setReplyingTo(entry.comment.id)} onChanged={changed} onSeek={props.canSeek ? seek : undefined} />
+                        <CommentItem comment={reply} isReply props={props} onReply={() => openReply(entry.comment, reply)} onChanged={changed} onSeek={props.canSeek ? seek : undefined} />
                       </li>
                     ))}
                   </ul>

@@ -149,6 +149,42 @@ describe("CommentThread", () => {
     expect(track).toHaveBeenCalledWith("lesson_comment_posted", { course_id: "crs_AAAAAAAAAAA1", is_reply: true, is_staff: false, has_mention: false });
   });
 
+  describe("replying to a reply", () => {
+    const top = "cmnt_AAAAAAAAAAA1";
+    const thread = (replyOver: Partial<ThreadComment>): ThreadEntry[] => [
+      { comment: comment({ id: top }), replies: [comment({ id: "cmnt_AAAAAAAAAAA2", parentId: top, memberId: "m3", authorName: "Cy Example", body: "A reply", ...replyOver })] },
+    ];
+    const replyButtons = () => screen.getAllByRole("button", { name: "Reply" });
+
+    it("starts a reply to the question empty", async () => {
+      renderThread(thread({}));
+      await userEvent.click(replyButtons()[0]);
+      expect(screen.getByLabelText("Your reply")).toHaveValue("");
+    });
+
+    it("starts a reply to a reply with a mention of its author, which is sent as that member's mention to the same question", async () => {
+      renderThread(thread({}));
+      await userEvent.click(replyButtons()[1]);
+      const box = screen.getByLabelText("Your reply");
+      expect(box).toHaveValue("@Cy Example ");
+      await userEvent.type(box, "Thanks!");
+      await userEvent.click(within(box.closest("form")!).getByRole("button", { name: "Reply" }));
+      expect(postLessonComment).toHaveBeenCalledWith("les_AAAAAAAAAAA1", "@[m3] Thanks!", top);
+    });
+
+    it("does not pre-fill when the reply is your own", async () => {
+      renderThread(thread({ memberId: "m1" }));
+      await userEvent.click(replyButtons()[1]);
+      expect(screen.getByLabelText("Your reply")).toHaveValue("");
+    });
+
+    it("does not pre-fill when the author is a former member", async () => {
+      renderThread(thread({ authorName: "Former member" }));
+      await userEvent.click(replyButtons()[1]);
+      expect(screen.getByLabelText("Your reply")).toHaveValue("");
+    });
+  });
+
   it("shows replies oldest first, an Instructor badge, edited, and a tombstone that keeps its replies", () => {
     renderThread([
       {
