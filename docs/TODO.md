@@ -3186,10 +3186,6 @@ Every admin table (Hedgieversaries, Members, etc.) has a fixed column order set 
 
 ### Dashboard Improvements
 
-**Needed Fixes:**
-- Top Attendees list should link to each member's profile page
-- At-Risk Members list should link to each member's profile page
-
 **Potential Additions:**
 
 1. **Recent Activity Feed**
@@ -3319,8 +3315,6 @@ Add a hidden keyboard shortcut (typing "helpme", similar to Confluent Cloud's de
 `src/components/member/MemberHoverCard.tsx` (profile at a glance on hover, shared by chat authors, the streaks page, the Big Sister cards and lesson comments) is deliberately small. Left for later: (1) Slack's card shows the person's local time and offset ("9:33 PM local time"); the Hub has no readable per-member time zone (`user_profiles.timezone_preference` is private and often `"browser"`), so it needs a decision on what members agree to share, then a field on `member_directory`; (2) it is hover and keyboard-focus only, so on a touch screen a tap follows the name's link and the streaks page no longer has a direct Slack shortcut there (a tap-to-open variant, or a Message action on the profile page); (3) other places that name another member (the members directory, prickle attendee lists, hosts, the dashboard) should wrap their names in it. **Resolved:** chat authors and mentions, the streaks page, the Big Sister cards, and lesson comments (a comment author's name and each @-mention that can be named; surface `lesson_comments`). **Still open:** the admin lesson-comment moderation and unanswered tables (`src/app/(admin)/admin/courses/[id]/comments/`) name the author in plain text, left out here because they are admin pages and the card's loader has not been checked for staff-only rows; (4) "Message" is still a Slack DM link until Hub DMs exist, see "Big Sisters: message in the Hub".
 
 ### Chat attachments: wire-up, pgTAP, lightbox swap, zip
-- `MessageFiles` now takes `canDelete`; `MessageItem` must pass `canDelete={message.mine}` (it was off limits for the change that added this). Until then the remove and Delete file controls never show.
-- `chat_delete_file` (migration 20261208000000) has no pgTAP test yet (owner only, other member refused, deleted message refused, file dropped from the list, last file leaves `files` null). Add to `supabase/tests/database/`.
 - The built-in enlarge overlay in `MessageFiles` should become `src/components/ImageLightbox` once that exists.
 - **Still open:** a file deleted in a message older than the 90-day fetch window is only caught by the webhook.
 
