@@ -3324,9 +3324,6 @@ Add a hidden keyboard shortcut (typing "helpme", similar to Confluent Cloud's de
 - The built-in enlarge overlay in `MessageFiles` should become `src/components/ImageLightbox` once that exists.
 - **Still open:** a file deleted in a message older than the 90-day fetch window is only caught by the webhook.
 
-### Hedgie Help for admins without a member record
-The top-bar Help menu (`src/components/HelpMenu.tsx`) shows in the admin area too, but `/help` lives in the `(member)` route group, whose layout redirects an admin with no member record (and no sudo) to `/admin`. Such an admin choosing Hedgie Help lands straight back where they were. Deferred because it is not known how many admins have no member record. Start by moving `src/app/(member)/help` to a route group that needs only a signed-in user, or exempting `/help` in `src/app/(member)/layout.tsx`.
-
 ### Fewer queries on My Prickles and the Dashboard: the medium-risk rest
 
 Deliberately not done:
