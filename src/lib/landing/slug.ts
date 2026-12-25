@@ -2,6 +2,9 @@
 export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const SLUG_MAX = 80;
 
+/** The landing page the root host's homepage shows (admin: /admin/pages/home). Its own /p/home address redirects to `/`. */
+export const HOME_SLUG = "home";
+
 /** Addresses the admin routes use themselves (/admin/pages/new). */
 export const RESERVED_SLUGS = ["new", "templates", "landing", "website", "design"];
 

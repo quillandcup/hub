@@ -30,6 +30,7 @@ import {
   serializeDismissal,
   type ExitPopupSettings,
 } from "@/lib/landing/exit-popup";
+import { HOME_SLUG } from "@/lib/landing/slug";
 
 const DAY = 24 * 60 * 60 * 1000;
 const on = (extra: Record<string, unknown> = {}): ExitPopupSettings => normalizeExitPopup({ enabled: true, ...extra });
@@ -200,7 +201,8 @@ describe("publicSlugOf", () => {
     expect(publicSlugOf("/admin/pages/spring-sale")).toBeNull();
     expect(publicSlugOf("/admin/pages/spring-sale/preview")).toBeNull();
     expect(publicSlugOf("/p/a/b")).toBeNull();
-    expect(publicSlugOf("/")).toBeNull();
+    expect(publicSlugOf("/")).toBe(HOME_SLUG);
+    expect(publicSlugOf("/privacy")).toBeNull();
   });
 });
 
