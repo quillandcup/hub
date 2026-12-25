@@ -286,7 +286,7 @@ Allow about an hour and a half. The order is chosen so the Hub side can be check
 
 ## Part 9. After launch (first weeks)
 
-- **Monitoring** (in progress, a separate PR). Checkly watched only `hub.quillandcup.com/api/health` at the cutover. Add URL monitors for `https://quillandcup.com/` (200 with the homepage), `https://www.quillandcup.com/` (307 to the root) and `https://courses.quillandcup.com/` (reachable), with certificate-expiry checks, in `config/checkly/__checks__/`. CSP violation reports for the root host are covered by the code change that went in before the cutover.
+- **Monitoring** (done): Checkly watches the root homepage, the `www` redirect and the courses site, with certificate-expiry alerts (`docs/infrastructure/INTEGRATION_LINKS.md`, "What the checks watch").
 - **SEO.** Old Kajabi addresses go through 307s, which Google treats as temporary, so ranking is not consolidated. Switch `www` to a permanent redirect (308) once the setup is stable (it never comes back), and move a Kajabi page to 308 as it is retired (End state, step 3). The root's `sitemap.xml` lists only the homepage; it grows as pages are migrated.
 - **Analytics.** The Hub reports to GA4 `G-M3GTTL7SX8`; the Kajabi site loads a Tag Manager container. Visits now span the root, `courses` and `hub`: decide whether to set up cross-domain measurement, and check that both report to the same property if the history should continue.
 - **Privacy and `.well-known`.** The root serves the Hub's `/privacy`, `/security` and `/compliance`, while Kajabi has `/privacy-policy`, `/terms-conditions` and `/code-of-conduct`: make sure the content of both sets agrees. Any file Kajabi served under `/.well-known/` no longer reaches Kajabi from the root host (it matters only for the root).
