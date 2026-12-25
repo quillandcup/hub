@@ -58,6 +58,7 @@ describe("getNotificationSettings", () => {
       readOnly: false,
       chatNotifications: false,
       chatMainPlace: false,
+      unreachable: ["slack", "email"],
     });
     const query = fake.queries.find((q) => q.table === "notification_preferences")!;
     expect(query.calls).toContainEqual({ method: "eq", args: ["member_id", "member-1"] });
@@ -345,7 +346,38 @@ describe("NotificationsPanel", () => {
     readOnly: false,
     chatNotifications: false,
     chatMainPlace: false,
+    unreachable: [] as ("slack" | "email")[],
   };
+
+  it("says nothing when every channel in use can reach the member", () => {
+    render(<NotificationsPanel initial={initial} />);
+    expect(screen.queryByText("Some messages can't reach you")).toBeNull();
+  });
+
+  it("says Slack can't reach the member when it is switched on for a kind", () => {
+    render(<NotificationsPanel initial={{ ...initial, unreachable: ["slack"] }} />);
+    expect(screen.getByRole("status")).toHaveTextContent("We haven't found your Slack account");
+    expect(screen.getByRole("status")).not.toHaveTextContent("email address");
+  });
+
+  it("stays quiet about an unreachable channel the member hasn't switched on anywhere, and speaks once they do", async () => {
+    render(<NotificationsPanel initial={{ ...initial, channels: ["slack", "email"], unreachable: ["email"] }} />);
+    expect(screen.queryByRole("status")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Prickle check-ins via Email" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("We don't have an email address for you");
+  });
+
+  it("lists both channels when both are unreachable and in use", () => {
+    render(
+      <NotificationsPanel
+        initial={{ ...initial, channels: ["slack", "email"], unreachable: ["slack", "email"], channelsByKind: { ...initial.channelsByKind, welcome: ["email"] }, visibleKinds: [...initial.visibleKinds, "welcome" as const] }}
+      />
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Slack");
+    expect(screen.getByRole("status")).toHaveTextContent("Email");
+  });
 
   it("leaves out a kind the member can't see", () => {
     render(<NotificationsPanel initial={initial} />);
@@ -471,6 +503,7 @@ describe("Hub chat is my main place", () => {
     readOnly: false,
     chatNotifications: false,
     chatMainPlace: false,
+    unreachable: [] as ("slack" | "email")[],
   };
   const chatInitial = { ...initial, chatNotifications: true, channels: ["slack" as const, "in_app" as const], visibleKinds: [...initial.visibleKinds, "chat_dm" as const] };
 

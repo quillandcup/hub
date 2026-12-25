@@ -45,7 +45,6 @@ Reviewed 2026-10-21: completed items removed, duplicates merged. Sections below 
 **User experience**
 1. Return-to after session expiry mid-form, and origin-aware back links.
 2. Basic date format localization (non-US hedgies).
-3. Show on Settings when a channel can't reach the member.
 
 **Developer experience** (speed and tooling: CI time, agents coordinating)
 1. Re-introduce test parallelism.
@@ -1867,7 +1866,7 @@ One system for everything the Hub sends members, instead of each feature hand-ro
 - Digests: batch low-priority events into a daily/weekly email
 
 - A per-message "Stop these" Slack button that writes `notification_preferences` (the settings link covers it for now)
-- Show on the settings page when a channel can't reach the member (e.g. no matched Slack account)
+- **Resolved (2026-12-24):** the settings page says when Slack or email, switched on for a kind, can't reach the member (`src/lib/channels/reach.ts`, `NotificationsPanel`). **Still open:** the note says only that no Slack account is found, not why (no match, an ambiguous match refused, a deactivated account) nor how to fix it (the "Connect Slack" step in "Getting started" below would give a real fix to link); it also doesn't cover a member whose Browser device is gone, since Browser is opt-in per device.
 
 ### Getting started: point the intro step at #start-here, and verify Slack identity _(Idea)_
 The tour's newcomer step is "Say hello in Slack" and its reminder links to the Slack channel (`src/lib/onboarding.ts`, `src/lib/member-reminders.ts`). Follow-ups:
