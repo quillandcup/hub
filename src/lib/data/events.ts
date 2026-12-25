@@ -602,7 +602,7 @@ export class SupabaseEventRepository implements EventRepository {
 
   async byIds(ids: string[]) {
     return inChunks(ids, 100, async (part) => {
-      const { data, error } = await this.db.from("community_event_details").select("*").in("id", part).overrideTypes<EventDetail[], { merge: false }>();
+      const { data, error } = await this.db.from("community_event_details").select("*").in("id", part).overrideTypes<EventDetail[], { merge: false }>(); // view columns are all nullable in the generated types
       if (error) throw new Error(error.message);
       return data;
     });

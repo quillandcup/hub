@@ -11,8 +11,8 @@ import {
   signInAs,
 } from "@/tests/helpers/server-page";
 import { SUPPORT_EMAIL } from "@/lib/config";
-import HelpPage from "@/app/(member)/help/page";
-import HelpArticlePage, { generateMetadata, generateStaticParams } from "@/app/(member)/help/[slug]/page";
+import HelpPage from "@/app/help/page";
+import HelpArticlePage, { generateMetadata, generateStaticParams } from "@/app/help/[slug]/page";
 import { track } from "@/lib/analytics/client";
 
 vi.mock("next/navigation", () => import("@/tests/helpers/server-page").then((m) => m.nextNavigationModule));

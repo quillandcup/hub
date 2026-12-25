@@ -62,6 +62,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "notification-settings-show-unreachable-channels",
+    date: "2026-12-24",
+    audience: "product",
+    category: "improved",
+    title: "Notification settings tell you when a message can't reach you",
+    summary: "If you've switched on Slack or email for a notification but we can't find your Slack account or an email address for you, the Notifications tab now says so.",
+    body: [
+      "On **Settings > Notifications**, a note at the top now appears when a channel you've turned on has nowhere to deliver. It's there so you don't wait for a message that can't arrive.",
+      "- **Slack:** we haven't found your Slack account, so messages from Billie Bot can't reach you there.\n- **Email:** we don't have an email address for you.",
+      "The note is for information only and goes away once we can find you, or when you turn that channel off for everything.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "notification-channel-reach-check",
+    date: "2026-12-24",
+    audience: "engineering",
+    category: "improved",
+    title: "One check says which channels can't reach a member",
+    summary: "unreachableChannels asks the same address resolvers the notifier sends with, so the settings page and a real send agree.",
+    body:
+      "`src/lib/channels/reach.ts` asks each checked channel adapter's `resolveAddresses` for one member and returns the ones with no address (Slack and email; in-app always resolves and Browser is a device the member opts into, so neither can be missing). A resolver that throws reports nothing rather than \"unreachable\". `getNotificationSettings` returns the result as `unreachable`, and the Notifications panel shows it only for channels switched on for a visible kind. A new channel whose address can be missing is one more entry in `CHECKED_CHANNELS`.",
+  },
+  {
     slug: "check-in-from-the-on-air-light",
     date: "2026-12-24",
     audience: "product",
@@ -135,7 +158,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
       "Open a lesson in any course you're in and scroll to **Comments**. Ask what you're stuck on, answer someone else, or say how the lesson went for you. Instructors answer in the same place, so everyone with the same question can see the answer.",
       "![The Comments section under a lesson: a member's question, a reply from another member, and a reply from the instructor marked with an Instructor label.](/changelog/lesson-comments/01-lesson-comments.webp)",
       "- **Your instructor's replies stand out.** They carry an Instructor label, and you can show only the conversations your instructor has joined.",
-      "- **Mention someone** with @ to bring them in, and type a time like 2:15 to make a link that starts the video at that moment.",
+      "- **Mention someone** with @ to bring them in. Pressing Reply on someone's reply starts your answer with their name, so it's clear who you mean. And type a time like 2:15 to make a link that starts the video at that moment.",
       "- **You're told when it matters.** When someone replies to you, or your instructor replies in a conversation you follow, you get a note. Follow any lesson to get one short daily note about its new comments. By default they arrive in Slack and in the Hub; change that in Settings → Notifications.",
       "- **Fix a typo, or take it back.** You can edit a comment for 15 minutes and delete your own comment at any time.",
       "- **Keep it kind.** Report a comment that doesn't belong, and our team will look at it.",

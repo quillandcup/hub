@@ -616,7 +616,7 @@ describe("pullDmsForCoveredMembers", () => {
     const result = await pullDmsForCoveredMembers(service, { deadline: later() });
     // The member without every scope and the revoked connection are left out; the other two are pulled (each with a token mock).
     // Both pull the same Slack channel, so its one message is stored once.
-    expect(result).toEqual({ members: 2, conversations: 2, messages: 1, deferred: 0, done: 0, incomplete: 0, stale: 0, errors: [] });
+    expect(result).toEqual({ members: 2, conversations: 2, messages: 1, deferred: 0, done: 0, incomplete: 0, stale: 0, skipped: {}, errors: [] });
     expect(rpcCalls("chat_claim_slack_dm_pull").map(([, args]) => args.p_min_seconds)).toEqual([0, 0]);
   });
 
@@ -671,7 +671,7 @@ describe("pullDmsForCoveredMembers", () => {
 
   it("stops starting members when the time is up, and says how many are left", async () => {
     const result = await pullDmsForCoveredMembers(service, { deadline: Date.parse("2026-11-03T11:59:00Z") });
-    expect(result).toEqual({ members: 2, conversations: 0, messages: 0, deferred: 2, done: 0, incomplete: 0, stale: 2, errors: [] });
+    expect(result).toEqual({ members: 2, conversations: 0, messages: 0, deferred: 2, done: 0, incomplete: 0, stale: 2, skipped: {}, errors: [] });
     expect(m.list).not.toHaveBeenCalled();
   });
 
@@ -704,6 +704,25 @@ describe("pullDmsForCoveredMembers", () => {
     expect(result.errors[0]).toMatch(/stopped on missing_scope/);
     expect(m.list.mock.calls.filter(([a]) => a.types === "im")).toHaveLength(2);
     warn.mockRestore();
+  });
+
+  it("counts, per reason and without naming anyone, the members it skipped (and stays stale)", async () => {
+    m.status = { connected: false, hasDmScopes: false, slackUserId: null };
+    await expect(pullDmsForCoveredMembers(service, { deadline: later() })).resolves.toMatchObject({ members: 2, stale: 2, skipped: { no_connection: 2 } });
+    m.status = { connected: true, hasDmScopes: true, slackUserId: "USELF" };
+    m.claimed = false;
+    await expect(pullDmsForCoveredMembers(service, { deadline: later() })).resolves.toMatchObject({ stale: 2, skipped: { claim_refused: 2 } });
+    m.claimed = true;
+    m.token = null;
+    const result = await pullDmsForCoveredMembers(service, { deadline: later() });
+    expect(result).toMatchObject({ stale: 2, skipped: { no_token: 2 } });
+    expect((m.dataset as InMemoryDataset).slackConnections.some((c) => c.dms_completed_at)).toBe(false);
+  });
+
+  it("does not count a night with no skips, or a run off production", async () => {
+    await expect(pullDmsForCoveredMembers(service, { deadline: later() })).resolves.toMatchObject({ skipped: {} });
+    m.writes = false;
+    await expect(pullDmsForCoveredMembers(service, { deadline: later() })).resolves.toMatchObject({ skipped: {} });
   });
 
   it("is not stopped by a member's pull throwing", async () => {

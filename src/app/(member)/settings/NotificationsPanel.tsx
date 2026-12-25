@@ -8,6 +8,7 @@ import {
   type NotificationChannelId,
   type NotificationKindId,
 } from "@/lib/notifications/registry";
+import type { CheckedChannel } from "@/lib/channels/reach";
 import { ChannelIcon } from "@/components/ChannelIcon";
 import { BrowserNotificationsToggle } from "./BrowserNotificationsToggle";
 import { setChatMainPlace, setNotificationChannel, type NotificationSettings } from "./notificationActions";
@@ -83,6 +84,8 @@ export function NotificationsPanel({ initial }: { initial: NotificationSettings 
           </p>
         )}
       </div>
+
+      <UnreachableNotice initial={initial} channelsByKind={channelsByKind} />
 
       {initial.webPushPublicKey && (
         <BrowserNotificationsToggle publicKey={initial.webPushPublicKey} readOnly={initial.readOnly} />
@@ -183,6 +186,46 @@ export function NotificationsPanel({ initial }: { initial: NotificationSettings 
           </ul>
         </section>
       ))}
+    </div>
+  );
+}
+
+const UNREACHABLE_COPY: Record<CheckedChannel, { label: string; text: string }> = {
+  slack: {
+    label: "Slack",
+    text: "We haven't found your Slack account, so messages from Billie Bot can't reach you there. Anything you've turned on for the Hub still shows up here.",
+  },
+  email: {
+    label: "Email",
+    text: "We don't have an email address for you, so emails can't reach you.",
+  },
+};
+
+/** Says which channels, switched on below, have nowhere to deliver for this member. Read-only; shows nothing when all is well. */
+function UnreachableNotice({
+  initial,
+  channelsByKind,
+}: {
+  initial: NotificationSettings;
+  channelsByKind: NotificationSettings["channelsByKind"];
+}) {
+  const inUse = (channel: NotificationChannelId) =>
+    initial.visibleKinds.some((kind) => channelsByKind[kind]?.includes(channel));
+  const missing = initial.unreachable.filter((channel) => inUse(channel));
+  if (missing.length === 0) return null;
+  return (
+    <div
+      role="status"
+      className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+    >
+      <p className="font-medium">Some messages can&apos;t reach you</p>
+      <ul className="mt-1 space-y-1">
+        {missing.map((channel) => (
+          <li key={channel}>
+            <span className="font-medium">{UNREACHABLE_COPY[channel].label}:</span> {UNREACHABLE_COPY[channel].text}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

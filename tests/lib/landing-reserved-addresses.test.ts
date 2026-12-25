@@ -21,7 +21,8 @@ function topLevel(dir: string): string[] {
     if (entry.name.startsWith("_") || entry.name.startsWith(".")) continue;
     if (entry.isDirectory()) {
       if (/^\(.+\)$/.test(entry.name)) out.push(...topLevel(path.join(dir, entry.name)));
-      else if (!/^\[.+\]$/.test(entry.name)) out.push(entry.name);
+      // A folder named like a file (`robots.txt/route.ts`) answers at that file's address, which is listed without its extension.
+      else if (!/^\[.+\]$/.test(entry.name)) out.push(entry.name.replace(/\.[^.]+$/, ""));
       continue;
     }
     // `opengraph-image.alt.txt` is the description of the picture next to it (that file is already listed), not a route.

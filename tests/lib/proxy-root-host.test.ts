@@ -127,3 +127,18 @@ describe("app host and previews", () => {
     expect(res.headers.get("location")).toBe(`http://${APP_HOST}/dashboard?tab=1`);
   });
 });
+
+describe("CSP violation reports", () => {
+  const policy = async (host: string, path: string) => (await call(host, path)).headers.get("content-security-policy");
+
+  it("go to Sentry from the root host as well as the app host, and not from a deployment's own URL", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://publickey123@o123456.ingest.de.sentry.io/4510000000");
+    try {
+      expect(await policy(ROOT_HOST, "/")).toContain("report-uri ");
+      expect(await policy(APP_HOST, "/dashboard")).toContain("report-uri ");
+      expect(await policy("hub-abc123xyz-example-team.vercel.app", "/login")).not.toContain("report-uri");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

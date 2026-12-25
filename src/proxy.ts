@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { continueSignedOut, updateSession } from './lib/supabase/middleware'
 import { decideRoute } from './lib/root-routing'
-import { PUBLIC_SITE_LIVE } from './lib/config'
+import { PUBLIC_SITE_LIVE, ROOT_HOST } from './lib/config'
 import appConfig from '../config/app'
 import { CSP_HEADER, NONCE_HEADER, enforcedCsp, generateNonce } from './lib/csp'
 
@@ -38,9 +38,10 @@ export async function proxy(request: NextRequest) {
     mediaHosts: appConfig.csp.mediaHosts,
     sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
     dev: process.env.NODE_ENV === 'development',
-    // Members use the app's own address. A deployment's own URL (hub-<id>-<team>.vercel.app) is opened by a headless browser after each
-    // deploy, with a new host each time and Vercel's sign-in redirect on /monitoring: its reports are a new Sentry issue per deploy.
-    reportViolations: request.nextUrl.host === new URL(appConfig.appUrl).host,
+    // Members use the app's own address, and visitors the public site's root host once it is this app's. A deployment's own URL
+    // (hub-<id>-<team>.vercel.app) is opened by a headless browser after each deploy, with a new host each time and Vercel's sign-in
+    // redirect on /monitoring: its reports are a new Sentry issue per deploy.
+    reportViolations: request.nextUrl.host === new URL(appConfig.appUrl).host || (PUBLIC_SITE_LIVE && request.nextUrl.host === ROOT_HOST),
   })
   const headers = { [NONCE_HEADER]: nonce, [CSP_HEADER]: policy }
   const response = route.host === 'root' ? continueSignedOut(request, headers) : await updateSession(request, headers)

@@ -8,6 +8,7 @@ import { getEffectiveIdentity } from "@/lib/sudo";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { membersWithFeature } from "@/lib/features.server";
 import type { FeatureKey } from "@/lib/features";
+import { unreachableChannels, type CheckedChannel } from "@/lib/channels/reach";
 import { WEB_PUSH_FEATURE, loadPushDevices, vapidKeys, webPushChannel } from "@/lib/channels/web-push";
 import { NOTIFICATION_SETTINGS_PATH } from "@/lib/notifications/notify";
 import { clock } from "@/lib/clock";
@@ -43,6 +44,8 @@ export interface NotificationSettings {
   chatNotifications: boolean;
   /** "Hub chat is my main place" is on: some channel is on for the chat kinds (chatIsMainPlace). */
   chatMainPlace: boolean;
+  /** Channels with no address for this member (e.g. no matched Slack account): messages sent there never arrive. */
+  unreachable: CheckedChannel[];
 }
 
 /** The effective member's notification settings (defaults with their overrides applied). */
@@ -78,6 +81,7 @@ export async function getNotificationSettings(): Promise<NotificationSettings | 
   const [memberRecord] = await createRepos(service).members.byIds([identity.memberId]);
   const newcomer = isNewcomer(memberRecord?.firstJoinedAt, new Date(clock.now()));
   const webPushPublicKey = browserFlag.has(identity.memberId) ? (vapidKeys()?.publicKey ?? null) : null;
+  const unreachable = await unreachableChannels(createRepos(service), identity.memberId);
   const channels = NOTIFICATION_CHANNELS.map((c) => c.id).filter(
     (id) => id !== "web_push" || webPushPublicKey !== null
   );
@@ -90,6 +94,7 @@ export async function getNotificationSettings(): Promise<NotificationSettings | 
     readOnly: identity.isSudo,
     chatNotifications: featureOn.has("chat_notifications"),
     chatMainPlace: chatIsMainPlace(effectiveSettings(stored, { newcomer })),
+    unreachable,
   };
 }
 
