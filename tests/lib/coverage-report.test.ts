@@ -13,6 +13,7 @@ import {
   lineRanges,
   mergeSuites,
   patchCoverage,
+  ratchetSuggestions,
   renderReport,
   suiteHits,
   sumMetrics,
@@ -263,6 +264,42 @@ describe("checkFloors", () => {
     const text = renderReport([], combined, null, undefined, checkFloors(combined, floors));
     expect(text).toContain("**Area floors: ❌**");
     expect(text).toContain("| `lib` | 90.0% (min 80%) | 90.0% (min 80%) | ❌ 70.0% (min 80%) | 90.0% (min 50%) |");
+  });
+});
+
+describe("ratchetSuggestions", () => {
+  const floors = { lib: { lines: 80, statements: 80, functions: 80, branches: 80 } };
+  const suggest = ([l, s, f, b]: number[]) =>
+    ratchetSuggestions(
+      checkFloors(new Map([["lib", metrics([l, 100], [s, 100], [f, 100], [b, 100])]]), floors),
+    ).map((x) => x.measure);
+
+  it("flags only measures more than the margin over the floor", () => {
+    expect(suggest([84, 83.5, 83, 80])).toEqual(["lines", "statements"]);
+  });
+
+  it("does not flag a measure exactly at the margin, at the floor or under it", () => {
+    expect(suggest([83, 80, 79, 70])).toEqual([]);
+  });
+
+  it("never suggests anything for an area missing from the data", () => {
+    expect(ratchetSuggestions(checkFloors(new Map(), floors))).toEqual([]);
+  });
+
+  it("honours a custom margin", () => {
+    const checks = checkFloors(new Map([["lib", metrics([82, 100], [82, 100], [82, 100], [82, 100])]]), floors);
+    expect(ratchetSuggestions(checks, 1)).toHaveLength(4);
+    expect(ratchetSuggestions(checks, 2)).toHaveLength(0);
+  });
+
+  it("adds a note to the report, and no note when nothing is over", () => {
+    const over = new Map([["lib", metrics([90, 100], [80, 100], [80, 100], [80, 100])]]);
+    const text = renderReport([], over, null, undefined, checkFloors(over, floors));
+    expect(text).toContain("could be raised (informational, not a failure)");
+    expect(text).toContain("- `lib` lines: 90.0% against a 80% floor");
+    expect(text).toContain("**Area floors: ✅**");
+    const level = new Map([["lib", metrics([81, 100], [81, 100], [81, 100], [81, 100])]]);
+    expect(renderReport([], level, null, undefined, checkFloors(level, floors))).not.toContain("could be raised");
   });
 });
 
