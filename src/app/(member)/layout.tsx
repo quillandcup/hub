@@ -1,4 +1,5 @@
 import { BrowserPushAccountGuard } from "@/components/BrowserPushAccountGuard";
+import { SessionExpiryWatcher } from "@/components/SessionExpiryWatcher";
 import { createClient } from '@/lib/supabase/server'
 import { createRepos } from '@/lib/data/repos'
 import { getCurrentUser } from '@/lib/auth'
@@ -117,6 +118,7 @@ export default async function MemberLayout({
         </WithInAppNotifications>
         </SecondaryTimezoneProvider>
         </TimezoneProvider>
+        <SessionExpiryWatcher />
         <TimezoneInitializer storedTimezone={storedTimezone} isSudo={effectiveIdentity.isSudo} />
       </div>
       {showOnboarding && (

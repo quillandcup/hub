@@ -1,4 +1,5 @@
 import { requirePermission } from "@/lib/admin-auth";
+import { SessionExpiryWatcher } from "@/components/SessionExpiryWatcher";
 import { can } from "@/lib/permissions";
 import { PREVIEW_ROLE_LABELS, type PreviewableRole } from "@/lib/staff-preview";
 import RolePreviewBanner from "@/components/RolePreviewBanner";
@@ -50,6 +51,7 @@ export default async function AdminLayout({
 
   return (
     <div className="relative flex h-dvh overflow-hidden bg-canvas dark:bg-slate-950">
+      <SessionExpiryWatcher />
       <AdminNavigation roles={user.roles} enabledFeatures={enabledFeatures} navMode={isNavMode(profile?.nav_mode) ? profile.nav_mode : null} />
       <div className="flex flex-col flex-1 min-w-0">
         <AnnouncementStack
