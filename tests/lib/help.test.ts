@@ -125,3 +125,21 @@ describe("the real articles hold together", () => {
     for (const a of articles) for (const m of a.body.matchAll(/!\[([^\]]*)\]\(img:/g)) expect(m[1].trim().length, a.slug).toBeGreaterThan(0);
   });
 });
+
+describe("help articles in the server build", () => {
+  const root = path.join(__dirname, "..", "..");
+
+  it("keeps the fs calls out of whole-project tracing (every call that takes a path carries turbopackIgnore)", () => {
+    const source = readFileSync(path.join(root, "src", "lib", "help.ts"), "utf8");
+    const calls = source.match(/\b(existsSync|readdirSync|readFileSync)\(/g) ?? [];
+    const ignored = source.match(/\b(existsSync|readdirSync|readFileSync)\(\/\* turbopackIgnore: true \*\//g) ?? [];
+    expect(calls.length).toBeGreaterThan(0);
+    expect(ignored.length).toBe(calls.length);
+  });
+
+  it("ships the articles to both help pages, since nothing traces them any more", async () => {
+    const { default: config } = await import("../../next.config");
+    const includes = config.outputFileTracingIncludes ?? {};
+    for (const route of ["/help", "/help/\\[slug\\]"]) expect(includes[route]).toContain("./src/content/help/*.md");
+  });
+});

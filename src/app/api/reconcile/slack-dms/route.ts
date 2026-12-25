@@ -3,7 +3,7 @@ import { pingCronHeartbeat } from "@/lib/cron-heartbeats";
 import { sendOperationsAlert } from "@/lib/operations-alerts";
 import { createServiceRoleClient } from "@/lib/supabase/service";
 import { projectCareFromDms } from "@/lib/care-dm";
-import { DMS_STALE_HOURS, pullDmsForCoveredMembers } from "@/modules/chat/slack/dms";
+import { DM_SKIP_REASON_LABELS, DMS_STALE_HOURS, pullDmsForCoveredMembers, type DmSkipReason } from "@/modules/chat/slack/dms";
 import { chatSlackWritesEnabled } from "@/modules/chat/slack/post";
 import { clock } from "@/lib/clock";
 import { NextRequest, NextResponse } from "next/server";
@@ -15,6 +15,12 @@ export const maxDuration = 300;
 const TIME_BUDGET_MS = 200_000;
 /** Filling in Hedgie Care from the tracked DMs (database reads only) stops starting work after this long, still inside maxDuration. */
 const CARE_BUDGET_MS = 270_000;
+
+/** ", skipped: 1 pull claim refused, ..." for the members this run did not pull, or nothing. Counts only, never who. */
+function skippedText(skipped: Partial<Record<DmSkipReason, number>>): string {
+  const parts = (Object.keys(DM_SKIP_REASON_LABELS) as DmSkipReason[]).filter((reason) => (skipped[reason] ?? 0) > 0).map((reason) => `${skipped[reason]} ${DM_SKIP_REASON_LABELS[reason]}`);
+  return parts.length > 0 ? `, skipped: ${parts.join(", ")}` : "";
+}
 
 /**
  * Daily reconciliation of members' Slack 1:1 DMs. The live events (`user_events` `message.im`) and the pull
@@ -48,7 +54,7 @@ export async function GET(request: NextRequest) {
     const problems = [
       ...(typeof care === "string" ? [`Hedgie Care from tracked DMs: ${care}`] : care.incomplete ? ["Hedgie Care from tracked DMs: out of time (the rest next run)"] : []),
       // Out of time on a night is expected under Slack's rate limit (the rest is first next run); what is reported is a member not completed for days.
-      ...(result.stale > 0 ? [`${result.stale} members' DMs not fully read for over ${DMS_STALE_HOURS} hours (${result.deferred} left and ${result.incomplete} partly read this run)`] : []),
+      ...(result.stale > 0 ? [`${result.stale} members' DMs not fully read for over ${DMS_STALE_HOURS} hours (${result.deferred} left and ${result.incomplete} partly read this run${skippedText(result.skipped)})`] : []),
       ...result.errors,
     ];
     if (backfill) {

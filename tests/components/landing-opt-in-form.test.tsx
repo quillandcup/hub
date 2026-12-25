@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { OptInFormBlock } from "@/components/landing/blocks";
 import { checkLandingPage } from "@/lib/landing/a11y";
 import { SIGNED_UP_KEY } from "@/lib/landing/exit-popup";
+import { HOME_SLUG } from "@/lib/landing/slug";
 
 const base = { kajabiFormId: "form-123", instagramField: "custom_1" as const, buttonLabel: "Join the list", reassurance: "No spam.", successMessage: "You're in!", href: "", look: "solid" as const, color: "plum" as const, shape: "pill" as const };
 
@@ -45,6 +46,22 @@ describe("OptInFormBlock", () => {
     expect(await screen.findByText(/nothing is sent from here/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Join the list" })).toBeDisabled();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("works on the root host's homepage (`/`), where the page is the home page and the form is not a preview", async () => {
+    visit("/");
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OptInFormBlock {...base} />);
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Join the list" })).toBeEnabled());
+    expect(screen.queryByText(/nothing is sent from here/)).toBeNull();
+    await user.type(screen.getByLabelText("Name"), "Ada Example");
+    await user.type(screen.getByLabelText("Email"), "ada@example.test");
+    await user.click(screen.getByRole("button", { name: "Join the list" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("You're in!");
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({ page: HOME_SLUG, formId: "form-123" });
   });
 
   describe("on the public page", () => {

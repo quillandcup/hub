@@ -1,11 +1,12 @@
 "use client";
 
 import { getMemberDisplayName } from "@/lib/member-display-name";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Modal from "@/components/Modal";
 import MemberSearch from "@/components/MemberSearch";
 import { SortableTh } from "@/components/SortableTh";
+import { useBlurDelay } from "@/lib/hooks/useBlurDelay";
 import { useDataTable } from "@/lib/hooks/useDataTable";
 import type { SortValue } from "@/lib/hooks/useTableSort";
 import { DataTablePager } from "@/components/DataTablePager";
@@ -74,12 +75,8 @@ export default function UnmatchedEventsTable({
   const [members, setMembers] = useState<Member[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [hostSearchTerm, setHostSearchTerm] = useState("");
-  const [showHostDropdown, setShowHostDropdown] = useState(false);
-  const hostBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // A pending blur must not fire after the table is gone (it would set state on an unmounted component).
-  useEffect(() => () => {
-    if (hostBlurTimer.current) clearTimeout(hostBlurTimer.current);
-  }, []);
+  // Blurring closes the dropdown after a short delay (so a click on an option lands); the hook clears it on unmount.
+  const { isFocused: showHostDropdown, setIsFocused: setShowHostDropdown, onFocus: onHostFocus, onBlur: onHostBlur } = useBlurDelay();
 
   // Fetch members when component mounts
   useEffect(() => {
@@ -387,15 +384,8 @@ export default function UnmatchedEventsTable({
                       setHost(e.target.value);
                       setShowHostDropdown(true);
                     }}
-                    onFocus={() => {
-                      if (hostBlurTimer.current) clearTimeout(hostBlurTimer.current);
-                      setShowHostDropdown(true);
-                    }}
-                    onBlur={() => {
-                      // Delay to allow click on dropdown item
-                      if (hostBlurTimer.current) clearTimeout(hostBlurTimer.current);
-                      hostBlurTimer.current = setTimeout(() => setShowHostDropdown(false), 200);
-                    }}
+                    onFocus={onHostFocus}
+                    onBlur={onHostBlur}
                     placeholder="Search for a member or leave empty..."
                     className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
                   />

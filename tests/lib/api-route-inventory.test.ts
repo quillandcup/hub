@@ -39,7 +39,7 @@ describe("API route inventory (docs/architecture/API_ROUTES.md)", () => {
   });
 
   it("covers the route handlers outside src/app/api, each with its guard", () => {
-    expect(urlPathOf("src/app/(member)/help/images/[scene]/[file]/route.ts")).toBe("/help/images/[scene]/[file]");
+    expect(urlPathOf("src/app/help/images/[scene]/[file]/route.ts")).toBe("/help/images/[scene]/[file]");
     expect(urlPathOf("src/app/auth/slack/route.ts")).toBe("/auth/slack");
     const kinds = Object.fromEntries(classify().map((r) => [r.path, r.kinds]));
     expect(kinds["/auth/callback"]).toEqual(["pkce-code"]);

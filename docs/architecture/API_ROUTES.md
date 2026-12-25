@@ -56,7 +56,7 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 
 <!-- START api-routes generated: run `pnpm docs:api-routes` to update, don't edit by hand -->
 
-184 routes.
+185 routes.
 
 | Path | Methods | Who may call it |
 |---|---|---|
@@ -244,5 +244,6 @@ What the app calls on other servers, and the `User-Agent` it sends, is in `docs/
 | `/auth/slack` | GET | `one-time-token` |
 | `/courses/[slug]/lessons/[lessonId]/files/[fileId]` | GET | `session` |
 | `/help/images/[scene]/[file]` | GET | `session` |
+| `/robots.txt` | GET | `public` |
 
 <!-- END api-routes -->

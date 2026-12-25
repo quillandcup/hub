@@ -17,6 +17,5 @@ test("a member sees who can see each award @changelog", async ({ page, signInAs 
   // Tall enough for the whole form, down to "Who can see this award".
   await page.setViewportSize({ width: 1280, height: 1000 });
   await expect(form.getByText("Who can see this award")).toBeInViewport();
-  // The form's date, notes and book fields have no accessible name yet (docs/TODO.md, "The award form's date, notes and ..."): the page checks would stop the picture.
-  await shot(page, testInfo, "edit-an-award", { checks: false });
+  await shot(page, testInfo, "edit-an-award");
 });

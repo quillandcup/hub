@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Modal from "@/components/Modal";
 import { addAward, updateAward, type AwardInput, type MyAwardRow } from "@/app/(member)/awards/actions";
 import type { MyBookRow } from "@/app/(member)/bookshelf/actions";
@@ -20,6 +20,7 @@ interface AwardFormModalProps {
 }
 
 export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBooks }: AwardFormModalProps) {
+  const baseId = useId();
   const [awardName, setAwardName] = useState(award?.awardName ?? "");
   const [category, setCategory] = useState(award?.category ?? "");
   const [workTitle, setWorkTitle] = useState(award?.workTitle ?? "");
@@ -72,10 +73,11 @@ export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBook
     <Modal isOpen={isOpen} onClose={onClose} title={award ? "Edit Award" : "Add an Award"} maxWidth="sm">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label htmlFor={`${baseId}-name`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
             Award / competition name *
           </label>
           <input
+            id={`${baseId}-name`}
             type="text"
             value={awardName}
             onChange={(e) => setAwardName(e.target.value)}
@@ -86,10 +88,11 @@ export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBook
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label htmlFor={`${baseId}-category`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
             Category or placement (optional)
           </label>
           <input
+            id={`${baseId}-category`}
             type="text"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -100,10 +103,10 @@ export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBook
 
         {myBooks.length > 0 && (
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor={`${baseId}-book`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
               Link to one of your books (optional)
             </label>
-            <select data-track="award-form-not-one-of-my-bookshelf"
+            <select id={`${baseId}-book`} data-track="award-form-not-one-of-my-bookshelf"
               value={bookId}
               onChange={(e) => handleBookChange(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-sm"
@@ -119,10 +122,11 @@ export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBook
         )}
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label htmlFor={`${baseId}-work`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
             What won it *
           </label>
           <input
+            id={`${baseId}-work`}
             type="text"
             value={workTitle}
             onChange={(e) => setWorkTitle(e.target.value)}
@@ -132,8 +136,9 @@ export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBook
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Date won *</label>
+          <label htmlFor={`${baseId}-date`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Date won *</label>
           <input
+            id={`${baseId}-date`}
             type="date"
             value={awardDate}
             onChange={(e) => setAwardDate(e.target.value)}
@@ -142,10 +147,11 @@ export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBook
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label htmlFor={`${baseId}-url`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
             Link (optional)
           </label>
           <input
+            id={`${baseId}-url`}
             type="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -155,10 +161,10 @@ export default function AwardFormModal({ isOpen, onClose, onSaved, award, myBook
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label htmlFor={`${baseId}-notes`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
             Notes (optional)
           </label>
-          <textarea
+          <textarea id={`${baseId}-notes`}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}

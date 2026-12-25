@@ -141,13 +141,33 @@ export async function pullMemberDms(
   memberId: string,
   opts: { force?: boolean; lookbackDays?: number; fileCopies?: number; deadline?: number; patient?: boolean; only?: string } = {}
 ): Promise<DmPullResult | null> {
-  if (!chatSlackWritesEnabled()) return null;
+  const pulled = await pullMemberDmsOrReason(service, memberId, opts);
+  return "skipped" in pulled ? null : pulled;
+}
+
+/** Why a member's pull did nothing (the `null` of `pullMemberDms`), for the nightly report. */
+export type DmSkipReason = "no_connection" | "claim_refused" | "no_token";
+
+/** Words for each skip reason, as the nightly alert says them. */
+export const DM_SKIP_REASON_LABELS: Record<DmSkipReason, string> = {
+  no_connection: "no Slack connection with the DM scopes",
+  claim_refused: "pull claim refused",
+  no_token: "no usable token",
+};
+
+/** `pullMemberDms`, saying which "nothing done" case happened instead of null. Off production is not a reason: nothing runs there. */
+export async function pullMemberDmsOrReason(
+  service: SupabaseClient,
+  memberId: string,
+  opts: { force?: boolean; lookbackDays?: number; fileCopies?: number; deadline?: number; patient?: boolean; only?: string } = {}
+): Promise<DmPullResult | { skipped: DmSkipReason | "not_production" }> {
+  if (!chatSlackWritesEnabled()) return { skipped: "not_production" };
   const status = await getSlackConnectionStatus(service, memberId);
-  if (!status.connected || !status.hasDmScopes || !status.slackUserId) return null;
+  if (!status.connected || !status.hasDmScopes || !status.slackUserId) return { skipped: "no_connection" };
   const { data: claimed } = await service.rpc("chat_claim_slack_dm_pull", { p_member: memberId, p_min_seconds: opts.force ? 0 : SLACK_DM_PULL_INTERVAL_SECONDS });
-  if (!claimed) return null;
+  if (!claimed) return { skipped: "claim_refused" };
   const connection = await getSlackUserToken(service, memberId);
-  if (!connection) return null;
+  if (!connection) return { skipped: "no_token" };
 
   const repos = createRepos(service);
   // On opening chat: fail fast on a rate limit instead of sleeping inside a request. The nightly run waits (Slack's Retry-After), within its deadline.
@@ -585,6 +605,8 @@ export interface NightlyDmPullResult {
   incomplete: number;
   /** Covered members whose DMs have not been read completely for `DMS_STALE_HOURS`: what the run reports, since out of time on a night is expected. */
   stale: number;
+  /** Members this run skipped without pulling, by reason (counts only, no member ids). */
+  skipped: Partial<Record<DmSkipReason, number>>;
   errors: string[];
 }
 
@@ -609,7 +631,7 @@ export async function pullDmsForCoveredMembers(service: SupabaseClient, opts: { 
     const at = completedAt.get(id);
     return at === undefined || clock.now() - Date.parse(at) >= NIGHTLY_FRESH_SECONDS * 1000;
   });
-  const result: NightlyDmPullResult = { members: covered.length, conversations: 0, messages: 0, deferred: 0, done: covered.length - todo.length, incomplete: 0, stale: 0, errors: [] };
+  const result: NightlyDmPullResult = { members: covered.length, conversations: 0, messages: 0, deferred: 0, done: covered.length - todo.length, incomplete: 0, stale: 0, skipped: {}, errors: [] };
   for (const [index, memberId] of todo.entries()) {
     if (clock.now() >= opts.deadline) {
       result.deferred = todo.length - index;
@@ -617,8 +639,11 @@ export async function pullDmsForCoveredMembers(service: SupabaseClient, opts: { 
     }
     try {
       const share = Math.max((opts.deadline - clock.now()) / (todo.length - index), NIGHTLY_MEMBER_MIN_SLICE_MS);
-      const pulled = await pullMemberDms(service, memberId, { force: true, patient: true, lookbackDays: NIGHTLY_LOOKBACK_DAYS, fileCopies: NIGHTLY_FILE_COPIES, deadline: Math.min(opts.deadline, clock.now() + share) });
-      if (!pulled) continue;
+      const pulled = await pullMemberDmsOrReason(service, memberId, { force: true, patient: true, lookbackDays: NIGHTLY_LOOKBACK_DAYS, fileCopies: NIGHTLY_FILE_COPIES, deadline: Math.min(opts.deadline, clock.now() + share) });
+      if ("skipped" in pulled) {
+        if (pulled.skipped !== "not_production") result.skipped[pulled.skipped] = (result.skipped[pulled.skipped] ?? 0) + 1;
+        continue;
+      }
       if (pulled.incomplete) result.incomplete += 1;
       result.conversations += pulled.conversations;
       result.messages += pulled.messages;

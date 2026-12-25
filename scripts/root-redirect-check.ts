@@ -1,8 +1,8 @@
 // The pure parts of scripts/check-root-redirects.ts: reading the arguments and the URL list, working out what each URL should
 // answer from the config (never from repeated literals), comparing it with what came back, and printing the table.
-import { APP_URL, KAJABI_COURSES_URL, SITE_URL } from "../src/lib/config";
+import { APP_URL, KAJABI_COURSES_URL, SITE_ALIAS_HOSTS, SITE_URL } from "../src/lib/config";
 
-export type Expectation = "kajabi" | "hub" | "login" | "serve";
+export type Expectation = "kajabi" | "hub" | "login" | "serve" | "missing" | "alias" | "slashes";
 
 export interface CheckEntry {
   /** Path and query, as requested. */
@@ -14,6 +14,8 @@ export interface Expected {
   status: number;
   /** null: no Location header expected. */
   location: string | null;
+  /** Another outcome that is just as safe (see the `slashes` expectation). */
+  or?: { status: number; location: string | null };
 }
 
 export interface Actual {
@@ -24,23 +26,26 @@ export interface Actual {
 export interface CheckHosts {
   appUrl: string;
   kajabiUrl: string;
+  siteUrl: string;
 }
 
-export const DEFAULT_HOSTS: CheckHosts = { appUrl: APP_URL, kajabiUrl: KAJABI_COURSES_URL };
+export const DEFAULT_HOSTS: CheckHosts = { appUrl: APP_URL, kajabiUrl: KAJABI_COURSES_URL, siteUrl: SITE_URL };
 
-const EXPECTATIONS: readonly Expectation[] = ["kajabi", "hub", "login", "serve"];
+const EXPECTATIONS: readonly Expectation[] = ["kajabi", "hub", "login", "serve", "missing", "alias", "slashes"];
 
-/** `[base] [--file <list>] [--host <name>]`: the base URL defaults to the public site (config/app.ts `siteUrl`). */
-export function parseArgs(argv: string[], defaultFile: string): { base: string; file: string; host: string | null } {
+/** `[base] [--file <list>] [--host <name>] [--methods]`: the base URL defaults to the public site (config/app.ts `siteUrl`). */
+export function parseArgs(argv: string[], defaultFile: string): { base: string; file: string; host: string | null; methods: boolean } {
   let base = SITE_URL;
   let file = defaultFile;
   let host: string | null = null;
+  let methods = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--file") file = argv[++i];
     else if (argv[i] === "--host") host = argv[++i];
+    else if (argv[i] === "--methods") methods = true;
     else base = argv[i].replace(/\/+$/, "");
   }
-  return { base, file, host };
+  return { base, file, host, methods };
 }
 
 /** One entry per non-comment line: `<path> <expectation>`. Throws on a line it can't read, naming the line number. */
@@ -77,7 +82,40 @@ export function expectedFor(entry: CheckEntry, hosts: CheckHosts = DEFAULT_HOSTS
     }
     case "serve":
       return { status: 200, location: null };
+    case "missing":
+      return { status: 404, location: null };
+    case "slashes": {
+      // A path that starts with two slashes (or a backslash) never reaches the proxy as sent: Next first sends it, on the same host, to
+      // the path with one slash (a relative 308), and that is then a Kajabi address. Where the platform does not do that first, the
+      // proxy answers the 307 itself and keeps the path as a path. Either way the visitor stays on our hosts.
+      const query = entry.path.includes("?") ? `?${entry.path.split("?").slice(1).join("?")}` : "";
+      const bare = `/${entry.path.split("?")[0].replace(/^[/\\]+/, "")}${query}`;
+      return { status: 307, location: onHost(hosts.kajabiUrl, entry.path), or: { status: 308, location: bare } };
+    }
+    case "alias": {
+      const location = onHost(hosts.siteUrl, entry.path);
+      // The same first step as `slashes`: Next may answer a doubled leading slash itself before the proxy sees it.
+      if (/^\/[/\\]/.test(entry.path)) return { status: 307, location, or: { status: 308, location: `/${entry.path.replace(/^[/\\]+/, "")}` } };
+      return { status: 307, location };
+    }
   }
+}
+
+/**
+ * Where and how to ask for each alias host of the public site (config `siteAliasHosts`; none when the list is empty, then the
+ * alias pass is skipped). Against the real site the alias host is the address itself; against another base (a deployment, a local
+ * server) the same base is used and the alias is sent as the Host header.
+ */
+export function aliasTargets(base: string, host: string | null, aliasHosts: readonly string[] = SITE_ALIAS_HOSTS, siteUrl: string = SITE_URL): { base: string; host: string | null }[] {
+  const real = host === null && base === siteUrl;
+  return aliasHosts.map((alias) => (real ? { base: `${new URL(siteUrl).protocol}//${alias}`, host: null } : { base, host: alias }));
+}
+
+/** A few entries that redirect, to also ask with HEAD and with an empty POST (the proxy answers every method alike: a 307 keeps it). */
+export function methodSample(entries: readonly CheckEntry[], perExpectation = 2): CheckEntry[] {
+  const sample: CheckEntry[] = [];
+  for (const kind of ["kajabi", "hub", "login"] as const) sample.push(...entries.filter((e) => e.expect === kind).slice(0, perExpectation));
+  return sample;
 }
 
 export interface Row {
@@ -102,11 +140,14 @@ export function sameLocation(a: string | null, b: string | null): boolean {
 }
 
 export function rowOk(row: Row): boolean {
-  return !("error" in row.actual) && row.expected.status === row.actual.status && sameLocation(row.expected.location, row.actual.location);
+  if ("error" in row.actual) return false;
+  const { actual } = row;
+  const matches = (e: { status: number; location: string | null }) => e.status === actual.status && sameLocation(e.location, actual.location);
+  return matches(row.expected) || (row.expected.or !== undefined && matches(row.expected.or));
 }
 
 const show = (value: Expected | Actual | { error: string }): string =>
-  "error" in value ? `ERROR ${value.error}` : `${value.status}${value.location ? ` -> ${value.location}` : ""}`;
+  "error" in value ? `ERROR ${value.error}` : `${value.status}${value.location ? ` -> ${value.location}` : ""}${"or" in value && value.or ? ` (or ${show(value.or)})` : ""}`;
 
 /** A plain-text table: one line per URL, "ok" or "MISMATCH", the expected and (when different) the actual outcome. */
 export function formatTable(rows: readonly Row[]): string {

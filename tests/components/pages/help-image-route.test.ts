@@ -7,7 +7,7 @@ const { getCurrentUser, download, from } = vi.hoisted(() => {
 vi.mock("@/lib/auth", () => ({ getCurrentUser }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({ storage: { from } }) }));
 
-import { GET } from "@/app/(member)/help/images/[scene]/[file]/route";
+import { GET } from "@/app/help/images/[scene]/[file]/route";
 
 const call = (scene: string, file: string) => GET(new Request("http://localhost/help/images/x"), { params: Promise.resolve({ scene, file }) });
 
