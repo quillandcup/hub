@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { NextRequest } from 'next/server'
 import { GET } from '@/app/api/reconcile/slack-dms/route'
 
-vi.mock('@/modules/chat/slack/dms', () => ({ pullDmsForCoveredMembers: vi.fn(), DMS_STALE_HOURS: 72 }))
+vi.mock('@/modules/chat/slack/dms', () => ({ pullDmsForCoveredMembers: vi.fn(), DMS_STALE_HOURS: 72, DM_SKIP_REASON_LABELS: { no_connection: 'no Slack connection with the DM scopes', claim_refused: 'pull claim refused', no_token: 'no usable token' } }))
 vi.mock('@/lib/care-dm', () => ({ projectCareFromDms: vi.fn() }))
 vi.mock('@/modules/chat/slack/post', () => ({ chatSlackWritesEnabled: vi.fn(() => true) }))
 vi.mock('@/lib/supabase/api-auth', () => ({ requireApiPermission: vi.fn() }))
@@ -21,7 +21,7 @@ import { pingCronHeartbeat } from '@/lib/cron-heartbeats'
 import { DMS_STALE_HOURS } from '@/modules/chat/slack/dms'
 
 const request = () => new Request('http://localhost:3000/api/reconcile/slack-dms') as unknown as NextRequest
-const clean = { members: 3, conversations: 9, messages: 40, deferred: 0, done: 0, incomplete: 0, stale: 0, errors: [] as string[] }
+const clean = { members: 3, conversations: 9, messages: 40, deferred: 0, done: 0, incomplete: 0, stale: 0, skipped: {}, errors: [] as string[] }
 const careDone = { tracked: 4, autoTracked: 1, engagements: 3, moved: 2, incomplete: false }
 
 describe('GET /api/reconcile/slack-dms', () => {
@@ -116,6 +116,16 @@ describe('GET /api/reconcile/slack-dms', () => {
       problems: [`3 members' DMs not fully read for over ${DMS_STALE_HOURS} hours (2 left and 1 partly read this run)`, 'member x: boom'],
     })
     expect(pingCronHeartbeat).not.toHaveBeenCalled()
+  })
+
+  it('adds the count per skip reason to the stale line, in a fixed order, and leaves it out when nothing was skipped', async () => {
+    vi.mocked(pullDmsForCoveredMembers).mockResolvedValue({ ...clean, stale: 3, skipped: { no_token: 1, no_connection: 2 } })
+    await GET(request())
+    expect(sendOperationsAlert).toHaveBeenCalledWith(repos, {
+      type: 'cron_partial_failure',
+      job: 'reconcile-slack-dms',
+      problems: [`3 members' DMs not fully read for over ${DMS_STALE_HOURS} hours (0 left and 0 partly read this run, skipped: 2 no Slack connection with the DM scopes, 1 no usable token)`],
+    })
   })
 
   it('for the backfill button, neither alerts nor pings on a partial run (it repeats until done)', async () => {
