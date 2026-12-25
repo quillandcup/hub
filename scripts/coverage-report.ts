@@ -160,6 +160,17 @@ export function checkFloors(combined: Map<string, Metrics>, floors = AREA_FLOORS
   );
 }
 
+/** How far over its floor a measure may sit before the report suggests raising the floor. */
+export const RATCHET_MARGIN = 3;
+
+/**
+ * Floors worth raising: passing measures whose coverage is more than `margin` points over the
+ * floor. Informational only (it never fails the check and never changes a floor).
+ */
+export function ratchetSuggestions(checks: FloorCheck[], margin = RATCHET_MARGIN): FloorCheck[] {
+  return checks.filter((f) => f.ok && f.actual - f.floor > margin);
+}
+
 /** All four measures per area. Every file in the data counts, covered or not. */
 export function areaMetrics(files: SuiteHits): Map<string, Metrics> {
   const areas = new Map<string, Metrics>();
@@ -368,6 +379,15 @@ export function renderReport(
       out.push(`| \`${area}\` | ${cells.join(" | ")} |`);
     }
     out.push("");
+    const raise = ratchetSuggestions(floors);
+    if (raise.length) {
+      out.push(
+        `Note: these are over their floor by more than ${RATCHET_MARGIN} points, so \`AREA_FLOORS\` could be raised (informational, not a failure):`,
+        "",
+        ...raise.map((f) => `- \`${f.area}\` ${f.measure}: ${f.actual.toFixed(1)}% against a ${f.floor}% floor`),
+        "",
+      );
+    }
   }
 
   const names = suites.map((s) => s.name);

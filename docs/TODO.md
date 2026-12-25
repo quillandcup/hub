@@ -982,8 +982,10 @@ Context: API route tests run in-process through `apiFetch` (`tests/helpers/api-f
 - [ ] **Floors for `src/app/(member)` and `src/app/(admin)`.** Neither has one; `src/app/(admin)` is the
       biggest gap in the repo. Add the floors once a round of page tests lifts them.
 - [ ] **Ratchet the floors.** `AREA_FLOORS` sits ~2 points under the baseline and only moves
-      by hand. Have the coverage report note when an area is more than ~3 points over its
-      floor, so floors follow the numbers up.
+      by hand. **Resolved:** the coverage report (`ratchetSuggestions` in
+      `scripts/coverage-report.ts`) now notes each measure more than 3 points over its floor,
+      informational only. **Still open:** act on the notes (raise the floors by hand) and add
+      the `(member)`/`(admin)` floors above, which need page tests first.
 - [ ] **Cover the weakest `src/app/api` routes.** The coverage report's per-file data shows which
       handlers have the most uncovered statements and branches; start with the biggest.
 - [ ] **Move the ~32 direct-import route tests onto `apiFetch`.** They call the handlers
