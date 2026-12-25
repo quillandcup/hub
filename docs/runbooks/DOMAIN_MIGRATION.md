@@ -15,7 +15,8 @@ Step-by-step checklist for moving quillandcup.com from Kajabi to the Hub while c
   - [1.3 Member heads-up (draft)](#13-member-heads-up-draft)
 - [Part 2. Email safety](#part-2-email-safety)
 - [Part 3. Move DNS to Cloudflare](#part-3-move-dns-to-cloudflare)
-- [Part 4. Code (before the cutover)](#part-4-code-before-the-cutover)
+- [Part 4. Code and readiness (before the cutover)](#part-4-code-and-readiness-before-the-cutover)
+  - [Ready check (do the day before; all must be true)](#ready-check-do-the-day-before-all-must-be-true)
 - [Part 5. The cutover](#part-5-the-cutover)
 - [Part 6. Sign-in, cookies, payments](#part-6-sign-in-cookies-payments)
 - [Part 7. Verify right after the cutover](#part-7-verify-right-after-the-cutover)
@@ -36,7 +37,7 @@ Step-by-step checklist for moving quillandcup.com from Kajabi to the Hub while c
 
 `/login` on the root goes to `hub.quillandcup.com/login`, which has a "Still on Kajabi? Sign in there" link (members on hiatus can only use Kajabi, for billing).
 
-The code is two pull requests (see "Code" below). They are drafts on purpose, so they can't merge on their own before you are ready.
+The code is already merged and switched off; one draft pull request (#2189) turns it on during the cutover (Parts 4 and 5).
 
 ## Why DNS has to move first
 
@@ -159,35 +160,50 @@ Note: once Kajabi's name servers are no longer used, a record Kajabi adds later 
 
 ---
 
-## Part 4. Code (before the cutover)
+## Part 4. Code and readiness (before the cutover)
 
-Three pull requests, stacked (#1648, then #1651 on it, then #1717 on that). **All three are safe to merge to `main` at any time, in that order, long before the cutover**, because everything that depends on the root domain sits behind one switch: `publicSiteLive` in `config/app.ts`, `false` until the cutover.
+**State (2026-12-24):** the code is merged and deployed, everything behind one switch, `publicSiteLive` in `config/app.ts`, committed as `false`. While it is `false` nothing changes for members or visitors: the Hub host serves everything as before, and the root host and `www` are still Kajabi's. The cutover PR (**#2189**, a draft) changes that one line to `true`; revert it to undo the code side.
 
-- **While it is `false`** (the committed state): nothing changes for members or visitors. The Hub host keeps serving `/p/<slug>`, `/w/<handle>` and their sitemaps itself; their canonical addresses, sitemaps and `robots.txt` name the Hub host; the Kajabi site, the Courses waitlist link, the importer and `joinUrl` keep today's `www.quillandcup.com` addresses; the login page and the trailing-slash behavior are as before. The root and `www` hosts are not this app's yet, so their rules (the redirect fallback to Kajabi, the `www` alias, the bare `/<slug>` landing page address, `pnpm check:redirects`) are off.
-- **Before the flip, in the Hub**: publish the landing page with the slug `home` (built at `/admin/pages/home`; with none published the root shows a plain fallback), and any page that should take over an old Kajabi address (the slug is the address).
-- **The flip** is Part 5, step 8: a one-line PR that sets `publicSiteLive` to `true`. It changes `kajabiCoursesUrl` to `https://courses.quillandcup.com` and `siteUrl` to `https://quillandcup.com` (and everything derived: the Courses waitlist link, the importer, the Kajabi sign-in link, `joinUrl`), turns the root-host rules on, makes the Hub host send `/w` and `/p` to the root host, and moves the public pages' canonical addresses to the root. `joinUrl` is `<siteUrl>/free-trial`: it lands on Kajabi's free-trial page through the redirect fallback until a Hub page with the slug `free-trial` is published.
+What is deliberately **not** part of the launch: the other landing pages. Only `home` is published as the root's homepage; every other old Kajabi address goes to Kajabi through the fallback, and each page is migrated later one at a time (Part 9; the bare-address landing pages PR, #1717, is not needed for launch).
+
+### Ready check (do the day before; all must be true)
+
+| Check | State |
+|---|---|
+| The `home` landing page is published (`/admin/pages/home`; `hub.quillandcup.com/p/home` returns 200) | done 2026-12-24 |
+| Vercel has `quillandcup.com` and `www.quillandcup.com` on the project, both Production (Vercel → hub → Settings → Domains). The apex must **not** redirect to `www` (Vercel's add dialog ticks "Redirect apex domain to www" and sets a 308: untick it / edit it to "Connect to an environment"). Both show "Invalid Configuration" until DNS points at Vercel. | done 2026-12-24 |
+| Vercel wants these two records (both DNS only, proxy disabled): CNAME `@` and CNAME `www`, each to `7abcdafdd394d748.vercel-dns-017.com.` (the same value as the `hub` record) | known |
+| Cloudflare shows `quillandcup.com` as Active and `dig +short quillandcup.com NS` shows `cory` and `reza` on 8.8.8.8, 1.1.1.1 and 9.9.9.9 | check |
+| `www.quillandcup.com` still loads from Kajabi, no Kajabi domain warning | check |
+| The member heads-up email went out at least a day ahead (1.3) | you |
+| You are **signed in to Kajabi** in the browser used on the day (a Kajabi sign-in needs your password and a code; Claude can't enter either), and have your phone for Squarespace/Cloudflare codes | you |
+| A quiet early morning (Eastern), not Dec 31 or Jan 1; `main` is green (`gh run list --branch main --limit 3`) | check |
 
 ---
 
 ## Part 5. The cutover
 
-Keep the gap, between Kajabi leaving the root and the Hub taking over, to a few minutes. Open these in tabs first: Cloudflare DNS, Kajabi Domain Settings, Vercel → the Hub project → Settings → Domains.
+Allow about an hour. The order is chosen so that the only visible gap is a few minutes, and so the Hub side can be checked and undone **before** anything about Kajabi or DNS moves.
 
-1. **Vercel: add the domains** (no effect on the live site yet). Add `quillandcup.com` and `www.quillandcup.com`. Make the root the primary. For `www`, add it as a normal domain; the app itself redirects it to the root (don't also tick Vercel's own "redirect" option, so there is one redirect, not two). Vercel shows the exact records it wants and will say "Invalid Configuration" until DNS changes. **Use the values Vercel shows** (verify in your dashboard); they are usually an A record for the root and a CNAME for `www`.
-2. **Cloudflare DNS: check the TTLs** on `@` and `www` are the lowest value (Part 3 set them).
-3. **Kajabi: remove the old domain.** Kajabi allows only one custom domain, so `www` has to go before `courses` can be added. Kajabi → Settings → Site settings → Domain → the "…" menu next to the domain → Remove. Kajabi says this "isn't instant" and can take a few minutes. **From here until step 6 the Kajabi site is down on its old address.** Have steps 4 to 6 ready.
-4. **Kajabi: add the subdomain.** Same page → Set up custom domain → "Create subdomain for Kajabi site". Enter `quillandcup.com` and the subdomain `courses`, click Next. Kajabi shows the exact CNAME **Host** and **Target**; Kajabi says its screen "is the source of truth" because the target can differ per account. Don't click Done yet.
-5. **Cloudflare DNS: all three edits in one sitting.**
-   1. Add the `courses` CNAME exactly as Kajabi showed it.
-   2. Change `www` from the Kajabi CNAME to Vercel's value for `www` (shown in Vercel in step 1; usually a CNAME).
-   3. Change the root `@` to Vercel's value for the root (usually an A record; (Cloudflare can hold a CNAME on the bare root, so the old one is simply replaced).
+**Why the switch goes first:** the flip deploy takes about 15 to 20 minutes (the tests run first) and, until the root points at Vercel, it changes only what the Hub host does: the Hub login page gets the Kajabi sign-in link, and `/w/<handle>` and `/p/<slug>` on `hub.quillandcup.com` start redirecting to the root. Nothing else is visible, and a bug can be undone by reverting one PR with Kajabi and DNS untouched. Doing DNS first would instead leave every old Kajabi link on the Hub's sign-in page for those 15 to 20 minutes.
+
+1. **Flip the switch.** Mark PR #2189 ready (auto-merge does the rest). Watch the `main` run to the end (`gh run list --branch main --limit 3`, then `gh run watch <id> --exit-status`), and confirm the merge commit is in the `production` tag (`git fetch origin +refs/tags/production:refs/tags/production`, then `git merge-base --is-ancestor <sha> production`).
+2. **Check the Hub host only** (no DNS yet): `hub.quillandcup.com/login` loads and shows "Still on Kajabi? Sign in there"; you can sign in; `hub.quillandcup.com/w/<a real handle>` redirects to `quillandcup.com/w/<handle>` (which is still Kajabi's for a few minutes: expected). If anything about members is wrong, **revert #2189 now**; nothing else has moved. From here on, do steps 3 to 5 straight away.
+3. **Kajabi: remove the old domain.** Kajabi allows only one custom domain, so `www` has to go before `courses` can be added: Settings → Site settings → Domain → the "…" menu next to the domain → Remove. Kajabi says this "isn't instant" and can take a few minutes. From here until step 5 the Kajabi site is down on its old address.
+4. **Kajabi: add the subdomain.** Same page → Set up custom domain → "Create subdomain for Kajabi site". Enter `quillandcup.com` and the subdomain `courses`, click Next. Kajabi shows the exact CNAME **Host** and **Target** (its screen "is the source of truth"). Don't click Done yet.
+5. **Cloudflare DNS: three edits in one sitting** (DNS records page; every record stays **DNS only**, grey cloud):
+   1. Add `courses`: CNAME to the target Kajabi showed.
+   2. Edit `www`: CNAME, content `7abcdafdd394d748.vercel-dns-017.com` (it was `endpoint.mykajabi.com`).
+   3. Edit `@` (the bare root): CNAME, content `7abcdafdd394d748.vercel-dns-017.com` (same).
    Leave every other record alone, especially MX, SPF, DKIM, Stripe and Resend.
-6. **Kajabi: back in Kajabi click Done, then "verify domain"** (the wording may differ; verify in your dashboard). Kajabi says most connections finish within 24 hours, but with the record in place it is usually minutes; its setup-error grace period for a CNAME is about 60 minutes. Load `https://courses.quillandcup.com` when it is ready. Kajabi gives the certificate (through Cloudflare); no timing is promised.
-7. In Vercel → Domains, wait for both domains to turn to "Valid Configuration" and the certificate to be issued (usually a couple of minutes).
-8. **Flip the switch**: open a PR that sets `publicSiteLive` to `true` in `config/app.ts` (nothing else), let it merge, and watch the `main` run until it deploys (`gh run list --branch main --limit 3`). Only now does the root host redirect old addresses to Kajabi and the Hub host send public pages to the root. Until it deploys, a request to the root domain that already reaches Vercel is answered like the Hub host (a sign-in page), so have the PR ready and merge it right after step 7.
-9. Run the checks in Part 7.
+6. **Kajabi: click Done, then verify the domain** (the wording may differ). Load `https://courses.quillandcup.com` when Kajabi says it is ready; the certificate is Kajabi's and no timing is promised. In Vercel → Domains click refresh until both domains read "Valid Configuration" (a couple of minutes; Vercel then issues their certificates).
+7. **Check at once** (Part 7): `pnpm check:redirects` from a checkout of `main`, then the manual list.
 
-**Undo (Part 5):** if the Hub side is the problem and DNS is fine, revert the flip PR (`publicSiteLive` back to `false`): the Hub host serves everything again as before. In Kajabi remove `courses` and reconnect `www` by the CNAME method (Kajabi → Settings → Site settings → Domain → Set up custom domain → Create subdomain for Kajabi site, with the subdomain `www`), and in Cloudflare DNS set `www` back to the CNAME `endpoint.mykajabi.com` (or the target Kajabi shows). With a 5-minute TTL it is back in about 5 to 10 minutes plus Kajabi's own verification time. If the Hub code is the problem and DNS is fine, revert the PR instead.
+**Undo:**
+- **Before step 3:** revert #2189. That is all.
+- **After step 5:** put DNS back first: Cloudflare `www` and `@` CNAMEs back to `endpoint.mykajabi.com` (DNS only) and delete `courses`; in Kajabi remove `courses` and reconnect `www` by the CNAME method (Settings → Site settings → Domain → Set up custom domain → Create subdomain for Kajabi site, with the subdomain `www`). With the 5-minute TTL, DNS is back in about 5 to 10 minutes plus Kajabi's verification. Then revert #2189 so the Hub host stops redirecting.
+
+**Who does what:** Claude can drive the Vercel, Cloudflare and Kajabi screens in your Chrome and run the checks; you handle the Kajabi sign-in and any verification codes, and decide go/no-go at each check.
 
 ---
 
@@ -211,9 +227,9 @@ Keep the gap, between Kajabi leaving the root and the Hub taking over, to a few 
 
 ## Part 7. Verify right after the cutover
 
-1. **The script** (it only reads; run it from a checkout of `main`):
+1. **The script** (it only reads; run it from a checkout of `main` that includes the flip, since the expected answers come from `config/app.ts`; it tests the root domain by default):
    ```
-   pnpm check:redirects https://quillandcup.com
+   pnpm check:redirects
    ```
    Every line should say it matches. Add your real top URLs to `scripts/data/redirect-check-urls.txt` first, with the outcome `kajabi`. Lines that mismatch are listed with the status and destination actually received.
 2. **By hand**, in a private window and then on your phone (mobile data, not Wi-Fi):
