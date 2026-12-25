@@ -62,6 +62,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "notification-settings-show-unreachable-channels",
+    date: "2026-12-24",
+    audience: "product",
+    category: "improved",
+    title: "Notification settings tell you when a message can't reach you",
+    summary: "If you've switched on Slack or email for a notification but we can't find your Slack account or an email address for you, the Notifications tab now says so.",
+    body: [
+      "On **Settings > Notifications**, a note at the top now appears when a channel you've turned on has nowhere to deliver. It's there so you don't wait for a message that can't arrive.",
+      "- **Slack:** we haven't found your Slack account, so messages from Billie Bot can't reach you there.\n- **Email:** we don't have an email address for you.",
+      "The note is for information only and goes away once we can find you, or when you turn that channel off for everything.",
+    ].join("\n\n"),
+  },
+  {
+    slug: "notification-channel-reach-check",
+    date: "2026-12-24",
+    audience: "engineering",
+    category: "improved",
+    title: "One check says which channels can't reach a member",
+    summary: "unreachableChannels asks the same address resolvers the notifier sends with, so the settings page and a real send agree.",
+    body:
+      "`src/lib/channels/reach.ts` asks each checked channel adapter's `resolveAddresses` for one member and returns the ones with no address (Slack and email; in-app always resolves and Browser is a device the member opts into, so neither can be missing). A resolver that throws reports nothing rather than \"unreachable\". `getNotificationSettings` returns the result as `unreachable`, and the Notifications panel shows it only for channels switched on for a visible kind. A new channel whose address can be missing is one more entry in `CHECKED_CHANNELS`.",
+  },
+  {
     slug: "check-in-from-the-on-air-light",
     date: "2026-12-24",
     audience: "product",
