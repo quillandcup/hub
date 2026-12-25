@@ -27,7 +27,7 @@
  * the public pages' canonical addresses, robots.txt and the sitemaps, the layout, the login page), and in next.config.ts.
  * tests/lib/public-site-flag.test.ts lists them.
  */
-export const publicSiteLive: boolean = false;
+export const publicSiteLive: boolean = true;
 
 /**
  * The addresses that change with `publicSiteLive`. Before the cutover both are www.quillandcup.com (Kajabi's site: it is where the
