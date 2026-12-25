@@ -8,6 +8,8 @@
  * popup given the same name, stays away for a while). A different popup with a different form is not affected by either.
  */
 
+import { HOME_SLUG } from "@/lib/landing/slug";
+
 export const POPUP_TRIGGERS = ["either", "exit", "time"] as const;
 export type PopupTrigger = (typeof POPUP_TRIGGERS)[number];
 
@@ -258,8 +260,12 @@ export function describeExitPopup(settings: ExitPopupSettings): string {
 /** Fired on `window` by a sign-up form when it succeeds, so a popup on the same page stops asking (the form in the popup, or any form on the page). */
 export const OPT_IN_DONE_EVENT = "landing-opt-in-done";
 
-/** The page's address on the public site (`/p/<slug>`), or null in the editor and the preview, which are not the public page. */
+/**
+ * The page's address on the public site (`/p/<slug>`), or null in the editor and the preview, which are not the public page.
+ * The root host's homepage is `/` and shows the page with HOME_SLUG: without that, its sign-up form would take itself for a preview.
+ */
 export function publicSlugOf(pathname: string): string | null {
+  if (pathname === "/") return HOME_SLUG;
   const match = /^\/p\/([A-Za-z0-9-]+)\/?$/.exec(pathname);
   return match ? match[1] : null;
 }
