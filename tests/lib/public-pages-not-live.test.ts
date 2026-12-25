@@ -35,6 +35,13 @@ vi.mock("@/components/ConsentBanner", () => ({ ConsentBanner: () => null }));
 vi.mock("@/components/AnalyticsIdentity", () => ({ AnalyticsIdentity: () => null }));
 vi.mock("@/components/AnalyticsEvents", () => ({ AnalyticsEvents: () => null }));
 
+/** The sitemaps the robots.txt route lists for the host in `state`. */
+async function robotsSitemaps() {
+  const { GET } = await import("@/app/robots.txt/route");
+  const text = await (await GET(new Request("https://example.test/robots.txt", { headers: { host: state.host } }))).text();
+  return [...text.matchAll(/^Sitemap: (.+)$/gm)].map((m) => m[1]);
+}
+
 const APP_HOST = new URL(APP_URL).host;
 const ROOT_HOST = publicSite(true).ROOT_HOST;
 
@@ -95,17 +102,12 @@ describe("a landing page's head while not live", () => {
 
 describe("robots.txt and the layout while not live", () => {
   it("lists the writers' sitemaps on the Hub host, as before", async () => {
-    const { default: robots } = await import("@/app/robots");
-    expect(await robots()).toEqual({
-      rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/admin/"] },
-      sitemap: [`${APP_URL}/sitemap.xml`, `${APP_URL}/w/sitemap/0.xml`],
-    });
+    expect(await robotsSitemaps()).toEqual([`${APP_URL}/sitemap.xml`, `${APP_URL}/w/sitemap/0.xml`]);
   });
 
   it("lists the same on any other host asked, since there is no root host yet", async () => {
     state.host = ROOT_HOST;
-    const { default: robots } = await import("@/app/robots");
-    expect((await robots()).sitemap).toEqual([`${APP_URL}/sitemap.xml`, `${APP_URL}/w/sitemap/0.xml`]);
+    expect(await robotsSitemaps()).toEqual([`${APP_URL}/sitemap.xml`, `${APP_URL}/w/sitemap/0.xml`]);
   });
 
   it("resolves metadata against the Hub host, even for a request with the root host's name", async () => {

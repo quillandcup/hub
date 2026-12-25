@@ -4,7 +4,10 @@
 #   hub     307 to the same path and query on the app host (appUrl): a signed-in Hub path
 #   login   307 to the Hub login (appUrl + /login), query kept
 #   serve   the root host answers itself (200), no redirect
-# The first block is the site's real top pages (paths only). When the Hub takes a page over (/about, say), change its outcome here.
+#   missing the root host answers itself with a 404 (a platform path with nothing behind it), no redirect
+#   slashes a path that starts with // or a backslash: Next first answers 308 to the same path with one slash (same host, relative), or the proxy answers the kajabi 307 itself; never another host
+#   alias   not written here: the checker runs the whole list again against each alias host (config siteAliasHosts), expecting 307 to the root host
+# The first blocks are the site's real pages (paths only, from Kajabi's own sitemap, with two ?tag= examples of the many). When the Hub takes a page over (/about, say), change its outcome here.
 # The rest are generic Kajabi patterns and query-string cases with made-up slugs and ids. Lines starting with # and blank lines are ignored.
 
 # Top pages
@@ -19,6 +22,65 @@
 /hedgie-books kajabi
 /blog kajabi
 /about kajabi
+
+# More of Kajabi's sitemap
+/15-challenge kajabi
+/180-program kajabi
+/180-program-to-waitlist kajabi
+/Q&C-in-person-retreats kajabi
+/affiliate-program kajabi
+/bff-program kajabi
+/blog/4-things-to-know-for-nanowrimo-tips kajabi
+/blog/anxiouswriterhelp kajabi
+/blog/author-reel-ideas kajabi
+/blog/eisenhowermatrix kajabi
+/blog/gifts-for-writers kajabi
+/blog/happy2ndbirthday kajabi
+/blog/how-do-writers-find-the-time-to-write kajabi
+/blog/monthlygoalreview kajabi
+/blog/published-books kajabi
+/blog/resttowrite kajabi
+/blog/shortstory101 kajabi
+/blog/writeratriskforburnout kajabi
+/blog/writingprogress kajabi
+/blog/writingretreat kajabi
+/blog/your-readers-are-ready kajabi
+/build-your-author-brand kajabi
+/code-of-conduct kajabi
+/contact kajabi
+/how-to-talk-about-your-novel kajabi
+/opt-in kajabi
+/opt-in-ea3ca492-9b1b-4e76-a58b-051b580705f5 kajabi
+/pitch-guide kajabi
+/podcasts/quill-cup kajabi
+/privacy-policy kajabi
+/quill-cup-linktree kajabi
+/self-editing-academy kajabi
+/self-editing-academy-waitlist kajabi
+/sparrows-fellowship kajabi
+/store kajabi
+/taper-caper kajabi
+/terms-conditions kajabi
+/thank-you kajabi
+/thank-you-1 kajabi
+/thank-you-9b678361-e230-4663-836b-3317f479c06a kajabi
+/thank-you-f490e0d1-715e-4175-bcf8-df54e3a361fb kajabi
+/tracker kajabi
+/word-tracker-freebie kajabi
+/writers-block-quiz kajabi
+/year-end-review kajabi
+/blog?tag=about kajabi
+/blog?tag=fill+your+cup kajabi
+
+# Hostile and odd paths: never a redirect to a host other than the Kajabi host (the path stays a path)
+//evil.example slashes
+/\evil.example slashes
+/%5Cevil.example kajabi
+/%2F%2Fevil.example kajabi
+/.well-known/example missing
+/blog/example-post/?utm_source=email kajabi
+/products/a%20b?next=%2F%2Fevil.example&note=a%20b kajabi
+/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa kajabi
 
 # Generic Kajabi patterns, made-up slugs
 /library/categories/example kajabi
