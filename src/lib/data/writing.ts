@@ -678,6 +678,7 @@ export class SupabaseWritingRepository implements WritingRepository {
     return fetchAllRows<ProjectGoal>((from, to) => {
       let query = this.db.from("writing_goals").select(GOAL_COLUMNS).eq("member_id", memberId).is("archived_at", null).is("deleted_at", null);
       if (projectId) query = query.eq("project_id", projectId);
+      // `visibility` is a text column held to a union by a check constraint: typed by hand.
       // Placed goals by position, then the ones never placed by id (the order goals always had). The range pages stay stable on the id tie-break.
       return query.order("sort_position", { ascending: true, nullsFirst: false }).order("id").range(from, to).overrideTypes<{ visibility: Visibility }[]>();
     });

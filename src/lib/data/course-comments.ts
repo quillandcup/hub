@@ -567,6 +567,7 @@ export class SupabaseCourseCommentRepository implements CourseCommentRepository 
           .in("lesson_comments.lesson_id", part)
           .order("id")
           .range(from, to)
+          // The embedded comment is one object (many-to-one), which the generated types read as a list: typed by hand.
           .overrideTypes<ReportEmbed[], { merge: false }>(),
       ),
     );
@@ -660,6 +661,7 @@ export class SupabaseCourseCommentRepository implements CourseCommentRepository 
         .is("resolved_at", null)
         .order("id")
         .range(from, to)
+        // The embedded comment is one object (many-to-one), which the generated types read as a list: typed by hand.
         .overrideTypes<ReportedRow[], { merge: false }>(),
     );
     const reported = reports.filter((r) => !r.lesson_comments.hidden_at && !r.lesson_comments.deleted_at).map((r) => ({ commentId: r.comment_id, lessonId: r.lesson_comments.lesson_id }));
