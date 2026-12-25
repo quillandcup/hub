@@ -29,11 +29,17 @@ vi.mock("@/lib/data/repos", async (importOriginal) => ({ ...(await importOrigina
 import WriterProfile, { generateMetadata } from "@/app/w/[handle]/page";
 import WriterProfilePreview, { metadata as previewMetadata } from "@/app/(member)/writer-profile/preview/page";
 import sitemap, { generateSitemaps } from "@/app/w/sitemap";
-import robots from "@/app/robots";
+import { GET as robotsRoute } from "@/app/robots.txt/route";
 import siteSitemap from "@/app/sitemap";
 
 // The state after the cutover (config/app.ts publicSiteLive true); tests/lib/public-site-flag-off.test.ts has the state before.
 vi.mock("@/lib/config", () => import("@/tests/helpers/public-site").then((m) => m.liveConfigModule()));
+
+/** The robots.txt the route answers for the host in `headerState`, as its text and the sitemap addresses it lists. */
+async function robots() {
+  const text = await (await robotsRoute(new Request("https://example.test/robots.txt", { headers: { host: headerState.host } }))).text();
+  return { text, sitemap: [...text.matchAll(/^Sitemap: (.+)$/gm)].map((m) => m[1]) };
+}
 
 const params = (handle: string) => ({ params: Promise.resolve({ handle }) });
 const NOW = new Date("2027-03-01T12:00:00Z");
@@ -381,7 +387,7 @@ describe("the writer_profiles flag", () => {
     state.dataset.userFeaturePreviews = [];
     expect(await sitemap({ id: Promise.resolve("0") })).toEqual([]);
     const rules = await robots();
-    expect(JSON.stringify(rules)).not.toContain("grace-example");
+    expect(rules.text).not.toContain("grace-example");
     expect(rules.sitemap).toEqual([`${SITE_URL}/sitemap.xml`, `${SITE_URL}/w/sitemap/0.xml`]);
   });
 
@@ -468,17 +474,16 @@ describe("sitemap and robots", () => {
   it("allows crawling, keeps them out of the API and admin, and lists the sitemaps", async () => {
     await makePage("ada-example");
 
-    expect(await robots()).toEqual({
-      rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/admin/"] },
-      sitemap: [`${SITE_URL}/sitemap.xml`, `${SITE_URL}/w/sitemap/0.xml`],
-    });
+    const { text, sitemap } = await robots();
+    expect(text).toContain("User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=no\nAllow: /\nDisallow: /api/\nDisallow: /admin/\n");
+    expect(sitemap).toEqual([`${SITE_URL}/sitemap.xml`, `${SITE_URL}/w/sitemap/0.xml`]);
   });
 
   it("lists only its own sitemap on the app host, which sends the public pages to the root host", async () => {
     await makePage("ada-example");
     headerState.host = new URL(APP_URL).host;
     try {
-      expect(await robots()).toEqual({ rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/admin/"] }, sitemap: [`${APP_URL}/sitemap.xml`] });
+      expect((await robots()).sitemap).toEqual([`${APP_URL}/sitemap.xml`]);
     } finally {
       headerState.host = ROOT_HOST;
     }

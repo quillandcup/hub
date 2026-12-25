@@ -57,6 +57,7 @@ export const CREDENTIAL_DESCRIPTIONS: Record<string, string> = {
 export const PUBLIC_ROUTES: Record<string, string> = {
   "src/app/api/health/route.ts": "Uptime check; returns only up/down and timings, no data (src/lib/supabase/middleware.ts isPublic).",
   "src/app/api/penned/card/route.ts": "The picture of a year-in-review card a member chose to share: drawn only from the whole numbers in the address, nothing looked up (docs/product/PENNED.md, Sharing).",
+  "src/app/robots.txt/route.ts": "robots.txt: public by definition; a fixed list of rules plus the public sitemap addresses, no member data (docs/product/WRITER_PROFILES.md).",
   "src/app/api/landing/opt-in/route.ts": "Public sign-up form on a published landing page: honeypot, two rate-limit buckets, and the target is looked up in the published page.",
 };
 

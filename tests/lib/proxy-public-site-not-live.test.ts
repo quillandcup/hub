@@ -82,3 +82,16 @@ describe("the root host while the public site is not live", () => {
     expect(isPublished).not.toHaveBeenCalled();
   });
 });
+
+describe("CSP violation reports while the public site is not live", () => {
+  it("keep coming from the app host only: a request that names the root host is not the public site yet", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://publickey123@o123456.ingest.de.sentry.io/4510000000");
+    try {
+      const policy = async (host: string, path: string) => (await call(host, path)).headers.get("content-security-policy");
+      expect(await policy(APP_HOST, "/login")).toContain("report-uri ");
+      expect(await policy(ROOT_HOST, "/login")).not.toContain("report-uri");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
