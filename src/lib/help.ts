@@ -28,7 +28,7 @@ export function helpImageObjectPath(scene: string, file: string, version: string
  */
 export const HELP_ORDER = ["join-a-prickle", "plan-your-month", "share-a-lesson-video-in-chat", "become-a-host", "start-a-pup", "run-a-prickle"];
 
-const HELP_DIR = path.join(process.cwd(), "src", "content", "help");
+const HELP_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), "src", "content", "help");
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export interface HelpArticle {
@@ -83,18 +83,23 @@ function rank(slug: string): number {
   return i === -1 ? HELP_ORDER.length : i;
 }
 
+/**
+ * `dir` is for tests. The fs calls carry a turbopackIgnore comment so the build does not trace the whole project
+ * (public/ included) into the help functions; the articles are traced through `outputFileTracingIncludes` in
+ * next.config.ts instead.
+ */
 export function listHelpArticles(dir: string = HELP_DIR): HelpArticle[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
+  if (!existsSync(/* turbopackIgnore: true */ dir)) return [];
+  return readdirSync(/* turbopackIgnore: true */ dir)
     .filter((f) => f.endsWith(".md"))
     .map((f) => f.slice(0, -3))
     .filter(isHelpSlug)
     .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-    .map((slug) => parseHelpArticle(slug, readFileSync(path.join(dir, `${slug}.md`), "utf8")));
+    .map((slug) => parseHelpArticle(slug, readFileSync(/* turbopackIgnore: true */ path.join(dir, `${slug}.md`), "utf8")));
 }
 
 export function loadHelpArticle(slug: string, dir: string = HELP_DIR): HelpArticle | null {
   if (!isHelpSlug(slug)) return null;
   const file = path.join(dir, `${slug}.md`);
-  return existsSync(file) ? parseHelpArticle(slug, readFileSync(file, "utf8")) : null;
+  return existsSync(/* turbopackIgnore: true */ file) ? parseHelpArticle(slug, readFileSync(/* turbopackIgnore: true */ file, "utf8")) : null;
 }
