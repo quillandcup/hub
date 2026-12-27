@@ -2,7 +2,7 @@
 // answer from the config (never from repeated literals), comparing it with what came back, and printing the table.
 import { APP_URL, KAJABI_COURSES_URL, SITE_ALIAS_HOSTS, SITE_URL } from "../src/lib/config";
 
-export type Expectation = "kajabi" | "hub" | "login" | "serve" | "missing" | "alias" | "slashes";
+export type Expectation = "kajabi" | "hub" | "login" | "privacy" | "serve" | "missing" | "alias" | "slashes";
 
 export interface CheckEntry {
   /** Path and query, as requested. */
@@ -31,7 +31,7 @@ export interface CheckHosts {
 
 export const DEFAULT_HOSTS: CheckHosts = { appUrl: APP_URL, kajabiUrl: KAJABI_COURSES_URL, siteUrl: SITE_URL };
 
-const EXPECTATIONS: readonly Expectation[] = ["kajabi", "hub", "login", "serve", "missing", "alias", "slashes"];
+const EXPECTATIONS: readonly Expectation[] = ["kajabi", "hub", "login", "privacy", "serve", "missing", "alias", "slashes"];
 
 /** `[base] [--file <list>] [--host <name>] [--methods]`: the base URL defaults to the public site (config/app.ts `siteUrl`). */
 export function parseArgs(argv: string[], defaultFile: string): { base: string; file: string; host: string | null; methods: boolean } {
@@ -79,6 +79,10 @@ export function expectedFor(entry: CheckEntry, hosts: CheckHosts = DEFAULT_HOSTS
     case "login": {
       const query = entry.path.includes("?") ? `?${entry.path.split("?").slice(1).join("?")}` : "";
       return { status: 307, location: onHost(hosts.appUrl, `/login${query}`) };
+    }
+    case "privacy": {
+      const query = entry.path.includes("?") ? `?${entry.path.split("?").slice(1).join("?")}` : "";
+      return { status: 308, location: onHost(hosts.siteUrl, `/privacy${query}`) };
     }
     case "serve":
       return { status: 200, location: null };

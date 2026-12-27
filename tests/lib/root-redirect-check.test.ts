@@ -30,6 +30,8 @@ describe("expectedFor", () => {
     expect(expectedFor({ path: "/Offers/X/?c=1", expect: "kajabi" })).toEqual({ status: 307, location: `${KAJABI_COURSES_URL}/Offers/X/?c=1` });
     expect(expectedFor({ path: "/dashboard", expect: "hub" })).toEqual({ status: 307, location: `${APP_URL}/dashboard` });
     expect(expectedFor({ path: "/login?a=1&b=2", expect: "login" })).toEqual({ status: 307, location: `${APP_URL}/login?a=1&b=2` });
+    expect(expectedFor({ path: "/privacy-policy?a=1", expect: "privacy" })).toEqual({ status: 308, location: `${SITE_URL}/privacy?a=1` });
+    expect(expectedFor({ path: "/privacy-policy", expect: "privacy" })).toEqual({ status: 308, location: `${SITE_URL}/privacy` });
     expect(expectedFor({ path: "/privacy", expect: "serve" })).toEqual({ status: 200, location: null });
     expect(expectedFor({ path: "/.well-known/example", expect: "missing" })).toEqual({ status: 404, location: null });
   });

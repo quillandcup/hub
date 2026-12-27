@@ -954,6 +954,12 @@ caused the pollution/flakiness in the first place.
 
 The former policy lived at `/privacy-policy` on the marketing site (a separate site, not this app) and is probably linked from its footer, checkout and sign-up flows. `/privacy` is now public and is the policy. Until the links are updated, visitors from those pages read the old text, which no longer matches what the Hub collects. Needs someone with access to the marketing site: change each link to the Hub's `/privacy`, or redirect the old path. Nothing to change in this repo.
 
+**Resolved (root host):** quillandcup.com/privacy-policy now redirects (308) to the Hub's `/privacy` (`src/lib/root-redirects.ts`). **Still open:** the old Kajabi page and its footer, checkout and sign-up links on the Kajabi site itself.
+
+### Hub terms and code of conduct pages _(Needs Scheduling)_
+
+The old Kajabi site has a terms and conditions page (`/terms-conditions`) and a code of conduct (`/code-of-conduct`). The Hub has neither, so on the root host those two addresses still fall through to Kajabi (`src/lib/root-redirects.ts`, `docs/runbooks/DOMAIN_MIGRATION.md` Part 9), and they will go dark when Kajabi is retired. Worth doing before that, so the Hub becomes the single source for them as it now is for the privacy policy. Start by deciding with the owner what the Hub's terms and conduct rules should say (the Kajabi text is a starting point, to be reviewed), add them as public pages in the same style as `/privacy` (`src/content/`, `src/components/trust/Trust.tsx`), list them in `ROOT_SERVED_SEGMENTS` in `src/lib/root-routing.ts`, and redirect the old addresses with a 308.
+
 ### Re-check the providers' privacy certifications each year _(Needs Scheduling)_
 
 The services section of `/privacy` says each provider is certified under the EU-U.S. Data Privacy Framework (and its UK extension) or that we rely on standard contractual clauses. That was checked on 2026-10-30 against the Data Privacy Framework list: every provider is active except Supabase, which relies on the standard clauses in its data processing addendum (incorporated into its terms, so nothing to sign). Certifications have to be renewed: Google's next due date is 2027-09-13, and Resend is marked "re-certification under review". Look them up again (dataprivacyframework.gov, participant list) each autumn and whenever a provider is added, and reword the sentence if one lapses. Start: `src/app/privacy/page.tsx` (services section) and its test.
