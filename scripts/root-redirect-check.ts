@@ -2,12 +2,14 @@
 // answer from the config (never from repeated literals), comparing it with what came back, and printing the table.
 import { APP_URL, KAJABI_COURSES_URL, SITE_ALIAS_HOSTS, SITE_URL } from "../src/lib/config";
 
-export type Expectation = "kajabi" | "hub" | "login" | "privacy" | "serve" | "missing" | "alias" | "slashes";
+export type Expectation = "kajabi" | "hub" | "login" | "privacy" | "serve" | "missing" | "alias" | "slashes" | "moved";
 
 export interface CheckEntry {
   /** Path and query, as requested. */
   path: string;
   expect: Expectation;
+  /** For `moved`: the path on the public site's root host it was moved to. */
+  to?: string;
 }
 
 export interface Expected {
@@ -31,7 +33,7 @@ export interface CheckHosts {
 
 export const DEFAULT_HOSTS: CheckHosts = { appUrl: APP_URL, kajabiUrl: KAJABI_COURSES_URL, siteUrl: SITE_URL };
 
-const EXPECTATIONS: readonly Expectation[] = ["kajabi", "hub", "login", "privacy", "serve", "missing", "alias", "slashes"];
+const EXPECTATIONS: readonly Expectation[] = ["kajabi", "hub", "login", "privacy", "serve", "missing", "alias", "slashes", "moved"];
 
 /** `[base] [--file <list>] [--host <name>] [--methods]`: the base URL defaults to the public site (config/app.ts `siteUrl`). */
 export function parseArgs(argv: string[], defaultFile: string): { base: string; file: string; host: string | null; methods: boolean } {
@@ -55,11 +57,14 @@ export function parseUrlList(text: string): CheckEntry[] {
     const line = raw.trim();
     if (!line || line.startsWith("#")) return;
     const parts = line.split(/\s+/);
-    const [path, expect] = parts;
-    if (parts.length !== 2 || !path.startsWith("/") || !EXPECTATIONS.includes(expect as Expectation)) {
-      throw new Error(`Line ${index + 1}: expected "<path starting with /> <${EXPECTATIONS.join("|")}>", got "${line}"`);
+    const [path, word] = parts;
+    // `moved=/new-path`: a retired address that now answers 308 to /new-path on the root host.
+    const [expect, to] = (word ?? "").split("=");
+    const movedOk = expect !== "moved" || Boolean(to?.startsWith("/"));
+    if (parts.length !== 2 || !path.startsWith("/") || !EXPECTATIONS.includes(expect as Expectation) || !movedOk || (expect !== "moved" && to !== undefined)) {
+      throw new Error(`Line ${index + 1}: expected "<path starting with /> <${EXPECTATIONS.join("|")}>" (moved=/new-path for moved), got "${line}"`);
     }
-    entries.push({ path, expect: expect as Expectation });
+    entries.push(expect === "moved" ? { path, expect: "moved", to } : { path, expect: expect as Expectation });
   });
   return entries;
 }
@@ -83,6 +88,10 @@ export function expectedFor(entry: CheckEntry, hosts: CheckHosts = DEFAULT_HOSTS
     case "privacy": {
       const query = entry.path.includes("?") ? `?${entry.path.split("?").slice(1).join("?")}` : "";
       return { status: 308, location: onHost(hosts.siteUrl, `/privacy${query}`) };
+    }
+    case "moved": {
+      const query = entry.path.includes("?") ? `?${entry.path.split("?").slice(1).join("?")}` : "";
+      return { status: 308, location: onHost(hosts.siteUrl, `${entry.to}${query}`) };
     }
     case "serve":
       return { status: 200, location: null };

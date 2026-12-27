@@ -21,6 +21,8 @@ import { SITE_URL } from "@/lib/config";
  *   (the `/login` entry does: the Hub's own login lives on the app host, so the root address sends people there).
  *   Entries only apply on the root host; the app host and previews never see them.
  */
+import { SITE_URL } from "@/lib/config";
+
 export interface RootRedirect {
   from: string;
   to: string;
@@ -36,6 +38,8 @@ export const ROOT_REDIRECTS: readonly RootRedirect[] = [
   // The old Kajabi privacy policy page is retired: the Hub's /privacy is the one policy (docs/runbooks/DOMAIN_MIGRATION.md, Part 9). Permanent, since the address will not come back.
   // `to` is absolute because a path would mean the app host; the policy page is served on the root host itself.
   { from: "/privacy-policy", to: `${SITE_URL}/privacy`, permanent: true },
+  // The Terms and Conditions are a Hub page now (/terms, on the root host); the Kajabi address is retired for good. The Code of Conduct needs no entry: it kept its address.
+  { from: "/terms-conditions", to: `${SITE_URL}/terms`, permanent: true },
 ];
 
 const REST = /\/:([A-Za-z_]\w*)\*$/;

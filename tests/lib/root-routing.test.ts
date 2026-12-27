@@ -93,7 +93,7 @@ describe("www and other aliases of the public site", () => {
 
 describe("the root host", () => {
   it("serves the homepage, the public pages and the platform's own paths", () => {
-    for (const path of ["/", "/privacy", "/security", "/compliance", "/w/ada-example", "/p/spring", "/w/sitemap/1.xml", "/robots.txt", "/api/health", "/api/webhooks/anything", "/_next/static/x.js", "/monitoring", "/.well-known/security.txt", "/sw.js", "/manifest.webmanifest"]) {
+    for (const path of ["/", "/privacy", "/security", "/compliance", "/terms", "/code-of-conduct", "/w/ada-example", "/p/spring", "/w/sitemap/1.xml", "/robots.txt", "/api/health", "/api/webhooks/anything", "/_next/static/x.js", "/monitoring", "/.well-known/security.txt", "/sw.js", "/manifest.webmanifest"]) {
       expect(decideRoute(root(path)), path).toEqual({ action: "pass", host: "root" });
     }
   });
@@ -236,7 +236,7 @@ describe("explicit redirects", () => {
   it("is seeded with /login going to the Hub login, overriding the Hub route on purpose", () => {
     expect(ROOT_REDIRECTS).toContainEqual(expect.objectContaining({ from: "/login", overridesHub: true }));
     // Only the retired privacy policy address is permanent.
-    expect(ROOT_REDIRECTS.filter((r) => r.permanent).map((r) => r.from)).toEqual(["/privacy-policy"]);
+    expect(ROOT_REDIRECTS.filter((r) => r.permanent).map((r) => r.from)).toEqual(["/privacy-policy", "/terms-conditions"]);
   });
 
   it("only applies on the root host", () => {
@@ -270,5 +270,22 @@ describe("small helpers", () => {
     expect(isRootHost(`${ROOT_HOST}:443`)).toBe(true);
     expect(isRootHost(new URL(APP_URL).host)).toBe(false);
     expect(isRootHost(null)).toBe(false);
+  });
+});
+
+describe("Terms and Code of Conduct", () => {
+  it("are served by the Hub on the root host, signed out, with the query kept", () => {
+    for (const path of ["/terms", "/code-of-conduct"]) {
+      expect(ROOT_SERVED_SEGMENTS).toContain(path.slice(1));
+      expect(decideRoute(root(path, "?utm_source=x"))).toEqual({ action: "pass", host: "root" });
+    }
+  });
+
+  it("send the retired Kajabi address of the terms to /terms for good (308), keeping the query", () => {
+    expect(decideRoute(root("/terms-conditions", "?utm_source=x"))).toEqual({ action: "redirect", location: `${SITE_URL}/terms?utm_source=x`, status: 308 });
+  });
+
+  it("are not redirected to the root host from the app host (members read them inside the Hub too)", () => {
+    expect(decideRoute({ host: new URL(APP_URL).host, method: "GET", pathname: "/terms", search: "" })).toEqual({ action: "pass", host: "app" });
   });
 });
