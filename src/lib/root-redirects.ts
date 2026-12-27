@@ -21,8 +21,6 @@ import { SITE_URL } from "@/lib/config";
  *   (the `/login` entry does: the Hub's own login lives on the app host, so the root address sends people there).
  *   Entries only apply on the root host; the app host and previews never see them.
  */
-import { SITE_URL } from "@/lib/config";
-
 export interface RootRedirect {
   from: string;
   to: string;
