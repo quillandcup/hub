@@ -3,6 +3,7 @@
 #   kajabi  307 to the same path and query on the Kajabi site (config/app.ts kajabiCoursesUrl)
 #   hub     307 to the same path and query on the app host (appUrl): a signed-in Hub path
 #   login   307 to the Hub login (appUrl + /login), query kept
+#   privacy 308 to the Hub's /privacy on the root host (the retired Kajabi policy address), query kept
 #   serve   the root host answers itself (200), no redirect
 #   missing the root host answers itself with a 404 (a platform path with nothing behind it), no redirect
 #   slashes a path that starts with // or a backslash: Next first answers 308 to the same path with one slash (same host, relative), or the proxy answers the kajabi 307 itself; never another host
@@ -53,7 +54,8 @@
 /opt-in-ea3ca492-9b1b-4e76-a58b-051b580705f5 kajabi
 /pitch-guide kajabi
 /podcasts/quill-cup kajabi
-/privacy-policy kajabi
+/privacy-policy privacy
+/privacy-policy?utm_source=email privacy
 /quill-cup-linktree kajabi
 /self-editing-academy kajabi
 /self-editing-academy-waitlist kajabi

@@ -1,3 +1,5 @@
+import { SITE_URL } from "@/lib/config";
+
 /**
  * Explicit redirects for the public site's root host (quillandcup.com), checked by src/lib/root-routing.ts before the
  * "send everything else to Kajabi" fallback.
@@ -31,6 +33,9 @@ export interface RootRedirect {
 export const ROOT_REDIRECTS: readonly RootRedirect[] = [
   // Members sign in on the Hub, so the old Kajabi login address goes to the Hub login (the Hub login page links back to Kajabi login for those who still need it).
   { from: "/login", to: "/login", overridesHub: true },
+  // The old Kajabi privacy policy page is retired: the Hub's /privacy is the one policy (docs/runbooks/DOMAIN_MIGRATION.md, Part 9). Permanent, since the address will not come back.
+  // `to` is absolute because a path would mean the app host; the policy page is served on the root host itself.
+  { from: "/privacy-policy", to: `${SITE_URL}/privacy`, permanent: true },
 ];
 
 const REST = /\/:([A-Za-z_]\w*)\*$/;

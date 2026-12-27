@@ -132,7 +132,7 @@ describe("the root host", () => {
 
   it("does not treat a path that merely starts like a Hub path as one", () => {
     expect(decideRoute(root("/dashboards"))).toEqual(kajabi("/dashboards"));
-    expect(decideRoute(root("/privacy-policy"))).toEqual(kajabi("/privacy-policy"));
+    expect(decideRoute(root("/privacy-policies"))).toEqual(kajabi("/privacy-policies"));
     expect(decideRoute(root("/Privacy"))).toEqual(kajabi("/Privacy"));
     expect(decideRoute(root("/%64ashboard"))).toEqual(kajabi("/%64ashboard"));
   });
@@ -140,6 +140,25 @@ describe("the root host", () => {
   it("goes to /login on the Hub for the root /login, query kept", () => {
     expect(decideRoute(root("/login"))).toEqual(hub("/login"));
     expect(decideRoute(root("/login", "?utm_source=email"))).toEqual(hub("/login?utm_source=email"));
+  });
+});
+
+describe("the retired Kajabi privacy policy address", () => {
+  const privacy = (search = "") => ({ action: "redirect", location: `${SITE_URL}/privacy${search}`, status: 308 });
+
+  it("goes permanently (308) to /privacy on the root host, query kept", () => {
+    expect(decideRoute(root("/privacy-policy"))).toEqual(privacy());
+    expect(decideRoute(root("/privacy-policy", "?utm_source=email&x=a%20b"))).toEqual(privacy("?utm_source=email&x=a%20b"));
+  });
+
+  it("covers a www alias in two steps: to the root host first, then to /privacy", () => {
+    for (const alias of SITE_ALIAS_HOSTS) {
+      expect(decideRoute({ host: alias, method: "GET", pathname: "/privacy-policy", search: "?a=1" })).toEqual({ action: "redirect", location: `${SITE_URL}/privacy-policy?a=1`, status: 307 });
+    }
+  });
+
+  it("does not catch a longer path that merely starts the same", () => {
+    expect(decideRoute(root("/privacy-policy/extra"))).toEqual(kajabi("/privacy-policy/extra"));
   });
 });
 
@@ -216,7 +235,8 @@ describe("explicit redirects", () => {
 
   it("is seeded with /login going to the Hub login, overriding the Hub route on purpose", () => {
     expect(ROOT_REDIRECTS).toContainEqual(expect.objectContaining({ from: "/login", overridesHub: true }));
-    expect(ROOT_REDIRECTS.every((r) => !r.permanent)).toBe(true);
+    // Only the retired privacy policy address is permanent.
+    expect(ROOT_REDIRECTS.filter((r) => r.permanent).map((r) => r.from)).toEqual(["/privacy-policy"]);
   });
 
   it("only applies on the root host", () => {

@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 };
 
 /** When the wording was last checked against the code. Bump it whenever the page or `src/content/privacy.ts` changes. */
-export const PRIVACY_EFFECTIVE = "2026-12-24";
+export const PRIVACY_EFFECTIVE = "2026-12-26";
 
 /**
  * What the Hub collects, who can see it, how long it is kept and what a member can do about it.
@@ -62,6 +62,10 @@ export const PRIVACY_EFFECTIVE = "2026-12-24";
  *   `src/lib/notifications/attribution.ts`), and the "Share usage statistics" switch (off = left out) (`src/lib/analytics/opt-out.ts`: the browser,
  *   the receiver, the server-side recorders and Google Analytics all follow it, and turning it on deletes the
  *   account's stored usage events).
+ * - Public pages (`src/app/api/landing/opt-in/route.ts`, `src/lib/landing/opt-in-kajabi.ts`, `src/components/landing/OptInForm.tsx`): the
+ *   sign-up form sends name, email and (only where the block asks) an Instagram handle through our server to the email and course
+ *   platform; nothing is stored or logged in the Hub, apart from the rate-limit counter whose bucket name holds the visitor's IP
+ *   (`rate_limit_counters`). The courses site (config `kajabiCoursesUrl`) is the platform's own.
  * - Deletes: deleted things are kept until the member asks, as soft deletes or in the audit log.
  *
  * **Retention promises that need a job before they can be broken.** The page promises the numbers in

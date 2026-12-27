@@ -1,4 +1,4 @@
-import { SUPPORT_EMAIL } from "@/lib/config";
+import { KAJABI_COURSES_URL, SUPPORT_EMAIL } from "@/lib/config";
 import { RETENTION } from "@/lib/retention";
 import { plainText, type Rich } from "@/lib/trust-text";
 
@@ -39,6 +39,8 @@ export interface PrivacySection {
 }
 
 const mail = { link: `mailto:${SUPPORT_EMAIL}`, text: SUPPORT_EMAIL } as const;
+/** The courses and billing site's address as people read it (no scheme). */
+const coursesHost = new URL(KAJABI_COURSES_URL).host;
 const seeBelow = { link: "#choices", text: "see below" } as const;
 
 export const PRIVACY_TITLE = "Privacy";
@@ -372,6 +374,36 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
     ],
   },
   {
+    id: "visitors",
+    title: "If you visit our public pages",
+    blocks: [
+      {
+        kind: "p",
+        text: "You don't need an account to read our home page and our landing pages. Some of them have a sign-up form that asks for your name and email address, and sometimes an Instagram handle (the form says when it does).",
+      },
+      {
+        kind: "list",
+        small: true,
+        items: [
+          {
+            id: "visitors-forms",
+            text: [
+              { strong: "Sign-up forms:" },
+              " when you send one, our server passes your name, email address and Instagram handle (if you gave one) straight on to our email and course platform, which keeps them so we can send you what the form promised. The Hub does not keep a copy and does not write them to its logs or usage statistics. To stop abuse, we also count how many times one connection address has tried a form, and that count includes the address.",
+            ],
+          },
+          {
+            id: "visitors-courses-site",
+            text: [
+              { strong: "Our courses and billing site" },
+              ` (${coursesHost}) is run by that same platform, not by the Hub. It has its own sign-in and sets its own cookies, and what it collects is held by the platform.`,
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
     id: "services",
     title: "Services that help us run the Hub",
     blocks: [
@@ -384,7 +416,7 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
           { text: "Our monitoring providers, for errors and performance." },
           { text: "Our email provider, and your browser's push service if you turn on browser notifications." },
           { text: "Our video hosting provider, for course videos, and, only if usage statistics are on, for measuring how well they play." },
-          { text: "Our payment and course providers, for your membership and billing." },
+          { text: "Our payment and course providers, for your membership and billing, and for the sign-up forms on our public pages." },
           { text: "Zoom, where live prickles happen, and how we know who joined and for how long." },
           { text: "Slack, for chat and notifications." },
           { text: "Our calendar service, for the prickle schedule, and our photo service, where event albums live and staff choose photos to bring into the Hub." },
@@ -408,13 +440,27 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
         small: true,
         items: [
           { id: "more-sharing", text: [{ strong: "We don't share your information" }, " with anyone except the services above."] },
-          { text: [{ strong: "Security:" }, " we take it seriously: connections are encrypted and staff access is limited by role."] },
+          {
+            id: "more-security",
+            text: [
+              { strong: "Security:" },
+              " how we protect your information is described on our ",
+              { link: "/security", text: "Security page" },
+              ".",
+            ],
+          },
           {
             id: "more-children",
             text: [{ strong: "Children:" }, " the Hub isn't for children under 13. If one has joined, email ", mail, " and we'll delete their information."],
           },
-          { text: [{ strong: "Other sites" }, " that the Hub links to have their own privacy practices."] },
-          { text: [{ strong: "Changes:" }, " we update the effective date above, and changes apply immediately."] },
+          {
+            id: "more-links",
+            text: [{ strong: "Other sites" }, " that the Hub or our public pages link to are not run by us, and we are not responsible for what they do with your information. Please read their privacy policies."],
+          },
+          {
+            id: "more-changes",
+            text: [{ strong: "Changes:" }, " we post any change on this page and update the effective date at the top. A change applies from the day it is posted."],
+          },
         ],
       },
     ],
@@ -480,6 +526,7 @@ export const PRIVACY_NAV: readonly { id: string; title: string }[] = [
   { id: "chat", title: "Chat and messages" },
   { id: "keep", title: "How long we keep things" },
   { id: "cookies", title: "Cookies" },
+  { id: "visitors", title: "Public pages" },
   { id: "services", title: "Services we use" },
   { id: "more", title: "Also good to know" },
   { id: "choices", title: "Your choices" },

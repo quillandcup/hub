@@ -10,7 +10,7 @@ import {
   signInAs,
 } from "@/tests/helpers/server-page";
 import { RETENTION } from "@/lib/retention";
-import { SUPPORT_EMAIL } from "@/lib/config";
+import { KAJABI_COURSES_URL, SUPPORT_EMAIL } from "@/lib/config";
 
 vi.mock("next/navigation", () => import("@/tests/helpers/server-page").then((m) => m.nextNavigationModule));
 vi.mock("@/lib/auth", () => import("@/tests/helpers/server-page").then((m) => m.authModule));
@@ -83,6 +83,7 @@ describe("/privacy page", () => {
       ["How long we keep things", "keep"],
       ["Cookies", "cookies"],
       ["Your choices", "choices"],
+      ["Public pages", "visitors"],
       ["Services we use", "services"],
       ["Also good to know", "more"],
     ] as const) {
@@ -100,7 +101,7 @@ describe("/privacy page", () => {
   it("orders the sections so the one with the actions comes last, and the contents list follows the same order", async () => {
     await renderServerPage(PrivacyPage, {});
     const ids = [...document.querySelectorAll("section[id]")].map((el) => el.id);
-    expect(ids).toEqual(["collect", "who-sees", "chat", "keep", "cookies", "services", "more", "choices"]);
+    expect(ids).toEqual(["collect", "who-sees", "chat", "keep", "cookies", "visitors", "services", "more", "choices"]);
     const nav = [...screen.getByRole("navigation", { name: "On this page" }).querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(nav).toEqual(ids.map((id) => `#${id}`));
   });
@@ -307,7 +308,7 @@ describe("/privacy page", () => {
     const services = section("services");
     for (const kind of [
       "database provider, our sign-in and auth provider, and our hosting provider \\(which also counts visits and page speed\\)",
-      "payment and course providers, for your membership and billing",
+      "payment and course providers, for your membership and billing, and for the sign-up forms on our public pages",
       "Zoom, where live prickles happen",
       "Slack, for chat and notifications",
       "email provider, and your browser's push service",
@@ -347,11 +348,30 @@ describe("/privacy policy sections", () => {
   it("keeps the short notes from the former policy: sharing, security, children, other sites, changes", () => {
     const more = section("more");
     expect(more.getByText(/We don't share your information/)).toBeInTheDocument();
-    expect(more.getByText(/we take it seriously: connections are encrypted and staff access is limited by role/)).toBeInTheDocument();
+    // Security is a pointer to the Security page, not a statement of its own.
+    expect(more.getByText(/how we protect your information is described on our/)).toBeInTheDocument();
+    expect(more.getByRole("link", { name: "Security page" })).toHaveAttribute("href", "/security");
+    expect(more.queryByText(/100%|completely secure/)).not.toBeInTheDocument();
     expect(more.getByText(/the Hub isn't for children under 13/)).toBeInTheDocument();
     expect(more.getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
-    expect(more.getByText(/have their own privacy practices/)).toBeInTheDocument();
-    expect(more.getByText(/we update the effective date above, and changes apply immediately/)).toBeInTheDocument();
+    expect(more.getByText(/are not run by us, and we are not responsible for what they do with your information/)).toBeInTheDocument();
+    expect(more.getByText(/we post any change on this page and update the effective date at the top/)).toBeInTheDocument();
+    expect(more.getByText(/A change applies from the day it is posted/)).toBeInTheDocument();
+  });
+
+  it("tells a visitor with no account what the sign-up forms on the public pages send, and who runs the courses site", () => {
+    const visitors = section("visitors");
+    expect(visitors.getByRole("heading", { name: "If you visit our public pages" })).toBeInTheDocument();
+    expect(visitors.getByText(/You don't need an account to read our home page and our landing pages/)).toBeInTheDocument();
+    expect(visitors.getByText(/passes your name, email address and Instagram handle \(if you gave one\) straight on to our email and course platform/)).toBeInTheDocument();
+    expect(visitors.getByText(/The Hub does not keep a copy and does not write them to its logs or usage statistics/)).toBeInTheDocument();
+    expect(visitors.getByText(/count how many times one connection address has tried a form/)).toBeInTheDocument();
+    const courses = visitors.getByText(new RegExp(`\\(${new URL(KAJABI_COURSES_URL).host.replace(/\./g, "\\.")}\\) is run by that same platform`));
+    expect(courses).toHaveTextContent(/has its own sign-in and sets its own cookies/);
+  });
+
+  it("names no phone number or postal address, which the Hub does not collect", () => {
+    expect(document.body.textContent).not.toMatch(/phone number|postal address/i);
   });
 
   it("says error recordings are kept even when usage statistics are off, and that ordinary recordings follow the switch", () => {
