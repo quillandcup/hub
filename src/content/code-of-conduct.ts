@@ -3,7 +3,7 @@ import type { LegalSection } from "@/content/legal";
 /**
  * What the Code of Conduct (`/code-of-conduct`) says, as data. Moved from the courses site's page in its own words; the
  * date it carries is in `src/app/code-of-conduct/page.tsx`. Edits against the original (all listed in the pull request that
- * moved it): the staff member's name is replaced by "the Quill & Cup team".
+ * moved it): the staff member's name is replaced by "the Quill & Cup team", and the named chat channel by "the community chat".
  */
 export const CODE_OF_CONDUCT_TITLE = "Code of Conduct";
 
@@ -24,7 +24,7 @@ export const CODE_OF_CONDUCT_SECTIONS: readonly LegalSection[] = [
         kind: "list",
         ordered: true,
         items: [
-          "Writers will not engage in self-promotional activities. This includes but is not limited to soliciting business (coaches, services, books), promoting your newsletter, requesting reviews on your books, asking for social media follows, or promoting your social media posts. Sharing in #hedgiehype for overall wins is highly encouraged, but do not post links (unless prompted). If you'd like to share a workshop or service that you're providing for the general community, share this information with the Quill & Cup team privately to ask for approval.",
+          "Writers will not engage in self-promotional activities. This includes but is not limited to soliciting business (coaches, services, books), promoting your newsletter, requesting reviews on your books, asking for social media follows, or promoting your social media posts. Sharing overall wins in the community chat is highly encouraged, but do not post links (unless prompted). If you'd like to share a workshop or service that you're providing for the general community, share this information with the Quill & Cup team privately to ask for approval.",
           "Writers will keep ideas and content strictly confidential. You will not reproduce or plagiarize the work of other writers.",
           "Writers will respect the time of others by showing up to Prickles and other virtual events on time and attend respectfully.",
           "Any gossip, hate speech, or defamation of writers and their work is prohibited.",

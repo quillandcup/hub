@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { MEMBER_IDENTITY, MEMBER_USER, renderServerPage, resetServerPageMocks, signInAs } from "@/tests/helpers/server-page";
-import { ROOT_HOST, SUPPORT_EMAIL } from "@/lib/config";
+import { KAJABI_LOGIN_URL, ROOT_HOST, SUPPORT_EMAIL } from "@/lib/config";
 import { TERMS_SECTIONS } from "@/content/terms";
 import { CODE_OF_CONDUCT_SECTIONS } from "@/content/code-of-conduct";
 import { plainText } from "@/lib/trust-text";
@@ -46,11 +46,19 @@ describe("/terms", () => {
   it("takes the addresses from the config, links the privacy policy, and keeps no leftover template name", async () => {
     signInAs(null);
     const { container } = await renderServerPage(TermsPage, {});
-    expect(screen.getAllByRole("link", { name: `https://${ROOT_HOST}/login` })[0]).toHaveAttribute("href", "/login");
-    expect(screen.getAllByRole("link", { name: `https://${ROOT_HOST}/settings/account` })[0]).toHaveAttribute("href", "/settings/account");
+    for (const link of screen.getAllByRole("link", { name: KAJABI_LOGIN_URL })) expect(link).toHaveAttribute("href", KAJABI_LOGIN_URL);
+    expect(container.textContent).not.toContain("/settings/account");
     expect(screen.getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
     for (const link of screen.getAllByRole("link", { name: "Privacy Policy" })) expect(link).toHaveAttribute("href", "/privacy");
     expect(container.textContent).not.toContain("Crazy Egg");
+  });
+
+  it("is governed by Tennessee law, covers the root host and its subdomains, and names no Dutch law", async () => {
+    signInAs(null);
+    const { container } = await renderServerPage(TermsPage, {});
+    expect(container.textContent).toContain("prevailing law of the State of Tennessee, United States.");
+    expect(container.textContent).toContain(`located at ${ROOT_HOST} and its subdomains.`);
+    expect(container.textContent).not.toMatch(/Netherlands|Dutch/);
   });
 
   it("names no person or internal address in its text", () => {
@@ -81,8 +89,10 @@ describe("/code-of-conduct", () => {
     expect(screen.getByRole("link", { name: "Back to the Hub" })).toHaveAttribute("href", "/dashboard");
   });
 
-  it("names no staff member", () => {
+  it("names no staff member and no chat channel", () => {
     const text = CODE_OF_CONDUCT_SECTIONS.flatMap((s) => s.blocks.flatMap((b) => (b.kind === "list" ? b.items.map(plainText) : [])));
     expect(text.join(" ")).toContain("share this information with the Quill & Cup team privately");
+    expect(text.join(" ")).toContain("Sharing overall wins in the community chat is highly encouraged");
+    expect(text.join(" ")).not.toContain("#");
   });
 });

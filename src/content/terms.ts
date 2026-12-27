@@ -1,4 +1,4 @@
-import { ROOT_HOST, SUPPORT_EMAIL } from "@/lib/config";
+import { KAJABI_LOGIN_URL, ROOT_HOST, SUPPORT_EMAIL } from "@/lib/config";
 import type { LegalSection } from "@/content/legal";
 import type { RichPart } from "@/lib/trust-text";
 
@@ -6,17 +6,18 @@ import type { RichPart } from "@/lib/trust-text";
  * What the Terms & Conditions (`/terms`) say, as data. Moved from the courses site's page in the owner's own words and
  * order, typos included; the date they carry is in `src/app/terms/page.tsx`. Legal wording is the owner's to change.
  * The only differences from the original (all listed in the pull request that moved it, with the sentence before and after):
- * - the account and login addresses (the root host: "www" is dropped, it redirects there) and the support address come from the config instead of being typed in, and the two
+ * - the sign-in address is the courses site's login (billing and accounts are still there) and the support address comes from the config instead of being typed in, "visit <account address>" reads "visit your account page", and the two
  *   mentions of the privacy policy are links to `/privacy`;
+ * - the governing law reads "the State of Tennessee, United States" (it said "Netherlands"), and the site is defined as the root host "and its subdomains";
  * - "Crazy Egg Website" (left over from the template the text was made from) reads "Quill & Cup Website".
  */
 export const TERMS_TITLE = "Terms & Conditions";
 
-const loginLink = { link: "/login", text: `https://${ROOT_HOST}/login` } as const;
-const accountLink = { link: "/settings/account", text: `https://${ROOT_HOST}/settings/account` } as const;
+// Billing and accounts are still on the courses site (Kajabi), so the sign-in link is its login, not the Hub's, until they move.
+const loginLink = { link: KAJABI_LOGIN_URL, text: KAJABI_LOGIN_URL } as const;
 const privacyLink = { link: "/privacy", text: "Privacy Policy" } as const;
 
-const viewPlan = (site: string): readonly RichPart[] => [`visit ${site}, login at `, loginLink, " and visit ", accountLink, " after logging in."];
+const viewPlan = (site: string): readonly RichPart[] => [`visit ${site}, login at `, loginLink, " and visit your account page after logging in."];
 
 export const TERMS_SECTIONS: readonly LegalSection[] = [
   {
@@ -24,14 +25,14 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
     title: null,
     blocks: [
       { kind: "p", text: "Welcome to Quill & Cup!" },
-      { kind: "p", text: `These terms and conditions outline the rules and regulations for the use of Quill & Cup's Website, located at ${ROOT_HOST}.` },
+      { kind: "p", text: `These terms and conditions outline the rules and regulations for the use of Quill & Cup's Website, located at ${ROOT_HOST} and its subdomains.` },
       {
         kind: "p",
-        text: "By accessing this website we assume you accept these terms and conditions. Do not continue to use Quill & Cup if you do not agree to take all of the terms and conditions stated on this page.",
+        text: `By accessing this website (${ROOT_HOST} and its subdomains) we assume you accept these terms and conditions. Do not continue to use Quill & Cup if you do not agree to take all of the terms and conditions stated on this page.`,
       },
       {
         kind: "p",
-        text: "The following terminology applies to these Terms and Conditions, Privacy Statement and Disclaimer Notice and all Agreements: \"Client\", \"You\" and \"Your\" refers to you, the person log on this website and compliant to the Company’s terms and conditions. \"The Company\", \"Ourselves\", \"We\", \"Our\" and \"Us\", refers to our Company. \"Party\", \"Parties\", or \"Us\", refers to both the Client and ourselves. All terms refer to the offer, acceptance and consideration of payment necessary to undertake the process of our assistance to the Client in the most appropriate manner for the express purpose of meeting the Client’s needs in respect of provision of the Company’s stated services, in accordance with and subject to, prevailing law of Netherlands. Any use of the above terminology or other words in the singular, plural, capitalization and/or he/she or they, are taken as interchangeable and therefore as referring to same.",
+        text: "The following terminology applies to these Terms and Conditions, Privacy Statement and Disclaimer Notice and all Agreements: \"Client\", \"You\" and \"Your\" refers to you, the person log on this website and compliant to the Company’s terms and conditions. \"The Company\", \"Ourselves\", \"We\", \"Our\" and \"Us\", refers to our Company. \"Party\", \"Parties\", or \"Us\", refers to both the Client and ourselves. All terms refer to the offer, acceptance and consideration of payment necessary to undertake the process of our assistance to the Client in the most appropriate manner for the express purpose of meeting the Client’s needs in respect of provision of the Company’s stated services, in accordance with and subject to, prevailing law of the State of Tennessee, United States. Any use of the above terminology or other words in the singular, plural, capitalization and/or he/she or they, are taken as interchangeable and therefore as referring to same.",
       },
     ],
   },
