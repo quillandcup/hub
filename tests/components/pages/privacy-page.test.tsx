@@ -366,7 +366,7 @@ describe("/privacy policy sections", () => {
     expect(visitors.getByText(/passes your name, email address and Instagram handle \(if you gave one\) straight on to our email and course platform/)).toBeInTheDocument();
     expect(visitors.getByText(/The Hub does not keep a copy and does not write them to its logs or usage statistics/)).toBeInTheDocument();
     expect(visitors.getByText(/count how many times one connection address has tried a form/)).toBeInTheDocument();
-    const courses = visitors.getByText(new RegExp(`\\(${new URL(KAJABI_COURSES_URL).host.replace(/\./g, "\\.")}\\) is run by that same platform`));
+    const courses = visitors.getByText((_, el) => el?.tagName === "LI" && (el.textContent ?? "").includes(`(${new URL(KAJABI_COURSES_URL).host}) is run by that same platform`));
     expect(courses).toHaveTextContent(/has its own sign-in and sets its own cookies/);
   });
 
