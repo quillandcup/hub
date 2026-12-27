@@ -371,6 +371,25 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
           { text: [{ strong: "Google Analytics" }, " sets its own cookie, only if you have allowed it."] },
         ],
       },
+      { kind: "subheading", id: "cookies-courses-site", text: "On our courses and billing site" },
+      {
+        kind: "p",
+        text: `Our course platform runs ${coursesHost}, and it sets its own cookies there, separate from the ones above. This is what it lists:`,
+      },
+      {
+        kind: "table",
+        columns: ["What", "What it is for", "How long"],
+        emphasizeFirst: true,
+        rows: [
+          { cells: ["Bot check", "Tells people from automated programs. Set by our site's network provider.", "30 minutes"] },
+          { cells: ["Rate limit", "Slows down anyone who sends too many requests. Set by our site's network provider.", "Until you close the browser"] },
+          { cells: ["Sign-in", "Keeps you signed in to the courses and billing site.", "1 day"] },
+          { cells: ["Referral", "Remembers which affiliate sent you, if one did.", "1 month"] },
+          { cells: ["Visit counts", "Google Analytics cookies, to count visits and see how people use the site.", "1 day to 2 years"] },
+          { cells: ["Landing page tracking", "Two cookies from the course platform that track visits to its landing pages.", "6 months"] },
+          { cells: ["Preview bar", "Remembers whether a staff member has hidden the preview bar. Only staff see it.", "1 month"] },
+        ],
+      },
     ],
   },
   {

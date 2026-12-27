@@ -370,6 +370,21 @@ describe("/privacy policy sections", () => {
     expect(courses).toHaveTextContent(/has its own sign-in and sets its own cookies/);
   });
 
+  it("lists the cookies the courses and billing site sets, with purpose and duration, and makes no consent claim for it", () => {
+    const cookies = section("cookies");
+    expect(cookies.getByRole("heading", { name: "On our courses and billing site" })).toBeInTheDocument();
+    expect(cookies.getByText(`Our course platform runs ${new URL(KAJABI_COURSES_URL).host}, and it sets its own cookies there, separate from the ones above. This is what it lists:`)).toBeInTheDocument();
+    const row = (name: string) => within(cookies.getByText(name, { selector: "td" }).closest("tr")!);
+    expect(row("Sign-in").getByText("1 day")).toBeInTheDocument();
+    expect(row("Bot check").getByText("30 minutes")).toBeInTheDocument();
+    expect(row("Rate limit").getByText("Until you close the browser")).toBeInTheDocument();
+    expect(row("Referral").getByText("1 month")).toBeInTheDocument();
+    expect(row("Visit counts").getByText("1 day to 2 years")).toBeInTheDocument();
+    expect(row("Landing page tracking").getByText("6 months")).toBeInTheDocument();
+    expect(row("Preview bar").getByText(/Only staff see it/)).toBeInTheDocument();
+    expect(cookies.queryByText(/banner on that site|you allow it on/i)).not.toBeInTheDocument();
+  });
+
   it("names no phone number or postal address, which the Hub does not collect", () => {
     expect(document.body.textContent).not.toMatch(/phone number|postal address/i);
   });
