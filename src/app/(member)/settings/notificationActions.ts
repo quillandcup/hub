@@ -52,7 +52,7 @@ export interface NotificationSettings {
 export async function getNotificationSettings(): Promise<NotificationSettings | null> {
   const user = await getCurrentUser();
   if (!user) return null;
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return null;
 
   const supabase = await createClient();
@@ -110,7 +110,7 @@ async function setNotificationChannelImpl(
 ): Promise<{ success: true } | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not authenticated" };
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return { error: "No member record" };
   if (identity.isSudo) return { error: "Notification settings can't be changed in sudo mode." };
 
@@ -137,7 +137,7 @@ async function setNotificationChannelImpl(
 async function setChatMainPlaceImpl(on: boolean): Promise<{ success: true } | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not authenticated" };
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return { error: "No member record" };
   if (identity.isSudo) return { error: "Notification settings can't be changed in sudo mode." };
   if (typeof on !== "boolean") return { error: "Invalid notification setting" };
@@ -191,7 +191,7 @@ async function savePushSubscriptionImpl(
 ): Promise<{ success: true; memberId: string } | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not authenticated" };
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return { error: "No member record" };
   if (identity.isSudo) return { error: "Notification settings can't be changed in sudo mode." };
   if (!validSubscription(subscription)) return { error: "Invalid push subscription" };
@@ -220,7 +220,7 @@ async function savePushSubscriptionImpl(
 async function removePushSubscriptionImpl(endpoint: string): Promise<{ success: true } | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not authenticated" };
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return { error: "No member record" };
   if (identity.isSudo) return { error: "Notification settings can't be changed in sudo mode." };
   if (typeof endpoint !== "string" || !endpoint) return { error: "Invalid push subscription" };
@@ -258,7 +258,7 @@ async function resumePushSubscriptionImpl(
 ): Promise<{ success: true } | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not authenticated" };
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return { error: "No member record" };
   if (identity.isSudo) return { error: "Notifications can't be resumed in sudo mode." };
   if (!isAllowedPushEndpoint(previousEndpoint) || !validSubscription(subscription)) return { error: "Invalid push subscription" };
@@ -294,7 +294,7 @@ export interface PushDeviceRow {
 export async function listPushDevices(currentEndpoint: string | null): Promise<PushDeviceRow[]> {
   const user = await getCurrentUser();
   if (!user) return [];
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return [];
   try {
     const devices = await loadPushDevices(createServiceRoleClient(), identity.memberId);
@@ -317,7 +317,7 @@ export async function listPushDevices(currentEndpoint: string | null): Promise<P
 async function removePushDeviceImpl(id: string): Promise<{ success: true } | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not authenticated" };
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return { error: "No member record" };
   if (identity.isSudo) return { error: "Notification settings can't be changed in sudo mode." };
   if (typeof id !== "string" || !id) return { error: "Invalid device" };
@@ -335,7 +335,7 @@ async function removePushDeviceImpl(id: string): Promise<{ success: true } | { e
 export async function sendTestPushNotification(): Promise<{ success: true } | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not authenticated" };
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return { error: "No member record" };
   if (identity.isSudo) return { error: "Test notifications can't be sent in sudo mode." };
 

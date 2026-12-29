@@ -40,7 +40,7 @@ export default async function SettingsPage({ tab }: { tab: SettingsTabId }) {
   const [profile, staffRoles, effectiveIdentity, hostedVibes, notificationSettings, enabledFeatures] = await Promise.all([
     createRepos(supabase).profiles.byId(user.id).catch(() => null),
     createRepos(supabase).profiles.rolesOf(user.id).catch((): string[] => []),
-    getEffectiveIdentity(user),
+    getEffectiveIdentity(user, { allowCourseOnly: true }),
     getHostedVibes(),
     getNotificationSettings(),
     getUserFeaturePreviews(user.id),

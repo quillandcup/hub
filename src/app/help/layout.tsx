@@ -17,7 +17,7 @@ export default async function HelpLayout({ children }: { children: React.ReactNo
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  if (await getEffectiveIdentity(user)) return <MemberLayout>{children}</MemberLayout>;
+  if (await getEffectiveIdentity(user, { allowCourseOnly: true })) return <MemberLayout>{children}</MemberLayout>;
 
   const isAdmin = await createRepos(await createClient()).profiles.isAdmin(user.id).catch(() => false);
   if (!isAdmin) redirect("/admin");

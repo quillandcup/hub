@@ -1,6 +1,6 @@
 # Courses in the Hub
 
-> **Status:** living. **Last reviewed:** 2026-12-23. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
+> **Status:** living. **Last reviewed:** 2026-12-28. Review: yearly. Kept up to date with the code; if it is wrong, fix it.
 
 Quill & Cup's courses live in the Hub, synced from Kajabi until the Hub's course builder is good enough to replace it. Courses are open to every member (changelog entry "Courses in the Hub", `src/content/changelog.ts`, slug `courses-open-to-everyone`): members find the courses they have access to under `/courses`, watch lessons in the Hub's own player, mark them complete, pick up where they stopped (also from "Continue watching" on the dashboard), and download lesson files. Staff import courses from Kajabi, publish them, and can duplicate, take over or delete them and build Hub-owned courses in the course editor. This doc is the plan and the record for moving Quill & Cup's courses from Kajabi into the Hub, starting with **The Ready Writer**, the first course; update it as decisions land.
 
@@ -46,6 +46,7 @@ Quill & Cup's courses live in the Hub, synced from Kajabi until the Hub's course
 - [Lesson thumbnails](#lesson-thumbnails)
 - [Video](#video)
 - [Member experience](#member-experience)
+- [Course-only people](#course-only-people)
 - [Lesson comments](#lesson-comments)
   - [Recommendation: their own Local tables](#recommendation-their-own-local-tables)
   - [Data model](#data-model-1)
@@ -620,6 +621,16 @@ Routes, under `src/app/(member)/`, all using `getEffectiveIdentity`:
 **Built:** the three pages, (first behind the `courses` feature flag, since removed; migration `20261111000200`). They read through a service-role client scoped to the *effective* member (`src/lib/courses/member.ts`), not RLS, because sudo acts for another member and an ended-access member still sees their course; staff open every course only as themselves, and in sudo the member's own access applies. Mark complete is a server action that checks access itself, writes as the member, and is read-only in sudo. Lessons that can't be opened (no access, ended, coming soon) redirect to the course page, which explains why. The player is signed Mux playback with speed and captions remembered per browser, resume position and watch segments (see Watch tracking). **Not built yet:** the speed setting per member, completion from the segments, a per-member stats view. Downloads ("Lesson downloads"), the admin "Videos" panel (`src/app/(admin)/admin/courses/[id]/CourseVideosPanel.tsx`) and "Continue watching" on the dashboard (`loadContinueWatching` in `src/lib/courses/member.ts`, `src/components/courses/ContinueWatchingCard.tsx`) are built. `/admin/player-spike` can be deleted once the lesson player has been seen working with a real video.
 
 Progress is counted against *available* lessons, since the course grows as lessons are released. Light and dark themes, keyboard access and mobile layout are part of "done", not polish.
+
+## Course-only people
+
+Someone who paid for a course but is not a member (cancelled, on hiatus, or a lead who only bought the course) keeps using that course. **Course-only is derived, never stored** (`src/lib/course-only.ts`): a person whose `members.status` is not `active`, who is not staff, and who has a `course_access` row open now (`starts_at <= now`, `ends_at` empty or later than now). Their `members.status` stays what it is, so billing, retention and Hedgie Care still see someone who is not a member; a course that "includes membership" already makes them `active`, so they are not course-only.
+
+- **Sign-in.** `syncAuthAccess` (`src/lib/auth-provisioning.ts`) keeps a course-only person's login open (created if missing only with `createForActive`, as for active members) and bans it again, for good, when their last course ends. A cancelled member or lead is only touched if a course ever opened for them (a login left open for a course is closed when it ends); other cancelled logins are not managed (`docs/TODO.md`, "Access sync"). It runs from `recomputeMemberStatus` (after a status or access change for one member) and as the sweep at the end of `/api/process/members`. Staff and admins are never touched.
+- **Lag.** `course_access.ends_at` is a date, so the moment a course ends is exact in the data, but the login is closed by the next run after it: the nightly member reprocess (03:00 UTC) or a status recompute for that person. A person whose access ends at noon can still sign in until the next run, and a session that is already open lasts until its access token expires (the ban stops it renewing). Access only appears when the course sync (`/api/process/courses`, part of the nightly Kajabi sync) has written the `course_access` row, and the course sync runs after the member import in the same nightly run, so a new purchase opens the login in the following night's sweep (or when a status recompute for that person runs after the access row exists).
+- **What they may open.** Courses, their own profile and Settings, plus the help and legal pages. `getEffectiveIdentity` (`src/lib/sudo.ts`) marks them `courseOnly` and **returns null for them unless the caller passes `{ allowCourseOnly: true }`**, so every page, server action and API route that has not been opened on purpose treats them as "no member" (fail closed). The member layout, the courses pages, Settings, the help and privacy pages, their own profile and the profile photo route pass it. The member layout sends any other page to `/courses` on a page load, `CourseOnlyGuard` does the same for a move inside the app, and the menu shows the courses alone; search, the live room light, the notification bell, the Getting started tour, the Slack prompt and the Penned bar are left out. An admin viewing as them (sudo) sees the same.
+- **Adding a page they may open** means adding its prefix to `ALLOWED_PREFIXES` in `src/lib/course-only.ts` and passing `allowCourseOnly` where it reads the identity. Adding a feature needs nothing: it is closed to them.
+- **Not covered.** `/api/live-room` answers any signed-in user (the light is hidden for them); routes that never read the identity (public pages, token links) are unchanged; their own writing, certificates and an export are not offered (`docs/TODO.md`, "What may leads, former members and members on hiatus do?").
 
 ## Lesson comments
 

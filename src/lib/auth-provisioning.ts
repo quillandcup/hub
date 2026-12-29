@@ -1,6 +1,8 @@
 import type { AuthUser, AuthUserRepository } from "@/lib/data/auth-users";
 import type { MemberRepository } from "@/lib/data/members";
 import type { ProfileRepository } from "@/lib/data/profiles";
+import type { CourseProgressRepository } from "@/lib/data/course-progress";
+import { hasLiveCourseAccess, type AccessWindow } from "@/lib/course-only";
 
 /**
  * Creating Supabase Auth users ahead of launch, without sending any email. Signups are disabled,
@@ -14,7 +16,7 @@ export const ACTIVE_HOLD_BAN = "8760h" as const;
 /** Members on hiatus have no access: banned for about a hundred years, and the release step never touches them. */
 export const HIATUS_BAN = "876000h" as const;
 
-export type ProvisioningRepos = { members: MemberRepository; profiles: ProfileRepository; authUsers: AuthUserRepository };
+export type ProvisioningRepos = { members: MemberRepository; profiles: ProfileRepository; authUsers: AuthUserRepository; courseProgress: CourseProgressRepository };
 
 export type ProvisionReport = {
   /** Members considered (active or on hiatus). */
@@ -171,6 +173,8 @@ export type AccessSyncReport = {
   created: number;
   /** Staff and admins, never touched. */
   staff: number;
+  /** Members who are not active but have a course open to them, so their login is kept open (`src/lib/course-only.ts`). */
+  courseOnly: number;
   /** Active members with no login, left alone (staff invite them). */
   noAuthUser: number;
   alreadyRight: number;
@@ -183,24 +187,37 @@ export type AccessSyncReport = {
 const HIATUS_BAN_MIN_MS = (Number.parseInt(HIATUS_BAN, 10) / 2) * 3_600_000;
 
 /**
- * Keeps each member's sign-in in step with their status, as one rule: a member on hiatus has a login that is banned for
- * good, an active member's login is open. Creates the missing login of a hiatus member (banned), and of an active member only
- * when `createForActive` is set (staff invite active members, so a sweep does not). Staff and admins are never touched.
- * Idempotent; sends no email. Call it after a status changes (`recomputeMemberStatus`) with `memberId`, and with no id as the
- * sweep that repairs everything (`/api/process/members`, `pnpm auth:precreate sync`).
+ * Keeps each member's sign-in in step with their status, as one rule: an active member's login is open, a member on hiatus has a
+ * login that is banned for good, and a course-only member (not active, with a course open to them: `src/lib/course-only.ts`) has
+ * an open login too, so they can use what they paid for. When their last course ends the next run bans them again (a cancelled
+ * member or lead is banned only if they ever had a course, so logins never tied to one are left as they were). Creates the missing
+ * login of a hiatus member (banned), and of an active or course-only member only when `createForActive` is set (staff invite active
+ * members, so a sweep does not). Staff and admins are never touched. Idempotent; sends no email. Call it after a status changes
+ * (`recomputeMemberStatus`) with `memberId`, and with no id as the sweep that repairs everything (`/api/process/members`,
+ * `pnpm auth:precreate sync`). A course ending is in `course_access.ends_at`, so the run after that moment closes the login (the
+ * nightly member reprocess, or any status recompute for that member).
  */
 export async function syncAuthAccess(
   repos: ProvisioningRepos,
   options: { apply: boolean; memberId?: string; createForActive?: boolean; now?: Date }
 ): Promise<AccessSyncReport> {
   const now = (options.now ?? new Date()).getTime();
-  const report: AccessSyncReport = { considered: 0, banned: 0, released: 0, created: 0, staff: 0, noAuthUser: 0, alreadyRight: 0, failed: 0, failedMemberIds: [] };
-  const [active, hiatus, adminIds] = await Promise.all([
+  const report: AccessSyncReport = { considered: 0, banned: 0, released: 0, created: 0, staff: 0, courseOnly: 0, noAuthUser: 0, alreadyRight: 0, failed: 0, failedMemberIds: [] };
+  const [active, hiatus, cancelled, leads, adminIds, access] = await Promise.all([
     repos.members.list({ status: "active" }),
     repos.members.list({ status: "on_hiatus" }),
+    repos.members.list({ status: "cancelled" }),
+    repos.members.list({ status: "lead" }),
     repos.profiles.adminIds().then((ids) => new Set(ids)),
+    repos.courseProgress.accessWindows(),
   ]);
-  const members = [...active, ...hiatus].filter((m) => !options.memberId || m.id === options.memberId);
+  const windows = new Map<string, AccessWindow[]>();
+  for (const row of access) windows.set(row.member_id, [...(windows.get(row.member_id) ?? []), row]);
+  // A cancelled member or lead matters here only once a course has opened for them: while one is open they get a login, and when
+  // the last has ended a login left open for it is closed. The rest are not managed (docs/TODO.md, "Access sync").
+  const members = [...active, ...hiatus, ...cancelled.filter((m) => windows.has(m.id)), ...leads.filter((m) => windows.has(m.id))].filter(
+    (m) => !options.memberId || m.id === options.memberId
+  );
   if (members.length === 0) return report;
 
   // One page of accounts for a sweep; a single member is found by id, with the address as the fallback.
@@ -218,12 +235,17 @@ export async function syncAuthAccess(
       report.staff++;
       continue;
     }
-    const hiatusNow = member.status === "on_hiatus";
+    const courseOnly = member.status !== "active" && hasLiveCourseAccess(windows.get(member.id), new Date(now));
+    if (courseOnly) report.courseOnly++;
+    // Open for an active member and a course-only one; banned for good for a member on hiatus, or one whose course has ended.
+    const hiatusNow = !(member.status === "active" || courseOnly);
     try {
       const user = await find(member);
       if (!user) {
         const email = norm(member.email);
-        if (!email || (!hiatusNow && !options.createForActive)) {
+        // Nobody is given a login just to ban it, except a member on hiatus (every one of them has one, banned).
+        const wantsLogin = hiatusNow ? member.status === "on_hiatus" : !!options.createForActive;
+        if (!email || !wantsLogin) {
           report.noAuthUser++;
           continue;
         }

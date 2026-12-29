@@ -85,7 +85,7 @@ export default async function PrivacyPage() {
   // Public: anyone can read it, signed in or not. Only the usage-statistics switch needs an account.
   const user = await getCurrentUser();
   const [identity, optedOut] = user
-    ? await Promise.all([getEffectiveIdentity(user), isAnalyticsOptedOut(user.id)])
+    ? await Promise.all([getEffectiveIdentity(user, { allowCourseOnly: true }), isAnalyticsOptedOut(user.id)])
     : [null, false];
 
   function renderBlock(block: PrivacyBlock, key: number) {
