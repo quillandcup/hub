@@ -50,9 +50,15 @@ function repos(over: Record<string, unknown> = {}) {
 }
 
 describe("eventSignups", () => {
-  it("is empty when no event has an offer linked, or none is asked about", async () => {
-    expect((await eventSignups(repos(), [{ id: OTHER, capacity: 5 }])).size).toBe(0);
+  it("is empty when none is asked about, or the events have no offer and no capacity", async () => {
+    expect((await eventSignups(repos(), [{ id: OTHER, capacity: null }])).size).toBe(0);
     expect((await eventSignups(repos(), [])).size).toBe(0);
+  });
+
+  it("reports an event with a capacity and no offer linked only when its attendees fill it", async () => {
+    const attendees = (n: number) => repos({ eventAttendees: [1, 2].slice(0, n).map((i) => ({ event_id: OTHER, member_id: `mbr_AAAAAAAAAAA${i}` })) });
+    expect((await eventSignups(attendees(2), [{ id: OTHER, capacity: 2 }])).get(OTHER)).toEqual({ checkoutUrl: null, spotsLeft: 0, soldOut: true });
+    expect((await eventSignups(attendees(1), [{ id: OTHER, capacity: 2 }])).has(OTHER)).toBe(false);
   });
 
   it("counts each person once, whether an attendee, a buyer of several offers, or someone with no member", async () => {

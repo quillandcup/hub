@@ -87,6 +87,7 @@ describe("loadComingUp", () => {
         { event_id: "evt_f", kajabi_offer_id: "offer_f" },
         { event_id: "evt_x", kajabi_offer_id: "offer_x" },
       ],
+      eventAttendees: ["mbr_AAAAAAAAAAA1", "mbr_AAAAAAAAAAA2"].map((member_id) => ({ event_id: "evt_full_app", member_id })),
     };
     const out = await load(
       [
@@ -95,6 +96,7 @@ describe("loadComingUp", () => {
         spec("evt_n", { title: "No Limit", event_type: "virtual_retreat", registration: "signup", starts_at: "2027-05-01", ends_at: "2027-05-01" }),
         spec("evt_x", { title: "Odd Link", capacity: 4, registration: "signup", starts_at: "2027-06-01", ends_at: "2027-06-01" }),
         spec("evt_nooffer", { title: "No Offer", capacity: 4, starts_at: "2027-07-01", ends_at: "2027-07-01" }),
+        spec("evt_full_app", { title: "Full Application Workshop", event_type: "workshop", capacity: 2, starts_at: "2027-08-01", ends_at: "2027-08-01" }),
       ],
       ALL,
       extra,
@@ -108,6 +110,8 @@ describe("loadComingUp", () => {
     expect(by["Odd Link"]).toMatchObject({ availability: "4 spots left", href: "", linkLabel: "" });
     // No linked offer: places can't be counted reliably, so nothing is said (the member Events page says nothing either).
     expect(by["No Offer"]).toMatchObject({ availability: "", href: "" });
+    // No offer but every place taken by an attendee (an application-only workshop): that much is certain, so it reads sold out.
+    expect(by["Full Application Workshop"]).toMatchObject({ availability: "Sold out", soldOut: true, href: "" });
   });
 
   it("never carries ids or counts of people", async () => {
