@@ -154,6 +154,9 @@ export function checkLandingPage(value: unknown, siteStyle?: unknown): A11yIssue
         checkButton("Finisher cards", more.label, more.href, "The link under the cards");
         break;
       }
+      case "Testimonial":
+        if (str(p.imageAssetId) && !p.decorative && !str(p.alt)) issues.push({ severity: "error", block: "Testimonials", message: `${str(p.name) ? `The photo of ${str(p.name)}` : "A testimonial's photo"} needs a description for people who can't see it, or mark it as decoration.` });
+        break;
       case "Timeline":
         if (str(p.heading)) target.push({ level: 3, text: str(p.heading) });
         break;
@@ -176,7 +179,7 @@ export function checkLandingPage(value: unknown, siteStyle?: unknown): A11yIssue
           const offers = rows(stage.offers);
           if (!name) {
             // The block shows only named stages, so one with words but no name would lose them.
-            if (str(stage.helps) || str(stage.note) || offers.some((o) => str(o.title) || str(o.text))) issues.push({ severity: "error", block: "Journey map", message: `Stage ${i + 1} has no name, so it is not shown.` });
+            if (str(stage.helps) || str(stage.need) || str(stage.note) || offers.some((o) => str(o.title) || str(o.text))) issues.push({ severity: "error", block: "Journey map", message: `Stage ${i + 1} has no name, so it is not shown.` });
             continue;
           }
           if (seen.has(name.toLowerCase())) issues.push({ severity: "warning", block: "Journey map", message: `Two stages are called "${name}".` });

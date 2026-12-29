@@ -195,6 +195,27 @@ describe("lists of things", () => {
     expect(screen.getByText("Member since 2024").className).toContain("text-ink-muted");
   });
 
+  it("puts a round portrait above the quote when there is a photo, described by its alt text, and nothing extra without one", () => {
+    const { container } = render(
+      <Testimonials
+        items={itemsSlot(Testimonial, [
+          { imageAssetId: "media_AAAAAAAAAAA1", alt: "Ada Example at her desk", quote: "Loved it", name: "Ada Example", detail: "" },
+          { imageAssetId: "media_AAAAAAAAAAA2", alt: "ignored", decorative: true, quote: "Decorative", name: "Grace Example", detail: "" },
+          { quote: "No photo", name: "Edith Example", detail: "" },
+        ])}
+      />,
+    );
+    const figures = container.querySelectorAll("figure");
+    const photo = figures[0].querySelector("img")!;
+    expect(photo).toHaveAttribute("alt", "Ada Example at her desk");
+    expect(photo.getAttribute("src")).toContain("media_AAAAAAAAAAA1");
+    expect(photo.className).toContain("rounded-full");
+    // The photo comes before the quote.
+    expect(photo.compareDocumentPosition(figures[0].querySelector("blockquote")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(figures[1].querySelector("img")).toHaveAttribute("alt", "");
+    expect(figures[2].querySelector("img")).toBeNull();
+  });
+
   it("answers questions with native disclosure elements", () => {
     const { container } = render(<Faq items={itemsSlot(FaqQuestion, [{ question: "Is it free?", answer: "Yes.\nReally." }])} />);
     expect(container.querySelector("details summary")).toHaveTextContent("Is it free?");
@@ -889,6 +910,27 @@ describe("JourneyMap and ComingUp", () => {
     expect(screen.getByRole("tabpanel")).toBeEmptyDOMElement();
   });
 
+  it("leads a stage's panel with the writer's own sentence, in the tab panel and before hydration, and shows it even with no offers", () => {
+    const withNeed = [
+      { name: "Idea", helps: "Membership", need: "I have an idea.", current: true, offers: [o("Membership")] },
+      { name: "Finished", helps: "", need: "I finished!", current: false, offers: [] },
+      { name: "Drafting", helps: "", need: "   ", current: false, offers: [o("Ready Writer")] },
+    ];
+    const html = renderToString(<JourneyMap stages={withNeed} compare={compare} />);
+    expect(html).toContain("I have an idea.");
+    expect(html).toContain("I finished!");
+    render(<JourneyMap stages={withNeed} compare={compare} />);
+    // The tab keeps the short name; the sentence heads the panel, before the offer.
+    expect(tabs().map((t) => t.textContent)).toEqual(["IdeaMembership", "Finished", "Drafting"]);
+    expect(screen.getByRole("tabpanel").firstElementChild).toHaveTextContent("I have an idea.");
+    expect(screen.queryByRole("heading", { name: "I have an idea." })).toBeNull();
+    fireEvent.click(tabs()[1]);
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("I finished!");
+    // A blank sentence is as if there were none.
+    fireEvent.click(tabs()[2]);
+    expect(screen.getByRole("tabpanel").querySelector("p.italic")).toBeNull();
+  });
+
   it("takes its own status text, shows a button with no safe link disabled, and drops unsafe links", () => {
     render(<JourneyMap stages={[{ name: "A", helps: "", current: true, offers: [o("Academy", { statusLabel: "Opens in spring", href: "javascript:x" })] }]} compare={{ label: "Compare", href: "javascript:x" }} />);
     expect(screen.getByText("Opens in spring")).toBeInTheDocument();
@@ -950,6 +992,15 @@ describe("checks for the homepage blocks", () => {
     expect(messages(withPhoto("Ada with her book"))).toEqual([]);
   });
 
+  it("errors on a testimonial photo with no description unless it is decoration", () => {
+    const withPhoto = (props: Record<string, unknown>) => page({ type: "Testimonials", props: { items: [item("Testimonial", { imageAssetId: "media_AAAAAAAAAAA1", quote: "Loved it", ...props })] } });
+    expect(messages(withPhoto({ name: "Ada Example", alt: "" }))).toEqual(["Testimonials: The photo of Ada Example needs a description for people who can't see it, or mark it as decoration."]);
+    expect(messages(withPhoto({ name: "", alt: "" }))).toEqual(["Testimonials: A testimonial's photo needs a description for people who can't see it, or mark it as decoration."]);
+    expect(messages(withPhoto({ name: "Ada Example", alt: "Ada Example at her desk" }))).toEqual([]);
+    expect(messages(withPhoto({ name: "Ada Example", alt: "", decorative: true }))).toEqual([]);
+    expect(messages(page({ type: "Testimonials", props: { items: [item("Testimonial", { quote: "No photo" })] } }))).toEqual([]);
+  });
+
   it("errors on a link, button or compare link that has words and no address, and warns about vague words", () => {
     const bad = page(
       { type: "AnnouncementStrip", props: { text: "News", buttonLabel: "Drop in", href: "" } },
@@ -988,6 +1039,7 @@ describe("checks for the homepage blocks", () => {
     ]);
     expect(messages(map([{ name: "Published", note: "Celebrate", link: { label: "Meet them", href: "" } }]))).toEqual(["Journey map: The link for Published (Meet them) has no link."]);
     expect(messages(map([{ name: "", helps: "Membership" }]))).toEqual(["Journey map: Stage 1 has no name, so it is not shown."]);
+    expect(messages(map([{ name: "", need: "I have an idea." }]))).toEqual(["Journey map: Stage 1 has no name, so it is not shown."]);
     expect(messages(map([{ name: "", helps: "" }]))).toEqual([]);
     expect(messages(map([{ name: "Idea" }, { name: "idea" }]), "warning")).toEqual(['Journey map: Two stages are called "idea".']);
   });
@@ -1038,7 +1090,7 @@ describe("the Journey map in the editor", () => {
     expect(unlabelled(fields)).toEqual([]);
     expect(Object.keys(fields)).toEqual(["stages", "compare"]);
     expect(fields.stages.max).toBe(6);
-    expect(Object.keys(fields.stages.arrayFields!)).toEqual(["name", "helps", "current", "note", "link", "offers"]);
+    expect(Object.keys(fields.stages.arrayFields!)).toEqual(["name", "helps", "need", "current", "note", "link", "offers"]);
     expect(fields.stages.arrayFields!.offers.max).toBe(4);
     expect(Object.keys(fields.stages.arrayFields!.offers.arrayFields!)).toEqual(["status", "statusLabel", "title", "text", "buttonLabel", "href", "featured"]);
   });

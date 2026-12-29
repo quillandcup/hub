@@ -125,7 +125,14 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
   Testimonials: {
     items: itemsSlot("Testimonials", "Testimonials"),
   },
-  Testimonial: { quote: area("Quote"), name: text("Name"), detail: text("Detail (for example, how long they have been a member)") },
+  Testimonial: {
+    imageAssetId: image("Photo (optional)"),
+    alt: text("Describe the photo (for screen readers)"),
+    decorative: toggle("Decoration only, no description needed"),
+    quote: area("Quote"),
+    name: text("Name"),
+    detail: text("Detail (for example, how long they have been a member)"),
+  },
   Accordion: {
     items: itemsSlot("Accordion", "Items"),
   },
@@ -246,6 +253,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
       arrayFields: {
         name: text("Stage"),
         helps: text("What helps here (the line under the stage name)"),
+        need: text("In her own words, first person (for example, I have a draft that needs work). Shown first when this stage is chosen (optional)"),
         current: toggle("Show this stage first (the one chosen when the page opens)"),
         note: text("Line shown when this stage has no offers (optional)"),
         link: { type: "object", label: "Link under that line (optional)", objectFields: { label: text("Link label"), href: text("Link (https://, or a path on this site)") } },
@@ -266,7 +274,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
           getItemSummary: (i) => i.title || "Offer",
         },
       },
-      defaultItemProps: { name: "New stage", helps: "", current: false, note: "", link: { label: "", href: "" }, offers: [] },
+      defaultItemProps: { name: "New stage", helps: "", need: "", current: false, note: "", link: { label: "", href: "" }, offers: [] },
       getItemSummary: (i) => i.name || "Stage",
     },
     compare: { type: "object", label: "Compare link (optional)", objectFields: { label: text("Link label (for example, Compare all programs)"), href: text("Link (https://, or a path on this site)") } },

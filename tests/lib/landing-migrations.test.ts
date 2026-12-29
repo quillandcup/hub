@@ -105,6 +105,15 @@ describe("the Journey map step (one offer under the stepper becomes a stage's of
     expect(stages[1].offers.map((o: any) => o.title)).toEqual(["Academy", "Existing"]);
   });
 
+  it("needs no step for a stage's `need` or a testimonial's photo: pages saved before them come through unchanged, and pages with them keep them", () => {
+    expect(run(map({ stages: [stage("Idea", true)] })).content[0].props.stages).toEqual([stage("Idea", true)]);
+    const once = run(map({ stages: [{ ...stage("Idea", true), need: "I have an idea." }] }));
+    expect(once.content[0].props.stages[0].need).toBe("I have an idea.");
+    expect(migrateLandingData(once, LANDING_MIGRATIONS)).toEqual(once);
+    const quote = { type: "Testimonial", props: { id: "t", imageAssetId: "media_AAAAAAAAAAA1", alt: "Ada Example", decorative: false, quote: "Loved it", name: "Ada Example", detail: "" } };
+    expect(run(quote).content[0]).toEqual(quote);
+  });
+
   it("drops an empty offer, and keeps the stages when there is nowhere to put it", () => {
     const empty = { status: "open", statusLabel: "", title: "", text: "", buttonLabel: "", href: "" };
     expect(run(map({ stages: [stage("Idea", true)], offer: empty })).content[0].props).toEqual({ id: "j", compare: { label: "Compare", href: "/compare" }, stages: [stage("Idea", true)] });

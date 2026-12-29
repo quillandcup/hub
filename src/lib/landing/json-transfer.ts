@@ -110,6 +110,7 @@ export const EXTRA_PROPS: Record<string, string[]> = {
   Split: ["imageAssetId"],
   Hero: ["imageAssetId"],
   FinisherCard: ["imageAssetId"],
+  Testimonial: ["imageAssetId"],
   GridCard: ["imageAssetId"],
   // The editor-only "Edit popup" switch is a field with no stored value.
   ExitPopup: ["editPopup"],
