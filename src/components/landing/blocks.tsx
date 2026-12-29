@@ -373,13 +373,18 @@ export function Testimonials({ items: Items, editing }: TestimonialsProps) {
   return <Items collisionAxis="dynamic" className={`grid gap-4 py-4 @cards:grid-cols-2 ${itemList(null, editing)}`} />;
 }
 
-export type TestimonialProps = { quote: string; name: string; detail: string } & ItemProps;
+export type TestimonialProps = { imageAssetId?: string; alt?: string; decorative?: boolean; quote: string; name: string; detail: string } & ItemProps;
 
-/** One quote with who said it. Nothing is drawn without the quote itself. */
-export function Testimonial({ quote, name, detail, dragRef, editing }: TestimonialProps) {
+/** One quote with who said it. Nothing is drawn without the quote itself. An optional round portrait sits above the quote; without one the card is as it was. */
+export function Testimonial({ imageAssetId, alt, decorative, quote, name, detail, dragRef, editing }: TestimonialProps) {
   if (!quote && !editing) return null;
+  const photo = pageImage(imageAssetId, "thumb");
   return (
     <figure ref={dragRef} className="rounded-xl border-t-4 border-accent bg-tile p-5 text-ink shadow-sm">
+      {photo && (
+        // eslint-disable-next-line @next/next/no-img-element -- served by the media route, already sized by its preset
+        <img src={photo} alt={decorative ? "" : (alt ?? "")} loading="lazy" decoding="async" className="mb-3 h-20 w-20 rounded-full object-cover" />
+      )}
       <blockquote className="whitespace-pre-line">“{quote}”</blockquote>
       {(name || detail) && (
         <figcaption className="mt-3 text-sm">

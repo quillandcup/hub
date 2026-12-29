@@ -116,6 +116,13 @@ function homeContent(): unknown[] {
         ),
         more: { label: "See every Finisher", href: "" },
       }),
+      // A quote with a round photo (the picture is chosen in the editor; none here) and one without: both are valid.
+      block("Testimonials", {
+        items: items("Testimonial", [
+          { imageAssetId: "", alt: "Ada Example smiling at her desk", decorative: false, quote: "[What changed for her, in her own words]", name: "Ada Example", detail: "[Where she writes from]" },
+          { quote: "[Another quote, with no photo]", name: "Grace Example", detail: "" },
+        ]),
+      }),
     ]),
     section({ background: "blush" }, [
       heading("A day in the Hedgie House"),
@@ -168,10 +175,11 @@ function homeContent(): unknown[] {
       // One panel per stage: the first offer (or the one marked featured) is large, the rest are a short list of links.
       block("JourneyMap", {
         stages: [
-          { name: "Idea", helps: "Membership", current: false, note: "", link: NO_LINK, offers: [offer("open", "", "Membership", COPY.membership, "See membership", "", true)] },
+          { name: "Idea", helps: "Membership", need: "I have an idea.", current: false, note: "", link: NO_LINK, offers: [offer("open", "", "Membership", COPY.membership, "See membership", "", true)] },
           {
             name: "Drafting",
             helps: "The Ready Writer · The 180 Program (Accelerated)",
+            need: "I'm drafting and I'm stuck.",
             current: false,
             note: "",
             link: NO_LINK,
@@ -184,6 +192,7 @@ function homeContent(): unknown[] {
           {
             name: "Revising",
             helps: "Self-Editing Academy · Best Feedback Friends",
+            need: "I have a draft that needs work.",
             current: true,
             note: "",
             link: NO_LINK,
@@ -195,6 +204,7 @@ function homeContent(): unknown[] {
           {
             name: "Sharing",
             helps: "Retreats and Virtual Retreats",
+            need: "I'm ready to share it.",
             current: false,
             note: "",
             link: NO_LINK,

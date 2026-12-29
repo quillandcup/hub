@@ -287,7 +287,7 @@ export const OFFER_STATUS = {
 const offerStatus = (status: unknown) => OFFER_STATUS[(typeof status === "string" && status in OFFER_STATUS ? status : "open") as OfferStatus];
 
 export type JourneyOffer = { status: OfferStatus; statusLabel: string; title: string; text: string; buttonLabel: string; href: string; featured?: boolean };
-export type JourneyStage = { name: string; helps: string; current: boolean; note?: string; link?: { label: string; href: string }; offers?: JourneyOffer[] };
+export type JourneyStage = { name: string; helps: string; need?: string; current: boolean; note?: string; link?: { label: string; href: string }; offers?: JourneyOffer[] };
 export type JourneyMapProps = {
   stages: JourneyStage[];
   compare: { label: string; href: string };
@@ -300,11 +300,15 @@ export type JourneyMapProps = {
  * offer leads). A stage with one offer has no list; one with none shows its note and optional link.
  */
 function StagePanel({ stage }: { stage: JourneyStage }) {
+  const need = typeof stage.need === "string" ? stage.need.trim() : "";
+  // The writer's own sentence leads the panel, so she sees herself before she sees a program. A paragraph, not a heading: the outline stays as the checks count it.
+  const needLine = need ? <p className="mb-4 font-display text-2xl font-semibold italic leading-snug text-accent-ink">{need}</p> : null;
   const offers = rowsOf(stage.offers, "title", MAX.stageOffers);
   if (offers.length === 0) {
-    if (!stage.note && !(stage.link?.label && safeHref(stage.link.href))) return null;
+    if (!need && !stage.note && !(stage.link?.label && safeHref(stage.link.href))) return null;
     return (
       <div className="space-y-2 text-center">
+        {needLine}
         {stage.note && <p className="font-semibold">{stage.note}</p>}
         <TextLink label={stage.link?.label} href={stage.link?.href} />
       </div>
@@ -315,39 +319,42 @@ function StagePanel({ stage }: { stage: JourneyStage }) {
   const others = offers.filter((_, i) => i !== lead);
   const status = offerStatus(featured.status);
   return (
-    <div className={others.length > 0 ? "grid gap-6 @split:grid-cols-[3fr_2fr] @split:gap-8" : ""}>
-      <div className="flex flex-col items-start gap-3">
-        <span className={`rounded-full px-3 py-0.5 text-sm font-bold ${status.cls}`}>{featured.statusLabel || status.label}</span>
-        <h3 className="font-display text-3xl font-semibold leading-tight">{featured.title}</h3>
-        {featured.text && <p className="text-lg">{featured.text}</p>}
-        <div className="pt-1">
-          <LinkButton label={featured.buttonLabel} href={featured.href} />
+    <div>
+      {needLine}
+      <div className={others.length > 0 ? "grid gap-6 @split:grid-cols-[3fr_2fr] @split:gap-8" : ""}>
+        <div className="flex flex-col items-start gap-3">
+          <span className={`rounded-full px-3 py-0.5 text-sm font-bold ${status.cls}`}>{featured.statusLabel || status.label}</span>
+          <h3 className="font-display text-3xl font-semibold leading-tight">{featured.title}</h3>
+          {featured.text && <p className="text-lg">{featured.text}</p>}
+          <div className="pt-1">
+            <LinkButton label={featured.buttonLabel} href={featured.href} />
+          </div>
         </div>
+        {others.length > 0 && (
+          <div className="border-t border-ink-muted/30 pt-5 @split:border-l @split:border-t-0 @split:pl-8 @split:pt-0">
+            <p className="mb-2 font-bold text-accent-ink">{`Also for ${stage.name}`}</p>
+            <ul className="divide-y divide-ink-muted/30">
+              {others.map((offer, i) => {
+                const href = safeHref(offer.href);
+                return (
+                  <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">{offer.title}</p>
+                      {offer.text && <p className="text-sm text-ink-muted">{offer.text}</p>}
+                    </div>
+                    {href && (
+                      <a href={href} className="whitespace-nowrap font-semibold text-accent-ink underline underline-offset-4 hover:no-underline">
+                        See it <span aria-hidden="true">→</span>
+                        <span className="sr-only"> {offer.title}</span>
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
-      {others.length > 0 && (
-        <div className="border-t border-ink-muted/30 pt-5 @split:border-l @split:border-t-0 @split:pl-8 @split:pt-0">
-          <p className="mb-2 font-bold text-accent-ink">{`Also for ${stage.name}`}</p>
-          <ul className="divide-y divide-ink-muted/30">
-            {others.map((offer, i) => {
-              const href = safeHref(offer.href);
-              return (
-                <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{offer.title}</p>
-                    {offer.text && <p className="text-sm text-ink-muted">{offer.text}</p>}
-                  </div>
-                  {href && (
-                    <a href={href} className="whitespace-nowrap font-semibold text-accent-ink underline underline-offset-4 hover:no-underline">
-                      See it <span aria-hidden="true">→</span>
-                      <span className="sr-only"> {offer.title}</span>
-                    </a>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

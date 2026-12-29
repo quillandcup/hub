@@ -151,7 +151,7 @@ export const CORE_DEFAULTS = {
   PlanPhase: { title: "New phase", text: "" },
   RowButton: { label: "Learn more", href: "", look: "outline", color: "plum", shape: "pill" },
   ListItem: { text: "New item", icon: "✓" },
-  Testimonial: { quote: "", name: "", detail: "" },
+  Testimonial: { alt: "", decorative: false, quote: "", name: "", detail: "" },
   AccordionItem: { title: "A title", text: "", open: false },
   FaqQuestion: { question: "A question?", answer: "" },
   GridCard: { ...GRID_CARD_DEFAULT, title: "New card" },
@@ -161,9 +161,9 @@ export const CORE_DEFAULTS = {
   SocialLink: { network: "instagram", url: "" },
   JourneyMap: {
     stages: [
-      { name: "Idea", helps: "Membership", current: false, note: "", link: { label: "", href: "" }, offers: [{ status: "open", statusLabel: "", title: "Membership", text: "", buttonLabel: "", href: "" }] },
-      { name: "Drafting", helps: "A program", current: false, note: "", link: { label: "", href: "" }, offers: [{ status: "open", statusLabel: "", title: "A program", text: "", buttonLabel: "", href: "" }] },
-      { name: "Revising", helps: "A course", current: true, note: "", link: { label: "", href: "" }, offers: [{ status: "open", statusLabel: "", title: "A course", text: "", buttonLabel: "", href: "" }] },
+      { name: "Idea", helps: "Membership", need: "", current: false, note: "", link: { label: "", href: "" }, offers: [{ status: "open", statusLabel: "", title: "Membership", text: "", buttonLabel: "", href: "" }] },
+      { name: "Drafting", helps: "A program", need: "", current: false, note: "", link: { label: "", href: "" }, offers: [{ status: "open", statusLabel: "", title: "A program", text: "", buttonLabel: "", href: "" }] },
+      { name: "Revising", helps: "A course", need: "", current: true, note: "", link: { label: "", href: "" }, offers: [{ status: "open", statusLabel: "", title: "A course", text: "", buttonLabel: "", href: "" }] },
     ],
     compare: { label: "", href: "" },
   },
