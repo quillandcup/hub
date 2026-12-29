@@ -5,6 +5,9 @@ import { createRepos } from '@/lib/data/repos'
 import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { getEffectiveIdentity, type EffectiveIdentity } from '@/lib/sudo'
+import { COURSE_ONLY_HOME, courseOnlyMayOpen } from '@/lib/course-only'
+import { currentPath } from '@/lib/gates.server'
+import CourseOnlyGuard from '@/components/CourseOnlyGuard'
 import { effectiveMemberHasFeature, getUserFeaturePreviews } from '@/lib/features.server'
 import type { FeatureKey } from '@/lib/features'
 import MemberNavigation from '@/components/MemberNavigation'
@@ -54,11 +57,20 @@ export default async function MemberLayout({
     createRepos(supabase).profiles.byId(user.id).catch(() => null),
     createRepos(supabase).profiles.rolesOf(user.id).catch((): string[] => []),
     getUserFeaturePreviews(user.id) as Promise<FeatureKey[]>,
-    getEffectiveIdentity(user),
+    getEffectiveIdentity(user, { allowCourseOnly: true }),
   ])
 
   // Admin with no member record and no sudo active → send to admin area
   if (!effectiveIdentity) redirect('/admin')
+
+  // Not an active member, but a course is open to them (src/lib/course-only.ts): courses, their profile and Settings, nothing else.
+  // Any other page sends them to their courses. A layout does not run on a move between pages inside the app, so CourseOnlyGuard
+  // catches that, and every other page, action and route refuses them through getEffectiveIdentity.
+  const courseOnly = effectiveIdentity.courseOnly === true
+  if (courseOnly) {
+    const asked = await currentPath()
+    if (asked && !courseOnlyMayOpen(asked, effectiveIdentity.memberId)) redirect(COURSE_ONLY_HOME)
+  }
 
   const isAdmin = staffRoles.includes('admin')
   const storedTimezone = profile?.timezone_preference ?? 'browser'
@@ -66,13 +78,13 @@ export default async function MemberLayout({
 
   // The tour is the member's own: hidden during sudo, so an admin browsing as them doesn't see or
   // change it (src/app/actions/onboarding.ts refuses then too).
-  const showOnboarding = !effectiveIdentity.isSudo
+  const showOnboarding = !effectiveIdentity.isSudo && !courseOnly
 
   // Not awaited: the page renders alongside these (an await here would hold it back), and the pieces
   // that need them suspend on their own, with nothing showing until they arrive.
-  const extras = loadExtras(effectiveIdentity, enabledFeatures)
+  const extras = courseOnly ? Promise.resolve({ showInstallPrompt: false, onboardingState: null, slackNeed: null }) : loadExtras(effectiveIdentity, enabledFeatures)
   // Penned's bar needs nothing looked up for it, and never shows in sudo.
-  const pennedYear = pennedBarYear({
+  const pennedYear = courseOnly ? null : pennedBarYear({
     now: new Date(clock.now()),
     until: PENNED_BAR_UNTIL,
     isSudo: effectiveIdentity.isSudo,
@@ -92,7 +104,7 @@ export default async function MemberLayout({
       <Suspense fallback={null}>
         <PushGuard extras={extras} identity={effectiveIdentity} />
       </Suspense>
-      <MemberNavigation isAdmin={staffRoles.length > 0} isSudo={effectiveIdentity.isSudo} enabledFeatures={enabledFeatures} navMode={isNavMode(profile?.nav_mode) ? profile.nav_mode : null} />
+      <MemberNavigation isAdmin={staffRoles.length > 0} isSudo={effectiveIdentity.isSudo} enabledFeatures={enabledFeatures} courseOnly={courseOnly} navMode={isNavMode(profile?.nav_mode) ? profile.nav_mode : null} />
       <div className="flex flex-col flex-1 min-w-0">
         {/* Bars above the header, stacked by priority (src/components/announcements/AnnouncementStack.tsx). */}
         <Suspense fallback={null}>
@@ -101,9 +113,9 @@ export default async function MemberLayout({
 
         <TimezoneProvider zone={resolveTimeZone(storedTimezone)}>
         <SecondaryTimezoneProvider zone={secondaryTimezone}>
-        <WithInAppNotifications identity={effectiveIdentity}>
+        <WithInAppNotifications identity={courseOnly ? null : effectiveIdentity}>
         <ShortcutsProvider>
-          <AppHeader resultsPath="/search" isAdmin={isAdmin}>
+          <AppHeader resultsPath="/search" isAdmin={isAdmin} courseOnly={courseOnly}>
             <UserMenu
               userEmail={effectiveIdentity.memberDisplayName ?? effectiveIdentity.memberName}
               memberId={effectiveIdentity.memberId}
@@ -113,6 +125,7 @@ export default async function MemberLayout({
               canStartOnboarding={showOnboarding}
             />
           </AppHeader>
+          {courseOnly && <CourseOnlyGuard memberId={effectiveIdentity.memberId} />}
           <ShortcutsLayout>{main}</ShortcutsLayout>
         </ShortcutsProvider>
         </WithInAppNotifications>

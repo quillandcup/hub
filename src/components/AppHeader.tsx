@@ -10,18 +10,21 @@ import { InAppNotificationBanner, InAppNotificationBell } from "@/components/InA
 export default function AppHeader({
   resultsPath,
   isAdmin,
+  courseOnly = false,
   children,
 }: {
   resultsPath: string;
   isAdmin: boolean;
+  /** A course-only person has no search over the community, no live room: just the help menu and their own menu. */
+  courseOnly?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <>
       <header className="h-16 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-end gap-2 px-6 flex-shrink-0 relative z-shell">
         <MobileMenuButton />
-        <SearchPalette resultsPath={resultsPath} isAdmin={isAdmin} />
-        <LiveRoomIndicator />
+        {!courseOnly && <SearchPalette resultsPath={resultsPath} isAdmin={isAdmin} />}
+        {!courseOnly && <LiveRoomIndicator />}
         <HelpMenu />
         <InAppNotificationBell />
         {children}

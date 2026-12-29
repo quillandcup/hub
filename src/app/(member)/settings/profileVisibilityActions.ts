@@ -51,7 +51,7 @@ async function ensurePublishablePhoto(memberId: string, userId: string, isSudo: 
 async function setProfileVisibilityImpl(item: string, level: string): Promise<{ success: true } | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not authenticated" };
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return { error: "No member record" };
 
   if (!isProfileItem(item)) return { error: "That is not something on your profile." };

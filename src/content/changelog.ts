@@ -62,6 +62,36 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "course-only-access",
+    date: "2026-12-28",
+    audience: "staff",
+    category: "new",
+    title: "People who bought a course can keep using it after their membership ends",
+    summary: "Someone who has paid for a course and then cancels, or goes on hiatus, can still sign in and use that course. They see the courses, their profile and Settings, and nothing else.",
+    body: [
+      "Until now, leaving the membership also closed the sign-in, so a course buyer lost their course with it. Now the sign-in stays open for as long as a course is open to them.",
+      "- **What they see.** The Courses page, their own profile, Settings and the help pages. Chat, prickles, the calendar, the directory and the Bookshelf are not there, and any other address takes them to their courses.",
+      "- **Their membership status does not change.** They still show as cancelled or on hiatus, so billing, retention and Hedgie Care see them as before.",
+      "- **When the course ends**, the sign-in closes again. This happens in the nightly member update (about 03:00 UTC), so it can be up to a day after the end date, and someone already signed in can keep going a little longer, until their session next renews.",
+      "- **A new purchase** opens the sign-in in the nightly update after the course sync has seen it.",
+      "- **Viewing as them** (sudo) shows exactly this reduced view.",
+      "Staff and admins are never affected. Details: `docs/product/COURSES.md`, \"Course-only people\".",
+    ].join("\n\n"),
+  },
+  {
+    slug: "course-only-identity-fails-closed",
+    date: "2026-12-28",
+    audience: "engineering",
+    category: "new",
+    title: "People with only a course are closed out of everything not opened on purpose",
+    summary: "A person who is not an active member but has a course open is now \"no member\" to every page, action and route unless the caller says it serves them.",
+    body: [
+      "Course-only is derived, not stored (`isCourseOnly` in `src/lib/course-only.ts`): not active, not staff, a `course_access` row open now. `getEffectiveIdentity` returns null for them unless the caller passes `{ allowCourseOnly: true }`, so a new feature is closed to them by default and a forgotten check cannot expose it.",
+      "The rule to follow: do not pass `allowCourseOnly` unless the page is something a course buyer should open (courses, Settings, their own profile). The hooks are `ALLOWED_PREFIXES` for the redirect the member layout and `CourseOnlyGuard` do, and `syncAuthAccess`, which keeps their login open while a course is open.",
+      "Detail and what is not covered: `docs/product/COURSES.md`, \"Course-only people\".",
+    ].join("\n\n"),
+  },
+  {
     slug: "notification-settings-show-unreachable-channels",
     date: "2026-12-24",
     audience: "product",

@@ -12,12 +12,15 @@ import { navTrackName } from "@/lib/analytics/names";
 import type { NavMode } from "@/lib/nav-mode";
 import { NavModeButton, useSidebarMode } from "@/components/useSidebarMode";
 import Tooltip from "@/components/Tooltip";
+import { COURSE_ONLY_HOME } from "@/lib/course-only";
 
 interface MemberNavigationProps {
   isAdmin: boolean;
   /** Sudo is active: the Admin Portal link ends it first. */
   isSudo?: boolean;
   enabledFeatures: FeatureKey[];
+  /** Not an active member, with a course open to them: the menu is the courses alone (src/lib/course-only.ts). */
+  courseOnly?: boolean;
   /** The member's saved sidebar mode; null until they choose, so the page's default applies (auto-hide on chat). */
   navMode?: NavMode | null;
 }
@@ -26,6 +29,7 @@ interface NavLinksProps {
   isAdmin: boolean;
   isSudo?: boolean;
   enabledFeatures: FeatureKey[];
+  courseOnly?: boolean;
   pathname: string;
   collapsed: boolean;
   /** Keep headings and labels mounted (hidden while collapsed) so items never move as the rail opens. */
@@ -33,7 +37,15 @@ interface NavLinksProps {
   onNavigate?: () => void;
 }
 
-function NavLinks({ isAdmin, isSudo = false, enabledFeatures, pathname, collapsed, keepLayout, onNavigate }: NavLinksProps) {
+/** A course-only person's menu is the Courses link alone; their profile and Settings are in the user menu. */
+function courseOnlyGroups(groups: ReturnType<typeof navGroups>, courseOnly: boolean) {
+  if (!courseOnly) return groups;
+  return groups
+    .map((g) => ({ ...g, items: g.items.filter((p) => p.href === COURSE_ONLY_HOME) }))
+    .filter((g) => g.items.length > 0);
+}
+
+function NavLinks({ isAdmin, isSudo = false, enabledFeatures, courseOnly = false, pathname, collapsed, keepLayout, onNavigate }: NavLinksProps) {
   // The links come from src/lib/site-pages.ts, which universal search reads too.
   const isActive = (page: SitePage) =>
     pathname === page.href || [page.href, ...(page.nav?.activeFor ?? [])].some((prefix) => pathname.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`));
@@ -51,7 +63,7 @@ function NavLinks({ isAdmin, isSudo = false, enabledFeatures, pathname, collapse
   return (
     <>
       <nav data-sentry-unmask className="p-4 overflow-y-auto overflow-x-hidden flex-1">
-        {navGroups("member", enabledFeatures).map((group) => (
+        {courseOnlyGroups(navGroups("member", enabledFeatures), courseOnly).map((group) => (
           <div key={group.name} className="mb-6">
             {showLabels && (
               <h2 className={`text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2 px-3 ${labelFade}`} aria-hidden={collapsed || undefined}>
@@ -113,7 +125,7 @@ function NavLinks({ isAdmin, isSudo = false, enabledFeatures, pathname, collapse
   );
 }
 
-export default function MemberNavigation({ isAdmin, isSudo = false, enabledFeatures, navMode = null }: MemberNavigationProps) {
+export default function MemberNavigation({ isAdmin, isSudo = false, enabledFeatures, courseOnly = false, navMode = null }: MemberNavigationProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const { mode, autoHide, collapsed, railOpen, peekHandlers, setMode } = useSidebarMode(navMode);
@@ -162,6 +174,7 @@ export default function MemberNavigation({ isAdmin, isSudo = false, enabledFeatu
           isAdmin={isAdmin}
           isSudo={isSudo}
           enabledFeatures={enabledFeatures}
+          courseOnly={courseOnly}
           pathname={pathname}
           collapsed={false}
           onNavigate={() => setMobileOpen(false)}
@@ -198,6 +211,7 @@ export default function MemberNavigation({ isAdmin, isSudo = false, enabledFeatu
           isAdmin={isAdmin}
           isSudo={isSudo}
           enabledFeatures={enabledFeatures}
+          courseOnly={courseOnly}
           pathname={pathname}
           collapsed={autoHide ? !railOpen : collapsed}
           keepLayout={autoHide}

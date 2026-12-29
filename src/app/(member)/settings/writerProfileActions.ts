@@ -73,7 +73,7 @@ type Context = { error: string } | { supabase: Awaited<ReturnType<typeof createC
 async function requireIdentity(): Promise<Context> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not authenticated" };
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return { error: "No member record" };
   return { supabase: await createClient(), userId: user.id, memberId: identity.memberId, isSudo: identity.isSudo };
 }

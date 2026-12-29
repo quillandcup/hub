@@ -184,6 +184,11 @@ export function defineCourseContract(name: string, setup: () => CourseContractCo
       expect(key(await progress.accessOfCourses([c1.id]))).toEqual(key([a1, a3]).sort());
       expect(key(await progress.accessOfCourses([c1.id, c2.id]))).toHaveLength(3);
       expect(await progress.accessOfCourses([])).toEqual([]);
+      // The windows of everyone's access, for the sign-in sync (who has a course open): when each runs, nothing more.
+      const windows = (await progress.accessWindows()).filter((w) => w.member_id === m1 || w.member_id === m2);
+      expect(windows).toHaveLength(3);
+      expect(windows.map((w) => Object.keys(w).sort())).toEqual(Array(3).fill(["ends_at", "member_id", "starts_at"]));
+      expect(windows.filter((w) => w.member_id === m1).map((w) => (w.ends_at ? new Date(w.ends_at).toISOString() : null)).sort()).toEqual([null, T(5)].sort());
     });
 
     it("tells which lessons a member completed, where they left off, and what they have half-watched", async () => {

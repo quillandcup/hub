@@ -90,7 +90,7 @@ async function requireIdentity(): Promise<ProfileContext> {
   const user = await getCurrentUser();
   if (!user) return { error: "Not authenticated" };
 
-  const effectiveIdentity = await getEffectiveIdentity(user);
+  const effectiveIdentity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!effectiveIdentity) return { error: "No member record" };
 
   return { user, supabase, service: createServiceRoleClient(), effectiveIdentity };

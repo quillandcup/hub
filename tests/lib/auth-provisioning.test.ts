@@ -224,3 +224,121 @@ describe("syncAuthAccess", () => {
     expect(JSON.stringify(report)).not.toContain("@");
   });
 });
+
+describe("syncAuthAccess for course-only members (a course open, no membership)", () => {
+  const BO = "mbr_AAAAAAAAAAA2"; // on hiatus
+  const CY = "mbr_AAAAAAAAAAA3"; // cancelled
+  const NOW = new Date("2026-12-28T15:00:00Z");
+  const access = (memberId: string, startsAt: string, endsAt: string | null, course = "crs_AAAAAAAAAAA1") => ({ member_id: memberId, course_id: course, starts_at: startsAt, ends_at: endsAt, origin: "purchase" });
+  const banned = (u: AuthUser | undefined) => !!u?.bannedUntil && new Date(u.bannedUntil).getTime() > NOW.getTime() + 1000 * 86_400_000;
+  const find = (data: ReturnType<typeof setup>["data"], email: string) => data.authUsers.find((u) => u.email === email);
+  const withLogins = () => {
+    const ctx = setup([authUser("u-bo", "bo@example.test"), authUser("u-cy", "cy@example.test")]);
+    ctx.data.members[1].userId = "u-bo";
+    ctx.data.members[2].userId = "u-cy";
+    ctx.data.authUsers[0].bannedUntil = new Date(NOW.getTime() + 876_000 * 3_600_000).toISOString();
+    ctx.data.authUsers[1].bannedUntil = new Date(NOW.getTime() + 876_000 * 3_600_000).toISOString();
+    return ctx;
+  };
+
+  it("opens the login of a member on hiatus and of a cancelled member while a course is open", async () => {
+    const { data, repos } = withLogins();
+    data.courseAccess.push(access(BO, "2026-06-01T00:00:00Z", "2027-06-01T00:00:00Z"), access(CY, "2026-06-01T00:00:00Z", null));
+    const report = await syncAuthAccess(repos, { apply: true, now: NOW });
+    expect(report).toMatchObject({ courseOnly: 2, released: 2, banned: 0, failed: 0 });
+    expect(find(data, "bo@example.test")?.bannedUntil).toBeNull();
+    expect(find(data, "cy@example.test")?.bannedUntil).toBeNull();
+    // Their status is not touched: they are still not members.
+    expect(data.members.map((m) => m.status)).toEqual([undefined, "on_hiatus", "cancelled", undefined]);
+  });
+
+  it("is idempotent: a second run changes nothing", async () => {
+    const { data, repos, setBan } = withLogins();
+    data.courseAccess.push(access(BO, "2026-06-01T00:00:00Z", null));
+    await syncAuthAccess(repos, { apply: true, now: NOW });
+    setBan.mockClear();
+    expect(await syncAuthAccess(repos, { apply: true, now: NOW })).toMatchObject({ courseOnly: 1, released: 0, banned: 0 });
+    expect(setBan).not.toHaveBeenCalled();
+  });
+
+  it("bans a hiatus member again when their last course ends, and a cancelled member whose login a course opened", async () => {
+    const { data, repos } = withLogins();
+    data.courseAccess.push(access(BO, "2026-06-01T00:00:00Z", "2027-01-15T00:00:00Z"), access(CY, "2026-06-01T00:00:00Z", "2027-01-15T00:00:00Z"));
+    await syncAuthAccess(repos, { apply: true, now: NOW });
+    expect(banned(find(data, "bo@example.test"))).toBe(false);
+    const later = new Date("2027-01-15T00:00:00Z");
+    const report = await syncAuthAccess(repos, { apply: true, now: later });
+    expect(report).toMatchObject({ courseOnly: 0, banned: 2 });
+    expect(new Date(find(data, "bo@example.test")!.bannedUntil!).getFullYear()).toBeGreaterThan(2100);
+    expect(new Date(find(data, "cy@example.test")!.bannedUntil!).getFullYear()).toBeGreaterThan(2100);
+  });
+
+  it("keeps the login open while a second course is still open after the first ends", async () => {
+    const { data, repos, setBan } = withLogins();
+    data.courseAccess.push(access(BO, "2026-01-01T00:00:00Z", "2026-12-01T00:00:00Z"), access(BO, "2026-11-01T00:00:00Z", null, "crs_AAAAAAAAAAA2"));
+    await syncAuthAccess(repos, { apply: true, now: NOW });
+    expect(find(data, "bo@example.test")?.bannedUntil).toBeNull();
+    expect(setBan).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a cancelled member who never had a course alone, and an expired course on a hiatus member does not open the login", async () => {
+    const { data, repos, setBan } = withLogins();
+    data.authUsers[1].bannedUntil = null;
+    data.courseAccess.push(access(BO, "2025-01-01T00:00:00Z", "2025-12-01T00:00:00Z"));
+    const report = await syncAuthAccess(repos, { apply: true, now: NOW });
+    expect(report.courseOnly).toBe(0);
+    expect(find(data, "cy@example.test")?.bannedUntil).toBeNull();
+    expect(banned(find(data, "bo@example.test"))).toBe(true);
+    expect(setBan).not.toHaveBeenCalledWith("u-cy", expect.anything());
+  });
+
+  it("does not create a login for a cancelled member whose course ended, but creates an open one for a course-only member when asked", async () => {
+    const { data, repos, create } = setup();
+    data.courseAccess.push(access(CY, "2025-01-01T00:00:00Z", "2025-12-01T00:00:00Z"));
+    expect(await syncAuthAccess(repos, { apply: true, memberId: CY, createForActive: true, now: NOW })).toMatchObject({ noAuthUser: 1, created: 0 });
+    expect(create).not.toHaveBeenCalled();
+    data.courseAccess.push(access(CY, "2026-06-01T00:00:00Z", null, "crs_AAAAAAAAAAA2"));
+    expect(await syncAuthAccess(repos, { apply: true, memberId: CY, now: NOW })).toMatchObject({ noAuthUser: 1, created: 0 });
+    expect(await syncAuthAccess(repos, { apply: true, memberId: CY, createForActive: true, now: NOW })).toMatchObject({ created: 1, courseOnly: 1 });
+    expect(create).toHaveBeenCalledWith({ email: "cy@example.test" });
+    expect(find(data, "cy@example.test")?.bannedUntil).toBeNull();
+  });
+
+  it("opens a lead's login when a course is open to them", async () => {
+    const { data, repos } = setup([authUser("u-lead", "lead@example.test")]);
+    data.authUsers[0].bannedUntil = new Date(NOW.getTime() + 876_000 * 3_600_000).toISOString();
+    data.members.push({ id: "mbr_AAAAAAAAAAA5", name: "Eve Example", email: "lead@example.test", status: "lead", userId: "u-lead" });
+    data.courseAccess.push(access("mbr_AAAAAAAAAAA5", "2026-06-01T00:00:00Z", null));
+    expect(await syncAuthAccess(repos, { apply: true, now: NOW })).toMatchObject({ courseOnly: 1, released: 1 });
+    expect(find(data, "lead@example.test")?.bannedUntil).toBeNull();
+  });
+
+  it("never touches staff, even with a course open", async () => {
+    const { data, repos, setBan } = setup([authUser("u-di", "di@example.test")]);
+    data.authUsers[0].bannedUntil = "2099-01-01T00:00:00Z";
+    data.members[3].userId = "u-di";
+    data.members[3].status = "cancelled";
+    data.courseAccess.push(access("mbr_AAAAAAAAAAA4", "2026-06-01T00:00:00Z", null));
+    const report = await syncAuthAccess(repos, { apply: true, now: NOW });
+    expect(report.staff).toBe(1);
+    expect(report.courseOnly).toBe(0);
+    expect(setBan).not.toHaveBeenCalled();
+  });
+
+  it("reports a login that could not be opened by member id only", async () => {
+    const { data, repos, setBan } = withLogins();
+    data.courseAccess.push(access(BO, "2026-06-01T00:00:00Z", null));
+    setBan.mockRejectedValue(new Error("boom"));
+    const report = await syncAuthAccess(repos, { apply: true, now: NOW });
+    expect(report.failedMemberIds).toContain(BO);
+    expect(JSON.stringify(report)).not.toContain("@");
+  });
+
+  it("dry run writes nothing", async () => {
+    const { data, repos, setBan } = withLogins();
+    data.courseAccess.push(access(BO, "2026-06-01T00:00:00Z", null));
+    expect(await syncAuthAccess(repos, { apply: false, now: NOW })).toMatchObject({ released: 1 });
+    expect(setBan).not.toHaveBeenCalled();
+    expect(CY).toBeTruthy();
+  });
+});

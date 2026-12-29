@@ -24,7 +24,7 @@ export async function getCoursesCaller(): Promise<CoursesCaller | null> {
   if (!user) return null;
   const supabase = await createClient();
   const [identity, profile] = await Promise.all([
-    getEffectiveIdentity(user),
+    getEffectiveIdentity(user, { allowCourseOnly: true }),
     createRepos(supabase).profiles.isAdmin(user.id),
   ]);
   if (!identity) return null;
@@ -40,7 +40,7 @@ export async function getCoursesCaller(): Promise<CoursesCaller | null> {
 export async function requireCoursesPage(): Promise<CoursesCaller> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) redirect("/admin");
   const caller = await getCoursesCaller();
   if (!caller) redirect("/dashboard");

@@ -220,3 +220,19 @@ describe("MemberNavigation auto-hide on chat", () => {
     expect(within(sidebar).getByRole("button", { name: /Admin Portal/ })).toHaveAttribute("type", "submit");
   });
 });
+
+describe("MemberNavigation for a course-only person", () => {
+  it("lists the courses and nothing else", () => {
+    render(<MemberNavigation isAdmin={false} enabledFeatures={[]} courseOnly />);
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar navigation" });
+    const links = within(sidebar).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/courses"]);
+  });
+
+  it("lists the whole menu for a member", () => {
+    render(<MemberNavigation isAdmin={false} enabledFeatures={[]} />);
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar navigation" });
+    const hrefs = within(sidebar).getAllByRole("link").map((l) => l.getAttribute("href"));
+    expect(hrefs).toEqual(expect.arrayContaining(["/courses", "/chat", "/dashboard"]));
+  });
+});

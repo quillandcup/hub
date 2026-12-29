@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth"
 import { redirect, notFound } from "next/navigation"
 import type { Metadata } from "next"
 import { getEffectiveIdentity } from "@/lib/sudo"
+import { COURSE_ONLY_HOME } from "@/lib/course-only"
 import { effectiveMemberHasFeature, getUserFeaturePreviews } from "@/lib/features.server"
 import { getUserTimezonePreference } from "@/lib/timezone"
 import MemberAvatar from "./MemberAvatar"
@@ -72,8 +73,10 @@ export default async function MemberProfilePage({
   const user = await getCurrentUser()
   if (!user) redirect("/login")
 
-  const effectiveIdentity = await getEffectiveIdentity(user)
+  const effectiveIdentity = await getEffectiveIdentity(user, { allowCourseOnly: true })
   if (!effectiveIdentity) redirect("/admin")
+  // A course-only person opens their own profile and nobody else's (src/lib/course-only.ts).
+  if (effectiveIdentity.courseOnly && id !== effectiveIdentity.memberId) redirect(COURSE_ONLY_HOME)
 
   const member = await getMember(id)
 

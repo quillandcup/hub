@@ -18,7 +18,7 @@ import { responseOutcome } from "@/lib/analytics/outcome";
 async function caller() {
   const user = await getCurrentUser();
   if (!user) return { response: NextResponse.json({ error: "Not authenticated" }, { status: 401 }) };
-  const identity = await getEffectiveIdentity(user);
+  const identity = await getEffectiveIdentity(user, { allowCourseOnly: true });
   if (!identity) return { response: NextResponse.json({ error: "No member record" }, { status: 403 }) };
   if (identity.isSudo) return { response: NextResponse.json({ error: "Staff can look at a member's photo, but not change it." }, { status: 403 }) };
   const repos = getServiceRepos();

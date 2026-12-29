@@ -32,6 +32,8 @@ export interface CourseProgressRepository {
   memberAccess(memberId: string, courseIds?: string[]): Promise<CourseAccessRecord[]>;
   /** Everyone's access rows to these courses, by course then member. */
   accessOfCourses(courseIds: string[]): Promise<CourseAccessRecord[]>;
+  /** When every member's course access runs (all courses, all members), by member then course. Paginated. For the sign-in sync: who is course-only. */
+  accessWindows(): Promise<{ member_id: string; starts_at: string; ends_at: string | null }[]>;
   /** Which of these lessons the member has completed. */
   completedLessonIds(memberId: string, lessonIds: string[]): Promise<Set<string>>;
   /** The lessons a member left part-way (a saved position, not completed), most recently touched first, at most `limit`. */
@@ -90,6 +92,12 @@ export class SupabaseCourseProgressRepository implements CourseProgressRepositor
       });
     if (!courseIds) return read();
     return (await inChunks(courseIds, ID_CHUNK, (part) => read(part))).sort((a, b) => compareText(a.course_id, b.course_id));
+  }
+
+  async accessWindows() {
+    return fetchAllRows<{ member_id: string; starts_at: string; ends_at: string | null }>((from, to) =>
+      this.db.from("course_access").select("member_id, starts_at, ends_at").order("member_id").order("course_id").range(from, to)
+    );
   }
 
   async accessOfCourses(courseIds: string[]) {
@@ -270,6 +278,12 @@ export class InMemoryCourseProgressRepository implements CourseProgressRepositor
       .filter((a) => a.member_id === memberId && (!wanted || wanted.has(a.course_id)))
       .map(copy)
       .sort((a, b) => compareText(a.course_id, b.course_id));
+  }
+
+  async accessWindows() {
+    return this.data.courseAccess
+      .map((a) => ({ member_id: a.member_id, starts_at: a.starts_at, ends_at: a.ends_at }))
+      .sort((a, b) => compareText(a.member_id, b.member_id));
   }
 
   async accessOfCourses(courseIds: string[]) {

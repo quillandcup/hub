@@ -120,12 +120,11 @@ export async function recomputeMemberStatus(
     await repos.members.setStatus(memberId, status).catch(() => {});
   }
   // Also when the status did not change: a login that drifted (or a failed earlier sync) is repaired by the next write.
-  if (status === "active" || status === "on_hiatus") {
-    try {
-      await syncAuthAccess(accessRepos ?? createRepos(createServiceRoleClient()), { apply: true, memberId, createForActive: true });
-    } catch (error) {
-      console.error("Could not sync the sign-in with the member's status:", error instanceof Error ? error.message : error);
-    }
+  // For every status: a cancelled member or lead is only touched when a course is (or was) open to them (src/lib/course-only.ts).
+  try {
+    await syncAuthAccess(accessRepos ?? createRepos(createServiceRoleClient()), { apply: true, memberId, createForActive: true });
+  } catch (error) {
+    console.error("Could not sync the sign-in with the member's status:", error instanceof Error ? error.message : error);
   }
   return status;
 }
