@@ -6,9 +6,11 @@ import type { RichPart } from "@/lib/trust-text";
  * What the Terms & Conditions (`/terms`) say, as data. Moved from the courses site's page in the owner's own words and
  * order, typos included; the date they carry is in `src/app/terms/page.tsx`. Legal wording is the owner's to change.
  * The only differences from the original (all listed in the pull request that moved it, with the sentence before and after):
- * - the sign-in address is the courses site's login (billing and accounts are still there) and the support address comes from the config instead of being typed in, "visit <account address>" reads "visit your account page", and the two
+ * - the sign-in address is the courses site's login (billing and accounts are still there) and the support address comes from the config instead of being typed in, "visit <account address>" reads "visit your subscription and payment page" (a link to the courses site's card page), and the two
  *   mentions of the privacy policy are links to `/privacy`;
  * - the governing law reads "the State of Tennessee, United States" (it said "Netherlands"), and the site is defined as the root host "and its subdomains";
+ * - typos fixed (missing space after "Cup,", "hold" for "held", "amen ... it's" for "amend ... its", "to or so" for "to do so", "log on" for "logs on", "who post" for "who posts", "subjected to" for "subject to", "is rising" for "is arising", "in section titled" for "in the section titled");
+ * - the cookies sentence no longer says visitors "agreed to use cookies" (it says cookies are used as the Privacy Policy describes), "Comments" is defined and the license excludes the member's own writing, the link-request paragraph points at the support address (no "paragraph 2", no "2-3 weeks"), and the free trial's "7 days" reads "the length shown when you sign up";
  * - "update all billing information" (Credit Card Payments) is a link to the courses site's card page;
  * - "Crazy Egg Website" (left over from the template the text was made from) reads "Quill & Cup Website".
  */
@@ -16,11 +18,12 @@ export const TERMS_TITLE = "Terms & Conditions";
 
 // Billing and accounts are still on the courses site (Kajabi), so the sign-in link is its login, not the Hub's, until they move.
 const loginLink = { link: KAJABI_LOGIN_URL, text: KAJABI_LOGIN_URL } as const;
-// Where the card Kajabi bills is updated (the courses site, like the sign-in).
+// The courses site's card page: where a member updates the card Kajabi bills and views and manages subscriptions and payment plans (the owner confirmed it; like the sign-in, it stays there until billing moves).
+const planLink = { link: KAJABI_CARDS_URL, text: "your subscription and payment page" } as const;
 const cardsLink = { link: KAJABI_CARDS_URL, text: "update all billing information" } as const;
 const privacyLink = { link: "/privacy", text: "Privacy Policy" } as const;
 
-const viewPlan = (site: string): readonly RichPart[] => [`visit ${site}, login at `, loginLink, " and visit your account page after logging in."];
+const viewPlan = (site: string): readonly RichPart[] => [`visit ${site}, login at `, loginLink, " and visit ", planLink, " after logging in."];
 
 export const TERMS_SECTIONS: readonly LegalSection[] = [
   {
@@ -35,7 +38,7 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
       },
       {
         kind: "p",
-        text: "The following terminology applies to these Terms and Conditions, Privacy Statement and Disclaimer Notice and all Agreements: \"Client\", \"You\" and \"Your\" refers to you, the person log on this website and compliant to the Company’s terms and conditions. \"The Company\", \"Ourselves\", \"We\", \"Our\" and \"Us\", refers to our Company. \"Party\", \"Parties\", or \"Us\", refers to both the Client and ourselves. All terms refer to the offer, acceptance and consideration of payment necessary to undertake the process of our assistance to the Client in the most appropriate manner for the express purpose of meeting the Client’s needs in respect of provision of the Company’s stated services, in accordance with and subject to, prevailing law of the State of Tennessee, United States. Any use of the above terminology or other words in the singular, plural, capitalization and/or he/she or they, are taken as interchangeable and therefore as referring to same.",
+        text: "The following terminology applies to these Terms and Conditions, Privacy Statement and Disclaimer Notice and all Agreements: \"Client\", \"You\" and \"Your\" refers to you, the person logs on this website and compliant to the Company’s terms and conditions. \"The Company\", \"Ourselves\", \"We\", \"Our\" and \"Us\", refers to our Company. \"Party\", \"Parties\", or \"Us\", refers to both the Client and ourselves. All terms refer to the offer, acceptance and consideration of payment necessary to undertake the process of our assistance to the Client in the most appropriate manner for the express purpose of meeting the Client’s needs in respect of provision of the Company’s stated services, in accordance with and subject to, prevailing law of the State of Tennessee, United States. Any use of the above terminology or other words in the singular, plural, capitalization and/or he/she or they, are taken as interchangeable and therefore as referring to same.",
       },
     ],
   },
@@ -104,7 +107,7 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
       { kind: "subheading", text: "Free Trial Period" },
       {
         kind: "p",
-        text: "Quill & Cup may offer, during the registration process, a one-time free trial period during which you can try out the Service for 7 days from the date you register without pre-paying in advance (\"Free Trial Period\").",
+        text: "Quill & Cup may offer, during the registration process, a one-time free trial period during which you can try out the Service for the length shown when you sign up without pre-paying in advance (\"Free Trial Period\").",
       },
       {
         kind: "p",
@@ -116,7 +119,7 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
       },
       {
         kind: "p",
-        text: "You may cancel your Plan at any time during the Free Trial Period by following the steps described in section titled Account Cancellation. Upon cancelling your account, you will immediately lose all access to the Service and any data or information stored within your account.",
+        text: "You may cancel your Plan at any time during the Free Trial Period by following the steps described in the section titled Account Cancellation. Upon cancelling your account, you will immediately lose all access to the Service and any data or information stored within your account.",
       },
       { kind: "p", text: "Quill & Cup reserves the right to modify, cancel and/or limit the Free Trial Period offer at any time." },
     ],
@@ -125,7 +128,7 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
     id: "cookies",
     title: "Cookies",
     blocks: [
-      { kind: "p", text: ["We employ the use of cookies. By accessing Quill & Cup, you agreed to use cookies in agreement with the Quill & Cup's ", privacyLink, "."] },
+      { kind: "p", text: ["We employ the use of cookies, as described in the Quill & Cup's ", privacyLink, "."] },
       {
         kind: "p",
         text: "Most interactive websites use cookies to let us retrieve the user’s details for each visit. Cookies are used by our website to enable the functionality of certain areas to make it easier for people visiting our website. Some of our affiliate/advertising partners may also use cookies.",
@@ -138,7 +141,7 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
     blocks: [
       {
         kind: "p",
-        text: "Unless otherwise stated, Quill & Cup and/or its licensors own the intellectual property rights for all material on Quill & Cup. All intellectual property rights are reserved. You may access this from Quill & Cup for your own personal use subjected to restrictions set in these terms and conditions.",
+        text: "Unless otherwise stated, Quill & Cup and/or its licensors own the intellectual property rights for all material on Quill & Cup. All intellectual property rights are reserved. You may access this from Quill & Cup for your own personal use subject to restrictions set in these terms and conditions.",
       },
       { kind: "p", text: "You must not:" },
       {
@@ -160,7 +163,7 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
       },
       {
         kind: "p",
-        text: "Parts of this website offer an opportunity for users to post and exchange opinions and information in certain areas of the website. Quill & Cup does not filter, edit, publish or review Comments prior to their presence on the website. Comments do not reflect the views and opinions of Quill & Cup,its agents and/or affiliates. Comments reflect the views and opinions of the person who post their views and opinions. To the extent permitted by applicable laws, Quill & Cup shall not be liable for the Comments or for any liability, damages or expenses caused and/or suffered as a result of any use of and/or posting of and/or appearance of the Comments on this website.",
+        text: "Parts of this website offer an opportunity for users to post and exchange opinions and information in certain areas of the website. In these Terms, “Comments” means what you post in our chats, discussion areas and comment sections. Quill & Cup does not filter, edit, publish or review Comments prior to their presence on the website. Comments do not reflect the views and opinions of Quill & Cup, its agents and/or affiliates. Comments reflect the views and opinions of the person who posts their views and opinions. To the extent permitted by applicable laws, Quill & Cup shall not be liable for the Comments or for any liability, damages or expenses caused and/or suffered as a result of any use of and/or posting of and/or appearance of the Comments on this website.",
       },
       {
         kind: "p",
@@ -178,7 +181,7 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
       },
       {
         kind: "p",
-        text: "You hereby grant Quill & Cup a non-exclusive license to use, reproduce, edit and authorize others to use, reproduce and edit any of your Comments in any and all forms, formats or media.",
+        text: "You hereby grant Quill & Cup a non-exclusive license to use, reproduce, edit and authorize others to use, reproduce and edit any of your Comments in any and all forms, formats or media. This license does not cover your own writing, such as your projects, goals and books, which stay yours.",
       },
     ],
   },
@@ -224,7 +227,11 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
       },
       {
         kind: "p",
-        text: "If you are one of the organizations listed in paragraph 2 above and are interested in linking to our website, you must inform us by sending an e-mail to Quill & Cup. Please include your name, your organization name, contact information as well as the URL of your site, a list of any URLs from which you intend to link to our Website, and a list of the URLs on our site to which you would like to link. Wait 2-3 weeks for a response.",
+        text: [
+          "If you are one of the organizations listed above and are interested in linking to our website, you must inform us by sending an e-mail to ",
+          { link: `mailto:${SUPPORT_EMAIL}`, text: SUPPORT_EMAIL },
+          ". Please include your name, your organization name, contact information as well as the URL of your site, a list of any URLs from which you intend to link to our Website, and a list of the URLs on our site to which you would like to link.",
+        ],
       },
       { kind: "p", text: "Approved organizations may hyperlink to our Website as follows:" },
       {
@@ -254,7 +261,7 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
     blocks: [
       {
         kind: "p",
-        text: "We shall not be hold responsible for any content that appears on your Website. You agree to protect and defend us against all claims that is rising on your Website. No link(s) should appear on any Website that may be interpreted as libelous, obscene or criminal, or which infringes, otherwise violates, or advocates the infringement or other violation of, any third party rights.",
+        text: "We shall not be held responsible for any content that appears on your Website. You agree to protect and defend us against all claims that is arising on your Website. No link(s) should appear on any Website that may be interpreted as libelous, obscene or criminal, or which infringes, otherwise violates, or advocates the infringement or other violation of, any third party rights.",
       },
     ],
   },
@@ -269,7 +276,7 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
     blocks: [
       {
         kind: "p",
-        text: "We reserve the right to request that you remove all links or any particular link to our Website. You approve to immediately remove all links to our Website upon request. We also reserve the right to amen these terms and conditions and it’s linking policy at any time. By continuously linking to our Website, you agree to be bound to and follow these linking terms and conditions.",
+        text: "We reserve the right to request that you remove all links or any particular link to our Website. You approve to immediately remove all links to our Website upon request. We also reserve the right to amend these terms and conditions and its linking policy at any time. By continuously linking to our Website, you agree to be bound to and follow these linking terms and conditions.",
       },
     ],
   },
@@ -279,7 +286,7 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
     blocks: [
       {
         kind: "p",
-        text: "If you find any link on our Website that is offensive for any reason, you are free to contact and inform us any moment. We will consider requests to remove links but we are not obligated to or so or to respond to you directly.",
+        text: "If you find any link on our Website that is offensive for any reason, you are free to contact and inform us any moment. We will consider requests to remove links but we are not obligated to do so or to respond to you directly.",
       },
       {
         kind: "p",

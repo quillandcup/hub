@@ -957,6 +957,24 @@ The former policy lived at `/privacy-policy` on the marketing site (a separate s
 
 **Resolved (root host):** quillandcup.com/privacy-policy now redirects (308) to the Hub's `/privacy` (`src/lib/root-redirects.ts`). **Still open:** the old Kajabi page and its footer, checkout and sign-up links on the Kajabi site itself.
 
+### Lawyer review of Terms, Code of Conduct and Privacy _(Needs Scheduling)_
+
+The Terms and the Code of Conduct moved from the courses site to the Hub (`src/content/terms.ts`, `src/content/code-of-conduct.ts`) in the owner's wording, with typo fixes and a few small edits the owner approved. Nobody with legal training has read them, and the template text has gaps. Deferred because changing liability, licence, refund or jurisdiction wording is a legal decision, not an engineering one; worth doing before the courses site's copies are retired and before the Terms are relied on in a dispute. Start by giving a lawyer these two files and `src/content/privacy.ts` and `src/content/compliance.ts`, and ask about:
+
+- **The writing licence and ownership of members' work** (highest sensitivity). The Terms license "Comments" (what a member posts in chats, discussion areas and comment sections) and now say a member's own writing (projects, goals, books) stays theirs. The clause still lets us "edit and authorize others to use" Comments in any media. Decide the exact licence, and add a promise about AI training only if it is checked against the code and true (`.claude/rules/changelog-writing.md`, "Members' writing and AI").
+- **Free trial, auto-renewal and cancellation by email only.** The trial length now reads "the length shown when you sign up", and "you will not receive a notice" that a trial is ending is still there. Check the disclosures against consumer rules and against how plans are actually sold.
+- **Cancellation conflict.** The Terms say "The only valid method for canceling your Plan is via an email to <support address>." The courses site's card page, which the Terms link for updating billing and viewing the plan, says "You can also manage related subscriptions and payment plans by updating card details, changing the payment method, or canceling." Decide which is true and make the Terms match.
+- **Refund wording**: fees are non-refundable, including for unused months and downgrades.
+- **Venue, arbitration and class waiver.** Only a governing-law sentence exists (now the State of Tennessee, United States); no venue, arbitration or class-action language.
+- **Minimum age.** The Terms say nothing; Privacy and Compliance say 13.
+- **EU, UK and California rights language.** Compliance notes that the California row has had no formal review.
+- **Removal and takedown.** The Code of Conduct lists Correction, Warning, Temporary Ban and Permanent Ban with no notice, appeal or copyright takedown process, and says nothing about prepaid fees when a member is removed.
+- **Confidentiality in the Code of Conduct**: "Writers will keep other writers' ideas and work confidential." Is the scope right, and what does it bind members to?
+- **Template leftovers kept on purpose** (changing them is a legal change): the "Free Terms and Conditions Generator" credit (free generators often require it), the Content Liability, Hyperlinking and iFrames clauses, the Disclaimer's "as long as the website ... [is] provided free of charge" limit, and the "Client" / "The Company" terminology paragraph.
+- **Retention, access and export after cancelling.** The Terms say access to the service and stored data ends with the prepaid period; the owner decided that is intended. Confirm it against `src/lib/retention.ts` and the Privacy page's retention section.
+
+Deferred with it: a changelog entry for the two pages, and the exact courses-site page for plan details, pricing and purchase date (now "your subscription and payment page", a link to the courses site's card page, which the owner confirmed shows subscriptions and payment plans; check that it also shows pricing and the purchase date).
+
 ### Re-check the providers' privacy certifications each year _(Needs Scheduling)_
 
 The services section of `/privacy` says each provider is certified under the EU-U.S. Data Privacy Framework (and its UK extension) or that we rely on standard contractual clauses. That was checked on 2026-10-30 against the Data Privacy Framework list: every provider is active except Supabase, which relies on the standard clauses in its data processing addendum (incorporated into its terms, so nothing to sign). Certifications have to be renewed: Google's next due date is 2027-09-13, and Resend is marked "re-certification under review". Look them up again (dataprivacyframework.gov, participant list) each autumn and whenever a provider is added, and reword the sentence if one lapses. Start: `src/app/privacy/page.tsx` (services section) and its test.

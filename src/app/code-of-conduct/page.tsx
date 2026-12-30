@@ -8,10 +8,10 @@ export const metadata: Metadata = {
 };
 
 /**
- * The date of the wording below: the owner's, from the original page on the courses site, kept as it was when the text moved
- * here. Change it only when the owner changes the text (not for a change of layout).
+ * The date of the wording below: the owner's. The original on the courses site said 2022-11-05; the owner set this date when
+ * the text moved here with edits. Change it only when the owner changes the text (not for a change of layout).
  */
-export const CODE_OF_CONDUCT_EFFECTIVE = "2022-11-05";
+export const CODE_OF_CONDUCT_EFFECTIVE = "2026-12-29";
 
 /** The community's rules, public like `/privacy`. The text is data in `src/content/code-of-conduct.ts`. */
 export default async function CodeOfConductPage() {
