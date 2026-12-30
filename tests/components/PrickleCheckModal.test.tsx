@@ -39,11 +39,11 @@ function data(overrides: Partial<CheckModalData> = {}): CheckModalData {
     canEdit: true,
     join: null,
     projects: [
-      { id: "proj-1", title: "The Hedgehog's Journey", hibernating: false, measure: "words", question: NOVEL_QUESTION, logged: [] },
+      { id: "proj-1", title: "The Hedgehog's Journey", finished: false, measure: "words", question: NOVEL_QUESTION, logged: [] },
       {
         id: "proj-2",
         title: "Memoir",
-        hibernating: false,
+        finished: false,
         measure: "scenes",
         question: `How many scenes did you write on Memoir during ${TITLE}?`,
         logged: [],
@@ -288,18 +288,18 @@ describe("PrickleCheckModal save hint", () => {
 });
 });
 
-describe("PrickleCheckModal check-out with hibernating projects", () => {
+describe("PrickleCheckModal check-out with finished projects", () => {
   beforeEach(() => localStorage.clear());
 
-  it("folds hibernating projects away, still reachable and still saved", async () => {
+  it("folds finished (complete, published, hibernating) projects away, still reachable and still saved", async () => {
     const user = userEvent.setup();
     const base = data();
     vi.mocked(getCheckModalData).mockResolvedValue(
-      data({ projects: [base.projects[0], { ...base.projects[1], hibernating: true }] }),
+      data({ projects: [base.projects[0], { ...base.projects[1], finished: true }] }),
     );
     renderModal("checkout");
     expect(await screen.findByLabelText(NOVEL_QUESTION)).toBeInTheDocument();
-    const summary = screen.getByText("Hibernating (1)");
+    const summary = screen.getByText("Finished or on hold (1)");
     const details = summary.closest("details")!;
     expect(details).not.toHaveAttribute("open");
     await user.click(summary);
@@ -309,20 +309,20 @@ describe("PrickleCheckModal check-out with hibernating projects", () => {
     await waitFor(() => expect(logProgress).toHaveBeenCalledWith(expect.objectContaining({ projectId: "proj-2", amount: 3 })));
   });
 
-  it("shows no Hibernating fold when none are", async () => {
+  it("shows no Finished fold when none are", async () => {
     renderModal("checkout");
     await screen.findByLabelText(NOVEL_QUESTION);
-    expect(screen.queryByText(/Hibernating/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Finished or on hold/)).not.toBeInTheDocument();
   });
 
-  it("remembers that the Hibernating fold was opened", async () => {
+  it("remembers that the Finished fold was opened", async () => {
     const user = userEvent.setup();
     const base = data();
-    vi.mocked(getCheckModalData).mockResolvedValue(data({ projects: [base.projects[0], { ...base.projects[1], hibernating: true }] }));
+    vi.mocked(getCheckModalData).mockResolvedValue(data({ projects: [base.projects[0], { ...base.projects[1], finished: true }] }));
     const first = render(<PrickleCheckModal prickleId="p1" half="checkout" onClose={vi.fn()} onSaved={vi.fn()} />);
-    await user.click(await screen.findByText("Hibernating (1)"));
+    await user.click(await screen.findByText("Finished or on hold (1)"));
     first.unmount();
     renderModal("checkout");
-    await waitFor(() => expect(screen.getByText("Hibernating (1)").closest("details")).toHaveAttribute("open"));
+    await waitFor(() => expect(screen.getByText("Finished or on hold (1)").closest("details")).toHaveAttribute("open"));
   });
 });

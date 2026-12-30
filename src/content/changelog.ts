@@ -70,6 +70,7 @@ export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
     summary: "Once you mark a project Complete, Published or Hibernating, the check-out message no longer asks how much progress you made on it.",
     body: [
       "If you finish a project, set its status to Complete (or Published, or Hibernating) and the check-out message after a prickle leaves it out. Your goals and everything you logged stay on the project.",
+      "In the check-out window on the Hub, those projects move into a collapsed \"Finished or on hold\" section, still one click away if you want to log something.",
       "If you start working on it again, change the status back and the questions return.",
     ].join("\n\n"),
   },

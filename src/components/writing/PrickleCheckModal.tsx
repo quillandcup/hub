@@ -63,7 +63,7 @@ export default function PrickleCheckModal({ prickleId, half, onClose, onSaved, p
   const readOnly = data ? !data.canEdit : true;
   const unlogged = data?.projects.filter((p) => p.logged.length === 0) ?? [];
 
-  const hibernatingFold = useRememberedOpen("checkout-hibernating", false);
+  const finishedFold = useRememberedOpen("checkout-finished", false);
   const projectRow = (p: CheckModalData["projects"][number]) =>
                     p.logged.length > 0 ? (
                       <p key={p.id} className="text-sm text-slate-600 dark:text-slate-400">
@@ -209,13 +209,13 @@ export default function PrickleCheckModal({ prickleId, half, onClose, onSaved, p
 
               {data.projects.length > 0 && (
                 <div className="space-y-4 border-t border-slate-200 dark:border-slate-800 pt-4">
-                  {data.projects.filter((p) => !p.hibernating).map(projectRow)}
-                  {data.projects.some((p) => p.hibernating) && (
-                    <details open={hibernatingFold.open} onToggle={hibernatingFold.onToggle}>
-                      <summary data-track="prickle-check-hibernating-toggle" className="cursor-pointer text-sm font-medium text-slate-600 dark:text-slate-400">
-                        Hibernating ({data.projects.filter((p) => p.hibernating).length})
+                  {data.projects.filter((p) => !p.finished).map(projectRow)}
+                  {data.projects.some((p) => p.finished) && (
+                    <details open={finishedFold.open} onToggle={finishedFold.onToggle}>
+                      <summary data-track="prickle-check-finished-toggle" className="cursor-pointer text-sm font-medium text-slate-600 dark:text-slate-400">
+                        Finished or on hold ({data.projects.filter((p) => p.finished).length})
                       </summary>
-                      <div className="mt-3 space-y-4">{data.projects.filter((p) => p.hibernating).map(projectRow)}</div>
+                      <div className="mt-3 space-y-4">{data.projects.filter((p) => p.finished).map(projectRow)}</div>
                     </details>
                   )}
                 </div>

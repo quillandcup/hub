@@ -139,6 +139,31 @@ describe("getCheckModalData", () => {
     expect(await getCheckModalData("prkl_AAAAAAAAAAA1")).toMatchObject({ hasGoals: true });
   });
 
+  it("marks complete, published and hibernating projects as finished so the check-out folds them away", async () => {
+    const dataset = new InMemoryDataset({
+      members: [HOST],
+      prickleTypes: [SPRINT],
+      prickles: [prickle("prkl_AAAAAAAAAAA1", SPRINT.id)],
+    });
+    const phases = ["drafting", "complete", "published", "hibernating"];
+    phases.forEach((phase, i) => {
+      dataset.writingProjects.push({
+        id: `wprj_AAAAAAAAAAA${i + 1}`, member_id: MEMBER_IDENTITY.memberId, title: phase, description: null, cover_asset_id: null, cover_url: null, external_id: null,
+        phase, show_on_profile: false, created_at: `2026-01-0${i + 1}T00:00:00Z`,
+      });
+    });
+    repos = createInMemoryRepos(dataset);
+
+    const data = await getCheckModalData("prkl_AAAAAAAAAAA1");
+
+    expect(Object.fromEntries((data?.projects ?? []).map((p) => [p.title, p.finished]))).toEqual({
+      drafting: false,
+      complete: true,
+      published: true,
+      hibernating: true,
+    });
+  });
+
   it("is null for a prickle that doesn't exist", async () => {
 
     expect(await getCheckModalData("prkl_ZZZZZZZZZZZZ")).toBeNull();
