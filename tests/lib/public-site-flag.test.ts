@@ -17,7 +17,7 @@
  *   layout's metadataBase, the Settings address and the admin copy link (see those tests).
  */
 import { describe, expect, it } from "vitest";
-import { publicSiteConfig, publicSiteLive } from "@/config/app";
+import appConfig, { publicSiteConfig, publicSiteLive } from "@/config/app";
 import { APP_URL, publicSite } from "@/lib/config";
 import { DEFAULT_ROUTING, decideRoute, isRootHost, type RoutingConfig } from "@/lib/root-routing";
 
@@ -28,6 +28,7 @@ describe("the addresses the switch changes", () => {
   it("keeps the public site and the Kajabi site at one address, today's, until the cutover", () => {
     expect(NOT_LIVE.SITE_URL).toBe(NOT_LIVE.KAJABI_COURSES_URL);
     expect(NOT_LIVE.KAJABI_LOGIN_URL).toBe(`${NOT_LIVE.KAJABI_COURSES_URL}/login`);
+    expect(NOT_LIVE.KAJABI_CARDS_URL).toBe(`${NOT_LIVE.KAJABI_COURSES_URL}${appConfig.kajabiCardsPath}`);
     expect(NOT_LIVE.FEATURED_COURSE_OFFER_URL).toBe(`${NOT_LIVE.KAJABI_COURSES_URL}/waitlist`);
     expect(NOT_LIVE.JOIN_URL).toBe(`${NOT_LIVE.SITE_URL}/free-trial`);
   });
@@ -36,6 +37,7 @@ describe("the addresses the switch changes", () => {
     expect(LIVE.SITE_URL).not.toBe(LIVE.KAJABI_COURSES_URL);
     expect(new URL(LIVE.KAJABI_COURSES_URL).host.endsWith(`.${LIVE.ROOT_HOST}`)).toBe(true);
     expect(LIVE.KAJABI_LOGIN_URL).toBe(`${LIVE.KAJABI_COURSES_URL}/login`);
+    expect(LIVE.KAJABI_CARDS_URL).toBe(`${LIVE.KAJABI_COURSES_URL}${appConfig.kajabiCardsPath}`);
     expect(LIVE.FEATURED_COURSE_OFFER_URL).toBe(`${LIVE.KAJABI_COURSES_URL}/waitlist`);
     expect(LIVE.JOIN_URL).toBe(`${LIVE.SITE_URL}/free-trial`);
   });

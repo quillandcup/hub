@@ -18,6 +18,13 @@ describe("parseUrlList", () => {
     ]);
   });
 
+  it("reads a retired address and where it moved to", () => {
+    expect(parseUrlList("/old moved=/new")).toEqual([{ path: "/old", expect: "moved", to: "/new" }]);
+    expect(() => parseUrlList("/old moved")).toThrow(/Line 1/);
+    expect(() => parseUrlList("/old kajabi=/new")).toThrow(/Line 1/);
+    expect(expectedFor({ path: "/old?a=1", expect: "moved", to: "/new" })).toEqual({ status: 308, location: `${SITE_URL}/new?a=1` });
+  });
+
   it("names the line it cannot read", () => {
     expect(() => parseUrlList("/a kajabi\nnope kajabi")).toThrow(/Line 2/);
     expect(() => parseUrlList("/a sideways")).toThrow(/Line 1/);

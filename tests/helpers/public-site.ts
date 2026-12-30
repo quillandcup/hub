@@ -21,6 +21,7 @@ async function configModule(live: boolean) {
     SITE_URL: site.SITE_URL,
     KAJABI_COURSES_URL: site.KAJABI_COURSES_URL,
     KAJABI_LOGIN_URL: site.KAJABI_LOGIN_URL,
+    KAJABI_CARDS_URL: site.KAJABI_CARDS_URL,
     JOIN_URL: site.JOIN_URL,
     ROOT_HOST: site.ROOT_HOST,
     SITE_ALIAS_HOSTS: site.SITE_ALIAS_HOSTS,

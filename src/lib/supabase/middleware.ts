@@ -198,7 +198,7 @@ export async function updateSession(request: NextRequest, requestHeaders: Record
   }
 
   // Public routes — no auth required
-  // /privacy is the public privacy policy; /compliance is the public list of standards we follow; /security says how we protect the Hub.
+  // /privacy is the public privacy policy; /compliance is the public list of standards we follow; /security says how we protect the Hub; /terms and /code-of-conduct are the rules of using Quill & Cup.
   // /unsubscribe and /verify-email are authorized by the signed token in their link
   // (src/lib/email-unsubscribe.ts, src/lib/email-verification.ts).
   // /p/<slug> is a published landing page (docs/product/LANDING_PAGES.md): the route itself 404s anything that isn't published.
@@ -218,6 +218,8 @@ export async function updateSession(request: NextRequest, requestHeaders: Record
     pathname === '/privacy' ||
     pathname === '/compliance' ||
     pathname === '/security' ||
+    pathname === '/terms' ||
+    pathname === '/code-of-conduct' ||
     pathname.startsWith('/p/') ||
     pathname.startsWith('/w/') ||
     pathname === '/penned/share' ||

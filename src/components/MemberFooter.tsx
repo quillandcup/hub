@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { SUPPORT_EMAIL } from "@/lib/config";
 
 /**
- * The member area's footer: one quiet line under the page. Deliberately minimal: Privacy and a way to reach us.
+ * The member area's footer: one quiet line under the page. Deliberately minimal: the public pages (Privacy, Compliance, Security, Terms, Code of Conduct) and a way to reach us.
  * Not in chat, which fills the window like an app and links Privacy from its own sidebar.
  */
 export default function MemberFooter() {
@@ -24,6 +24,12 @@ export default function MemberFooter() {
         </Link>
         <Link data-track="footer-security" href="/security" className={link}>
           Security
+        </Link>
+        <Link data-track="footer-terms" href="/terms" className={link}>
+          Terms
+        </Link>
+        <Link data-track="footer-code-of-conduct" href="/code-of-conduct" className={link}>
+          Code of Conduct
         </Link>
         <a data-track="footer-contact" href={`mailto:${SUPPORT_EMAIL}`} className={link}>
           Contact us

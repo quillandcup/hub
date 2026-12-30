@@ -957,9 +957,22 @@ The former policy lived at `/privacy-policy` on the marketing site (a separate s
 
 **Resolved (root host):** quillandcup.com/privacy-policy now redirects (308) to the Hub's `/privacy` (`src/lib/root-redirects.ts`). **Still open:** the old Kajabi page and its footer, checkout and sign-up links on the Kajabi site itself.
 
-### Hub terms and code of conduct pages _(Needs Scheduling)_
+### Lawyer review of Terms, Code of Conduct and Privacy _(Needs Scheduling)_
 
-The old Kajabi site has a terms and conditions page (`/terms-conditions`) and a code of conduct (`/code-of-conduct`). The Hub has neither, so on the root host those two addresses still fall through to Kajabi (`src/lib/root-redirects.ts`, `docs/runbooks/DOMAIN_MIGRATION.md` Part 9), and they will go dark when Kajabi is retired. Worth doing before that, so the Hub becomes the single source for them as it now is for the privacy policy. Start by deciding with the owner what the Hub's terms and conduct rules should say (the Kajabi text is a starting point, to be reviewed), add them as public pages in the same style as `/privacy` (`src/content/`, `src/components/trust/Trust.tsx`), list them in `ROOT_SERVED_SEGMENTS` in `src/lib/root-routing.ts`, and redirect the old addresses with a 308.
+The Terms and the Code of Conduct moved from the courses site to the Hub (`src/content/terms.ts`, `src/content/code-of-conduct.ts`) in the owner's wording, with typo fixes and a few small edits the owner approved. Nobody with legal training has read them, and the template text has gaps. Deferred because changing liability, licence, refund or jurisdiction wording is a legal decision, not an engineering one; worth doing before the courses site's copies are retired and before the Terms are relied on in a dispute. Start by giving a lawyer these two files and `src/content/privacy.ts` and `src/content/compliance.ts`, and ask about:
+
+- **The writing licence and ownership of members' work** (highest sensitivity). The Terms license "Comments" (what a member posts in chats, discussion areas and comment sections) and now say a member's own writing (projects, goals, books) stays theirs. The clause still lets us "edit and authorize others to use" Comments in any media. Decide the exact licence, and add a promise about AI training only if it is checked against the code and true (`.claude/rules/changelog-writing.md`, "Members' writing and AI").
+- **Free trial, auto-renewal and cancellation by email only.** The trial length now reads "the length shown when you sign up", and "you will not receive a notice" that a trial is ending is still there. Check the disclosures against consumer rules and against how plans are actually sold.
+- **Refund wording**: fees are non-refundable, including for unused months and downgrades.
+- **Venue, arbitration and class waiver.** Only a governing-law sentence exists (now the State of Tennessee, United States); no venue, arbitration or class-action language.
+- **Minimum age.** The Terms say nothing; Privacy and Compliance say 13.
+- **EU, UK and California rights language.** Compliance notes that the California row has had no formal review.
+- **Removal and takedown.** The Code of Conduct lists Correction, Warning, Temporary Ban and Permanent Ban with no notice, appeal or copyright takedown process, and says nothing about prepaid fees when a member is removed.
+- **Confidentiality in the Code of Conduct**: "Writers will keep other writers' ideas and work confidential." Is the scope right, and what does it bind members to?
+- **Template leftovers kept on purpose** (changing them is a legal change): the "Free Terms and Conditions Generator" credit (free generators often require it), the Content Liability, Hyperlinking and iFrames clauses, the Disclaimer's "as long as the website ... [is] provided free of charge" limit, and the "Client" / "The Company" terminology paragraph.
+- **Retention, access and export after cancelling.** The Terms say access to the service and stored data ends with the prepaid period; the owner decided that is intended. Confirm it against `src/lib/retention.ts` and the Privacy page's retention section.
+
+Deferred with it: a changelog entry for the two pages, and the exact courses-site page for plan details, pricing and purchase date (now "your subscription and payment page", a link to the courses site's card page, which the owner confirmed shows subscriptions and payment plans; check that it also shows pricing and the purchase date).
 
 ### Re-check the providers' privacy certifications each year _(Needs Scheduling)_
 

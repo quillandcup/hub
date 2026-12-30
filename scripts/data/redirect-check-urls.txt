@@ -7,6 +7,7 @@
 #   serve   the root host answers itself (200), no redirect
 #   missing the root host answers itself with a 404 (a platform path with nothing behind it), no redirect
 #   slashes a path that starts with // or a backslash: Next first answers 308 to the same path with one slash (same host, relative), or the proxy answers the kajabi 307 itself; never another host
+#   moved=/new  a retired address: 308 to /new on the root host (src/lib/root-redirects.ts, permanent), query kept
 #   alias   not written here: the checker runs the whole list again against each alias host (config siteAliasHosts), expecting 307 to the root host
 # The first blocks are the site's real pages (paths only, from Kajabi's own sitemap, with two ?tag= examples of the many). When the Hub takes a page over (/about, say), change its outcome here.
 # The rest are generic Kajabi patterns and query-string cases with made-up slugs and ids. Lines starting with # and blank lines are ignored.
@@ -47,7 +48,7 @@
 /blog/writingretreat kajabi
 /blog/your-readers-are-ready kajabi
 /build-your-author-brand kajabi
-/code-of-conduct kajabi
+/code-of-conduct serve
 /contact kajabi
 /how-to-talk-about-your-novel kajabi
 /opt-in kajabi
@@ -62,7 +63,8 @@
 /sparrows-fellowship kajabi
 /store kajabi
 /taper-caper kajabi
-/terms-conditions kajabi
+/terms-conditions moved=/terms
+/terms serve
 /thank-you kajabi
 /thank-you-1 kajabi
 /thank-you-9b678361-e230-4663-836b-3317f479c06a kajabi

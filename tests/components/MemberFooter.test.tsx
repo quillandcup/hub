@@ -22,6 +22,8 @@ describe("MemberFooter", () => {
     expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
     expect(screen.getByRole("link", { name: "Compliance" })).toHaveAttribute("href", "/compliance");
     expect(screen.getByRole("link", { name: "Security" })).toHaveAttribute("href", "/security");
+    expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
+    expect(screen.getByRole("link", { name: "Code of Conduct" })).toHaveAttribute("href", "/code-of-conduct");
     expect(screen.getByRole("link", { name: "Contact us" })).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
   });
 

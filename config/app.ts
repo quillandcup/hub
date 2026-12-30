@@ -265,6 +265,10 @@ export const appConfig = {
   /** Where a member who still needs Kajabi signs in (a member on hiatus updates billing there). */
   kajabiLoginUrl: `${kajabiCoursesUrl}/login`,
 
+  /** Where a member updates the card Kajabi bills (the Terms link to it), as a path on the Kajabi site and the full address. */
+  kajabiCardsPath: "/settings/cards",
+  kajabiCardsUrl: `${kajabiCoursesUrl}/settings/cards`,
+
   /**
    * The public site, no trailing slash: the root domain, the canonical address of public pages (the homepage today),
    * and where the footer of a writer profile links to. The same deployment answers this host and `appUrl`

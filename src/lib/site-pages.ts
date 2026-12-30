@@ -115,6 +115,8 @@ export const SITE_PAGES: SitePage[] = [
   member({ title: "Privacy", href: "/privacy", section: "Help", keywords: ["data", "policy", "who can see"] }),
   member({ title: "Compliance", href: "/compliance", section: "Help", keywords: ["gdpr", "pci", "wcag", "accessibility", "standards", "certification"] }),
   member({ title: "Security", href: "/security", section: "Help", keywords: ["safe", "sign in", "encryption", "protect", "report a problem"] }),
+  member({ title: "Terms & Conditions", href: "/terms", section: "Help", keywords: ["terms", "conditions", "legal", "fees", "refund", "cancel", "billing", "license"] }),
+  member({ title: "Code of Conduct", href: "/code-of-conduct", section: "Help", keywords: ["rules", "community", "conduct", "behavior", "ban", "self-promotion"] }),
 
   // Tabs
   ...tabPages("/projects", MY_WRITING_TITLE, MY_WRITING_TAB_IDS, MY_WRITING_TAB_LABELS, {

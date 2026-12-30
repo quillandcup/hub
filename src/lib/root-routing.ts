@@ -32,12 +32,12 @@ import { ROOT_REDIRECTS, fillTarget, matchRedirect, type RootRedirect } from "@/
 
 /**
  * The public pages that live on one address, the root host's: the app host sends them there (decideRoute). All are in
- * ROOT_SERVED_SEGMENTS (tests/lib/root-routing.test.ts). /privacy, /security and /compliance are not here: members read them inside the Hub too.
+ * ROOT_SERVED_SEGMENTS (tests/lib/root-routing.test.ts). /privacy, /security, /compliance, /terms and /code-of-conduct are not here: members read them inside the Hub too.
  */
 export const PUBLIC_PAGE_SEGMENTS: readonly string[] = ["w", "p"];
 
 /** Top-level paths the Hub serves on the root host, signed out. "/" (the homepage) is always served. */
-export const ROOT_SERVED_SEGMENTS: readonly string[] = ["w", "p", "privacy", "security", "compliance"];
+export const ROOT_SERVED_SEGMENTS: readonly string[] = ["w", "p", "privacy", "security", "compliance", "terms", "code-of-conduct"];
 
 /**
  * Top-level paths that are the platform's or a file's, not a page: served as they are on every host (never sent to Kajabi).
