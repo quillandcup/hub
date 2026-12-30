@@ -130,7 +130,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
     imageAssetId: image("Photo (optional)"),
     alt: text("Describe the photo (for screen readers)"),
     decorative: toggle("Decoration only, no description needed"),
-    quote: area("Quote"),
+    quote: area("Quote (**word** for bold, *word* for italics)"),
     name: text("Name"),
     detail: text("Detail (for example, how long they have been a member)"),
   },
