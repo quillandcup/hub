@@ -1,4 +1,4 @@
-import { AlignCenter, AlignLeft, AlignRight, ArrowUpDown, Ban, Bold, Braces, Check, ChevronDown, Code, Columns2, Copy, Download, Equal, EllipsisVertical, Eye, ExternalLink, Folder, Globe, GripVertical, History, House, Italic, List, ListOrdered, MousePointerClick, Quote, Redo2, RemoveFormatting, SlidersHorizontal, StretchHorizontal, Strikethrough, Type, Underline, Undo2, Image as ImageIcon, LayoutTemplate, Link, ListChecks, ListTree, Lock, Minus, MessageSquare, PanelLeft, PanelsTopLeft, Pencil, Plus, RotateCcw, Save, Send, SeparatorHorizontal, Settings2, Share2, TextCursorInput, Trash2, Video, X, type LucideIcon } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowUpDown, Ban, Bold, Braces, Check, ChevronDown, ChevronLeft, ChevronRight, Code, Columns2, Copy, Download, Equal, EllipsisVertical, Eye, ExternalLink, Folder, Globe, GripVertical, History, House, Italic, List, ListOrdered, MousePointerClick, Quote, Redo2, RemoveFormatting, SlidersHorizontal, StretchHorizontal, Strikethrough, Type, Underline, Undo2, Image as ImageIcon, LayoutTemplate, Link, ListChecks, ListTree, Lock, Minus, MessageSquare, PanelLeft, PanelsTopLeft, Pencil, Plus, RotateCcw, Save, Send, SeparatorHorizontal, Settings2, Share2, TextCursorInput, Trash2, Video, X, type LucideIcon } from "lucide-react";
 
 /**
  * THE icon set: one name per meaning, drawn by `lucide-react`. Every admin list, builder and editor uses the same icon for
@@ -24,6 +24,10 @@ export const ICONS = {
   trash: Trash2,
   plus: Plus,
   chevron: ChevronDown,
+  /** Back to the one before, in a row that scrolls sideways (a carousel's Previous button). Not `undo`. */
+  previous: ChevronLeft,
+  /** On to the next one, in a row that scrolls sideways (a carousel's Next button). */
+  next: ChevronRight,
   grip: Equal,
   dots: GripVertical,
   /** The overflow menu button: more actions for this row. */

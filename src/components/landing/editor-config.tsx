@@ -124,6 +124,7 @@ const coreFields = ({ source: SOURCE, contentSlot, itemsSlot }: EditorKit): Reco
   },
   Testimonials: {
     items: itemsSlot("Testimonials", "Testimonials"),
+    layout: select("Layout", [{ label: "Grid", value: "grid" }, { label: "Scrolling row (the editor shows the grid)", value: "row" }]),
   },
   Testimonial: {
     imageAssetId: image("Photo (optional)"),
