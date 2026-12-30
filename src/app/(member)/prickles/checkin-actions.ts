@@ -89,8 +89,8 @@ export interface CheckoutProject {
   measure: WritingMeasure;
   /** e.g. "How many words did you write on The Hedgehog's Journey during Monday Progress Prickle with Jenn P?" */
   question: string;
-  /** What's already logged against this prickle for the project, e.g. "+500 Words". Nothing is asked again. */
-  logged: { amount: number; measure: WritingMeasure; mode: "delta" | "set_total" }[];
+  /** What's already logged against this prickle for the project, e.g. "+500 Words". Nothing is asked again; a single "add N" entry in the project's measure can be changed here. */
+  logged: { id: string; amount: number; measure: WritingMeasure; mode: "delta" | "set_total" }[];
 }
 
 export interface CheckModalData {
@@ -148,7 +148,7 @@ export async function getCheckModalData(prickleId: string): Promise<CheckModalDa
   };
   const goals = byProject(goalRows as { project_id: string; measure: WritingMeasure }[]);
   const recent = byProject(recentRows as { project_id: string; measure: WritingMeasure }[]);
-  const logged = byProject(loggedRows as { project_id: string; measure: WritingMeasure; mode: "delta" | "set_total"; amount: number }[]);
+  const logged = byProject(loggedRows as { id: string; project_id: string; measure: WritingMeasure; mode: "delta" | "set_total"; amount: number }[]);
 
   const projects = projectRows.map((p) => {
     const measure = progressMeasureFor(
@@ -161,7 +161,7 @@ export async function getCheckModalData(prickleId: string): Promise<CheckModalDa
       finished: isNoCheckoutPhase(p.phase),
       measure,
       question: progressQuestion(measure, p.title, prickleTitle),
-      logged: (logged.get(p.id) ?? []).map((e) => ({ amount: Number(e.amount), measure: e.measure, mode: e.mode })),
+      logged: (logged.get(p.id) ?? []).map((e) => ({ id: e.id, amount: Number(e.amount), measure: e.measure, mode: e.mode })),
     };
   });
 

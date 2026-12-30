@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PrickleCheckModal from "@/components/writing/PrickleCheckModal";
 import { getCheckModalData, saveCheckinHalf, type CheckModalData } from "@/app/(member)/prickles/checkin-actions";
-import { logProgress } from "@/app/(member)/projects/actions";
+import { logProgress, updateEntry } from "@/app/(member)/projects/actions";
 import {
   EMPTY_CHECKIN,
   ENERGY_QUESTION,
@@ -23,7 +23,7 @@ vi.mock("@/app/(member)/prickles/checkin-actions", () => ({
   getCheckModalData: vi.fn(),
   saveCheckinHalf: vi.fn(),
 }));
-vi.mock("@/app/(member)/projects/actions", () => ({ logProgress: vi.fn() }));
+vi.mock("@/app/(member)/projects/actions", () => ({ logProgress: vi.fn(), updateEntry: vi.fn() }));
 
 const TITLE = "Monday Progress Prickle with Jenn P";
 const NOVEL_QUESTION = `How many words did you write on The Hedgehog's Journey during ${TITLE}?`;
@@ -62,6 +62,7 @@ beforeEach(() => {
   vi.mocked(getCheckModalData).mockReset().mockResolvedValue(data());
   vi.mocked(saveCheckinHalf).mockReset().mockResolvedValue({ success: true });
   vi.mocked(logProgress).mockReset().mockResolvedValue({ success: true, id: "e1" });
+  vi.mocked(updateEntry).mockReset().mockResolvedValue({ success: true });
 });
 
 describe("PrickleCheckModal check-in", () => {
@@ -224,11 +225,11 @@ describe("PrickleCheckModal check-out", () => {
     expect(logProgress).toHaveBeenCalledWith(expect.objectContaining({ projectId: "proj-1", amount: 0.25 }));
   });
 
-  it("doesn't ask again about a project already logged for this prickle", async () => {
+  it("doesn't ask again about a project already logged for this prickle, and shows what was logged", async () => {
     vi.mocked(getCheckModalData).mockResolvedValue(
       data({
         projects: [
-          { ...data().projects[0], logged: [{ amount: 500, measure: "words", mode: "delta" }] },
+          { ...data().projects[0], logged: [{ id: "e1", amount: 500, measure: "words", mode: "set_total" }] },
           data().projects[1],
         ],
       })
@@ -236,7 +237,61 @@ describe("PrickleCheckModal check-out", () => {
     renderModal("checkout");
     await screen.findByRole("group", { name: INTENTION_MET_QUESTION });
     expect(screen.queryByLabelText(NOVEL_QUESTION)).not.toBeInTheDocument();
-    expect(screen.getByText(/\+500 words/)).toBeInTheDocument();
+    expect(screen.getByText(/=500 words/)).toBeInTheDocument();
+  });
+
+  describe("a project already logged with one \"add N\" entry in its measure", () => {
+    const logged = () =>
+      data({ projects: [{ ...data().projects[0], logged: [{ id: "e1", amount: 500, measure: "words", mode: "delta" }] }, data().projects[1]] });
+
+    it("shows the number in an editable box, and saving a changed number updates that entry", async () => {
+      vi.mocked(getCheckModalData).mockResolvedValue(logged());
+      const user = userEvent.setup();
+      renderModal("checkout");
+      const box = await screen.findByLabelText(NOVEL_QUESTION);
+      expect(box).toHaveValue(500);
+      await user.clear(box);
+      await user.type(box, "700");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+
+      await waitFor(() => expect(updateEntry).toHaveBeenCalledWith("e1", { entryDate: "2026-10-05", measure: "words", mode: "delta", amount: 700 }));
+      expect(logProgress).not.toHaveBeenCalled();
+    });
+
+    it("writes nothing when the number is left as it was or cleared", async () => {
+      vi.mocked(getCheckModalData).mockResolvedValue(logged());
+      const user = userEvent.setup();
+      renderModal("checkout");
+      await screen.findByLabelText(NOVEL_QUESTION);
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(saveCheckinHalf).toHaveBeenCalled());
+      expect(updateEntry).not.toHaveBeenCalled();
+
+      await user.clear(screen.getByLabelText(NOVEL_QUESTION));
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      expect(updateEntry).not.toHaveBeenCalled();
+    });
+
+    it("reports a failed update and keeps the modal open", async () => {
+      vi.mocked(getCheckModalData).mockResolvedValue(logged());
+      vi.mocked(updateEntry).mockResolvedValue({ error: "nope" });
+      const user = userEvent.setup();
+      const { onClose } = renderModal("checkout");
+      const box = await screen.findByLabelText(NOVEL_QUESTION);
+      await user.clear(box);
+      await user.type(box, "9");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+
+      expect(await screen.findByText(/The Hedgehog's Journey: nope/)).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("stays plain text in sudo, where nothing can be saved", async () => {
+      vi.mocked(getCheckModalData).mockResolvedValue({ ...logged(), canEdit: false });
+      renderModal("checkout");
+      await screen.findByText(/\+500 words/);
+      expect(screen.queryByLabelText(NOVEL_QUESTION)).not.toBeInTheDocument();
+    });
   });
 
   it("won't save a negative amount (the browser blocks the submit)", async () => {

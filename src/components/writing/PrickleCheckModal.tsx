@@ -13,7 +13,7 @@ import {
   type CheckinHalf,
 } from "@/app/(member)/prickles/checkin-actions";
 import { joinCredentials } from "@/lib/prickle-join";
-import { logProgress } from "@/app/(member)/projects/actions";
+import { logProgress, updateEntry } from "@/app/(member)/projects/actions";
 import { MEASURE_LABELS } from "@/lib/writing-projects";
 import { EMPTY_CHECKIN as EMPTY, NO_GOAL_TIP, NO_GOAL_TIP_PATH, halfOf, type CheckinInput } from "@/lib/prickle-checkins";
 
@@ -62,10 +62,35 @@ export default function PrickleCheckModal({ prickleId, half, onClose, onSaved, p
   const title = isCheckout ? "Check out" : "Check in";
   const readOnly = data ? !data.canEdit : true;
   const unlogged = data?.projects.filter((p) => p.logged.length === 0) ?? [];
+  // One "add N" entry in the project's own measure is the answer to its question: editable here, like the Slack box.
+  // Several entries, a set total or another measure stay as text (the project page edits those).
+  type ProjectData = CheckModalData["projects"][number];
+  const editableEntry = (p: ProjectData) => {
+    const only = p.logged.length === 1 ? p.logged[0] : null;
+    return only && only.mode === "delta" && only.measure === p.measure && !readOnly ? only : null;
+  };
+  const editable = data?.projects.filter((p) => editableEntry(p)) ?? [];
 
   const finishedFold = useRememberedOpen("checkout-finished", false);
   const projectRow = (p: CheckModalData["projects"][number]) =>
-                    p.logged.length > 0 ? (
+                    editableEntry(p) ? (
+                      <div key={p.id}>
+                        <label htmlFor={`progress-${p.id}`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          {p.question}
+                        </label>
+                        <input
+                          id={`progress-${p.id}`}
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="any"
+                          value={amounts[p.id] ?? String(editableEntry(p)!.amount)}
+                          onChange={(e) => setAmounts((a) => ({ ...a, [p.id]: e.target.value }))}
+                          className={inputClass}
+                        />
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Already logged. Change the number and save to update it.</p>
+                      </div>
+                    ) : p.logged.length > 0 ? (
                       <p key={p.id} className="text-sm text-slate-600 dark:text-slate-400">
                         Logged on <span className="font-medium">{p.title}</span>:{" "}
                         {p.logged
@@ -107,7 +132,12 @@ export default function PrickleCheckModal({ prickleId, half, onClose, onSaved, p
       const raw = (amounts[p.id] ?? "").trim();
       return raw === "" ? [] : [{ project: p, amount: Number(raw) }];
     });
-    if (entries.some((en) => !Number.isFinite(en.amount) || en.amount < 0)) {
+    const changes = editable.flatMap((p) => {
+      const raw = (amounts[p.id] ?? "").trim();
+      const entry = editableEntry(p)!;
+      return raw === "" || Number(raw) === entry.amount ? [] : [{ project: p, entry, amount: Number(raw) }];
+    });
+    if ([...entries, ...changes].some((en) => !Number.isFinite(en.amount) || en.amount < 0)) {
       setError("Enter a number (0 or more) for each amount, or leave it blank");
       return;
     }
@@ -133,6 +163,14 @@ export default function PrickleCheckModal({ prickleId, half, onClose, onSaved, p
       if ("error" in logged) {
         setIsPending(false);
         setError(`${project.title}: ${logged.error}`);
+        return;
+      }
+    }
+    for (const { project, entry, amount } of changes) {
+      const changed = await updateEntry(entry.id, { entryDate: data.entryDate, measure: entry.measure, mode: "delta", amount });
+      if ("error" in changed) {
+        setIsPending(false);
+        setError(`${project.title}: ${changed.error}`);
         return;
       }
     }
