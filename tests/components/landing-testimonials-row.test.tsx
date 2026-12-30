@@ -17,6 +17,7 @@ import { editorConfig } from "@/components/landing/editor-config";
 import { checkLandingPage } from "@/lib/landing/a11y";
 import { migrateLandingData } from "@/lib/landing/migrations";
 import { itemsSlot } from "./landing-items-slot";
+import { mockLayout } from "./landing-testimonials-layout";
 
 afterEach(() => {
   cleanup();
@@ -25,23 +26,9 @@ afterEach(() => {
 
 const QUOTES = [
   { quote: "Short one", name: "Ada Example", detail: "Member since 2024" },
-  { quote: "A very long quote ".repeat(30), name: "Grace Example", detail: "" },
+  { quote: "A very long quote ".repeat(30) + "**the key part**", name: "Grace Example", detail: "Finished a draft" },
   { quote: "Another one", name: "Edith Example", detail: "" },
 ];
-
-/** jsdom has no layout: give the sideways strip the sizes a browser would measure. */
-function mockLayout({ strip }: { strip?: { scrollWidth: number; clientWidth: number } }) {
-  const scrollLeft = { value: 0 };
-  const isStrip = (el: HTMLElement) => el.getAttribute("role") === "region";
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
-    return isStrip(this) && strip ? strip.scrollWidth : 0;
-  });
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-    return isStrip(this) && strip ? strip.clientWidth : 0;
-  });
-  vi.spyOn(HTMLElement.prototype, "scrollLeft", "get").mockImplementation(() => scrollLeft.value);
-  return scrollLeft;
-}
 
 const renderRow = (props: Record<string, unknown> = { layout: "row" }) => render(<Testimonials items={itemsSlot(Testimonial, QUOTES)} {...props} />);
 
@@ -56,11 +43,12 @@ describe("Testimonials layout", () => {
     expect(BLOCK_DEFAULTS.Testimonials.layout).toBe("grid");
   });
 
-  it("draws the grid for layout grid, with the whole quote and no Read more", () => {
+  it("draws the grid for layout grid, with the whole quote and no clamp or story button", () => {
     mockLayout({});
     const { container } = renderRow({ layout: "grid" });
     expect(container.firstElementChild!.className).toContain("grid");
     expect(screen.getAllByRole("figure")).toHaveLength(3);
+    expect(container.querySelector("blockquote")!.className).not.toContain("line-clamp");
     expect(screen.queryByRole("button")).toBeNull();
   });
 
@@ -71,14 +59,15 @@ describe("Testimonials layout", () => {
     expect(strip.className).toContain("overflow-x-auto");
     expect(strip.className).toContain("snap-x");
     expect(container.querySelector(".testimonials-row")!.className).toContain("[&>*]:snap-start");
-    // Cards are as tall as the tallest in the row.
+    // Cards are as tall as the tallest in the row (a clamped quote, so a bounded height).
     expect(container.querySelector(".testimonials-row")!.className).toContain("items-stretch");
-    // Every quote is shown whole: nothing is cut and there is no Read more.
-    expect(container.querySelector(".line-clamp-6")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Read more/ })).toBeNull();
-    // One card with a peek of the next, then two, then three, by the room the row has (named container sizes).
-    expect(container.querySelector(".testimonials-row")!.className).toMatch(/@cards:\[&>\*\]:w-.*\/2/);
-    expect(container.querySelector(".testimonials-row")!.className).toMatch(/@columns:\[&>\*\]:w-.*\/3/);
+    // Quotes are clipped by lines with CSS, never cut in the string: every word is in the page.
+    expect(container.querySelector("blockquote")!.className).toContain("line-clamp-");
+    expect(screen.getAllByRole("figure")[1]).toHaveTextContent("the key part");
+    // A peek of the next card always shows: 1.15 cards in view on a narrow row, 1.8, then 2.5 (named container sizes).
+    expect(container.querySelector(".testimonials-row")!.className).toMatch(/\[&>\*\]:w-\[calc\(\(100cqw-1rem\)\/1\.15\)\]/);
+    expect(container.querySelector(".testimonials-row")!.className).toMatch(/@cards:\[&>\*\]:w-.*\/1\.8/);
+    expect(container.querySelector(".testimonials-row")!.className).toMatch(/@columns:\[&>\*\]:w-.*\/2\.5/);
     expect(screen.getAllByRole("figure")).toHaveLength(3);
   });
 
@@ -114,6 +103,7 @@ describe("Testimonials row controls", () => {
     mockLayout({ strip: { scrollWidth: 500, clientWidth: 500 } });
     renderRow();
     expect(screen.queryByRole("button", { name: /testimonials$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Go to testimonial/ })).toBeNull();
   });
 
   it("has Previous and Next buttons that disable at the ends and scroll a card at a time", () => {

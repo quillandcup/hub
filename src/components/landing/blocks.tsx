@@ -9,7 +9,9 @@ import OptInForm, { type OptInFormProps } from "./OptInForm";
 import SectionVideo from "./SectionVideo";
 import TestimonialsRow from "./TestimonialsRow";
 import { describeExitPopup, normalizeExitPopup, normalizeFormIds } from "@/lib/landing/exit-popup";
-import { headingPieces, type HeadingPiece } from "@/lib/landing/heading-emphasis";
+import { headingPieces } from "@/lib/landing/heading-emphasis";
+import { emphasised } from "./emphasis";
+import TestimonialCard from "./TestimonialCard";
 import { sectionPadding } from "@/lib/landing/layout";
 import { SocialMark } from "./social-marks";
 import { SOCIAL_NETWORKS, socialLookOf, socialNetworkOf, type SocialLook } from "./social-networks";
@@ -221,8 +223,6 @@ export function RichText({ html, align }: RichTextProps) {
 
 export type HeadingProps = { text: string; level: "h1" | "h2" | "h3"; align: "left" | "center" | "right" };
 const HEADING_SIZE = { h1: "text-4xl @pair:text-5xl", h2: "text-3xl @pair:text-4xl", h3: "text-2xl @pair:text-3xl" } as const;
-/** A heading's words with their emphasis (`*italic*`, `**bold**`, heading-emphasis.ts) as elements, never as HTML. */
-const emphasised = (pieces: HeadingPiece[]): ReactNode[] => pieces.map((piece, i) => (typeof piece === "string" ? piece : piece.tag === "em" ? <em key={i}>{emphasised(piece.children)}</em> : <strong key={i}>{emphasised(piece.children)}</strong>));
 export function Heading({ text, level, align }: HeadingProps) {
   const Tag = level === "h1" || level === "h3" ? level : "h2";
   return text ? <Tag className={`my-3 font-display font-semibold leading-tight ${HEADING_SIZE[Tag]} ${alignClass(align)}`}>{emphasised(headingPieces(text))}</Tag> : null;
@@ -369,8 +369,8 @@ export function ListItem({ text, icon, dragRef, editing }: ListItemProps) {
 
 export type TestimonialsProps = { items: Slot; layout?: "grid" | "row"; editing?: boolean };
 
-/** The card sizes of the scrolling row, against the room the row has: one with a peek of the next on a narrow one, two, then three. */
-const ROW_CARDS = "[&>*]:w-[85cqw] [&>*]:shrink-0 [&>*]:snap-start @cards:[&>*]:w-[calc((100cqw-1rem)/2)] @columns:[&>*]:w-[calc((100cqw-2rem)/3)]";
+/** The card sizes of the scrolling row, against the room the row has: 1.15 cards in view on a narrow one, 1.8, then 2.5, so a peek of the next card always shows at the edge. */
+const ROW_CARDS = "[&>*]:w-[calc((100cqw-1rem)/1.15)] [&>*]:shrink-0 [&>*]:snap-start @cards:[&>*]:w-[calc((100cqw-1rem)/1.8)] @columns:[&>*]:w-[calc((100cqw-2rem)/2.5)]";
 
 /**
  * Quotes, each a `Testimonial` in the `items` slot. `layout` "grid" (the default, and what a page saved before the choice
@@ -390,25 +390,15 @@ export function Testimonials({ items: Items, layout, editing }: TestimonialsProp
 
 export type TestimonialProps = { imageAssetId?: string; alt?: string; decorative?: boolean; quote: string; name: string; detail: string } & ItemProps;
 
-/** One quote with who said it. Nothing is drawn without the quote itself. An optional round portrait sits above the quote; without one the card is as it was. */
+/**
+ * One quote with who said it. Nothing is drawn without the quote itself. An optional round portrait sits above the quote; without one the card is as it was.
+ * The quote takes `**bold**` and `*italic*` like a Heading (heading-emphasis.ts), drawn as elements, never as HTML. The card itself is `TestimonialCard`
+ * (a client part): in the scrolling row it clips a long quote and opens the whole card in a dialog; in the grid it shows the quote whole.
+ */
 export function Testimonial({ imageAssetId, alt, decorative, quote, name, detail, dragRef, editing }: TestimonialProps) {
   if (!quote && !editing) return null;
   const photo = pageImage(imageAssetId, "thumb");
-  return (
-    <figure ref={dragRef} className="rounded-xl border-t-4 border-accent bg-tile p-5 text-ink shadow-sm">
-      {photo && (
-        // eslint-disable-next-line @next/next/no-img-element -- served by the media route, already sized by its preset
-        <img src={photo} alt={decorative ? "" : (alt ?? "")} loading="lazy" decoding="async" className="mb-3 h-20 w-20 rounded-full object-cover" />
-      )}
-      <blockquote className="whitespace-pre-line">“{quote}”</blockquote>
-      {(name || detail) && (
-        <figcaption className="mt-3 text-sm">
-          <span className="font-semibold">{name}</span>
-          {detail && <span className="block text-ink-muted">{detail}</span>}
-        </figcaption>
-      )}
-    </figure>
-  );
+  return <TestimonialCard photo={photo} alt={decorative ? "" : (alt ?? "")} quote={quote} name={name} detail={detail} dragRef={dragRef} />;
 }
 
 // ---- Accordion and FAQ ---------------------------------------------------------------------------------------
