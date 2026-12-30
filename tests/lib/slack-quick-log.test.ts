@@ -18,6 +18,8 @@ vi.mock("@/lib/slack-member-ids", () => ({ resolveMemberIdForSlackUser: (...args
 vi.mock("@/lib/slack-bot-token", () => ({ getSlackBotToken: async () => null }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({}) }));
 
+import { handleDmInteraction } from "@/lib/prickle-dm-interactions";
+import { buildCheckoutBlocks } from "@/lib/prickle-checkin-dms";
 import { POST } from "@/app/api/webhooks/slack/interactions/route";
 
 const ADA = "mbr_AAAAAAAAAAA1";
@@ -97,5 +99,27 @@ describe("writing quick log from a Slack DM", () => {
 
     expect(res.status).toBe(200);
     expect(dataset.activities).toEqual([]);
+  });
+});
+
+describe("answering a mood question in the check-out DM", () => {
+  it("keeps a number typed in the progress box when the message is rewritten", async () => {
+    dataset.prickles.push({ id: "prkl_AAAAAAAAAAA1", typeId: "prty_AAAAAAAAAAA1", hostId: null, title: null, startTime: "2026-12-21T23:30:00Z", endTime: "2026-12-22T00:30:00Z", source: "calendar", calendarEventId: null } as never);
+    const blocks = buildCheckoutBlocks("prkl_AAAAAAAAAAA1", "Progress Prickle", null, [{ projectId: "wprj_1", projectTitle: "Novel", measure: "words" }]);
+    const update = vi.fn(async () => {});
+    const scale = blocks.find((b) => b.block_id === "prickle_checkin:prkl_AAAAAAAAAAA1:pleasant_after");
+
+    await handleDmInteraction({
+      repos,
+      memberId: ADA,
+      action: { action_id: scale.elements[0].action_id, block_id: scale.block_id, value: "4" },
+      blocks,
+      text: "t",
+      inputValues: { "quick_log:prkl_AAAAAAAAAAA1:wprj_1:words": { writing_quick_log: { type: "number_input", value: "1164" } } },
+      update,
+    });
+
+    const sent = (update.mock.calls[0] as unknown as [{ blocks: any[] }])[0].blocks;
+    expect(sent.find((b) => b.type === "input").element.initial_value).toBe("1164");
   });
 });

@@ -2,6 +2,7 @@ import {
   closedDmBlocks,
   dismissCheckinHalf,
   goneDmBlocks,
+  keepTypedNumbers,
   parseCheckinAnswer,
   parseDismiss,
   parseQuickLogAnswer,
@@ -37,6 +38,8 @@ export interface DmInteraction {
   memberId: string;
   /** The action as Slack sends it in `block_actions` (`action_id`, `block_id`, `value`, `selected_option`, ...). */
   action: any;
+  /** What is typed in the message's inputs right now (Slack's `state.values`); the Hub chat has none. */
+  inputValues?: any;
   /** The message as it stands now. */
   blocks: any[] | undefined;
   text: string;
@@ -64,7 +67,7 @@ async function handleCheckinAnswer(i: DmInteraction, answer: CheckinAnswer) {
     if (error === PRICKLE_GONE) await replaceWithGoneNote(i);
     return;
   }
-  const blocks = withSavedAnswer(i.blocks, answer);
+  const blocks = keepTypedNumbers(withSavedAnswer(i.blocks, answer), i.inputValues);
   if (blocks) await i.update({ text: i.text, blocks });
 }
 

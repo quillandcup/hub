@@ -24,6 +24,7 @@ import {
   replaceAnsweredBlock,
   saveCheckinAnswer,
   withSavedAnswer,
+  keepTypedNumbers,
   QUICK_LOG_ACTION_ID,
   type GoalCandidate,
   type UpcomingPrickle,
@@ -625,5 +626,28 @@ describe("skipping a question in a DM", () => {
     expect(
       parseCheckinAnswer({ action_id: `${CHECKIN_ANSWER_ACTION_ID}:skip`, block_id: "prickle_checkin:p1:energy_before", type: "button", value: "skip" })
     ).toEqual({ prickleId: "p1", field: "energy_before", values: ["skip"] });
+  });
+});
+
+describe("keepTypedNumbers", () => {
+  const blocks = () => buildCheckoutBlocks("p1", "Progress Prickle", EMPTY, [{ projectId: "wprj_1", projectTitle: "Novel", measure: "words" }]);
+  const box = (bs: any[] | undefined) => bs!.find((b) => b.type === "input").element;
+  const typed = (value: string | null) => ({ "quick_log:p1:wprj_1:words": { writing_quick_log: { type: "number_input", value } } });
+
+  it("puts a number typed but not yet entered back into its box", () => {
+    expect(box(keepTypedNumbers(blocks(), typed("1164"))).initial_value).toBe("1164");
+  });
+
+  it("leaves the box empty when nothing is typed, and the other blocks as they are", () => {
+    const original = blocks();
+    for (const values of [typed(null), typed("  "), {}, undefined, null]) {
+      const kept = keepTypedNumbers(original, values)!;
+      expect(box(kept).initial_value).toBeUndefined();
+      expect(kept.filter((b) => b.type !== "input")).toEqual(original.filter((b) => b.type !== "input"));
+    }
+  });
+
+  it("passes a message with no blocks through", () => {
+    expect(keepTypedNumbers(undefined, typed("5"))).toBeUndefined();
   });
 });
