@@ -62,6 +62,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "landing-reading-depth-events",
+    date: "2026-12-30",
+    audience: "engineering",
+    category: "new",
+    title: "Public landing pages report reading depth to Google Analytics",
+    summary: "The homepage and other public pages send one Google Analytics event the first time each block is half on screen, and one for each sign-up button or form, so drop-off can be read block by block.",
+    body:
+      "Google Analytics only reports a scroll at 90%, which says nothing about which block a visitor left at. The public render now marks each block's box and each sign-up control with a data attribute, and one client component (`DepthTracker`) watches them with a single observer and two delegated listeners, so the blocks stay server-rendered.\n\n" +
+      "- **Events:** `landing_block_seen` and `landing_cta_clicked`, built in one place (`src/lib/landing/depth-events.ts`).\n" +
+      "- **Consent:** they go through `gtag` only, so Consent Mode treats them like page views; no new cookie, storage or table, and nothing the visitor typed.\n" +
+      "- **Scope:** the public route only, not the editor, the admin preview or the member area.\n\n" +
+      "How to read them (custom dimensions to register in GA, funnel setup): `docs/product/LANDING_PAGES.md`, \"Reading depth\".",
+  },
+  {
     slug: "checkout-skips-finished-projects",
     date: "2026-12-29",
     audience: "product",

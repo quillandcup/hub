@@ -196,7 +196,7 @@ function boxed(definition: PageBlockDefinition) {
     // A section that grows to the height of its column needs the box around it to do the same.
     const tall = props.stretch === true;
     return (
-      <div ref={puck?.dragRef ?? undefined} className={`min-w-0 ${tall ? "h-full" : ""} ${spanClasses(span, spanMobile)}`}>
+      <div ref={puck?.dragRef ?? undefined} data-lp-block={definition.type} className={`min-w-0 ${tall ? "h-full" : ""} ${spanClasses(span, spanMobile)}`}>
         <Block {...props} {...(holdsSlots ? { editing: Boolean(puck?.isEditing) } : {})} />
       </div>
     );

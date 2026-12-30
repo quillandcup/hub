@@ -38,6 +38,7 @@ Puck 0.24 peers on React 18 or 19 and was checked against this app's Next 16 and
 - [Templates](#templates)
 - [Opt-in forms](#opt-in-forms)
 - [Exit popup](#exit-popup)
+- [Reading depth](#reading-depth)
 - [Importing from Kajabi](#importing-from-kajabi)
   - [Videos](#videos)
   - [The live page](#the-live-page)
@@ -151,7 +152,7 @@ Pictures come from the media library through the same `MediaPicker` (surface `la
 - A prop named `href` or `url` is a link and goes through `safeHref` (http, https, mailto, a path on this site, an anchor; nothing else) on save, on render, and in the block itself.
 - Video accepts only YouTube, Vimeo and Mux player links; the iframe address is built from the extracted video id, with `sandbox`, so a pasted link can't point the frame elsewhere (`parseEmbed`).
 - Sections can fade in; it is a CSS animation inside `prefers-reduced-motion: no-preference`.
-- The public page sends nothing to an analytics provider and records no visitor. The site's consent banner and Google Analytics rules apply as on every page. There is no anonymous usage event yet (TODO).
+- The public page records no visitor and writes nothing of its own. The only thing it sends is two Google Analytics events through `gtag` (see "Reading depth"), which follow the site's consent banner and Google Analytics rules as on every page.
 
 ## Blocks
 
@@ -372,6 +373,17 @@ The **Exit popup** block (the "Layout" group, `ExitPopup`) is Kajabi's Exit Popu
 - **Consent (what we found).** The only thing kept on the visitor's device is two records in `localStorage` (`lp-popup-site:closed`: per popup key, when it was closed and its days; `lp-popup-site:signed-up`: per sign-up form id, when; the newest 50 of each, expired ones dropped; no personal id, nothing identifying; the first version's per-page `lp-popup:<page>` is only read, never written or removed). `/privacy` describes member storage and says what is kept "to make the Hub work" needs no consent; a public visitor's popup record is a marketing-frequency preference, which is not the same thing, and the consent banner's own rule (EU, EEA, UK and where the country is unknown) is the one the app already uses for anything measuring a device. **Conservative default:** where the banner asks, the record is kept **only after Accept** (`mayRemember`; the root layout marks `<html data-consent-required>` for those visitors); without it the popup shows at most once per page load and nothing is stored. Elsewhere it is kept. Nothing is sent to a server, an analytics provider or Sentry, and the popup has no analytics events (`docs/TODO.md`, "Exit popup: next slices"). Whether this storage may be treated as exempt, and what a public notice says, is the owner's decision (`docs/TODO.md`).
 - **Sign-ups** go where the Sign-up form goes (Kajabi, through the relay): the relay checks the form against the published page, and finds one inside the popup like any other.
 - **Tests**: `tests/lib/landing-exit-popup.test.ts` (settings, triggers, frequency, consent, cookie, record), `tests/components/landing-exit-popup.test.tsx` (the popup: delay, exit intent, Escape, focus, scroll, remembered, consent, devices, preview, editor), `tests/components/landing-exit-popup-render.test.tsx` and `tests/lib/landing-exit-popup-check.test.ts` (public render, fields, publish check, cleaning).
+
+## Reading depth
+
+A published page (`/p/<slug>`, and the homepage `/`, whose slug is `home`) tells Google Analytics 4 how far down a visitor got and where they clicked. The admin preview, the editor and the member area send nothing.
+
+- **`landing_block_seen`**: the first time each top-level block (a Section counts as one) is at least half on screen, or fills half the viewport when it is taller than the screen, once per page view. Parameters: `page_slug`, `block_type` (the block's type name, such as `Hero` or `Section`), `block_position` (1-based among the page's top-level blocks, in page order) and `block_count` (how many top-level blocks the page has).
+- **`landing_cta_clicked`**: a click on a Button, a Buttons-row button or a Hero or banner action, or a submit of the Sign-up form (once the browser has accepted its fields). Parameters: `page_slug`, `block_type` and `block_position` of the block it sits in (`popup` and `0` for the exit popup, which draws over the page), and `cta_kind` (`button` or `form`). Nothing the visitor typed is sent.
+- **How it works.** Each block's box in the public render carries `data-lp-block="<type>"` and each button and the sign-up form carry `data-lp-cta`. One small client component, `DepthTracker` (`src/components/landing/DepthTracker.tsx`), mounted by `LandingRender` only when the public route passes `trackSlug`, runs one IntersectionObserver and two delegated listeners; the blocks stay server-rendered. Event names and payloads are built in `src/lib/landing/depth-events.ts`.
+- **Consent.** They go through `window.gtag` only, the same call as every other Google Analytics event on the site, so Consent Mode v2 and the banner (`src/app/layout.tsx`) decide what Google keeps, exactly as for page views. No cookie, storage, vendor or `analytics_events` row is added (that stream is for signed-in members). With no GA id on the page, or `gtag` missing, nothing is sent and nothing throws.
+- **Reading it in GA.** Each event is an event in GA4's Reports (Events). For a block-by-block drop-off, use Explore, Funnel exploration, with one step per `landing_block_seen` filtered on `block_position` (1, 2, 3...), and `page_slug` as a filter or breakdown. Custom parameters only show up in reports and Explore once they are registered as custom dimensions (event-scoped) in GA Admin, Custom definitions: register `page_slug`, `block_type`, `block_position`, `block_count` and `cta_kind`; `block_position` and `block_count` can be custom metrics or dimensions. Data starts from the day they are registered. This was not checked in the GA admin or in a real browser when it was written: look at GA's DebugView once after the first deploy.
+- **Tests**: `tests/lib/landing-depth-events.test.ts` (payloads, the seen rule, no throw without `gtag`), `tests/components/landing-depth-tracker.test.tsx` (once per block with a mocked observer, clicks and submits, nothing without a slug or `gtag`).
 
 ## Importing from Kajabi
 

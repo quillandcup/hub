@@ -88,7 +88,7 @@ export default function OptInForm({ kajabiFormId, instagramField, buttonLabel, r
   }
 
   return (
-    <form onSubmit={onSubmit} className="mx-auto my-3 max-w-md space-y-4 text-left">
+    <form onSubmit={onSubmit} data-lp-cta="" className="mx-auto my-3 max-w-md space-y-4 text-left">
       <div>
         <label htmlFor={`optin-name-${kajabiFormId}`} className="block text-sm font-medium">
           Name

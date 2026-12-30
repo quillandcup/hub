@@ -259,7 +259,7 @@ export function Button({ label, href, look, color, shape, align, full }: ButtonP
   return (
     <div className={`my-3 ${pick(JUSTIFY, align, "center")}`}>
       {target ? (
-        <a href={target} className={buttonClasses(look, color, shape, full)}>
+        <a href={target} data-lp-cta="" className={buttonClasses(look, color, shape, full)}>
           {label}
         </a>
       ) : (
@@ -292,7 +292,7 @@ export function RowButton({ label, href, look, color, shape, dragRef, editing }:
   return (
     <li ref={dragRef}>
       {target && label ? (
-        <a href={target} className={classes}>
+        <a href={target} data-lp-cta="" className={classes}>
           {label}
         </a>
       ) : (
@@ -762,7 +762,7 @@ function ActionLink({ label, href, look, dark }: Partial<LinkProp> & { look: But
   const target = safeHref(href);
   const classes = buttonClasses(look, dark ? "light" : "plum", "pill", false);
   return target ? (
-    <a href={target} className={classes}>
+    <a href={target} data-lp-cta="" className={classes}>
       {label}
     </a>
   ) : (
