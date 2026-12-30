@@ -1,4 +1,4 @@
-import { KAJABI_LOGIN_URL, ROOT_HOST, SUPPORT_EMAIL } from "@/lib/config";
+import { KAJABI_CARDS_URL, KAJABI_LOGIN_URL, ROOT_HOST, SUPPORT_EMAIL } from "@/lib/config";
 import type { LegalSection } from "@/content/legal";
 import type { RichPart } from "@/lib/trust-text";
 
@@ -9,12 +9,15 @@ import type { RichPart } from "@/lib/trust-text";
  * - the sign-in address is the courses site's login (billing and accounts are still there) and the support address comes from the config instead of being typed in, "visit <account address>" reads "visit your account page", and the two
  *   mentions of the privacy policy are links to `/privacy`;
  * - the governing law reads "the State of Tennessee, United States" (it said "Netherlands"), and the site is defined as the root host "and its subdomains";
+ * - "update all billing information" (Credit Card Payments) is a link to the courses site's card page;
  * - "Crazy Egg Website" (left over from the template the text was made from) reads "Quill & Cup Website".
  */
 export const TERMS_TITLE = "Terms & Conditions";
 
 // Billing and accounts are still on the courses site (Kajabi), so the sign-in link is its login, not the Hub's, until they move.
 const loginLink = { link: KAJABI_LOGIN_URL, text: KAJABI_LOGIN_URL } as const;
+// Where the card Kajabi bills is updated (the courses site, like the sign-in).
+const cardsLink = { link: KAJABI_CARDS_URL, text: "update all billing information" } as const;
 const privacyLink = { link: "/privacy", text: "Privacy Policy" } as const;
 
 const viewPlan = (site: string): readonly RichPart[] => [`visit ${site}, login at `, loginLink, " and visit your account page after logging in."];
@@ -69,7 +72,11 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
       { kind: "subheading", text: "Credit Card Payments" },
       {
         kind: "p",
-        text: "All fees for your Plan will be billed to your credit card. You authorize the card issuer to pay any amounts described herein and in your Plan and authorize us (or a billing agent acting on our behalf) to continue charging all such amounts to your credit card account until you or we cancel or terminate your Plan as provided herein or these amounts are paid in full, whichever is later. You must provide current, complete and accurate billing and credit card information. You must promptly update all billing information (such as billing address, card number and expiration date) to keep your account current, complete and accurate, and you must promptly notify Quill & Cup if your credit card is lost or stolen, or if you become aware of a potential breach of security (such as an unauthorized disclosure or use of your username or password). You authorize us to obtain updated or replacement expiration dates for your credit card in the event that the credit card you provided us expires. We reserve the right to charge any renewal card issued to you as a replacement. If payment is not received from your credit card issuer, you agree to pay all amounts due upon demand. You agree to pay all costs of collection, including attorney's fees and costs, on any outstanding balance. In certain instances, the issuer of your credit card may charge you a foreign transaction fee or related charges, which you will be responsible to pay. Please check with your bank and credit card issuer for details.",
+        text: [
+          "All fees for your Plan will be billed to your credit card. You authorize the card issuer to pay any amounts described herein and in your Plan and authorize us (or a billing agent acting on our behalf) to continue charging all such amounts to your credit card account until you or we cancel or terminate your Plan as provided herein or these amounts are paid in full, whichever is later. You must provide current, complete and accurate billing and credit card information. You must promptly ",
+          cardsLink,
+          " (such as billing address, card number and expiration date) to keep your account current, complete and accurate, and you must promptly notify Quill & Cup if your credit card is lost or stolen, or if you become aware of a potential breach of security (such as an unauthorized disclosure or use of your username or password). You authorize us to obtain updated or replacement expiration dates for your credit card in the event that the credit card you provided us expires. We reserve the right to charge any renewal card issued to you as a replacement. If payment is not received from your credit card issuer, you agree to pay all amounts due upon demand. You agree to pay all costs of collection, including attorney's fees and costs, on any outstanding balance. In certain instances, the issuer of your credit card may charge you a foreign transaction fee or related charges, which you will be responsible to pay. Please check with your bank and credit card issuer for details.",
+        ],
       },
       { kind: "subheading", text: "Payment Terms, Refunds, and Upgrade and Downgrade Terms" },
       {

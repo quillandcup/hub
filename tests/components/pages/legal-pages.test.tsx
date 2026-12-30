@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { MEMBER_IDENTITY, MEMBER_USER, renderServerPage, resetServerPageMocks, signInAs } from "@/tests/helpers/server-page";
-import { KAJABI_LOGIN_URL, ROOT_HOST, SUPPORT_EMAIL } from "@/lib/config";
+import { KAJABI_CARDS_URL, KAJABI_LOGIN_URL, ROOT_HOST, SUPPORT_EMAIL } from "@/lib/config";
 import { TERMS_SECTIONS } from "@/content/terms";
 import { CODE_OF_CONDUCT_SECTIONS } from "@/content/code-of-conduct";
 import { plainText } from "@/lib/trust-text";
@@ -51,6 +51,17 @@ describe("/terms", () => {
     expect(screen.getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
     for (const link of screen.getAllByRole("link", { name: "Privacy Policy" })) expect(link).toHaveAttribute("href", "/privacy");
     expect(container.textContent).not.toContain("Crazy Egg");
+  });
+
+  it("links the instruction to update billing information to the courses site's card page, and nothing else does", async () => {
+    signInAs(null);
+    const { container } = await renderServerPage(TermsPage, {});
+    const cards = screen.getAllByRole("link", { name: "update all billing information" });
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toHaveAttribute("href", KAJABI_CARDS_URL);
+    expect(KAJABI_CARDS_URL.startsWith(KAJABI_LOGIN_URL.replace(/\/login$/, ""))).toBe(true);
+    expect(cards[0].closest("p")?.textContent).toContain("You must promptly update all billing information (such as billing address, card number and expiration date) to keep your account current");
+    expect(container.querySelectorAll(`a[href="${KAJABI_CARDS_URL}"]`)).toHaveLength(1);
   });
 
   it("is governed by Tennessee law, covers the root host and its subdomains, and names no Dutch law", async () => {

@@ -377,6 +377,7 @@ export function publicSite(live: boolean) {
     SITE_URL: site,
     KAJABI_COURSES_URL: kajabiCoursesUrl,
     KAJABI_LOGIN_URL: `${kajabiCoursesUrl}/login`,
+    KAJABI_CARDS_URL: `${kajabiCoursesUrl}${appConfig.kajabiCardsPath}`,
     JOIN_URL: `${site}/free-trial`,
     FEATURED_COURSE_OFFER_URL: `${kajabiCoursesUrl}/waitlist`,
     ROOT_HOST: new URL(site).host,
@@ -395,6 +396,9 @@ export const PUBLIC_PAGES_URL: string = site.PUBLIC_PAGES_URL;
 
 /** Where a member who still needs Kajabi signs in (config/app.ts `kajabiLoginUrl`). */
 export const KAJABI_LOGIN_URL: string = site.KAJABI_LOGIN_URL;
+
+/** Where a member updates the card Kajabi bills (config/app.ts `kajabiCardsPath`); on the courses site, like the login. */
+export const KAJABI_CARDS_URL: string = site.KAJABI_CARDS_URL;
 
 /** Where the homepage's "Join" link goes (config/app.ts `joinUrl`). */
 export const JOIN_URL: string = site.JOIN_URL;
