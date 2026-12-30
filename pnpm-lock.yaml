@@ -411,7 +411,7 @@ importers:
         version: 10.7.1(postcss@8.5.35)
       checkly:
         specifier: latest
-        version: 10.15.1(supports-color@8.1.1)
+        version: 10.15.2(supports-color@8.1.1)
       csp_evaluator:
         specifier: ^1.1.8
         version: 1.1.8
@@ -4701,8 +4701,8 @@ packages:
   character-reference-invalid@2.0.1:
     resolution: {integrity: sha512-iBZ4F4wRbyORVsu0jPV7gXkOsGYjGHPmAyv+HiHG8gi5PtC9KI2j1+v8/tlibRvjoWX027ypmG/n0HtO5t7unw==}
 
-  checkly@10.15.1:
-    resolution: {integrity: sha512-12xAMaFJZk7VFG5ObK3vRJELTYBFHWd0s5s0lkmo3hlmauf2gSyuAlyhI41CTsDPcedZJbW8esVRuz5/ChU0cg==}
+  checkly@10.15.2:
+    resolution: {integrity: sha512-FoJHmEzwCg2PbLkyv3eazGHDpBKakF0RO947Gcfvh4YsNEX3PIBBJvV0ssWulgwVUXfGd4JH9XfGA4zJvy1Nog==}
     engines: {node: '>=22.13.0'}
     hasBin: true
 
@@ -8750,8 +8750,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -12722,7 +12722,7 @@ snapshots:
 
   character-reference-invalid@2.0.1: {}
 
-  checkly@10.15.1(supports-color@8.1.1):
+  checkly@10.15.2(supports-color@8.1.1):
     dependencies:
       '@oclif/core': 5.1.17
       '@oclif/plugin-help': 7.0.13
@@ -13208,7 +13208,7 @@ snapshots:
       cors: 2.8.6
       debug: 4.4.3(supports-color@8.1.1)
       engine.io-parser: 5.2.3
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -14004,7 +14004,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -15381,7 +15381,7 @@ snapshots:
       socks: 2.8.10
       split2: 4.2.0
       worker-timers: 8.0.34
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -16523,7 +16523,7 @@ snapshots:
       '@vercel/sandbox': 3.1.0
       async-retry: 1.3.3
       debug: 4.4.3(supports-color@8.1.1)
-      ws: 8.23.1
+      ws: 8.23.4
       zod: 4.6.7
     transitivePeerDependencies:
       - bare-abort-controller
@@ -16699,7 +16699,7 @@ snapshots:
   socket.io-adapter@2.5.8(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -17692,7 +17692,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   wsl-utils@0.4.0:
     dependencies:
