@@ -3,6 +3,7 @@ import { faqStructuredData } from "@/lib/landing/faq-schema";
 import { withPopupFormIds } from "@/lib/landing/exit-popup";
 import { sanitizeLandingData } from "@/lib/landing/sanitize";
 import { jsonLdScript } from "@/lib/writer-profile-seo";
+import DepthTracker from "./DepthTracker";
 import type { PageBlockRegistry } from "./block-registry";
 import { withStandIns } from "./block-placeholder";
 import { buildRenderConfig, pageBlocks, renderConfig, renderConfigFor, type FrameContext } from "./config";
@@ -19,8 +20,11 @@ import { buildRenderConfig, pageBlocks, renderConfig, renderConfigFor, type Fram
  * `structuredData` is set by the published public route only (never the admin preview, never the editor's canvas, which does not use
  * this component): it adds the page's FAQ as schema.org JSON-LD (`faqStructuredData`). That is a data block, not a script that runs, so
  * the per-request nonce of src/lib/csp.ts does not apply to it (as for the writer profile's); `jsonLdScript` escapes `<`.
+ *
+ * `trackSlug` is set by the published public route only (as `structuredData` is): it mounts the tracker that tells Google Analytics which block a visitor reached
+ * and which sign-up button they used (src/lib/landing/depth-events.ts). The admin preview and the member area leave it out, so they send nothing.
  */
-export default function LandingRender({ data, frame, registry = pageBlocks, structuredData = false }: { data: unknown; frame?: FrameContext; registry?: PageBlockRegistry; structuredData?: boolean }) {
+export default function LandingRender({ data, frame, registry = pageBlocks, structuredData = false, trackSlug }: { data: unknown; frame?: FrameContext; registry?: PageBlockRegistry; structuredData?: boolean; trackSlug?: string }) {
   const clean = withPopupFormIds(sanitizeLandingData(data));
   const base = registry === pageBlocks ? renderConfig : buildRenderConfig(registry);
   const config = withStandIns(frame ? renderConfigFor(frame, base) : base, clean, registry, false);
@@ -28,6 +32,7 @@ export default function LandingRender({ data, frame, registry = pageBlocks, stru
   return (
     <>
       <Render config={config} data={clean as unknown as Data} />
+      {trackSlug && <DepthTracker slug={trackSlug} />}
       {faq && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(faq) }} />}
     </>
   );
