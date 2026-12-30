@@ -243,7 +243,7 @@ describe("/privacy page", () => {
     expect(cookies.getByRole("heading", { name: "Cookies and similar storage" })).toBeInTheDocument();
     expect(cookies.getByText(/so we don't need your consent for it, and you\s+can clear it in your browser settings/)).toBeInTheDocument();
     const list = within(cookies.getByText("To make the Hub work:").closest("ul")!);
-    expect(list.getAllByRole("listitem")).toHaveLength(4);
+    expect(list.getAllByRole("listitem")).toHaveLength(5);
     expect(list.getByText(/your last chat channel,\s+your video speed and captions, and your recent searches/)).toBeInTheDocument();
     expect(list.getByText("Visit number", { selector: "strong" })).toBeInTheDocument();
     expect(list.getByText(/expires after 30 minutes without activity and holds nothing about you/)).toBeInTheDocument();
@@ -326,7 +326,9 @@ describe("/privacy page", () => {
     expect(services.getByText(/asked using a hash of your email address/)).toBeInTheDocument();
     expect(services.queryByText(/scrambled/)).not.toBeInTheDocument();
     expect(services.getByText(/Our database and hosting are in the United States, so if you use the Hub from elsewhere your information is transferred\s+there/)).toBeInTheDocument();
-    expect(services.getByText(/certified under the EU-U\.S\. Data Privacy Framework \(and its UK extension\) or we rely on standard\s+contractual clauses with them/)).toBeInTheDocument();
+    expect(services.getByText(/certified under the EU-U\.S\. Data Privacy Framework \(and its UK extension\), except our database provider, which relies on standard\s+contractual clauses in its data processing terms/)).toBeInTheDocument();
+    expect(services.getByText(/We check the certification list each autumn and whenever we add a provider/)).toBeInTheDocument();
+    expect(services.queryByText(/or we rely on standard/)).not.toBeInTheDocument();
     // The hosting provider's own aggregate counts can't be switched off per member, and the page says so next to the switch.
     expect(section("choices").getByText(/that count is not part of\s+this switch/)).toBeInTheDocument();
     // Internal providers stay generic; the services members use or see directly (Slack, Zoom, Google Analytics, Gravatar) are named.
@@ -365,7 +367,7 @@ describe("/privacy policy sections", () => {
     expect(visitors.getByText(/You don't need an account to read our home page and our landing pages/)).toBeInTheDocument();
     expect(visitors.getByText(/passes your name, email address and Instagram handle \(if you gave one\) straight on to our email and course platform/)).toBeInTheDocument();
     expect(visitors.getByText(/The Hub does not keep a copy and does not write them to its logs or usage statistics/)).toBeInTheDocument();
-    expect(visitors.getByText(/count how many times one connection address has tried a form/)).toBeInTheDocument();
+    expect(visitors.getByText(/count how many times the same internet \(IP\) address has tried a form, and we keep that address with the count/)).toBeInTheDocument();
     const courses = visitors.getByText((_, el) => el?.tagName === "LI" && (el.textContent ?? "").includes(`(${new URL(KAJABI_COURSES_URL).host}) is run by that same platform`));
     expect(courses).toHaveTextContent(/has its own sign-in and sets its own cookies/);
   });
@@ -373,7 +375,7 @@ describe("/privacy policy sections", () => {
   it("lists the cookies the courses and billing site sets, with purpose and duration, and makes no consent claim for it", () => {
     const cookies = section("cookies");
     expect(cookies.getByRole("heading", { name: "On our courses and billing site" })).toBeInTheDocument();
-    expect(cookies.getByText(`Our course platform runs ${new URL(KAJABI_COURSES_URL).host}, and it sets its own cookies there, separate from the ones above. This is what it lists:`)).toBeInTheDocument();
+    expect(cookies.getByText(`Our course platform runs ${new URL(KAJABI_COURSES_URL).host}, and it sets its own cookies there, separate from the ones above. The first four below are always on. The rest are set only if you allow them in the cookie banner there. This is what it lists:`)).toBeInTheDocument();
     const row = (name: string) => within(cookies.getByText(name, { selector: "td" }).closest("tr")!);
     expect(row("Sign-in").getByText("1 day")).toBeInTheDocument();
     expect(row("Bot check").getByText("30 minutes")).toBeInTheDocument();
@@ -382,7 +384,19 @@ describe("/privacy policy sections", () => {
     expect(row("Visit counts").getByText("1 day to 2 years")).toBeInTheDocument();
     expect(row("Landing page tracking").getByText("6 months")).toBeInTheDocument();
     expect(row("Preview bar").getByText(/Only staff see it/)).toBeInTheDocument();
-    expect(cookies.queryByText(/banner on that site|you allow it on/i)).not.toBeInTheDocument();
+    expect(cookies.getByText(/The first four below are always on. The rest are set only if you allow them in the cookie banner there/)).toBeInTheDocument();
+    expect(row("Visit counts").getByText(/Only if you allow them in the banner/)).toBeInTheDocument();
+    expect(row("Landing page tracking").getByText(/Only if you allow them in the banner/)).toBeInTheDocument();
+    expect(row("Preview bar").getByText(/only if allowed in the banner/)).toBeInTheDocument();
+    for (const always of ["Bot check", "Rate limit", "Sign-in", "Referral"]) expect(row(always).queryByText(/banner/)).not.toBeInTheDocument();
+  });
+
+  it("says what the public pages remember in the browser, and where consent is needed first", () => {
+    const item = section("cookies").getByText(/Pop-ups and sign-ups on our public pages/).closest("li")!;
+    expect(item).toHaveTextContent(/signed up through a form \(for a year\)/);
+    expect(item).toHaveTextContent(/closed a pop-up \(for the number of days that pop-up is set to wait, up to a year\)/);
+    expect(item).toHaveTextContent(/the EU, EEA, UK and anywhere we can't tell where you are\), the notes are kept only if you accept/);
+    expect(item).toHaveTextContent(/stay on your device and are not sent to us/);
   });
 
   it("names no phone number or postal address, which the Hub does not collect", () => {
