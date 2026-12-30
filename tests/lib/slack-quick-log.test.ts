@@ -124,18 +124,19 @@ describe("a number typed in the check-out DM's progress box but not entered", ()
     dataset.prickles.push({ id: PRICKLE, typeId: "prty_AAAAAAAAAAA1", hostId: null, title: null, startTime: "2026-12-21T23:30:00Z", endTime: "2026-12-22T00:30:00Z", source: "calendar", calendarEventId: null } as never);
   });
 
-  it("is saved when another question is answered, and the box becomes its confirmation", async () => {
+  it("is saved when another question is answered, and the box stays showing the number", async () => {
     const { answer, update } = press(typed("1164"));
 
     await answer();
 
     expect(dataset.writingEntries.map((e) => [e.amount, e.measure, e.prickle_id, e.entry_date])).toEqual([[1164, "words", PRICKLE, "2026-12-21"]]);
     const blocks = sentBlocks(update);
-    expect(blocks.some((b) => b.type === "input")).toBe(false);
-    expect(JSON.stringify(blocks)).toContain("Logged 1164 words");
+    const box = blocks.find((b) => b.type === "input");
+    expect(box.element.initial_value).toBe("1164");
+    expect(JSON.stringify(box.label)).toContain("Logged 1164 words");
   });
 
-  it("is not logged again by a later answer once the box has been replaced", async () => {
+  it("is not logged again by a later answer", async () => {
     const first = press(typed("1164"));
     await first.answer();
     const later = press(typed("1164"), sentBlocks(first.update));
@@ -143,6 +144,42 @@ describe("a number typed in the check-out DM's progress box but not entered", ()
     await later.answer();
 
     expect(dataset.writingEntries).toHaveLength(1);
+  });
+
+  it("changes the same entry when the number is typed again and Enter pressed, and the box shows the new number", async () => {
+    const first = press(typed("1164"));
+    await first.answer();
+    const entryId = dataset.writingEntries[0].id;
+    const update = vi.fn(async () => {});
+    const action = { action_id: "writing_quick_log", block_id: BOX, value: "1200" };
+
+    await handleDmInteraction({ repos, memberId: ADA, action, blocks: sentBlocks(first.update), text: "t", update });
+
+    expect(dataset.writingEntries.map((e) => [e.id, e.amount])).toEqual([[entryId, 1200]]);
+    expect(dataset.activities).toHaveLength(1);
+    const box = sentBlocks(update).find((b) => b.type === "input");
+    expect(box.element.initial_value).toBe("1200");
+    expect(JSON.stringify(box.label)).toContain("Logged 1200 words");
+  });
+
+  it("leaves another project's or measure's entry for the same prickle alone", async () => {
+    dataset.writingEntries.push({ id: "wpe_other", member_id: ADA, project_id: "wprj_1", measure: "chapters", mode: "delta", amount: 2, entry_date: "2026-12-21", prickle_id: PRICKLE, note: null, tags: [], created_at: "2026-12-21T23:50:00Z", deleted_at: null } as never);
+
+    await press(typed("1164")).answer();
+
+    expect(dataset.writingEntries.map((e) => [e.measure, e.amount])).toEqual([["chapters", 2], ["words", 1164]]);
+  });
+
+  it("keeps the box and the entry as they were when the change can't be saved", async () => {
+    const first = press(typed("1164"));
+    await first.answer();
+    vi.spyOn(repos.writing, "updateEntry").mockRejectedValue(new Error("db down"));
+    const update = vi.fn(async () => {});
+
+    await handleDmInteraction({ repos, memberId: ADA, action: { action_id: "writing_quick_log", block_id: BOX, value: "1200" }, blocks: sentBlocks(first.update), text: "t", update });
+
+    expect(dataset.writingEntries.map((e) => e.amount)).toEqual([1164]);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("is saved when the check-out is submitted", async () => {
