@@ -62,6 +62,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    slug: "checkout-skips-finished-projects",
+    date: "2026-12-29",
+    audience: "product",
+    category: "fixed",
+    title: "Prickle check-outs stop asking about finished projects",
+    summary: "Once you mark a project Complete, Published or Hibernating, the check-out message no longer asks how much progress you made on it.",
+    body: [
+      "If you finish a project, set its status to Complete (or Published, or Hibernating) and the check-out message after a prickle leaves it out. Your goals and everything you logged stay on the project.",
+      "If you start working on it again, change the status back and the questions return.",
+    ].join("\n\n"),
+  },
+  {
     slug: "course-only-access",
     date: "2026-12-28",
     audience: "staff",

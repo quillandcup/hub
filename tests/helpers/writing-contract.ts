@@ -253,6 +253,29 @@ export function defineWritingContract(name: string, setup: () => WritingContract
       ]);
     });
 
+    it("leaves out goals on a deleted, complete, published or hibernating project", async () => {
+      const [a] = ctx.memberIds;
+      const ids = await ctx.seed({
+        projects: [
+          { key: "on", member: 0, title: "Working", phase: "drafting", createdAt: "2026-01-01T10:00:00Z" },
+          { key: "done", member: 0, title: "Finished", phase: "complete", createdAt: "2026-01-02T10:00:00Z" },
+          { key: "pub", member: 0, title: "Out", phase: "published", createdAt: "2026-01-03T10:00:00Z" },
+          { key: "nap", member: 0, title: "Shelved", phase: "hibernating", createdAt: "2026-01-04T10:00:00Z" },
+          { key: "gone", member: 0, title: "Deleted", phase: "drafting", createdAt: "2026-01-05T10:00:00Z" },
+        ],
+      });
+      const goal = (key: string) => ctx.repo().createGoal({ member_id: a, project_id: ids[key], measure: "words", target_amount: 1 });
+      const [on, done, pub, nap, gone] = await Promise.all(["on", "done", "pub", "nap", "gone"].map(goal));
+      await ctx.repo().deleteProject(a, ids.gone);
+
+      const listed = (await ctx.repo().activeGoalCandidates()).map((c) => c.goal_id);
+      expect(listed).toContain(on);
+      for (const hidden of [done, pub, nap, gone]) expect(listed).not.toContain(hidden);
+
+      await ctx.repo().updateProject(a, ids.done, { phase: "revising" });
+      expect((await ctx.repo().activeGoalCandidates()).map((c) => c.goal_id)).toContain(done);
+    });
+
     describe("progress entries", () => {
     // --- progress entries ---
     const entry = (over: Partial<SeedEntry> = {}): SeedEntry => ({ member: 0, project: "p", entryDate: "2026-02-01", measure: "words", mode: "delta", amount: 10, createdAt: "2026-02-01T10:00:00Z", ...over });
