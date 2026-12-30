@@ -224,6 +224,21 @@ export function replaceAnsweredBlock(blocks: any[] | undefined, blockId: string 
   return blocks.map((b) => (b.block_id === blockId ? confirmationBlock : b));
 }
 
+/**
+ * After a progress answer is saved: keep its box, showing the number and saying it was logged, so the member can type a new
+ * number and press Enter to change it (that changes the same entry). With no such box (an older dropdown DM), the answered
+ * block becomes the confirmation instead.
+ */
+export function markLoggedAnswer(blocks: any[] | undefined, blockId: string | undefined, confirmation: string, amount: number): any[] {
+  const box = Array.isArray(blocks) ? blocks.find((b) => b.block_id === blockId && b.type === "input" && b.element?.type === "number_input") : undefined;
+  if (!box) return replaceAnsweredBlock(blocks, blockId, confirmation);
+  return blocks!.map((b) =>
+    b === box
+      ? { ...box, label: plain(`${confirmation} To change it, type a new number and press Enter.`), element: { ...box.element, initial_value: String(amount) } }
+      : b
+  );
+}
+
 /** One project + measure to ask about in a check-out DM. */
 export interface QuickLogPrompt {
   projectId: string;

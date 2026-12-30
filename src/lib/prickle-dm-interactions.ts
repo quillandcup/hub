@@ -8,7 +8,7 @@ import {
   parseSubmit,
   PRICKLE_GONE,
   QUICK_LOG_ACTION_ID,
-  replaceAnsweredBlock,
+  markLoggedAnswer,
   saveCheckinAnswer,
   withSavedAnswer,
   type CheckinAnswer,
@@ -107,6 +107,24 @@ async function logQuickAnswer(i: DmInteraction, { projectId, prickleId, measure,
     return null;
   }
 
+  const measureLabel = MEASURE_LABELS[measure as WritingMeasure] ?? measure;
+  const confirmation = `✅ Logged ${amount} ${measureLabel.toLowerCase()} — nice work!`;
+
+  // Answered before (the box stays so it can be corrected): change that entry, not add a second one. The same number again is a no-op.
+  const existing = (await writing.prickleEntries(i.memberId, prickleId).catch(() => [])).find(
+    (e) => e.project_id === projectId && e.measure === measure && e.mode === "delta"
+  );
+  if (existing) {
+    if (Number(existing.amount) === amount) return confirmation;
+    try {
+      await writing.updateEntry(i.memberId, existing.id, { amount });
+    } catch (updateError) {
+      console.error("writing_quick_log: failed to change progress entry", updateError);
+      return null;
+    }
+    return confirmation;
+  }
+
   // The prickle's own Eastern date, as the Hub's check-out files it. The UTC date of "now" is tomorrow for an evening answer.
   const prickle = await i.repos.prickles.byId(prickleId).catch(() => null);
   const entryDate = localDateOf(prickle?.startTime ?? new Date().toISOString(), ORG_TIMEZONE);
@@ -143,19 +161,18 @@ async function logQuickAnswer(i: DmInteraction, { projectId, prickleId, measure,
     })
     .catch((activityError) => console.error("writing_quick_log: failed to insert member_activities row", activityError));
 
-  const measureLabel = MEASURE_LABELS[measure as WritingMeasure] ?? measure;
-  return `✅ Logged ${amount} ${measureLabel.toLowerCase()} — nice work!`;
+  return confirmation;
 }
 
 async function handleWritingQuickLog(i: DmInteraction, answer: QuickLogAnswer) {
   const confirmation = await logQuickAnswer(i, answer);
-  if (confirmation) await i.update({ text: confirmation, blocks: replaceAnsweredBlock(i.blocks, i.action.block_id, confirmation) });
+  if (confirmation) await i.update({ text: confirmation, blocks: markLoggedAnswer(i.blocks, i.action.block_id, confirmation, answer.amount) });
 }
 
 /**
  * A number typed in a progress box but not yet entered (the box only sends on Enter) is saved along with whatever else the
- * member does in the message, so answering a mood question or pressing Submit never loses it. Each saved box is swapped for
- * its confirmation, which also keeps a later answer from logging it twice. Returns the message's blocks as they now stand;
+ * member does in the message, so answering a mood question or pressing Submit never loses it. Each saved box shows the
+ * logged number, so a later answer finds that entry and leaves it as it is instead of logging it twice. Returns the message's blocks as they now stand;
  * a zero or an unreadable number is left alone.
  */
 async function logTypedNumbers(i: DmInteraction): Promise<any[] | undefined> {
@@ -166,7 +183,7 @@ async function logTypedNumbers(i: DmInteraction): Promise<any[] | undefined> {
     const answer = parseQuickLogAnswer({ action_id: QUICK_LOG_ACTION_ID, block_id: blockId, value: byAction?.[QUICK_LOG_ACTION_ID]?.value });
     if (!answer || answer.amount <= 0) continue;
     const confirmation = await logQuickAnswer(i, answer);
-    if (confirmation) blocks = replaceAnsweredBlock(blocks, blockId, confirmation);
+    if (confirmation) blocks = markLoggedAnswer(blocks, blockId, confirmation, answer.amount);
   }
   return blocks;
 }

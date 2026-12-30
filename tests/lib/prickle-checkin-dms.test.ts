@@ -22,6 +22,7 @@ import {
   planCheckinDMs,
   planCheckoutDMs,
   replaceAnsweredBlock,
+  markLoggedAnswer,
   saveCheckinAnswer,
   withSavedAnswer,
   QUICK_LOG_ACTION_ID,
@@ -625,5 +626,27 @@ describe("skipping a question in a DM", () => {
     expect(
       parseCheckinAnswer({ action_id: `${CHECKIN_ANSWER_ACTION_ID}:skip`, block_id: "prickle_checkin:p1:energy_before", type: "button", value: "skip" })
     ).toEqual({ prickleId: "p1", field: "energy_before", values: ["skip"] });
+  });
+});
+
+describe("markLoggedAnswer", () => {
+  const blocks = buildQuickLogBlocks("Progress Prickle", "p1", [
+    { projectId: "a", projectTitle: "Novel", measure: "words" },
+    { projectId: "b", projectTitle: "Memoir", measure: "scenes" },
+  ]);
+
+  it("keeps the answered box, filled with the number and labelled as logged; the other box is untouched", () => {
+    const updated = markLoggedAnswer(blocks, blocks[0].block_id, "✅ Logged 5 words", 5);
+    expect(updated[0].type).toBe("input");
+    expect(updated[0].element.initial_value).toBe("5");
+    expect(updated[0].label.text).toContain("✅ Logged 5 words");
+    expect(updated[0].label.text).toContain("press Enter");
+    expect(updated[0].block_id).toBe(blocks[0].block_id);
+    expect(updated[1]).toBe(blocks[1]);
+  });
+
+  it("falls back to the confirmation alone when there is no box to keep", () => {
+    expect(markLoggedAnswer(undefined, "x", "✅ Logged", 5)).toHaveLength(1);
+    expect(markLoggedAnswer(blocks, "missing", "✅ Logged", 5)).toHaveLength(1);
   });
 });
