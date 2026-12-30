@@ -18,6 +18,8 @@ vi.mock("@/lib/slack-member-ids", () => ({ resolveMemberIdForSlackUser: (...args
 vi.mock("@/lib/slack-bot-token", () => ({ getSlackBotToken: async () => null }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceRoleClient: () => ({}) }));
 
+import { handleDmInteraction } from "@/lib/prickle-dm-interactions";
+import { buildCheckoutBlocks, SUBMIT_ACTION_ID } from "@/lib/prickle-checkin-dms";
 import { POST } from "@/app/api/webhooks/slack/interactions/route";
 
 const ADA = "mbr_AAAAAAAAAAA1";
@@ -49,6 +51,32 @@ describe("writing quick log from a Slack DM", () => {
     expect(dataset.activities).toEqual([expect.objectContaining({ member_id: ADA, activity_type: "writing_progress_logged", related_id: dataset.writingEntries[0].id })]);
   });
 
+  // Evening Eastern is already the next day in UTC; the entry belongs to the prickle's own day.
+  it.each([
+    ["an evening prickle in winter", "2026-12-22T00:23:00Z", "2026-12-21"],
+    ["an evening prickle in summer", "2026-07-02T01:30:00Z", "2026-07-01"],
+    ["the night DST ends", "2026-11-02T03:30:00Z", "2026-11-01"],
+    ["a morning prickle", "2026-12-21T15:00:00Z", "2026-12-21"],
+  ])("dates the entry by the prickle's Eastern day: %s", async (_name, startTime, expected) => {
+    dataset.prickles.push({ id: "prkl_AAAAAAAAAAA1", typeId: "prty_AAAAAAAAAAA1", hostId: null, title: null, startTime, endTime: startTime, source: "calendar", calendarEventId: null } as never);
+
+    await answer("wprj_1");
+
+    expect(dataset.writingEntries.map((e) => e.entry_date)).toEqual([expected]);
+  });
+
+  it("falls back to today's Eastern date when the prickle can't be found", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-22T01:30:00Z"));
+    try {
+      await answer("wprj_1");
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(dataset.writingEntries.map((e) => e.entry_date)).toEqual(["2026-12-21"]);
+  });
+
   it("writes nothing to a project that isn't the matched member's", async () => {
     await answer("wprj_2");
 
@@ -71,5 +99,73 @@ describe("writing quick log from a Slack DM", () => {
 
     expect(res.status).toBe(200);
     expect(dataset.activities).toEqual([]);
+  });
+});
+
+describe("a number typed in the check-out DM's progress box but not entered", () => {
+  const PRICKLE = "prkl_AAAAAAAAAAA1";
+  const BOX = `quick_log:${PRICKLE}:wprj_1:words`;
+  const typed = (value: string | null) => ({ [BOX]: { writing_quick_log: { type: "number_input", value } } });
+
+  function press(inputValues: unknown, blocks = buildCheckoutBlocks(PRICKLE, "Progress Prickle", null, [{ projectId: "wprj_1", projectTitle: "Novel", measure: "words" }])) {
+    const update = vi.fn(async () => {});
+    const scale = blocks.find((b) => b.block_id === `prickle_checkin:${PRICKLE}:pleasant_after`);
+    const action = { action_id: scale.elements[0].action_id, block_id: scale.block_id, value: "4" };
+    const submit = { action_id: SUBMIT_ACTION_ID, value: `checkout:${PRICKLE}` };
+    return {
+      update,
+      answer: () => handleDmInteraction({ repos, memberId: ADA, action, blocks, text: "t", inputValues, update }),
+      submit: () => handleDmInteraction({ repos, memberId: ADA, action: submit, blocks, text: "t", inputValues, update }),
+    };
+  }
+  const sentBlocks = (update: ReturnType<typeof vi.fn>) => (update.mock.calls[0] as unknown as [{ blocks: any[] }])[0].blocks;
+
+  beforeEach(() => {
+    dataset.prickles.push({ id: PRICKLE, typeId: "prty_AAAAAAAAAAA1", hostId: null, title: null, startTime: "2026-12-21T23:30:00Z", endTime: "2026-12-22T00:30:00Z", source: "calendar", calendarEventId: null } as never);
+  });
+
+  it("is saved when another question is answered, and the box becomes its confirmation", async () => {
+    const { answer, update } = press(typed("1164"));
+
+    await answer();
+
+    expect(dataset.writingEntries.map((e) => [e.amount, e.measure, e.prickle_id, e.entry_date])).toEqual([[1164, "words", PRICKLE, "2026-12-21"]]);
+    const blocks = sentBlocks(update);
+    expect(blocks.some((b) => b.type === "input")).toBe(false);
+    expect(JSON.stringify(blocks)).toContain("Logged 1164 words");
+  });
+
+  it("is not logged again by a later answer once the box has been replaced", async () => {
+    const first = press(typed("1164"));
+    await first.answer();
+    const later = press(typed("1164"), sentBlocks(first.update));
+
+    await later.answer();
+
+    expect(dataset.writingEntries).toHaveLength(1);
+  });
+
+  it("is saved when the check-out is submitted", async () => {
+    await press(typed("300")).submit();
+
+    expect(dataset.writingEntries.map((e) => e.amount)).toEqual([300]);
+  });
+
+  it.each([["nothing typed", typed(null)], ["a zero", typed("0")], ["not a number", typed("abc")], ["no state", undefined]])("is not logged for %s", async (_name, values) => {
+    const { answer, update } = press(values);
+
+    await answer();
+
+    expect(dataset.writingEntries).toEqual([]);
+    expect(sentBlocks(update).some((b) => b.type === "input")).toBe(true);
+  });
+
+  it("keeps the box when the entry can't be saved", async () => {
+    vi.spyOn(repos.writing, "addEntry").mockRejectedValue(new Error("db down"));
+    const { answer, update } = press(typed("1164"));
+
+    await answer();
+
+    expect(sentBlocks(update).some((b) => b.type === "input")).toBe(true);
   });
 });

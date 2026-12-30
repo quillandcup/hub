@@ -94,6 +94,7 @@ async function handleDmPress(payload: any, action: any) {
     memberId,
     action,
     blocks: payload.message?.blocks,
+    inputValues: payload.state?.values,
     text: payload.message?.text ?? "",
     update: async (message) => {
       const token = await getSlackBotToken();
