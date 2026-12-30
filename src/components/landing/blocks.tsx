@@ -7,6 +7,7 @@ import ExitPopup from "./ExitPopup";
 import ExitPopupEditing from "./ExitPopupEditing";
 import OptInForm, { type OptInFormProps } from "./OptInForm";
 import SectionVideo from "./SectionVideo";
+import TestimonialsRow from "./TestimonialsRow";
 import { describeExitPopup, normalizeExitPopup, normalizeFormIds } from "@/lib/landing/exit-popup";
 import { headingPieces, type HeadingPiece } from "@/lib/landing/heading-emphasis";
 import { sectionPadding } from "@/lib/landing/layout";
@@ -366,10 +367,24 @@ export function ListItem({ text, icon, dragRef, editing }: ListItemProps) {
 
 // ---- Testimonials --------------------------------------------------------------------------------------------
 
-export type TestimonialsProps = { items: Slot; editing?: boolean };
+export type TestimonialsProps = { items: Slot; layout?: "grid" | "row"; editing?: boolean };
 
-/** Quotes in two columns once there is room, each a `Testimonial` in the `items` slot. */
-export function Testimonials({ items: Items, editing }: TestimonialsProps) {
+/** The card sizes of the scrolling row, against the room the row has: one with a peek of the next on a narrow one, two, then three. */
+const ROW_CARDS = "[&>*]:w-[85cqw] [&>*]:shrink-0 [&>*]:snap-start @cards:[&>*]:w-[calc((100cqw-1rem)/2)] @columns:[&>*]:w-[calc((100cqw-2rem)/3)]";
+
+/**
+ * Quotes, each a `Testimonial` in the `items` slot. `layout` "grid" (the default, and what a page saved before the choice
+ * has) is two columns once there is room; "row" is a strip that scrolls sideways and snaps to a card (`TestimonialsRow`).
+ * The editor always draws the grid: cards in a sideways scroller can't be dragged into place.
+ */
+export function Testimonials({ items: Items, layout, editing }: TestimonialsProps) {
+  if (layout === "row" && !editing) {
+    return (
+      <TestimonialsRow>
+        <Items collisionAxis="x" className={`testimonials-row flex w-max items-stretch gap-4 py-4 ${ROW_CARDS} ${itemList(null, false)}`} />
+      </TestimonialsRow>
+    );
+  }
   return <Items collisionAxis="dynamic" className={`grid gap-4 py-4 @cards:grid-cols-2 ${itemList(null, editing)}`} />;
 }
 
