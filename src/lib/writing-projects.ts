@@ -403,6 +403,17 @@ export function isPastPhase(phase: string): boolean {
 }
 
 /**
+ * Phases whose goals the prickle check-in and check-out messages stop asking about: a finished,
+ * published or shelved project has no progress to log. The goals stay (and show on the project);
+ * a phase change back to a working one brings the questions back.
+ */
+export const NO_CHECKOUT_PHASES = ["complete", "published", "hibernating"] as const satisfies readonly ProjectPhase[];
+
+export function isNoCheckoutPhase(phase: string): boolean {
+  return (NO_CHECKOUT_PHASES as readonly string[]).includes(phase);
+}
+
+/**
  * The order of a member's projects: the ones they never placed first (newest first, so a new project is at the top as it
  * always was), then the placed ones by `sort_position`. The database sorts the same way (`projectSummaries`).
  */

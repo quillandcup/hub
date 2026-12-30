@@ -1,4 +1,4 @@
-import { PAST_PHASES, compareGoalOrder, compareProjectOrder, isPastPhase } from "@/lib/writing-projects";
+import { NO_CHECKOUT_PHASES, PAST_PHASES, compareGoalOrder, compareProjectOrder, isNoCheckoutPhase, isPastPhase } from "@/lib/writing-projects";
 import { fetchAllRows } from "@/lib/supabase/paginate";
 import type { Db, Insert, Row, Update } from "./db";
 import { inChunks } from "./query";
@@ -176,7 +176,7 @@ export type GoalForEdit = Pick<WritingGoalRow, "id" | "project_id" | "member_id"
 /** A starred goal with its project's title (a goal always has a project, and a deleted project's goals are deleted with it). */
 export type StarredGoal = GoalColumns & { project_title: string };
 
-/** An active goal on an active project, for the check-in and check-out DMs. */
+/** An active goal on a project still being worked on (not deleted, complete, published or hibernating), for the check-in and check-out DMs. */
 export interface GoalCandidateRow {
   goal_id: string;
   member_id: string;
@@ -516,6 +516,8 @@ export class SupabaseWritingRepository implements WritingRepository {
         .select("id, member_id, project_id, measure, writing_projects!inner(title)")
         .is("archived_at", null)
         .is("deleted_at", null)
+        .is("writing_projects.deleted_at", null)
+        .not("writing_projects.phase", "in", `(${NO_CHECKOUT_PHASES.join(",")})`)
         .order("id")
         .range(offset, offset + GOAL_PAGE - 1);
       if (error) throw new Error(error.message);
@@ -1047,7 +1049,7 @@ export class InMemoryWritingRepository implements WritingRepository {
     for (const g of [...this.liveGoals()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
       if (g.archived_at) continue;
       const project = this.data.writingProjects.find((p) => p.id === g.project_id);
-      if (!project) continue;
+      if (!project || project.deleted_at || isNoCheckoutPhase(project.phase)) continue;
       out.push({ goal_id: g.id, member_id: g.member_id, project_id: project.id, project_title: project.title, measure: g.measure });
     }
     return out;
