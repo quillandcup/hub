@@ -665,21 +665,6 @@ export function withSavedAnswer(blocks: any[] | undefined, answer: CheckinAnswer
   });
 }
 
-/**
- * Slack's `chat.update` replaces the whole message, and an input box comes back empty, so a number typed
- * but not yet entered would vanish when another question is answered. `values` is the payload's
- * `state.values` (what is typed in each input right now): put each non-empty number back as the box's initial value.
- */
-export function keepTypedNumbers(blocks: any[] | undefined, values: any): any[] | undefined {
-  if (!Array.isArray(blocks) || !values || typeof values !== "object") return blocks;
-  return blocks.map((b) => {
-    if (b?.type !== "input" || b.element?.type !== "number_input") return b;
-    const typed = values[b.block_id]?.[b.element.action_id]?.value;
-    if (typeof typed !== "string" || typed.trim() === "") return b;
-    return { ...b, element: { ...b.element, initial_value: typed.trim() } };
-  });
-}
-
 /** Saved check-ins for these members and prickles, keyed `${memberId}:${prickleId}`. */
 export async function loadCheckins(
   repos: DmRepos,

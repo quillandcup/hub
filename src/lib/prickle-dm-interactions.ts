@@ -2,7 +2,6 @@ import {
   closedDmBlocks,
   dismissCheckinHalf,
   goneDmBlocks,
-  keepTypedNumbers,
   parseCheckinAnswer,
   parseDismiss,
   parseQuickLogAnswer,
@@ -67,7 +66,7 @@ async function handleCheckinAnswer(i: DmInteraction, answer: CheckinAnswer) {
     if (error === PRICKLE_GONE) await replaceWithGoneNote(i);
     return;
   }
-  const blocks = keepTypedNumbers(withSavedAnswer(i.blocks, answer), i.inputValues);
+  const blocks = withSavedAnswer(await logTypedNumbers(i), answer);
   if (blocks) await i.update({ text: i.text, blocks });
 }
 
@@ -76,6 +75,7 @@ async function handleCheckinAnswer(i: DmInteraction, answer: CheckinAnswer) {
  * everywhere (like a skip, which keeps what was answered) and collapses the message to a thank-you.
  */
 async function handleSubmit(i: DmInteraction, half: CheckinHalfKind, prickleId: string) {
+  if (half === "checkout") await logTypedNumbers(i);
   const error = await dismissCheckinHalf(i.repos, half, i.memberId, prickleId);
   if (error) {
     if (error === PRICKLE_GONE) await replaceWithGoneNote(i);
@@ -95,7 +95,8 @@ async function handleDismiss(i: DmInteraction, half: CheckinHalfKind, prickleId:
   await i.update({ text, blocks: [{ type: "section", text: { type: "mrkdwn", text } }] });
 }
 
-async function handleWritingQuickLog(i: DmInteraction, { projectId, prickleId, measure, amount }: QuickLogAnswer) {
+/** Saves one progress answer as an entry on the member's own project; the confirmation to show in its place, or null when nothing was saved. */
+async function logQuickAnswer(i: DmInteraction, { projectId, prickleId, measure, amount }: QuickLogAnswer): Promise<string | null> {
   // Never trust the project id embedded in the action value alone -- verify it's still this
   // member's project before writing anything (same principle as assertOwnsProject in
   // src/app/(member)/projects/actions.ts).
@@ -103,7 +104,7 @@ async function handleWritingQuickLog(i: DmInteraction, { projectId, prickleId, m
   const owns = await writing.ownsProject(i.memberId, projectId).catch(() => false);
   if (!owns) {
     console.error("writing_quick_log: project not found or not owned by member", { projectId, memberId: i.memberId });
-    return;
+    return null;
   }
 
   // The prickle's own Eastern date, as the Hub's check-out files it. The UTC date of "now" is tomorrow for an evening answer.
@@ -123,7 +124,7 @@ async function handleWritingQuickLog(i: DmInteraction, { projectId, prickleId, m
     });
   } catch (insertError) {
     console.error("writing_quick_log: failed to insert progress entry", insertError);
-    return;
+    return null;
   }
 
   // Phase 1, item 11: same engagement signal as a manual log (see
@@ -143,8 +144,31 @@ async function handleWritingQuickLog(i: DmInteraction, { projectId, prickleId, m
     .catch((activityError) => console.error("writing_quick_log: failed to insert member_activities row", activityError));
 
   const measureLabel = MEASURE_LABELS[measure as WritingMeasure] ?? measure;
-  const confirmation = `✅ Logged ${amount} ${measureLabel.toLowerCase()} — nice work!`;
-  await i.update({ text: confirmation, blocks: replaceAnsweredBlock(i.blocks, i.action.block_id, confirmation) });
+  return `✅ Logged ${amount} ${measureLabel.toLowerCase()} — nice work!`;
+}
+
+async function handleWritingQuickLog(i: DmInteraction, answer: QuickLogAnswer) {
+  const confirmation = await logQuickAnswer(i, answer);
+  if (confirmation) await i.update({ text: confirmation, blocks: replaceAnsweredBlock(i.blocks, i.action.block_id, confirmation) });
+}
+
+/**
+ * A number typed in a progress box but not yet entered (the box only sends on Enter) is saved along with whatever else the
+ * member does in the message, so answering a mood question or pressing Submit never loses it. Each saved box is swapped for
+ * its confirmation, which also keeps a later answer from logging it twice. Returns the message's blocks as they now stand;
+ * a zero or an unreadable number is left alone.
+ */
+async function logTypedNumbers(i: DmInteraction): Promise<any[] | undefined> {
+  let blocks = i.blocks;
+  if (!Array.isArray(blocks) || !i.inputValues || typeof i.inputValues !== "object") return blocks;
+  for (const [blockId, byAction] of Object.entries<any>(i.inputValues)) {
+    if (!blocks.some((b) => b.block_id === blockId)) continue;
+    const answer = parseQuickLogAnswer({ action_id: QUICK_LOG_ACTION_ID, block_id: blockId, value: byAction?.[QUICK_LOG_ACTION_ID]?.value });
+    if (!answer || answer.amount <= 0) continue;
+    const confirmation = await logQuickAnswer(i, answer);
+    if (confirmation) blocks = replaceAnsweredBlock(blocks, blockId, confirmation);
+  }
+  return blocks;
 }
 
 /** Runs one action of a check-in or check-out DM for `memberId`; an action that isn't one of ours is `ignored`. Never throws for a handler's own failure: it is logged. */
