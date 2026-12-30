@@ -369,12 +369,19 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
             ],
           },
           { text: [{ strong: "Google Analytics" }, " sets its own cookie, only if you have allowed it."] },
+          {
+            id: "cookies-popup-memory",
+            text: [
+              { strong: "Pop-ups and sign-ups on our public pages:" },
+              " your browser keeps a note that you signed up through a form (for a year) and a note that you closed a pop-up (for the number of days that pop-up is set to wait, up to a year), so we don't show it again. Where the cookie banner asks first (the EU, EEA, UK and anywhere we can't tell where you are), the notes are kept only if you accept. Without them, a pop-up may show once each time a page loads. They stay on your device and are not sent to us.",
+            ],
+          },
         ],
       },
       { kind: "subheading", id: "cookies-courses-site", text: "On our courses and billing site" },
       {
         kind: "p",
-        text: `Our course platform runs ${coursesHost}, and it sets its own cookies there, separate from the ones above. This is what it lists:`,
+        text: `Our course platform runs ${coursesHost}, and it sets its own cookies there, separate from the ones above. The first four below are always on. The rest are set only if you allow them in the cookie banner there. This is what it lists:`,
       },
       {
         kind: "table",
@@ -385,9 +392,9 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
           { cells: ["Rate limit", "Slows down anyone who sends too many requests. Set by our site's network provider.", "Until you close the browser"] },
           { cells: ["Sign-in", "Keeps you signed in to the courses and billing site.", "1 day"] },
           { cells: ["Referral", "Remembers which affiliate sent you, if one did.", "1 month"] },
-          { cells: ["Visit counts", "Google Analytics cookies, to count visits and see how people use the site.", "1 day to 2 years"] },
-          { cells: ["Landing page tracking", "Two cookies from the course platform that track visits to its landing pages.", "6 months"] },
-          { cells: ["Preview bar", "Remembers whether a staff member has hidden the preview bar. Only staff see it.", "1 month"] },
+          { cells: ["Visit counts", "Google Analytics cookies, to count visits and see how people use the site. Only if you allow them in the banner.", "1 day to 2 years"] },
+          { cells: ["Landing page tracking", "Two cookies from the course platform that track visits to its landing pages. Only if you allow them in the banner.", "6 months"] },
+          { cells: ["Preview bar", "Remembers whether a staff member has hidden the preview bar. Only staff see it, and only if allowed in the banner.", "1 month"] },
         ],
       },
     ],
@@ -408,7 +415,7 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
             id: "visitors-forms",
             text: [
               { strong: "Sign-up forms:" },
-              " when you send one, our server passes your name, email address and Instagram handle (if you gave one) straight on to our email and course platform, which keeps them so we can send you what the form promised. The Hub does not keep a copy and does not write them to its logs or usage statistics. To stop abuse, we also count how many times one connection address has tried a form, and that count includes the address.",
+              " when you send one, our server passes your name, email address and Instagram handle (if you gave one) straight on to our email and course platform, which keeps them so we can send you what the form promised. The Hub does not keep a copy and does not write them to its logs or usage statistics. To stop abuse, we count how many times the same internet (IP) address has tried a form, and we keep that address with the count.",
             ],
           },
           {
@@ -446,7 +453,7 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
       {
         kind: "p",
         id: "services-transfers",
-        text: "Our database and hosting are in the United States, so if you use the Hub from elsewhere your information is transferred there. Our providers are certified under the EU-U.S. Data Privacy Framework (and its UK extension) or we rely on standard contractual clauses with them.",
+        text: "Our database and hosting are in the United States, so if you use the Hub from elsewhere your information is transferred there. Our providers are certified under the EU-U.S. Data Privacy Framework (and its UK extension), except our database provider, which relies on standard contractual clauses in its data processing terms. We check the certification list each autumn and whenever we add a provider.",
       },
     ],
   },

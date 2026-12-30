@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 };
 
 /** When the wording was last checked against the code. Bump it whenever the page or `src/content/privacy.ts` changes. */
-export const PRIVACY_EFFECTIVE = "2026-12-26";
+export const PRIVACY_EFFECTIVE = "2026-12-29";
 
 /**
  * What the Hub collects, who can see it, how long it is kept and what a member can do about it.
