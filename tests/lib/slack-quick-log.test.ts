@@ -49,6 +49,32 @@ describe("writing quick log from a Slack DM", () => {
     expect(dataset.activities).toEqual([expect.objectContaining({ member_id: ADA, activity_type: "writing_progress_logged", related_id: dataset.writingEntries[0].id })]);
   });
 
+  // Evening Eastern is already the next day in UTC; the entry belongs to the prickle's own day.
+  it.each([
+    ["an evening prickle in winter", "2026-12-22T00:23:00Z", "2026-12-21"],
+    ["an evening prickle in summer", "2026-07-02T01:30:00Z", "2026-07-01"],
+    ["the night DST ends", "2026-11-02T03:30:00Z", "2026-11-01"],
+    ["a morning prickle", "2026-12-21T15:00:00Z", "2026-12-21"],
+  ])("dates the entry by the prickle's Eastern day: %s", async (_name, startTime, expected) => {
+    dataset.prickles.push({ id: "prkl_AAAAAAAAAAA1", typeId: "prty_AAAAAAAAAAA1", hostId: null, title: null, startTime, endTime: startTime, source: "calendar", calendarEventId: null } as never);
+
+    await answer("wprj_1");
+
+    expect(dataset.writingEntries.map((e) => e.entry_date)).toEqual([expected]);
+  });
+
+  it("falls back to today's Eastern date when the prickle can't be found", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-22T01:30:00Z"));
+    try {
+      await answer("wprj_1");
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(dataset.writingEntries.map((e) => e.entry_date)).toEqual(["2026-12-21"]);
+  });
+
   it("writes nothing to a project that isn't the matched member's", async () => {
     await answer("wprj_2");
 

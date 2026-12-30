@@ -18,6 +18,8 @@ import {
 import { MEASURE_LABELS, type WritingMeasure } from "@/lib/writing-projects";
 import type { Repos } from "@/lib/data/repos";
 import { isDmActionId } from "@/lib/chat/dm-controls";
+import { ORG_TIMEZONE } from "@/lib/config";
+import { localDateOf } from "@/lib/prickle-writing";
 
 export { isDmActionId };
 
@@ -101,13 +103,17 @@ async function handleWritingQuickLog(i: DmInteraction, { projectId, prickleId, m
     return;
   }
 
+  // The prickle's own Eastern date, as the Hub's check-out files it. The UTC date of "now" is tomorrow for an evening answer.
+  const prickle = await i.repos.prickles.byId(prickleId).catch(() => null);
+  const entryDate = localDateOf(prickle?.startTime ?? new Date().toISOString(), ORG_TIMEZONE);
+
   let entryId: string;
   try {
     entryId = await writing.addEntry({
       projectId,
       memberId: i.memberId,
       prickleId,
-      entryDate: new Date().toISOString().slice(0, 10),
+      entryDate,
       measure,
       mode: "delta",
       amount,
