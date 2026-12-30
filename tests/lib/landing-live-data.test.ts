@@ -143,13 +143,13 @@ describe("Coming up", () => {
     expect(out[0].props.live).toEqual({ cards: [{ kind: "Retreat", title: "Lakeside Retreat", when: "Mar 14 to 16", availability: "3 spots left", linkLabel: "Sign up", href: "https://checkout.example.com/r", date: "2027-03-14", time: "Mar 14 to 16", soldOut: false, imageAssetId: "" }] });
     expect(JSON.stringify(out)).not.toContain("startTime");
     expect(l.comingUp).toHaveBeenCalledTimes(2);
-    expect(l.comingUp).toHaveBeenCalledWith({ kinds: [], max: 4 });
-    expect(l.comingUp).toHaveBeenCalledWith({ kinds: ["workshop"], max: 4 });
+    expect(l.comingUp).toHaveBeenCalledWith({ kinds: [], max: 4, reserve: [] });
+    expect(l.comingUp).toHaveBeenCalledWith({ kinds: ["workshop"], max: 4, reserve: [] });
   });
 
   it("needs only live blocks, and never writes into the stored page", async () => {
     const data = page(coming(), coming({ source: "manual" }));
-    expect(needsLiveData(data).comingUp).toEqual([{ kinds: [], max: 4 }]);
+    expect(needsLiveData(data).comingUp).toEqual([{ kinds: [], max: 4, reserve: [] }]);
     const before = JSON.stringify(data);
     const [live, typed] = await resolved(data);
     expect(JSON.stringify(data)).toBe(before);

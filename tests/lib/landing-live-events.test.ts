@@ -9,7 +9,7 @@ import { useFakeClock } from "@/tests/helpers/fake-clock";
 
 const NOW = Date.parse("2026-11-19T15:00:00Z");
 const CHECKOUT = "https://checkout.example.com/offers/retreat";
-const ALL: ComingUpOptions = { kinds: [], max: 4 };
+const ALL: ComingUpOptions = { kinds: [], max: 4, reserve: [] };
 
 const purchase = (id: string, customer: string, offer: string, extra: Record<string, unknown> = {}) => ({
   kajabi_purchase_id: id,
@@ -52,10 +52,10 @@ describe("loadComingUp", () => {
       spec("evt_d", { title: "D", event_type: "virtual_retreat", starts_at: "2027-01-10", ends_at: "2027-01-10" }),
     ];
     // The snapshot reads a little past the limit (events that start while it is cached are replaced); the cards cut to the limit.
-    const first = await load(specs, { kinds: [], max: 1 });
+    const first = await load(specs, { kinds: [], max: 1, reserve: [] });
     expect(first.events.map((e) => e.title)).toEqual(["A", "B", "C"]);
-    expect(comingUpCards(first, new Date(NOW), { kinds: [], max: 1 }).map((c) => c.title)).toEqual(["A"]);
-    const retreats = await load(specs, { kinds: ["in_person_retreat", "virtual_retreat"], max: 4 });
+    expect(comingUpCards(first, new Date(NOW), { kinds: [], max: 1, reserve: [] }).map((c) => c.title)).toEqual(["A"]);
+    const retreats = await load(specs, { kinds: ["in_person_retreat", "virtual_retreat"], max: 4, reserve: [] });
     expect(retreats.events.map((e) => [e.kind, e.title])).toEqual([["Retreat", "C"], ["Virtual retreat", "D"]]);
   });
 
@@ -176,17 +176,72 @@ describe("kinds and options", () => {
   });
 
   it("makes the block's options safe: known kinds only, 1 to 4 cards", () => {
-    expect(comingUpOptions({})).toEqual({ kinds: [], max: 4 });
-    expect(comingUpOptions({ kinds: ["workshop", "workshop", "bogus", 7], max: 2 })).toEqual({ kinds: ["workshop"], max: 2 });
+    expect(comingUpOptions({})).toEqual({ kinds: [], max: 4, reserve: [] });
+    expect(comingUpOptions({ kinds: ["workshop", "workshop", "bogus", 7], max: 2 })).toEqual({ kinds: ["workshop"], max: 2, reserve: [] });
     expect(comingUpOptions({ max: 99 }).max).toBe(4);
     expect(comingUpOptions({ max: 0 }).max).toBe(1);
     expect(comingUpOptions({ max: "x" }).max).toBe(4);
     expect(comingUpKey(comingUpOptions({ kinds: ["workshop", "social"] }))).toBe(comingUpKey(comingUpOptions({ kinds: ["social", "workshop"] })));
   });
 
+  it("reads the reserved kinds safely, and gives blocks that reserve different ones their own key", () => {
+    expect(comingUpOptions({ reserveKinds: ["in_person_retreat", "in_person_retreat", "bogus", 3] }).reserve).toEqual(["in_person_retreat"]);
+    expect(comingUpOptions({ reserveKinds: "in_person_retreat" }).reserve).toEqual([]);
+    expect(comingUpKey(comingUpOptions({ reserveKinds: ["in_person_retreat"] }))).not.toBe(comingUpKey(comingUpOptions({})));
+  });
+
   it("drops events that have started since the snapshot was taken, and keeps to the limit", () => {
     const card = (title: string, startTime: string) => ({ kind: "Event", title, when: "", availability: "", linkLabel: "", href: "", date: "", time: "", soldOut: false, imageAssetId: "", startTime });
     const snapshot = { events: [card("Gone", "2026-11-19T14:59:00Z"), card("One", "2026-11-20T00:00:00Z"), card("Two", "2026-11-21T00:00:00Z")] };
-    expect(comingUpCards(snapshot, new Date(NOW), { kinds: [], max: 1 }).map((c) => c.title)).toEqual(["One"]);
+    expect(comingUpCards(snapshot, new Date(NOW), { kinds: [], max: 1, reserve: [] }).map((c) => c.title)).toEqual(["One"]);
+  });
+});
+
+describe("a card reserved for big events", () => {
+  useFakeClock(() => NOW);
+  const day = (id: string, event_type: string, starts_at: string, title = id) => spec(id, { title, event_type, starts_at, ends_at: starts_at });
+  const options = (over: Partial<ComingUpOptions> = {}): ComingUpOptions => ({ kinds: ["workshop", "in_person_retreat"], max: 2, reserve: ["in_person_retreat", "virtual_retreat"], ...over });
+  const titles = async (specs: EventSpec[], over: Partial<ComingUpOptions> = {}) => {
+    const o = options(over);
+    const snapshot = await loadComingUp(repos(specs), o, new Date(NOW));
+    return comingUpCards(snapshot, new Date(NOW), o).map((c) => c.title);
+  };
+  const workshops = [day("w1", "workshop", "2026-12-05", "Workshop 1"), day("w2", "workshop", "2026-12-12", "Workshop 2"), day("w3", "workshop", "2026-12-19", "Workshop 3")];
+
+  it("replaces the last card with the next retreat when workshops would fill them all, keeping date order", async () => {
+    expect(await titles([...workshops, day("spain", "in_person_retreat", "2027-04-07", "Spain Retreat")])).toEqual(["Workshop 1", "Spain Retreat"]);
+  });
+
+  it("finds a retreat that is farther away than any card the limit would show", async () => {
+    // The retreat is past the main read's window (limit + slack), so only the reserve read can see it.
+    const many = Array.from({ length: 6 }, (_, i) => day(`w${i}`, "workshop", `2026-12-${String(5 + i).padStart(2, "0")}`, `Workshop ${i}`));
+    expect(await titles([...many, day("spain", "in_person_retreat", "2027-09-01", "Spain Retreat")])).toEqual(["Workshop 0", "Spain Retreat"]);
+  });
+
+  it("does nothing when a retreat is already among the cards", async () => {
+    const early = day("spain", "in_person_retreat", "2026-12-06", "Spain Retreat");
+    expect(await titles([...workshops, early])).toEqual(["Workshop 1", "Spain Retreat"]);
+  });
+
+  it("falls back to the plain next events when there is no big event", async () => {
+    expect(await titles(workshops)).toEqual(["Workshop 1", "Workshop 2"]);
+  });
+
+  it("does not reserve when nothing is chosen, or for a block of one card", async () => {
+    const all = [...workshops, day("spain", "in_person_retreat", "2027-04-07", "Spain Retreat")];
+    expect(await titles(all, { reserve: [] })).toEqual(["Workshop 1", "Workshop 2"]);
+    expect(await titles(all, { max: 1 })).toEqual(["Workshop 1"]);
+  });
+
+  it("reserves a kind the block's own kinds leave out", async () => {
+    expect(await titles([...workshops, day("v", "virtual_retreat", "2027-03-01", "Virtual Retreat")], { kinds: ["workshop"] })).toEqual(["Workshop 1", "Virtual Retreat"]);
+  });
+
+  it("does not repeat an event that both reads return, and drops a reserved one that has started since", async () => {
+    const o = options({ max: 3 });
+    const snapshot = await loadComingUp(repos([...workshops.slice(0, 1), day("spain", "in_person_retreat", "2026-12-06", "Spain Retreat")]), o, new Date(NOW));
+    expect(snapshot.events.map((e) => e.title)).toEqual(["Workshop 1", "Spain Retreat"]);
+    const later = new Date(Date.parse("2026-12-07T00:00:00Z"));
+    expect(comingUpCards(snapshot, later, o)).toEqual([]);
   });
 });
