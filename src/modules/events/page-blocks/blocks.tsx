@@ -180,7 +180,7 @@ type ComingUpCardProps = {
 /**
  * `source` "live" shows `live.cards` (the next events announced publicly, with real dates and places left, built per render on the
  * server and never stored: src/modules/events/page-blocks/live-events.ts); without them, or when the load failed or nothing is coming up, the typed
- * `items`. `kinds` and `max` are live options read on the server (which kinds of event, and how many cards, up to 4). `more` is
+ * `items`. `kinds`, `reserveKinds` and `max` are live options read on the server (which kinds of event, which kinds keep one card, and how many cards, up to 4). `more` is
  * one typed link under the cards (for example "See all events").
  *
  * `style` is how it is drawn: "cards" (the original, and what a block saved without `style` shows), "feature" (tall tiles with the
@@ -192,6 +192,7 @@ export type ComingUpProps = {
   style?: "cards" | "feature" | "list";
   source?: "manual" | "live";
   kinds?: string[];
+  reserveKinds?: string[];
   max?: number;
   more?: { label: string; href: string };
   /** Feature style: the link a sold-out event shows (only when `href` is set; an empty label means the default). */

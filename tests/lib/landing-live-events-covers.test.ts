@@ -10,7 +10,7 @@ import { useFakeClock } from "@/tests/helpers/fake-clock";
  * already public, never a private, deleted or missing one, and never a reason to drop the event; plus the date and time a list row needs.
  */
 const NOW = Date.parse("2026-11-19T15:00:00Z");
-const ALL: ComingUpOptions = { kinds: [], max: 4 };
+const ALL: ComingUpOptions = { kinds: [], max: 4, reserve: [] };
 const spec = (id: string, over: Partial<EventSpec> = {}): EventSpec => ({ id, slug: id, title: id, announced_publicly: true, event_type: "workshop", starts_at: "2026-12-05", ends_at: "2026-12-05", ...over });
 const image = { storage_path: "originals/shared/a.png", mime_type: "image/png", width: 1600, height: 900, bytes: 1, title: "Cover" };
 

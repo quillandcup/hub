@@ -24,17 +24,25 @@ export const COMING_UP_MAX = 4;
 /** How far past the block's own limit the snapshot reads, so events that start in the minute the cache holds it are still replaced. */
 const SNAPSHOT_SLACK = 2;
 
-export type ComingUpOptions = { kinds: EventType[]; max: number };
+/**
+ * `reserve` is the kinds that keep one of the `max` cards (the next big event, say a retreat, so a run of workshops does not fill every
+ * card): when none of them is among the first `max` events, the soonest one replaces the last card. Empty means no reserved card.
+ */
+export type ComingUpOptions = { kinds: EventType[]; max: number; reserve: EventType[] };
 
-/** The block's options as stored, made safe: only known kinds (none chosen means every kind), a limit of 1 to 4 (default 4). */
-export function comingUpOptions(props: { kinds?: unknown; max?: unknown }): ComingUpOptions {
-  const kinds = Array.isArray(props.kinds) ? [...new Set(props.kinds.filter(isEventType))].sort() : [];
+const knownKinds = (value: unknown): EventType[] => (Array.isArray(value) ? [...new Set(value.filter(isEventType))].sort() : []);
+
+/** The block's options as stored, made safe: only known kinds (none chosen means every kind), a limit of 1 to 4 (default 4), and the kinds that keep a card (`reserveKinds`, none by default). */
+export function comingUpOptions(props: { kinds?: unknown; max?: unknown; reserveKinds?: unknown }): ComingUpOptions {
   const n = Math.floor(Number(props.max));
-  return { kinds, max: Number.isFinite(n) ? Math.min(COMING_UP_MAX, Math.max(1, n)) : COMING_UP_MAX };
+  return { kinds: knownKinds(props.kinds), max: Number.isFinite(n) ? Math.min(COMING_UP_MAX, Math.max(1, n)) : COMING_UP_MAX, reserve: knownKinds(props.reserveKinds) };
 }
 
 /** The same options as a stable string, so equal options share one load and one cache entry. */
-export const comingUpKey = (options: ComingUpOptions) => `${options.max}:${options.kinds.join(",")}`;
+export const comingUpKey = (options: ComingUpOptions) => `${options.max}:${options.kinds.join(",")}:${options.reserve.join(",")}`;
+
+/** A reserved card needs another card to sit beside, so a block of one card never reserves. */
+const reserves = (options: ComingUpOptions) => options.reserve.length > 0 && options.max >= 2;
 
 /**
  * What one event shows. `date` is its first Eastern day (YYYY-MM-DD, for the list's date tile), `time` the line under a list row's
@@ -42,8 +50,8 @@ export const comingUpKey = (options: ComingUpOptions) => `${options.max}:${optio
  * it has a capacity, a linked offer and no places left, and `imageAssetId` its cover when, and only when, that asset is public ("" otherwise).
  */
 export type ComingUpCard = { kind: string; title: string; when: string; availability: string; linkLabel: string; href: string; date: string; time: string; soldOut: boolean; imageAssetId: string };
-/** What is cached for a minute and handed to every visitor: nothing here is about a person. `startTime` lets the render drop an event that has started since. */
-export type ComingUpSnapshot = { events: (ComingUpCard & { startTime: string })[] };
+/** What is cached for a minute and handed to every visitor: nothing here is about a person. `startTime` lets the render drop an event that has started since; `reserve` marks an event of a kind the block reserves a card for. */
+export type ComingUpSnapshot = { events: (ComingUpCard & { startTime: string; reserve?: boolean })[] };
 
 export const SIGN_UP_LABEL = "Sign up";
 export const SOLD_OUT_TEXT = "Sold out";
@@ -108,7 +116,14 @@ function listTime(event: Pick<UpcomingAnnouncedEvent, "start_time" | "end_time" 
  * and a public checkout address only. Throws on a read failure: the caller falls back to the typed cards.
  */
 export async function loadComingUp(repos: ComingUpRepos, options: ComingUpOptions, nowDate: Date): Promise<ComingUpSnapshot> {
-  const found = await repos.events.upcomingAnnounced({ from: nowDate.toISOString(), limit: options.max + SNAPSHOT_SLACK, kinds: options.kinds });
+  const from = nowDate.toISOString();
+  const [main, reserved] = await Promise.all([
+    repos.events.upcomingAnnounced({ from, limit: options.max + SNAPSHOT_SLACK, kinds: options.kinds }),
+    reserves(options) ? repos.events.upcomingAnnounced({ from, limit: 1 + SNAPSHOT_SLACK, kinds: options.reserve }) : Promise.resolve([]),
+  ]);
+  const reservedIds = new Set(reserved.map((e) => e.id));
+  // The two reads overlap when a reserved kind is also among the soonest events: one event, once, in start order.
+  const found = [...new Map([...main, ...reserved].map((e) => [e.id, e])).values()].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time) || a.id.localeCompare(b.id));
   if (found.length === 0) return { events: [] };
   const [signups, covers] = await Promise.all([eventSignups(repos, found.map((e) => ({ id: e.id, capacity: e.capacity }))), publicCovers(repos.media, found)]);
   return {
@@ -131,15 +146,23 @@ export async function loadComingUp(repos: ComingUpRepos, options: ComingUpOption
         soldOut,
         imageAssetId: covers.get(e.id) ?? "",
         startTime: e.start_time,
+        ...(reservedIds.has(e.id) ? { reserve: true } : {}),
       };
     }),
   };
 }
 
-/** The cards to show now: the snapshot's events that have not started, at most the block's limit. */
+/**
+ * The cards to show now: the snapshot's events that have not started, soonest first, at most the block's limit. With a reserved kind
+ * and none of them among those, the soonest one takes the last card's place (the others keep their order).
+ */
 export function comingUpCards(snapshot: ComingUpSnapshot, nowDate: Date, options: ComingUpOptions): ComingUpCard[] {
-  return snapshot.events
-    .filter((e) => Date.parse(e.startTime) > nowDate.getTime())
-    .slice(0, options.max)
-    .map(({ startTime: _startTime, ...card }) => card); // eslint-disable-line @typescript-eslint/no-unused-vars
+  const upcoming = snapshot.events.filter((e) => Date.parse(e.startTime) > nowDate.getTime());
+  let shown = upcoming.slice(0, options.max);
+  const pick = reserves(options) && !shown.some((e) => e.reserve) ? upcoming.find((e) => e.reserve) : undefined;
+  if (pick) {
+    const keep = new Set([...upcoming.slice(0, options.max - 1), pick]);
+    shown = upcoming.filter((e) => keep.has(e));
+  }
+  return shown.map(({ startTime: _startTime, reserve: _reserve, ...card }) => card); // eslint-disable-line @typescript-eslint/no-unused-vars
 }

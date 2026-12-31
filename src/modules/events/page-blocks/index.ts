@@ -39,6 +39,7 @@ export const EVENT_BLOCK_DEFAULTS = {
     style: "cards",
     source: "live",
     kinds: ["in_person_retreat", "virtual_retreat", "workshop"],
+    reserveKinds: [],
     max: 4,
     more: { label: "", href: "" },
     waitlist: { label: "Join the waitlist", href: "" },

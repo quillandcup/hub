@@ -68,6 +68,7 @@ export const eventsEditorFields: PageBlockEditorContribution = {
       source,
       kinds: kindsField("Live: which kinds of event to show (none ticked: every kind)"),
       max: { type: "number", label: "Live: most events to show (1 to 4)", min: 1, max: 4 },
+      reserveKinds: kindsField("Live: keep one card for the next event of these kinds (for example, retreats), so a run of workshops does not fill them all (none ticked: no reserved card)"),
       more: link("Link under the events (optional, for example, See all events)"),
       waitlist: { type: "object", label: "Feature tiles: link shown on a sold-out event (only when it has a link)", objectFields: { label: text("Link label (empty: Join the waitlist)"), href: text("Link (https://, or a path on this site)") } },
       items: {
